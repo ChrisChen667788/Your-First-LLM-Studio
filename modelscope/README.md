@@ -10,7 +10,7 @@ First LLM Studio 是面向 Apple Silicon 的本地大模型工作台，集成模
 
 [![中文讲解封面，长文引用、采购错例和 LoRA 的三次实机比较](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/poster.jpg)](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4)
 
-[播放或下载76 秒中文配音讲解（MP4）](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [中文字幕](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.zh-CN.srt) · [阅读讲解文字稿](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/media/personal-evaluation/transcript.md)
+[在线播放 76 秒中文讲解](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [下载 MP4 原片](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.mp4) · [中文字幕](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.zh-CN.srt) · [阅读讲解文字稿](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/media/personal-evaluation/transcript.md)
 
 ## 一台 Mac 上的三个换模决定
 
