@@ -1,0 +1,60 @@
+{
+  "date": "2026.12.03",
+  "capture": "Apple Silicon · 项目自管 MLX",
+  "sourceType": "作者自拟中文材料，真实本机推理",
+  "quote": {
+    "cases": 4,
+    "baseline": 0,
+    "candidate": 4,
+    "places": [
+      "开头",
+      "中段",
+      "末尾",
+      "无依据"
+    ],
+    "verdict": "replace"
+  },
+  "receipt": {
+    "old": 79,
+    "new": 36,
+    "newSources": 1,
+    "verdict": "insufficient"
+  },
+  "lora": {
+    "expected": 110,
+    "raw": "{\"amount\":\"10\"}",
+    "baseline": 0,
+    "candidate": 0,
+    "pairs": 3,
+    "verdict": "both-fail"
+  },
+  "replay": {
+    "reports": 3,
+    "answers": 18,
+    "newCalls": 0
+  },
+  "archives": [
+    {
+      "name": "长文逐字引用 · 12 段 / 篇",
+      "sha256": "d9a8bd30ee43e54313c231a02102a81610a9734b18261d60aaf277b01ecd2757",
+      "verdict": "replace"
+    },
+    {
+      "name": "新候选复测 · 采购收据",
+      "sha256": "7fd31898a98aea22d35d54fd1c82e16753b9661f509ade74233fefc4c8922976",
+      "verdict": "insufficient"
+    },
+    {
+      "name": "LoRA 中文抽取留出",
+      "sha256": "2159d699213d46ffb7a79cfdefe04054b64345e774df1ab42f65bc722330efb0",
+      "verdict": "both-fail"
+    }
+  ],
+  "captureSha256": "105090e856fdd4425bf694283334c59e8d9f643d274ef33fcfdcaf1cc5d5e48f",
+  "cropPixels": [
+    242,
+    604,
+    1078,
+    887
+  ]
+}
