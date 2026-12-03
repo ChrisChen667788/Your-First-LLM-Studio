@@ -2,15 +2,15 @@
 
 **Should you switch the model on your Mac? Decide with the tasks you actually do.**
 
-[简体中文](./README.zh-CN.md) · [Watch the narrated demo](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4) · [Read the measured results](./docs/personal-evaluation-evidence.md) · [Get the six-task Chinese starter pack](./docs/media/personal-evaluation/data/chinese-device-comparison.json)
+[简体中文](./README.zh-CN.md) · [Watch the narrated demo](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [Read the measured results](./docs/personal-evaluation-evidence.md) · [Get the six-task Chinese starter pack](./docs/media/personal-evaluation/data/chinese-device-comparison.json)
 
 First LLM Studio is a local-first workbench for Apple Silicon. Use Models, Compare, Fine-tune and Benchmarks to try configurations side by side. The **Local LLM Lab personal evaluation preview** adds a decision for each task: whether to keep the baseline or adopt the candidate, which answers drove that judgment, and which mistake to test automatically the next time you change a model, quantization or LoRA.
 
 You can inspect the preview today with only the public answers and a Python interpreter. The installation commands below start the existing public workbench.
 
-[![Chinese walkthrough of a model switch, a repeated receipt error and a LoRA comparison](./docs/media/personal-evaluation/poster.jpg)](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4)
+[![Chinese walkthrough of a model switch, a repeated receipt error and a LoRA comparison](./docs/media/personal-evaluation/poster.jpg)](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4)
 
-[Play or download the 76-second Chinese walkthrough (MP4)](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4) · [Chinese subtitles](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.zh-CN.srt) · [Read the transcript](./docs/media/personal-evaluation/transcript.md)
+[Play the 76-second Chinese walkthrough](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [Download MP4](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4) · [Chinese subtitles](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.zh-CN.srt) · [Read the transcript](./docs/media/personal-evaluation/transcript.md)
 
 ## Three decisions on one Mac
 

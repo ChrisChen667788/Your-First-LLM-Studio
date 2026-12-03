@@ -2,15 +2,15 @@
 
 **下一次换模型、换量化或换 LoRA，先让它做你每天真正要做的事。**
 
-[English](https://github.com/ChrisChen667788/Your-First-LLM-Studio#readme) · [观看中文讲解](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.mp4) · [查看实测原答](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/personal-evaluation-evidence.md) · [下载六题中文样例](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/data/chinese-device-comparison.json)
+[English](https://github.com/ChrisChen667788/Your-First-LLM-Studio#readme) · [观看中文讲解](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [查看实测原答](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/personal-evaluation-evidence.md) · [下载六题中文样例](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/data/chinese-device-comparison.json)
 
 First LLM Studio 是面向 Apple Silicon 的本地大模型工作台，集成模型管理、并排对比、微调和评测。它的 **Local LLM Lab 个人换模评测预览**围绕一个具体决定：在你的设备、任务和等待预算下，新配置值不值得换？你可以打开影响判断的样本，看两侧到底答了什么，再把这次踩过的坑留给下一位候选自动复测。
 
 想先验证效果，只需下载原答和 Python 脚本。下方安装命令启动的是已公开的工作台。
 
-[![中文讲解封面，长文引用、采购错例和 LoRA 的三次实机比较](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/poster.jpg)](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.mp4)
+[![中文讲解封面，长文引用、采购错例和 LoRA 的三次实机比较](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/poster.jpg)](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4)
 
-[播放或下载76 秒中文配音讲解（MP4）](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.mp4) · [中文字幕](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.zh-CN.srt) · [阅读讲解文字稿](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/media/personal-evaluation/transcript.md)
+[播放或下载76 秒中文配音讲解（MP4）](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [中文字幕](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/film.zh-CN.srt) · [阅读讲解文字稿](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/media/personal-evaluation/transcript.md)
 
 ## 一台 Mac 上的三个换模决定
 
@@ -20,7 +20,7 @@ First LLM Studio 是面向 Apple Silicon 的本地大模型工作台，集成模
 | 上次答错的 79 元采购题，新候选修好了吗？ | 这次只导入一张 36 元的新收据，系统自动带回 79 元旧题。4B 两题都返回合规的 JSON 对象，0.6B 两题都多了 Markdown 围栏。 | **旧错例已通过，整体仍证据不足。** 只有一份独立新材料，当次实际思考模式的回执也不完整。 |
 | 给同一 0.6B 基座加 LoRA，能改善金额抽取吗？ | 适配器让三份回答都成为可解析的 JSON，却把三个金额都写成字符串。其中一张实付 110 元的单据被写成 `"10"`。两侧严格通过数均为 **0/3**。 | **双方均未满足要求。** 下游入账需要类型和值都正确的数字。 |
 
-讲解片展示三份归档、18 份原答；公开逐题数据还收录了另一档长文。实测日期为 **2026 年 12 月 3 日**。题目由作者自拟，回答由本机模型生成。两档长文、采购复测和 LoRA 共四次对照，公开了 26 份原答。可用 Python 在本机重算每条 JSON 规则，无需模型。[实测方法与结果](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/personal-evaluation-evidence.md) · [机器可读原答](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/data/answers.json)
+讲解片展示三份归档、18 份原答；公开逐题数据还收录了另一档长文。实测日期为 **2026 年 12 月 3 日**。题目由作者自拟，回答由本机模型生成。两档长文、采购复测和 LoRA 共四次对照，公开了 26 份原答。可用 Python 在本机重算每条 JSON 规则，无需模型。[实测方法与结果](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/personal-evaluation-evidence.md) · [机器可读原答](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/data/answers.json)
 
 ## 从自己的任务开始
 
@@ -62,7 +62,7 @@ First LLM Studio 是面向 Apple Silicon 的本地大模型工作台，集成模
 
 ![本机采购比较的正式评测结果与运行开销](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/docs/media/personal-evaluation/performance.png)
 
-工作台还提供 Agent、检索、实验管理与运行监控。[模型管理界面](../docs/assets/product-tour/2026-10-06/models.png) · [Compare 界面](../docs/assets/product-tour/2026-10-06/compare.png) · [微调界面](../docs/assets/product-tour/2026-10-06/fine-tune.png) · [工作台全貌](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/product-tour-and-positioning-2026-10-06.md)
+工作台还提供 Agent、检索、实验管理与运行监控。[模型管理界面](../docs/assets/product-tour/2026-10-06/models.png) · [Compare 界面](../docs/assets/product-tour/2026-10-06/compare.png) · [微调界面](../docs/assets/product-tour/2026-10-06/fine-tune.png) · [工作台全貌](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/product-tour-and-positioning-2026-10-06.md)
 
 ## 现在可以怎么试
 
@@ -75,10 +75,10 @@ python3 docs/media/personal-evaluation/data/verify.py
 **运行公开源码中的工作台。** 在 Apple Silicon Mac 安装 Node.js 22，启动后访问终端显示的地址，默认端口 3011。从「模型」选择目标，可进入「对比」和「评测」。本地 MLX 推理还需要 Python、MLX 和已安装的模型权重；远程供应商按需配置。[本地网关安装与配置](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/1ec43611d305c21d2c4c1a5af756554895cd88dc/README.zh-CN.md#启动本地模型网关)
 
 ```sh
-git clone https://github.com/ChrisChen667788/Your-First-LLM-Studio.git
-cd Your-First-LLM-Studio
+git clone https://www.modelscope.cn/haozi667788/First-LLM-Studio.git
+cd First-LLM-Studio
 npm ci
 npm run dev
 ```
 
-本页换模截图来自**本机开发预览**。本次公开提供实测原答、样例题包和演示媒体。公开仓库源码版本为 **1.5.1**，GitHub 最新下载版为 **v0.4.0**。20–39B 的 dense/MoE 及同基座 Q4/Q5 对照已验证协议路径，实际速度、内存和质量仍待相应设备运行。[发布状态](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/release-state.json) · [GitHub Releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [历史版本与此前实测](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/1ec43611d305c21d2c4c1a5af756554895cd88dc/README.zh-CN.md#大版本核心功能) · [MIT 许可证](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/LICENSE)
+本页换模截图来自**本机开发预览**。本次公开提供实测原答、样例题包和演示媒体。公开仓库源码版本为 **1.5.1**，GitHub 最新下载版为 **v0.4.0**。20–39B 的 dense/MoE 及同基座 Q4/Q5 对照已验证协议路径，实际速度、内存和质量仍待相应设备运行。[发布状态](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/release-state.json) · [GitHub Releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [历史版本与此前实测](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/1ec43611d305c21d2c4c1a5af756554895cd88dc/README.zh-CN.md#大版本核心功能) · [MIT 许可证](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/LICENSE)

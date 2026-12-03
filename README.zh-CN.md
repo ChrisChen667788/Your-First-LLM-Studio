@@ -2,15 +2,15 @@
 
 **下一次换模型、换量化或换 LoRA，先让它做你每天真正要做的事。**
 
-[English](./README.md) · [观看中文讲解](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4) · [查看实测原答](./docs/personal-evaluation-evidence.md) · [下载六题中文样例](./docs/media/personal-evaluation/data/chinese-device-comparison.json)
+[English](./README.md) · [观看中文讲解](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [查看实测原答](./docs/personal-evaluation-evidence.md) · [下载六题中文样例](./docs/media/personal-evaluation/data/chinese-device-comparison.json)
 
 First LLM Studio 是面向 Apple Silicon 的本地大模型工作台，集成模型管理、并排对比、微调和评测。它的 **Local LLM Lab 个人换模评测预览**围绕一个具体决定：在你的设备、任务和等待预算下，新配置值不值得换？你可以打开影响判断的样本，看两侧到底答了什么，再把这次踩过的坑留给下一位候选自动复测。
 
 想先验证效果，只需下载原答和 Python 脚本。下方安装命令启动的是已公开的工作台。
 
-[![中文讲解封面，长文引用、采购错例和 LoRA 的三次实机比较](./docs/media/personal-evaluation/poster.jpg)](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4)
+[![中文讲解封面，长文引用、采购错例和 LoRA 的三次实机比较](./docs/media/personal-evaluation/poster.jpg)](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4)
 
-[播放或下载76 秒中文配音讲解（MP4）](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.mp4) · [中文字幕](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.zh-CN.srt) · [阅读讲解文字稿](./docs/media/personal-evaluation/transcript.md)
+[播放或下载76 秒中文配音讲解（MP4）](https://cdn.jsdelivr.net/gh/ChrisChen667788/Your-First-LLM-Studio@d93f2cf8908c170fe099b66729295447cdc425a5/docs/media/personal-evaluation/film.mp4) · [中文字幕](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/media/personal-evaluation/film.zh-CN.srt) · [阅读讲解文字稿](./docs/media/personal-evaluation/transcript.md)
 
 ## 一台 Mac 上的三个换模决定
 
