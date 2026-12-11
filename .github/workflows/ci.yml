@@ -39,6 +39,10 @@ jobs:
       - name: Bootstrap official evaluators
         run: npm run bootstrap:evaluators
 
+      - name: Secret scan
+        # 被跟踪的全部文件。CI 上没有 .env,只跑各家密钥的格式规则;本机推送前的钩子还会拿真实值比对
+        run: npm run secret-scan
+
       - name: Validate release truth
         run: |
           npm run validate:release-truth

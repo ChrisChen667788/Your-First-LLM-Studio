@@ -35,6 +35,22 @@ python scripts/local_model_gateway_supervisor.py
 - Include a short verification summary.
 - If you change runtime or benchmark behavior, include one real benchmark note.
 - Do not commit secrets, local `.env` files, or private endpoints.
+- Install the pre-push hook once: `npm run hooks:install`. It runs the secret scan below before every push.
+
+## Secret scan
+
+`npm run secret-scan` checks every tracked file for anything that looks like a credential
+(vendor key formats such as `sk-…`, JWTs, GitHub / AWS / Google tokens, private-key blocks, `XXX_API_KEY=value`
+in docs and configs, hard-coded fallbacks like `process.env.X_KEY || "…"`). If a local `.env` / `.env.local` exists,
+its real values are matched verbatim as well. Output only shows a redacted prefix.
+
+- The pre-push hook (`npm run hooks:install`) also scans the message and added lines of every commit you are
+  about to push — including a key that was committed and then deleted. A force-push does not remove a commit
+  that was already pushed; it can still be fetched by hash.
+- CI runs it on every push (no `.env` there, so only the format rules apply).
+- Fake keys in tests: make them obviously fake (a word like `test` / `fake` plus hyphens, or a run like
+  `abcdef`), or add the fingerprint printed by the scan to `scripts/secret-scan-allow.json` with a reason.
+- `scripts/release-security-preflight.mjs` remains the release-time check; this one runs on every push.
 
 ## Code style
 
