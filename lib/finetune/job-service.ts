@@ -1,8 +1,9 @@
 import { splitFineTuneSources } from "./dataset-split";
 import crypto from "crypto";
 import { spawn } from "child_process";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from "fs";
 import path from "path";
+import { replaceJsonFileDurably } from "@/features/persistence/durable-json-file";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
 import type {
   AgentFineTuneDataset,
@@ -158,9 +159,9 @@ export function prepareFineTuneDataset(
     writeJsonl(testPath, test);
   }
 
-  writeFineTuneJobTextAtomically(
+  replaceJsonFileDurably(
     path.join(datasetDir, "source-audit.json"),
-    JSON.stringify(split.audit(Boolean(validationDisabledReason)), null, 2) + "\n",
+    split.audit(Boolean(validationDisabledReason)),
   );
 
   return {
@@ -345,13 +346,9 @@ export function stageFineTuneJob(input: { recipeId: string; notes?: string }) {
     minEvalBatchSize: recipe.batchSize,
   });
   const bundle = buildJobBundle(recipe, dataset, target, paths, datasetStats);
-  writeFileSync(paths.configFile, buildMlxLoraConfig(bundle), "utf8");
-  writeFileSync(
-    paths.bundleFile,
-    `${JSON.stringify(bundle, null, 2)}\n`,
-    "utf8",
-  );
-  writeFileSync(
+  writeFineTuneJobTextAtomically(paths.configFile, buildMlxLoraConfig(bundle));
+  replaceJsonFileDurably(paths.bundleFile, bundle);
+  writeFineTuneJobTextAtomically(
     paths.readmeFile,
     buildFineTuneBundleReadme({
       jobId,
@@ -361,7 +358,6 @@ export function stageFineTuneJob(input: { recipeId: string; notes?: string }) {
       paths,
       datasetStats,
     }),
-    "utf8",
   );
 
   writeJobRuntimeState(jobId, {
@@ -467,13 +463,9 @@ export function startFineTuneJob(input: { jobId: string }) {
     minEvalBatchSize: recipe.batchSize,
   });
   const bundle = buildJobBundle(recipe, dataset, target, paths, datasetStats);
-  writeFileSync(paths.configFile, buildMlxLoraConfig(bundle), "utf8");
-  writeFileSync(
-    paths.bundleFile,
-    `${JSON.stringify(bundle, null, 2)}\n`,
-    "utf8",
-  );
-  writeFileSync(
+  writeFineTuneJobTextAtomically(paths.configFile, buildMlxLoraConfig(bundle));
+  replaceJsonFileDurably(paths.bundleFile, bundle);
+  writeFineTuneJobTextAtomically(
     paths.readmeFile,
     buildFineTuneBundleReadme({
       jobId: job.id,
@@ -483,7 +475,6 @@ export function startFineTuneJob(input: { jobId: string }) {
       paths,
       datasetStats,
     }),
-    "utf8",
   );
 
   const now = new Date().toISOString();
