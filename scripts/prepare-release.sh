@@ -2,80 +2,58 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION_FILE="$ROOT_DIR/VERSION"
-RELEASES_DIR="$ROOT_DIR/docs/releases"
-
-if [[ ! -f "$VERSION_FILE" ]]; then
-  echo "VERSION file not found: $VERSION_FILE" >&2
-  exit 1
-fi
-
-VERSION="$(tr -d '[:space:]' < "$VERSION_FILE")"
-if [[ -z "$VERSION" ]]; then
-  echo "VERSION file is empty." >&2
-  exit 1
-fi
-
-DATE_STAMP="$(date +%F)"
-RELEASE_FILE="$RELEASES_DIR/v${VERSION}_${DATE_STAMP}.md"
-GIT_SHA="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo 'unknown')"
-BENCHMARK_SUMMARY="$(node - <<'NODE'
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const file = path.join(os.homedir(), 'Library', 'Application Support', 'local-agent-lab', 'observability', 'benchmark-history.jsonl');
-try {
-  const lines = fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-  const last = JSON.parse(lines[lines.length - 1] || '{}');
-  if (!last || !Array.isArray(last.results)) throw new Error('no benchmark');
-  const workload = last.suiteLabel || last.datasetLabel || last.promptSetLabel || last.prompt || 'latest workload';
-  const summary = last.results
-    .map((result) => `${result.targetLabel}: ${result.okRuns}/${result.runs}`)
-    .join(' · ');
-  process.stdout.write(`${workload} · ${summary}`);
-} catch {
-  process.stdout.write('pending');
+cd "$ROOT_DIR"
+# Only the release metadata belongs here. Personal benchmark history may contain
+# private prompts and can describe a different revision or machine.
+VERSION="$(node - <<'NODE'
+const fs = require("node:fs");
+const version = fs.readFileSync("VERSION", "utf8").trim();
+const state = require("./release-state.json");
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.[1-9]\d*)?$/.test(version)) {
+  console.error("Expected X.Y.Z or X.Y.Z-rc.N in VERSION.");
+  process.exit(1);
 }
+const lock = require("./package-lock.json");
+if ([require("./package.json").version, state.sourceVersion, lock.version, lock.packages?.[""]?.version]
+    .some(value => value !== version)) {
+  console.error("VERSION, package.json, package-lock.json and release-state.json must identify the same source.");
+  process.exit(1);
+}
+process.stdout.write(version);
 NODE
 )"
+mkdir -p docs/releases
+for existing in "docs/releases/v${VERSION}_"*.md; do
+  if [[ -e "$existing" ]]; then
+    echo "Existing release note preserved: $existing"
+    exit 0
+  fi
+done
+DATE_STAMP="$(date +%F)"
+RELEASE_FILE="docs/releases/v${VERSION}_${DATE_STAMP}.md"
+GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+set -o noclobber
+cat > "$RELEASE_FILE" <<EOF_NOTE
+# v${VERSION} · ${DATE_STAMP} · [用户能完成的关键任务]
 
-mkdir -p "$RELEASES_DIR"
+<!-- Draft only. Replace prompts, verify the final commit and remove unused sections before publishing. -->
+[用一句话说明谁值得升级、为何升级。注明源码、候选包或正式版，以及适用平台。]
 
-if [[ -f "$RELEASE_FILE" ]]; then
-  echo "Release note already exists: $RELEASE_FILE"
-  exit 0
-fi
+## 重要变化 / Highlights
 
-cat > "$RELEASE_FILE" <<EOF
-# v${VERSION} · ${DATE_STAMP}
+- **[主要功能]** [入口、能解决的问题和可见结果。]
 
-## Scope
+## 关键修复 / Fixes
 
-- Fill in the scope of this stable node.
+- **[受影响的场景]** [原来的错误、现在的行为，以及旧结果是否需要重测。]
 
-## Included
+## 升级与兼容性 / Upgrade
 
-- UI / workflow updates:
-- Runtime / benchmark updates:
-- Retrieval / grounding updates:
+[升级步骤、数据格式变化、迁移与回退方法。若无需迁移，请明确说明。]
 
-## Verification
+## 验证与限制 / Verification
 
-- Commit: \`${GIT_SHA}\`
-- TypeScript: pending
-- Nav version: \`v${VERSION}\`
-- Agent URL: [http://localhost:3011/agent](http://localhost:3011/agent)
-- Admin URL: [http://localhost:3011/admin](http://localhost:3011/admin)
-- Benchmark summary: ${BENCHMARK_SUMMARY}
-
-## Screenshots
-
-- Agent:
-- Admin:
-
-## Notes
-
-- Add rollback notes, known limits, or follow-up actions here.
-EOF
-
-echo "Created release note: $RELEASE_FILE"
+- 草稿基线 \`${GIT_SHA}\`。发布前核对最终提交、测试结果和可下载文件。
+- [仅列可公开的实测条件和结果。说明仍未验证的设备，附已脱敏的复测步骤或截图。]
+EOF_NOTE
+echo "Created draft: $RELEASE_FILE"

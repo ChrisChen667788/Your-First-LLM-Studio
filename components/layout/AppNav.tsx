@@ -62,8 +62,8 @@ export function AppNav({ version }: { version?: string }) {
             })}
           </div>
           {version ? (
-            <span className="hidden rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 sm:inline-flex">
-              v{version}
+            <span className="hidden whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold tracking-wide text-slate-500 sm:inline-flex">
+              {locale.startsWith("en") ? "Source" : "源码"} v{version}
             </span>
           ) : null}
         </div>
