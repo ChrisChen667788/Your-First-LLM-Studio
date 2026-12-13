@@ -1,6 +1,7 @@
-import { evaluateBenchmarkDatasetOutput } from "@/lib/agent/benchmark-evaluation";
+import { benchmarkModelIdentity } from "./model-identity";
+import { scoreAndRecordBenchmarkSample } from "./score-and-record-sample";
 import { normalizeContextWindow } from "@/lib/agent/metrics";
-import { resolveTargetWithMode } from "@/lib/agent/providers";
+import { resolveEvaluationTarget } from "./evaluation-targets";
 import {
   buildGroupKey,
   clampBenchmarkContextWindowForTarget,
@@ -56,6 +57,8 @@ export type BenchmarkResultGroupInput = {
   mode: BenchmarkResultGroupMode;
   resolvedPlan: BenchmarkPlan;
   contextWindow: number;
+  requestedContextWindow?: number;
+  reuseUnverifiedLegacy?: boolean;
   profileModes: BenchmarkResultGroupMode[];
   profileBatchScope: AgentBenchmarkProfileBatchScope;
   plannedTasks: PlannedSampleTask[];
@@ -92,9 +95,13 @@ export async function runBenchmarkResultGroup(
   assertBenchmarkRunActive(runId);
   input.heartbeat?.(`running-group:${target.id}:${mode.providerProfile}:${mode.thinkingMode}`);
 
-  const resolvedTarget = resolveTargetWithMode(target.id, mode.thinkingMode);
+  const resolvedTarget = resolveEvaluationTarget(target, mode.thinkingMode);
   const effectiveContextWindow = resolveContextWindowForBenchmarkGroup(input);
   const groupKey = buildGroupKey(target.id, mode.providerProfile, mode.thinkingMode);
+  const identity = benchmarkModelIdentity(resolvedTarget, input.requestedContextWindow ?? input.contextWindow, mode.thinkingMode);
+  const recovery = input.resolvedPlan.executionBudget?.recovery;
+  const checkpointRun = recovery?.namespace ?? runId;
+  const checkpointKey = JSON.stringify([groupKey, identity.variantKey, identity.requestedContextWindow, effectiveContextWindow, ...(recovery ? [recovery.fingerprint] : [])]);
   const tasksForGroup = resolveTasksForBenchmarkGroup(input);
 
   startBenchmarkRunGroup(runId, {
@@ -108,8 +115,26 @@ export async function runBenchmarkResultGroup(
 
   const runPlannedSample = async (task: PlannedSampleTask) => {
     assertBenchmarkRunActive(runId);
+    recovery?.checkStorage();
     input.heartbeat?.(`running-sample:${target.id}:${task.workloadId}`);
-    const checkpoint = readBenchmarkSampleCheckpoint(runId, groupKey, task);
+    const candidate = (identity.artifactRevision || identity.quantization)
+      ? readBenchmarkSampleCheckpoint(checkpointRun, checkpointKey, task) : null;
+    let checkpoint = candidate && (!candidate.runtimeEvidence?.actualArtifactRevision || candidate.runtimeEvidence.actualArtifactRevision === identity.artifactRevision)
+      ? candidate : null;
+    if (checkpoint && recovery) {
+      const evidence = checkpoint.runtimeEvidence;
+      if (!recovery.reusable[target.id] || evidence?.runtimeFingerprint !== recovery.reusable[target.id] ||
+          evidence.actualArtifactRevision !== identity.artifactRevision || evidence.actualModel !== identity.requestedModel ||
+          evidence.effectiveContextWindow !== effectiveContextWindow || evidence.effectiveThinkingMode !== mode.thinkingMode ||
+          (identity.adapterDigest ?? null) !== evidence.actualAdapterDigest || (identity.adapterId ?? null) !== evidence.actualAdapterId)
+        checkpoint = null;
+    }
+    if (!checkpoint && input.reuseUnverifiedLegacy) {
+      const legacy = readBenchmarkSampleCheckpoint(runId, groupKey, task);
+      if (legacy?.evaluation?.status === "scored") {
+        checkpoint = { ...legacy, runtimeEvidence: undefined, legacyIdentityUnverified: true };
+      }
+    }
     if (checkpoint) {
       const resumed = { ...checkpoint, resumedFromCheckpoint: true };
       advanceBenchmarkRunSampleProgress(runId, {
@@ -140,7 +165,7 @@ export async function runBenchmarkResultGroup(
         thinkingMode: mode.thinkingMode,
         workloadLabel: task.workloadLabel,
       });
-      persistBenchmarkSampleCheckpoint({ runId, groupKey, task, sample: skipped });
+      persistBenchmarkSampleCheckpoint({ runId: checkpointRun, groupKey: checkpointKey, task, sample: skipped });
       return skipped;
     }
     let sample = await runBenchmarkSample(
@@ -151,6 +176,8 @@ export async function runBenchmarkResultGroup(
       mode.providerProfile,
       {
         ensureGateway: false,
+        singleAttempt: Boolean(input.resolvedPlan.executionBudget),
+        personalOutputBudget: task.personalOutputBudget,
         workloadId: task.workloadId,
         thinkingMode: mode.thinkingMode,
         runId,
@@ -158,7 +185,7 @@ export async function runBenchmarkResultGroup(
       },
     );
 
-    if (target.execution === "local" && isRetryableLocalBenchmarkSampleFailure(sample)) {
+    if (!input.resolvedPlan.executionBudget && target.execution === "local" && target.runtimeOwnership !== "user-managed" && isRetryableLocalBenchmarkSampleFailure(sample)) {
       const restarted = await restartLocalBenchmarkGateway(resolvedTarget.resolvedBaseUrl);
       if (restarted) {
         try {
@@ -171,6 +198,7 @@ export async function runBenchmarkResultGroup(
             mode.providerProfile,
             {
               ensureGateway: false,
+              personalOutputBudget: task.personalOutputBudget,
               workloadId: task.workloadId,
               thinkingMode: mode.thinkingMode,
               runId,
@@ -183,38 +211,12 @@ export async function runBenchmarkResultGroup(
       }
     }
 
-    const evaluation =
-      sample.ok && task.evaluator
-        ? await evaluateBenchmarkDatasetOutput(
-            {
-              id: task.itemId,
-              prompt: task.prompt,
-              evaluator: task.evaluator,
-              expectedAnswerPreview: task.expectedAnswerPreview,
-            },
-            sample.outputText || sample.outputPreview || "",
-          )
-        : null;
-
-    const finalSample = {
-      ...sample,
-      run: task.sampleRun,
-      workloadId: task.workloadId,
-      workloadLabel: task.workloadLabel,
-      itemId: task.itemId,
-      expectedAnswerPreview: task.expectedAnswerPreview,
-      requiredModalities: task.requiredModalities,
-      score: evaluation?.score ?? null,
-      passed: evaluation?.passed ?? null,
-      evaluation: evaluation?.evaluation,
-      warning:
-        sample.warning ||
-        (evaluation && evaluation.passed === false ? evaluation.rationale : undefined),
-    };
+    recovery?.checkStorage();
+    const finalSample = await scoreAndRecordBenchmarkSample(sample, task);
 
     persistBenchmarkSampleCheckpoint({
-      runId,
-      groupKey,
+      runId: checkpointRun,
+      groupKey: checkpointKey,
       task,
       sample: finalSample,
     });
@@ -253,6 +255,7 @@ export async function runBenchmarkResultGroup(
   const result = buildBenchmarkResultFromSamples({
     target,
     resolvedTarget,
+    requestedContextWindow: identity.requestedContextWindow,
     contextWindow: effectiveContextWindow,
     providerProfile: mode.providerProfile,
     thinkingMode: mode.thinkingMode,
@@ -318,7 +321,7 @@ async function runLocalBenchmarkResultGroupSamples(input: {
     const workloadGroup = workloadGroups[groupIndex];
     let consecutiveFatalFailuresInWorkload = 0;
 
-    if (groupIndex > 0 && input.resolvedPlan.benchmarkMode === "suite") {
+    if (groupIndex > 0 && input.target.runtimeOwnership !== "user-managed" && input.resolvedPlan.benchmarkMode === "suite") {
       try {
         await prewarmTarget(input.target.id, input.runId);
       } catch {
@@ -328,6 +331,8 @@ async function runLocalBenchmarkResultGroupSamples(input: {
 
     for (let taskIndex = 0; taskIndex < workloadGroup.tasks.length; taskIndex += 1) {
       assertBenchmarkRunActive(input.runId);
+      const deadline = input.resolvedPlan.executionBudget?.deadlineMs;
+      if (deadline && Date.now() >= deadline) return collected;
       const task = workloadGroup.tasks[taskIndex];
       const sample = await input.runPlannedSample(task);
       collected.push(sample);

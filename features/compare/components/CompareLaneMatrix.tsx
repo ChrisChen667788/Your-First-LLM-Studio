@@ -102,7 +102,7 @@ export function CompareLaneMatrix({
                       {copy.targetMatrixContext}
                     </p>
                     <p className="mt-1 lg:mt-0">{target.recommendedContext}</p>
-                    {target.execution === "local" ? (
+                    {target.execution === "local" && target.runtimeOwnership !== "user-managed" ? (
                       <p className="mt-1 text-[11px] leading-5 text-emerald-200/85">
                         {compareContextValidated}
                       </p>

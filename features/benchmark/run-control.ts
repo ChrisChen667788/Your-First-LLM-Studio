@@ -13,6 +13,8 @@ export class BenchmarkControlError extends Error {
 
 function readRequestedBenchmarkControl(runId: string) {
   const progress = readBenchmarkProgress(runId);
+  if (progress?.status === "stopped") return "stop";
+  if (progress?.status === "abandoned") return "abandon";
   if (!progress?.controlAction) return null;
   return progress.controlAction === "stop-requested" ? "stop" : "abandon";
 }

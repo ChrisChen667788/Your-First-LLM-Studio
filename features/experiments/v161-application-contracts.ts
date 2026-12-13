@@ -96,6 +96,7 @@ export function evaluateV161ApplicationContracts() {
   const evidenceRoute = source("app/api/benchmarks/evidence/route.ts");
   const exportRoute = source("app/api/benchmarks/export/route.ts");
   const benchmarkStudio = source("features/benchmark/BenchmarksStudioShell.tsx");
+  const benchmarkMonitor = source("features/benchmark/use-benchmark-run-monitor.ts");
   const runProgress = source("features/benchmark/run-progress.ts");
   const compareRecipesRoute = source("app/api/compare/recipes/route.ts");
   const compareRecipesClient = source("features/compare/recipe-persistence.ts");
@@ -173,7 +174,7 @@ export function evaluateV161ApplicationContracts() {
     slice(
       "benchmark-studio-progress",
       "Studio progress client",
-      benchmarkStudio.includes("BENCHMARK_PROGRESS_API_PATH") &&
+      benchmarkStudio.includes("useBenchmarkRunMonitor") && benchmarkMonitor.includes("BENCHMARK_PROGRESS_API_PATH") &&
         !benchmarkStudio.includes("/api/admin/benchmark/progress"),
       "Benchmark Studio polls the canonical progress route.",
     ),

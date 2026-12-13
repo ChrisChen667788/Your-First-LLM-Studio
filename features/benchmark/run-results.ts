@@ -1,3 +1,4 @@
+import { sameBenchmarkVariant } from "./model-identity";
 import { percentile } from "@/lib/agent/metrics";
 import { readBenchmarkLogs } from "@/lib/agent/log-store";
 import type {
@@ -42,7 +43,7 @@ export function computeComparisonsToLast(
       .filter((entry) => matchesBenchmarkWorkload(entry, workload))
       .flatMap((entry) =>
         entry.results
-          .filter((candidate) => candidate.targetId === result.targetId)
+          .filter((candidate) => candidate.targetId === result.targetId && sameBenchmarkVariant(result, candidate))
           .filter((candidate) => entry.contextWindow === contextWindow)
           .filter(
             (candidate) =>

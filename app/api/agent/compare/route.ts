@@ -1,3 +1,7 @@
+import { runCompare } from "@/features/compare/application";
+
 export const runtime = "nodejs";
 
-export { POST } from "@/features/compare/application";
+export function POST(request: Request) {
+  return runCompare(request, "agent-embedded");
+}

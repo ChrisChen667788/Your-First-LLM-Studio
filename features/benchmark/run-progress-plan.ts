@@ -36,6 +36,7 @@ export function buildBenchmarkRunProgressPlan({
   localTargets,
   remoteTargets,
   requestedProviderProfile,
+  requestedThinkingMode = "standard",
   profileModes,
   profileBatchScope,
   plannedTasks,
@@ -45,6 +46,7 @@ export function buildBenchmarkRunProgressPlan({
   localTargets: AgentTarget[];
   remoteTargets: AgentTarget[];
   requestedProviderProfile: AgentProviderProfile;
+  requestedThinkingMode?: AgentThinkingMode;
   profileModes: BenchmarkModeProfile[];
   profileBatchScope: AgentBenchmarkProfileBatchScope;
   plannedTasks: PlannedSampleTask[];
@@ -63,10 +65,10 @@ export function buildBenchmarkRunProgressPlan({
       (profileModes.length > 1 ? remoteComparisonTasks.length : plannedTasks.length);
   const plannedGroups = [
     ...localTargets.map((target) => ({
-      key: buildGroupKey(target.id, requestedProviderProfile, "standard"),
+      key: buildGroupKey(target.id, requestedProviderProfile, requestedThinkingMode),
       targetLabel: target.label,
       providerProfile: requestedProviderProfile,
-      thinkingMode: "standard" as AgentThinkingMode,
+      thinkingMode: requestedThinkingMode,
       execution: target.execution as AgentExecution,
       sampleCount: plannedTasks.length,
     })),

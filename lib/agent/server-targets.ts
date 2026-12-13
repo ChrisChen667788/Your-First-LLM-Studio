@@ -1,3 +1,5 @@
+import { parseProviderJson, requestProviderText } from "./provider-response";
+import { modelReferenceDigest } from "./model-reference";
 import { basename } from "path";
 import { agentTargets as builtinAgentTargets } from "@/lib/agent/catalog";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
@@ -14,29 +16,21 @@ type LocalGatewayModelRecord = {
   id?: string;
   repo?: string;
   repo_id?: string;
+  artifact_revision?: string;
+  quantization?: string;
   source_path?: string;
   source_kind?: string;
   discovery_root?: string;
   adapter_path?: string;
+  adapter_digest?: string;
+  runtime_fingerprint?: string;
   adapter_name?: string;
   adapter_job_id?: string;
   base_alias?: string;
 };
 
 const BUILTIN_TARGET_IDS = new Set(builtinAgentTargets.map((target) => target.id));
-const BUILTIN_TARGET_FINGERPRINTS = new Set(builtinAgentTargets.map((target) => normalizeAliasFingerprint(target.id)));
-
-function normalizeAliasFingerprint(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
-}
-
-function normalizeAlias(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
+const BUILTIN_REMOTE_IDS = new Set(builtinAgentTargets.filter((target) => target.execution === "remote").map((target) => target.id));
 
 function toEnvKey(value: string) {
   return value
@@ -84,13 +78,15 @@ function inferParameterScale(alias: string, modelDescriptor?: string) {
 }
 
 function inferQuantizationLabel(alias: string, modelDescriptor?: string) {
-  const source = `${alias} ${modelDescriptor || ""}`.toLowerCase();
+  const source = `${modelDescriptor || ""} ${alias}`.toLowerCase();
+  const gguf = source.match(/(?:^|[^a-z0-9])(i?q[1-8](?:_[a-z0-9]+)*)(?=$|[^a-z0-9])/i);
+  if (gguf) return gguf[1].toUpperCase();
   const parts: string[] = [];
   const bitMatch = source.match(/(\d+)\s*bit|\b(\d+)bit\b/);
   const bitValue = bitMatch?.[1] || bitMatch?.[2];
   if (bitValue) parts.push(`${bitValue}-bit`);
   if (/\bqat\b/.test(source)) parts.push("QAT");
-  if (/\bmlx\b/.test(source) && !parts.length) parts.push("MLX");
+
   return parts.length ? parts.join(" · ") : undefined;
 }
 
@@ -125,6 +121,7 @@ function inferMemoryProfile(alias: string, modelDescriptor?: string) {
 }
 
 function normalizeSourceKind(value?: string): AgentTarget["sourceKind"] | undefined {
+  if (value === "configured-local-path") return "configured";
   if (
     value === "configured" ||
     value === "huggingface-cache" ||
@@ -219,6 +216,7 @@ function enrichStoredDiscoveredTarget(target: AgentTarget): AgentTarget {
     sourceRepoId || (sourcePath ? basename(sourcePath) : undefined) || target.modelDefault || target.id;
   return {
     ...target,
+    ...(target.id.startsWith("user-endpoint-") && { id: `gateway-${encodeURIComponent(target.id)}` }),
     recommendedContextWindow:
       typeof target.recommendedContextWindow === "number"
         ? target.recommendedContextWindow
@@ -244,10 +242,11 @@ function enrichStoredDiscoveredTarget(target: AgentTarget): AgentTarget {
 
 function buildDiscoveredLocalTarget(entry: LocalGatewayModelRecord): AgentTarget {
   const alias = entry.id!.trim();
-  const normalizedAlias = alias.trim().toLowerCase();
-  const targetId = normalizedAlias.startsWith("local-") ? normalizedAlias : normalizeAlias(normalizedAlias);
+  // Keep familiar local IDs while preserving punctuation, case and Unicode on the wire.
+  const plainId = /^[a-z0-9][a-z0-9._-]*$/.test(alias) && !alias.startsWith("gateway-") && !alias.startsWith("user-endpoint-") && !BUILTIN_REMOTE_IDS.has(alias);
+  const targetId = plainId ? alias : `gateway-${encodeURIComponent(alias)}`;
   const envKeyBase = toEnvKey(targetId);
-  const modelDescriptor = entry.repo_id || (looksLikeFilesystemPath(entry.repo) ? basename(entry.repo!) : entry.repo) || targetId;
+  const modelDescriptor = entry.repo_id || (entry.source_path ? basename(entry.source_path) : undefined) || (looksLikeFilesystemPath(entry.repo) ? basename(entry.repo!) : entry.repo) || alias;
   const sourceKind = normalizeSourceKind(entry.source_kind);
   const sourceLabel = inferSourceLabel(sourceKind);
   return {
@@ -264,7 +263,7 @@ function buildDiscoveredLocalTarget(entry: LocalGatewayModelRecord): AgentTarget
         ? "Fine-tune adapter mounted on the local MLX gateway. It can be used anywhere the current local targets already work: chat, compare, runtime ops, and benchmark runs."
         : "Auto-discovered local model from the MLX gateway registry. It can be used anywhere the current local targets already work: chat, compare, runtime ops, and benchmark runs.",
     modelEnv: `LOCAL_${envKeyBase}_MODEL`,
-    modelDefault: targetId,
+    modelDefault: alias,
     baseUrlEnv: "LOCAL_AGENT_BASE_URL",
     baseUrlDefault: LOCAL_GATEWAY_BASE_URL,
     supportsTools: true,
@@ -272,7 +271,12 @@ function buildDiscoveredLocalTarget(entry: LocalGatewayModelRecord): AgentTarget
     recommendedContextWindow: inferRecommendedContextWindow(targetId, modelDescriptor),
     memoryProfile: inferMemoryProfile(targetId, modelDescriptor),
     parameterScale: inferParameterScale(targetId, modelDescriptor),
-    quantizationLabel: inferQuantizationLabel(targetId, modelDescriptor),
+    artifactRevision: entry.artifact_revision || (entry.repo ? modelReferenceDigest(entry.repo) : undefined),
+    adapterId: entry.adapter_job_id,
+    adapterDigest: entry.adapter_digest || undefined,
+    runtimeFingerprint: entry.runtime_fingerprint,
+    adapterPath: entry.adapter_path,
+    quantizationLabel: entry.quantization || inferQuantizationLabel(alias, [entry.source_path && basename(entry.source_path), modelDescriptor].filter(Boolean).join(" ")),
     sourceKind,
     sourceLabel,
     sourcePath: entry.source_path,
@@ -289,13 +293,16 @@ function buildDiscoveredLocalTarget(entry: LocalGatewayModelRecord): AgentTarget
   };
 }
 
-function readDiscoveredLocalTargets() {
-  const parsed = readJsonFileDurably(
+function readDiscoveredRegistry() {
+  return readJsonFileDurably(
     DISCOVERED_LOCAL_TARGETS_FILE,
     () => [] as AgentTarget[],
     (value): value is AgentTarget[] => Array.isArray(value),
   );
-  return parsed.filter((target): target is AgentTarget => {
+}
+
+function readDiscoveredLocalTargets() {
+  return readDiscoveredRegistry().filter((target): target is AgentTarget => {
       return Boolean(
         target &&
           typeof target === "object" &&
@@ -303,9 +310,6 @@ function readDiscoveredLocalTargets() {
           typeof (target as AgentTarget).label === "string" &&
           (target as AgentTarget).execution === "local"
       );
-    }).filter((target) => {
-      if (BUILTIN_TARGET_IDS.has(target.id)) return false;
-      return !BUILTIN_TARGET_FINGERPRINTS.has(normalizeAliasFingerprint(target.id));
     }).map((target) => enrichStoredDiscoveredTarget(target));
 }
 
@@ -343,43 +347,56 @@ export function removeDiscoveredLocalTarget(targetId: string) {
 }
 
 export function listServerAgentTargets() {
-  const discovered = readDiscoveredLocalTargets().filter((target) => !BUILTIN_TARGET_IDS.has(target.id));
-  return [...builtinAgentTargets, ...discovered];
+  const discovered = readDiscoveredLocalTargets();
+  const byId = new Map(discovered.map((target) => [target.id, target]));
+  const configured = builtinAgentTargets.map((target) => {
+    const live = byId.get(target.id);
+    if (!live || target.execution !== "local") return target;
+    return {
+      ...target, sourcePath: live.sourcePath, sourceRepoId: live.sourceRepoId,
+      sourceKind: live.sourceKind, runtimeFingerprint: live.runtimeFingerprint, artifactRevision: live.artifactRevision,
+      quantizationLabel: live.quantizationLabel, adapterId: live.adapterId, adapterDigest: live.adapterDigest, adapterPath: live.adapterPath,
+    };
+  });
+  return [...configured, ...discovered.filter((target) => !BUILTIN_TARGET_IDS.has(target.id))];
 }
 
 export function getServerAgentTarget(targetId: string) {
   return listServerAgentTargets().find((target) => target.id === targetId);
 }
 
-export async function syncDiscoveredLocalTargetsFromGateway() {
+// Parallel model pickers share a scan. A later explicit refresh always probes the gateway.
+let pendingScan: Promise<AgentTarget[]> | undefined;
+
+export function syncDiscoveredLocalTargetsFromGateway() {
+  if (!pendingScan) {
+    pendingScan = scanGatewayTargets().finally(() => { pendingScan = undefined; });
+  }
+  return pendingScan;
+}
+
+async function scanGatewayTargets() {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1500);
-    const response = await fetch(`${LOCAL_GATEWAY_BASE_URL.replace(/\/v1$/, "")}/v1/models`, {
+    const { response, text } = await requestProviderText(`${LOCAL_GATEWAY_BASE_URL.replace(/\/v1$/, "")}/v1/models`, {
       cache: "no-store",
-      signal: controller.signal
-    }).finally(() => clearTimeout(timer));
-    if (!response.ok) {
+    }, { timeoutMs: 1500 });
+    if (!response.ok) return listServerAgentTargets();
+    const models = parseProviderJson(text).data;
+    if (!Array.isArray(models) || !models.every(entry => typeof entry?.id === "string" && entry.id.trim())) {
       return listServerAgentTargets();
     }
-    const payload = (await response.json()) as { data?: LocalGatewayModelRecord[] };
-    const models = Array.isArray(payload.data) ? payload.data : [];
-    const discoveredTargets = models
-      .filter((entry) => typeof entry.id === "string" && entry.id.trim())
-      .filter((entry) => !BUILTIN_TARGET_IDS.has(entry.id!.trim().toLowerCase()))
-      .map((entry) => buildDiscoveredLocalTarget(entry))
-      .filter((target) => !BUILTIN_TARGET_IDS.has(target.id));
-    updateDiscoveredLocalTargets((current) => {
-      const gatewayIds = new Set(discoveredTargets.map((target) => target.id));
-      const preserved = current.filter(
-        (target) =>
-          (target as AgentTarget & { sourceKind?: string }).sourceKind === "adapter-runtime" &&
-          !gatewayIds.has(target.id),
-      );
-      return [...discoveredTargets, ...preserved];
-    });
+    const discovered = models.map(buildDiscoveredLocalTarget);
+    const ids = new Set(discovered.map(target => target.id));
+    if (ids.size !== discovered.length) return listServerAgentTargets();
+    const merge = (current: AgentTarget[]) => [
+      ...discovered, ...current.filter(target => target?.sourceKind === "adapter-runtime" && !ids.has(target.id)),
+    ];
+    const current = readDiscoveredRegistry();
+    if (JSON.stringify(current) !== JSON.stringify(merge(current))) {
+      updateDiscoveredLocalTargets(merge);
+    }
   } catch {
-    // keep the last successful registry on disk
+    // A failed or incomplete scan leaves the last usable catalog available.
   }
   return listServerAgentTargets();
 }

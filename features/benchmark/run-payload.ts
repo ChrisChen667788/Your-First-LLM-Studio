@@ -1,3 +1,4 @@
+import { isSkippedBenchmarkSample } from "@/lib/agent/metrics";
 import { computeComparisonsToLast } from "@/features/benchmark/run-results";
 import type { BenchmarkPlan } from "@/features/benchmark/run-plan";
 import type {
@@ -50,16 +51,23 @@ export function buildBenchmarkRunPayload(
   inputResults: AgentBenchmarkResult[] = context.results,
 ): AgentBenchmarkResponse {
   const anySuccessfulSample = inputResults.some((result) => result.okRuns > 0);
+  const deadline = context.plan.executionBudget?.deadlineMs;
+  const budgetExpiredBeforeFirstSample = deadline !== undefined && Date.now() >= deadline &&
+    !inputResults.some(result => result.samples.length > 0);
   const allSamplesSkipped =
     inputResults.length > 0 &&
     inputResults.every(
       (result) => result.runs > 0 && result.skippedRuns === result.runs,
     );
   return {
-    ok: anySuccessfulSample || allSamplesSkipped,
-    warning: allSamplesSkipped
+    ok: anySuccessfulSample || allSamplesSkipped || budgetExpiredBeforeFirstSample,
+    warning: budgetExpiredBeforeFirstSample
+      ? "已到机时上限，尚未派发样本。未运行的题目保留为未测。"
+      : allSamplesSkipped
       ? "Benchmark completed with skips because none of the selected targets support every required task modality."
-      : undefined,
+      : !anySuccessfulSample
+        ? inputResults.flatMap((result) => result.samples).find((sample) => sample.warning && !isSkippedBenchmarkSample(sample))?.warning
+        : undefined,
     generatedAt: new Date().toISOString(),
     benchmarkMode: context.plan.benchmarkMode,
     prompt: context.plan.prompt,
@@ -67,6 +75,8 @@ export function buildBenchmarkRunPayload(
     promptSetId: context.plan.promptSetId,
     promptSetLabel: context.plan.promptSetLabel,
     promptSetPromptCount: context.plan.promptSetPromptCount,
+    fiveQuestionSnapshot: context.plan.fiveQuestionSnapshot,
+    personalCaseSnapshot: context.plan.personalCaseSnapshot,
     datasetId: context.plan.datasetId,
     datasetLabel: context.plan.datasetLabel,
     datasetSourceLabel: context.plan.datasetSourceLabel,

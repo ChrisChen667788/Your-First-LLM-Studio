@@ -1,4 +1,4 @@
-import type { BenchmarkRequestBody } from "@/features/benchmark/run-plan";
+import type { BenchmarkPlan, BenchmarkRequestBody } from "@/features/benchmark/run-plan";
 import {
   runLocalBenchmarkResultGroups,
   runRemoteBenchmarkResultGroups,
@@ -39,8 +39,11 @@ async function executeBenchmarkResultGroups({
       runId: requestContext.runId,
       localTargets: requestContext.localTargets,
       requestedProviderProfile: requestContext.requestedProviderProfile,
+      requestedThinkingMode: requestContext.requestedThinkingMode,
+      reuseUnverifiedLegacy: requestContext.reuseUnverifiedLegacy,
       resolvedPlan: requestContext.resolvedPlan,
       contextWindow: requestContext.contextWindow,
+      requestedContextWindow: requestContext.requestedContextWindow,
       profileModes: requestContext.profileModes,
       profileBatchScope: requestContext.profileBatchScope,
       plannedTasks: requestContext.plannedTasks,
@@ -54,6 +57,7 @@ async function executeBenchmarkResultGroups({
       remoteTargets: requestContext.remoteTargets,
       resolvedPlan: requestContext.resolvedPlan,
       contextWindow: requestContext.contextWindow,
+      requestedContextWindow: requestContext.requestedContextWindow,
       profileModes: requestContext.profileModes,
       profileBatchScope: requestContext.profileBatchScope,
       plannedTasks: requestContext.plannedTasks,
@@ -67,7 +71,9 @@ async function executeBenchmarkResultGroups({
 export async function executeBenchmarkRunRequest({
   body,
   lifecycle,
+  executionBudget,
 }: {
+  executionBudget?: BenchmarkPlan["executionBudget"];
   body: BenchmarkRequestBody;
   lifecycle: BenchmarkRunLifecycleRuntime;
 }): Promise<BenchmarkRunExecutionOutcome> {
@@ -80,6 +86,7 @@ export async function executeBenchmarkRunRequest({
     return buildBenchmarkRunValidationErrorOutcome(requestContext.error);
   }
 
+  requestContext.resolvedPlan.executionBudget = executionBudget;
   return withTelemetrySpan(
     "benchmark.run",
     {
@@ -123,8 +130,9 @@ export async function executeBenchmarkRunRequest({
         });
         advanceRuntimeRecoveryCheckpoint({
           checkpointId: resumed.id,
-          state: "completed",
-          reason: "Benchmark result groups completed and passed completion policy.",
+          state: payload.ok ? "completed" : "failed",
+          reason: payload.ok ? "Benchmark result groups completed and passed completion policy."
+            : payload.warning || "No benchmark samples completed successfully.",
         });
         return buildBenchmarkRunSuccessOutcome(payload);
       } catch (error) {

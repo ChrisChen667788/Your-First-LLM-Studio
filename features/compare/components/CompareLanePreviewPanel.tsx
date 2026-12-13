@@ -85,7 +85,7 @@ export function CompareLanePreviewPanel({
             compareRecoveryConfirmTargetId === target.id;
           const recoveryCoolingDown =
             (compareRecoveryCooldownByTargetId[target.id] || 0) > Date.now();
-          const runtimeSummary = runtime?.phaseDetail || runtime?.phase || "—";
+          const runtimeSummary = target.runtimeOwnership === "user-managed" ? (locale.startsWith("en") ? "User-managed" : "用户自管") : runtime?.phaseDetail || runtime?.phase || "—";
           const compareSummary =
             compareProgress?.detail ||
             compareProgress?.phase ||
@@ -119,7 +119,7 @@ export function CompareLanePreviewPanel({
                   <p className="mt-1 line-clamp-1 text-xs text-slate-500">
                     {target.providerLabel} · {target.recommendedContext}
                   </p>
-                  {target.execution === "local" ? (
+                  {target.execution === "local" && target.runtimeOwnership !== "user-managed" ? (
                     <p className="mt-1 line-clamp-1 text-[11px] text-emerald-200/80">
                       {compareContextValidated}
                     </p>
@@ -167,7 +167,7 @@ export function CompareLanePreviewPanel({
                         {compareTimeline.length}
                       </span>
                     </span>
-                    {target.execution === "local" ? (
+                    {target.execution === "local" && target.runtimeOwnership !== "user-managed" ? (
                       <button
                         type="button"
                         onClick={(event) => {
@@ -195,7 +195,7 @@ export function CompareLanePreviewPanel({
                       </button>
                     ) : (
                       <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-slate-400">
-                        {locale.startsWith("en")
+                        {target.runtimeOwnership === "user-managed" ? (locale.startsWith("en") ? "User-managed service" : "用户自管服务") : locale.startsWith("en")
                           ? "Provider retry policy"
                           : "远端重试策略"}
                       </span>

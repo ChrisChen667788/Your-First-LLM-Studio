@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { BENCHMARK_RUN_API_PATH } from "@/features/benchmark/contracts";
+import { getCompareWorkbenchCopy } from "@/features/compare/workbench-copy";
 import {
   prependDurableReceipt,
   readDurableReceipts,
@@ -96,7 +98,6 @@ export function evaluateV16FeatureOwnership() {
   const compareProgressApplication = source("features/compare/progress-application.ts");
   const legacyProgressRoute = source("app/api/agent/compare/progress/route.ts");
   const compareRoute = source("features/compare/CompareRouteWorkbench.tsx");
-  const compareWorkbench = source("features/compare/CompareWorkbench.tsx");
   const architectureBudget = source("architecture-budgets.json");
   const benchmarkRoute = source("app/api/benchmarks/route.ts");
 
@@ -185,8 +186,9 @@ export function evaluateV16FeatureOwnership() {
     slice(
       "compare-copy-contract",
       "Compare product copy contract",
-      compareWorkbench.includes("/api/benchmarks") &&
-        !compareWorkbench.includes("/api/admin/benchmark"),
+      ["en", "zh"].every((locale) =>
+        getCompareWorkbenchCopy(locale).benchmarkPromptPreviewHint.includes(BENCHMARK_RUN_API_PATH),
+      ),
       "Compare UI describes the canonical product endpoint.",
     ),
     slice(

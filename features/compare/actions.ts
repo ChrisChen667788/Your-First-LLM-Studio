@@ -11,7 +11,7 @@ import type {
 } from "@/lib/agent/types";
 import type { ExperimentSourceContext } from "@/features/experiments/contracts";
 import { BENCHMARK_RUN_API_PATH } from "@/features/benchmark/contracts";
-import { COMPARE_PROGRESS_API_PATH } from "./contracts";
+import { COMPARE_PROGRESS_API_PATH, COMPARE_RUN_API_PATH } from "./contracts";
 
 export type ExperimentAwareCompareRequest = AgentCompareRequest & {
   experimentContext?: ExperimentSourceContext;
@@ -46,7 +46,7 @@ export type CompareBenchmarkHandoffRequest = {
 export async function runCompareRequest(
   input: ExperimentAwareCompareRequest,
 ): Promise<AgentCompareResponse> {
-  const response = await fetch("/api/agent/compare", {
+  const response = await fetch(COMPARE_RUN_API_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),

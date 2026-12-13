@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listServerAgentTargets, syncDiscoveredLocalTargetsFromGateway } from "@/lib/agent/server-targets";
+import { listEvaluationTargets } from "@/features/benchmark/evaluation-targets";
 import { runRemoteConnectionCheck } from "@/lib/agent/connection-check";
 import { clearProviderEnvCache } from "@/lib/agent/providers";
 import { getLocalGatewaySupervisorInfo } from "@/lib/agent/local-gateway";
@@ -35,18 +36,19 @@ function decorateTargetsWithLoadGuardrails(targets: AgentTarget[]) {
   });
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
+  const evaluation = request && new URL(request.url).searchParams.get("scope") === "evaluation";
   try {
     const targets = await syncDiscoveredLocalTargetsFromGateway();
     return NextResponse.json({
       ok: true,
-      targets: decorateTargetsWithLoadGuardrails(targets)
+      targets: evaluation ? listEvaluationTargets(targets) : decorateTargetsWithLoadGuardrails(targets)
     });
   } catch (error) {
     return NextResponse.json({
       ok: false,
       error: error instanceof Error ? error.message : "Failed to load agent targets.",
-      targets: decorateTargetsWithLoadGuardrails(listServerAgentTargets())
+      targets: evaluation ? listEvaluationTargets() : decorateTargetsWithLoadGuardrails(listServerAgentTargets())
     });
   }
 }

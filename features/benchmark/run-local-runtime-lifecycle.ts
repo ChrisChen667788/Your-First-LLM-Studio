@@ -4,7 +4,7 @@ import {
   releaseLocalBenchmarkRuntime,
   setLocalBenchmarkPrewarmState,
 } from "@/features/benchmark/run-local-prewarm";
-import type { AgentTarget } from "@/lib/agent/types";
+import type { AgentTarget, BenchmarkLoadEvidence } from "@/lib/agent/types";
 
 export async function prepareLocalBenchmarkRuntime({
   runId,
@@ -13,7 +13,9 @@ export async function prepareLocalBenchmarkRuntime({
   runId: string;
   target: AgentTarget;
 }) {
+  if (target.runtimeOwnership === "user-managed") return { benchmarkBaseUrl: null };
   const benchmarkBaseUrl = resolveTargetWithMode(target.id, "standard").resolvedBaseUrl;
+  const startedAt = Date.now();
   setLocalBenchmarkPrewarmState(runId, {
     targetId: target.id,
     targetLabel: target.label,
@@ -23,9 +25,14 @@ export async function prepareLocalBenchmarkRuntime({
     startedAt: new Date().toISOString(),
     elapsedMs: 0,
   });
-  await releaseLocalBenchmarkRuntime(benchmarkBaseUrl);
-  await prewarmTarget(target.id, runId);
-  return { benchmarkBaseUrl };
+  const released = await releaseLocalBenchmarkRuntime(benchmarkBaseUrl);
+  const loadMs = await prewarmTarget(target.id, runId);
+  const loadEvidence: BenchmarkLoadEvidence = {
+    state: released ? "cold" : "unknown",
+    coldLoadMs: released ? loadMs : null,
+    preparationMs: Date.now() - startedAt,
+  };
+  return { benchmarkBaseUrl, loadEvidence };
 }
 
 export async function releasePreparedLocalBenchmarkRuntime({
@@ -33,8 +40,9 @@ export async function releasePreparedLocalBenchmarkRuntime({
   benchmarkBaseUrl,
 }: {
   runId: string;
-  benchmarkBaseUrl: string;
+  benchmarkBaseUrl: string | null;
 }) {
+  if (benchmarkBaseUrl === null) return;
   setLocalBenchmarkPrewarmState(runId, null);
   await releaseLocalBenchmarkRuntime(benchmarkBaseUrl);
 }

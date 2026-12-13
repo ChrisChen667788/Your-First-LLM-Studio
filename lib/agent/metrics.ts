@@ -1,3 +1,5 @@
+import type { AgentBenchmarkSample } from "./types";
+
 export function normalizeContextWindow(value: unknown, fallback = 8192) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return fallback;
@@ -74,4 +76,15 @@ export function percentile(
   const upper = filtered[upperIndex];
   const interpolated = lower + (upper - lower) * (index - lowerIndex);
   return Number(interpolated.toFixed(2));
+}
+
+export function isSkippedBenchmarkSample(sample: Pick<AgentBenchmarkSample, "ok" | "skipped" | "latencyMs" | "warning">) {
+  if (sample.ok) return false;
+  if (sample.skipped !== undefined) return sample.skipped;
+  return sample.latencyMs === 0 && ((sample.warning || "").toLowerCase().includes("skipped") ||
+    sample.warning === "Local benchmark group stopped early after repeated fatal local runtime failures.");
+}
+
+export function isInferenceOutOfMemory(warning?: string) {
+  return /\bout[ _-]?of[ _-]?(?:device[ _-])?memory\b|\bVK_ERROR_OUT_OF_(?:DEVICE|HOST)_MEMORY\b|\bOOM\b|\bMemoryError\b|\bENOMEM\b|insufficient (?:device |system |GPU )?memory|cannot allocate memory|内存不足|显存不足/i.test(warning || "");
 }

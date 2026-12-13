@@ -1,6 +1,16 @@
+import type { BenchmarkEvaluationResult } from "@/lib/agent/benchmark-evaluation";
+import type { AgentBenchmarkResponse, AgentBenchmarkResult, AgentBenchmarkSample, BenchmarkPersonalCase, BenchmarkQuestionSnapshot } from "@/lib/agent/types";
+
+export const BENCHMARK_DEFAULT_SYSTEM_PROMPT = "Reply directly and keep the answer concise.";
+export const PERSONAL_LOCAL_OUTPUT_LIMIT = 16384;
+export const STANDARD_OUTPUT_LIMIT = 1024;
+
 export const BENCHMARK_CONTRACT_VERSION = "benchmark.contract.v1" as const;
 export const BENCHMARK_RELEASE_EVIDENCE_SUMMARY_VERSION = "benchmark.release-evidence-summary.v1" as const;
+export const BENCHMARK_ENDPOINTS_API_PATH = "/api/benchmarks/endpoints" as const;
 export const BENCHMARK_RUN_API_PATH = "/api/benchmarks" as const;
+export const BENCHMARK_RESCUE_PATH = "/benchmarks/rescue" as const;
+export const BENCHMARK_HISTORY_API_PATH = "/api/benchmarks/history" as const;
 export const BENCHMARK_BASELINE_API_PATH = "/api/benchmarks/baseline" as const;
 export const BENCHMARK_PROGRESS_API_PATH = "/api/benchmarks/progress" as const;
 export const BENCHMARK_PROMPT_SETS_API_PATH = "/api/benchmarks/prompt-sets" as const;
@@ -20,7 +30,6 @@ export type BenchmarkReleaseEvidenceSummaryVersion =
 export type BenchmarkRouteOwner = {
   route: string;
   owner: "features/benchmark";
-  adminOnly?: boolean;
 };
 
 export const BENCHMARK_ROUTE_OWNERS: BenchmarkRouteOwner[] = [
@@ -28,11 +37,7 @@ export const BENCHMARK_ROUTE_OWNERS: BenchmarkRouteOwner[] = [
     route: "/benchmarks",
     owner: "features/benchmark",
   },
-  {
-    route: "/admin",
-    owner: "features/benchmark",
-    adminOnly: true,
-  },
+  { route: BENCHMARK_RESCUE_PATH, owner: "features/benchmark" },
 ];
 
 export type BenchmarkWorkflowStep =
@@ -47,7 +52,10 @@ export type BenchmarkWorkflowContract = {
   route: "/benchmarks";
   owner: "features/benchmark";
   steps: BenchmarkWorkflowStep[];
-  adminMirror: "/admin";
+  adminGovernanceSurface: "/admin";
+  adminGovernanceScope: Array<
+    "run-health" | "regression-history" | "release-evidence" | "coverage-governance"
+  >;
 };
 
 export const BENCHMARK_WORKFLOW_CONTRACT: BenchmarkWorkflowContract = {
@@ -61,7 +69,13 @@ export const BENCHMARK_WORKFLOW_CONTRACT: BenchmarkWorkflowContract = {
     "baseline-review",
     "release-evidence",
   ],
-  adminMirror: "/admin",
+  adminGovernanceSurface: "/admin",
+  adminGovernanceScope: [
+    "run-health",
+    "regression-history",
+    "release-evidence",
+    "coverage-governance",
+  ],
 };
 
 export type BenchmarkReleaseEvidenceSummaryTotals = {
@@ -129,4 +143,50 @@ export type BenchmarkReleaseEvidenceSummary = {
   groups: BenchmarkReleaseEvidenceGroup[];
   entries: BenchmarkReleaseEvidenceSummaryEntry[];
   releaseNoteDraft: string[];
+};
+
+export type BenchmarkHistoryRun = Pick<
+  AgentBenchmarkResponse,
+  "runId" | "generatedAt" | "prompt" | "benchmarkMode" | "promptSetId" | "promptSetLabel" |
+  "datasetLabel" | "suiteLabel" | "contextWindow" | "runs" | "providerProfile" | "thinkingMode"
+> & {
+  id: string;
+  hasFiveQuestionReview?: boolean;
+  personalQuestionCount?: number;
+  results: Array<Pick<AgentBenchmarkResult,
+    "targetId" | "targetLabel" | "execution" | "providerProfile" | "thinkingMode" | "modelIdentity" |
+    "passRate" | "runs" | "okRuns"
+  > & {
+    avgFirstTokenLatencyMs: number | null;
+    avgLatencyMs: number | null;
+    avgTokenThroughputTps: number | null;
+    ruleVerdicts?: { passed: number; judged: number };
+  }>;
+};
+
+export type BenchmarkHistoryListPage = {
+  benchmarkHistory: BenchmarkHistoryRun[];
+  nextCursor?: string;
+};
+
+export type BenchmarkHistoryResponse = BenchmarkHistoryListPage & {
+  generatedAt: string;
+  benchmarkReleaseEvidenceSummary: BenchmarkReleaseEvidenceSummary | null;
+};
+
+export type BenchmarkAnswerPage = {
+  ruleSetId?: string;
+  originalFailureCount?: number;
+  questionNumbers?: number[];
+  offset: number;
+  total: number;
+  runs: number;
+  questions: Array<BenchmarkQuestionSnapshot & Partial<BenchmarkPersonalCase> & {
+    sourceGroup?: { number: number; label: string };
+  }>;
+  results: Array<Pick<AgentBenchmarkResult,
+    "targetId" | "targetLabel" | "resolvedModel" | "providerProfile" | "thinkingMode" | "modelIdentity"
+  > & { samples: Array<Pick<AgentBenchmarkSample,
+    "itemId" | "run" | "ok" | "runtimeEvidence" | "outputText" | "outputPreview" | "warning" | "evaluation" | "finishReason" | "outputBudgetTokens" | "outputTruncated" | "score" | "passed" | "firstVisibleTokenLatencyMs" | "skipped"
+  > & { firstTokenLatencyMs?: number | null; rescore?: BenchmarkEvaluationResult }> }>;
 };

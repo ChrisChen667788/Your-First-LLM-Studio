@@ -415,7 +415,7 @@ export function useCompareActions({
         return;
       }
       const target = agentTargets.find((entry) => entry.id === targetId);
-      if (!target || target.execution !== "local") {
+      if (!target || target.execution !== "local" || target.runtimeOwnership === "user-managed") {
         setCompareError(
           locale.startsWith("en") ? "Manual recovery is available only for local lanes." : "手动恢复仅支持本地 lane。"
         );

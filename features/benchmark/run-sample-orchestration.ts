@@ -1,3 +1,4 @@
+import { isBenchmarkOutOfMemory } from "./upgrade-performance";
 import { runLocalBenchmarkSample } from "@/features/benchmark/local-sample-runner";
 import { runRemoteBenchmarkSample } from "@/features/benchmark/remote-sample-runner";
 import type {
@@ -9,7 +10,9 @@ import type {
 } from "@/lib/agent/types";
 
 export type BenchmarkSampleRunnerOptions = {
+  singleAttempt?: boolean;
   ensureGateway?: boolean;
+  personalOutputBudget?: boolean;
   workloadId?: string;
   thinkingMode?: AgentThinkingMode;
   runId?: string;
@@ -30,7 +33,7 @@ export function runBenchmarkSample(
 }
 
 export function isRetryableLocalBenchmarkSampleFailure(sample: AgentBenchmarkSample) {
-  if (sample.ok) return false;
+  if (sample.ok || isBenchmarkOutOfMemory(sample.warning)) return false;
   const warning = (sample.warning || "").toLowerCase();
   return (
     warning.includes("fetch failed") ||
@@ -44,6 +47,7 @@ export function isRetryableLocalBenchmarkSampleFailure(sample: AgentBenchmarkSam
 
 export function isFatalLocalBenchmarkSampleFailure(sample: AgentBenchmarkSample) {
   if (sample.ok) return false;
+  if (isBenchmarkOutOfMemory(sample.warning)) return true;
   const warning = (sample.warning || "").toLowerCase();
   return (
     warning.includes("still loading") ||

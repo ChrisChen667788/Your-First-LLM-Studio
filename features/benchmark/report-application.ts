@@ -1,3 +1,4 @@
+import { sameBenchmarkVariant } from "./model-identity";
 import { NextResponse } from "next/server";
 import { readBenchmarkBaselines, readBenchmarkLogs } from "@/lib/agent/log-store";
 import type {
@@ -130,7 +131,8 @@ function compareToBaseline(current: AgentBenchmarkResponse, baseline: AgentBench
 
   return current.results.map((result) => {
     const signature = `${result.targetId}:${result.providerProfile || current.providerProfile || "default"}:${result.thinkingMode || current.thinkingMode || "standard"}`;
-    const previous = baselineMap.get(signature) || null;
+    const candidate = baselineMap.get(signature);
+    const previous = candidate && sameBenchmarkVariant(result, candidate) ? candidate : null;
     const currentSuccessRate = result.runs > 0 ? Number(((result.okRuns / result.runs) * 100).toFixed(2)) : 0;
     const baselineSuccessRate = previous && previous.runs > 0
       ? Number(((previous.okRuns / previous.runs) * 100).toFixed(2))

@@ -103,7 +103,8 @@ export function resolveTargetWithMode(
     throw new Error(`Unknown target: ${targetId}`);
   }
 
-  const resolvedBaseUrl = readEnv(target.baseUrlEnv, target.baseUrlDefault).replace(/\/$/, "");
+  const resolvedBaseUrl = ((target.baseUrlEnv === "LOCAL_AGENT_BASE_URL" && process.env.LOCAL_AGENT_BASE_URL) ||
+    readEnv(target.baseUrlEnv, target.baseUrlDefault)).replace(/\/$/, "");
   const modelEnv = thinkingMode === "thinking" ? target.thinkingModelEnv || target.modelEnv : target.modelEnv;
   const modelDefault =
     thinkingMode === "thinking" ? target.thinkingModelDefault || target.modelDefault : target.modelDefault;

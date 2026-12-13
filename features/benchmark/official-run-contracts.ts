@@ -16,6 +16,7 @@ export type Math500FullRunEvidence = {
   correctSamples: number;
   failedSamples: number;
   resumedSamples: number;
+  legacyUnverifiedSamples?: number;
   accuracy: number | null;
   evaluatorId: string | null;
   evaluatorVersion: string | null;
@@ -33,6 +34,7 @@ export type OfficialBenchmarkRunReadModel = {
   latestProgress: AgentBenchmarkProgress | null;
   latestEvidence: Math500FullRunEvidence | null;
   recentProgress: AgentBenchmarkProgress[];
+  legacyCheckpointCount?: number;
   supportedTargets: string[];
   productionStatus: "hold";
   blockers: string[];
@@ -43,4 +45,5 @@ export type OfficialBenchmarkRunAction = {
   runId?: string;
   targetId?: string;
   maxTokens?: number;
+  reuseUnverifiedLegacy?: boolean;
 };

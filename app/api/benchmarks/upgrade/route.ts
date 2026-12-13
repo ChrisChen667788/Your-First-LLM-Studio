@@ -1,0 +1,114 @@
+import {
+  freezeUpgrade,
+  listUpgrades,
+  prepareUpgradeTargets,
+  hasUpgrade,
+  readUpgrade,
+  readUpgradeProgress,
+  saveUpgradeRevision,
+  saveUpgradeVote,
+  upgradeId,
+  UpgradeConflict,
+} from "@/features/benchmark/upgrade-store";
+import { UpgradeRecoveryConflict } from "@/features/benchmark/upgrade-recovery";
+import { runUpgrade } from "@/features/benchmark/upgrade-execution";
+import { requestBenchmarkProgressAction } from "@/features/benchmark/application";
+
+import {
+  assertTrustedOperatorRequest,
+  OperatorAuthorizationError,
+} from "@/features/security/operator-auth";
+import { DurableJsonStoreError } from "@/features/persistence/durable-json-store";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+class BodyLimitError extends Error {}
+
+async function readBody(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("缺少请求正文。");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2 * 1024 * 1024) {
+        await reader.cancel();
+        throw new BodyLimitError("比较请求超过 2 MiB。");
+      }
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function errorResponse(error: unknown) {
+  if (error instanceof DurableJsonStoreError) {
+    const locked = error.code === "store_locked";
+    return Response.json(
+      { error: locked ? "另一项更新正在写入，请重试。" : "比较记录暂时无法读取。" },
+      { status: locked ? 409 : 503 },
+    );
+  }
+  if (error instanceof BodyLimitError || error instanceof OperatorAuthorizationError)
+    return Response.json({ error: error.message }, { status: error instanceof BodyLimitError ? 413 : 401 });
+  return Response.json(
+    { error: error instanceof Error ? error.message : "无法处理比较记录。" },
+    { status: error instanceof UpgradeConflict || error instanceof UpgradeRecoveryConflict ? 409 : 400 },
+  );
+}
+export function GET(request: Request) {
+  try {
+    const params = new URL(request.url).searchParams;
+    const id = params.get("id");
+    if (params.get("view") === "progress") return Response.json(readUpgradeProgress(upgradeId(id)));
+    return Response.json(id === null ? { sessions: listUpgrades() } : readUpgrade(upgradeId(id)));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+export async function POST(request: Request) {
+  try {
+    assertTrustedOperatorRequest(request);
+    if (request.headers.get("sec-fetch-site") === "cross-site")
+      throw new OperatorAuthorizationError("请从本机工作台提交比较。");
+    if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
+      return Response.json({ error: "比较请求需使用 application/json。" }, { status: 415 });
+    const body = await readBody(request);
+    const id = upgradeId(body.id);
+    switch (body.action) {
+      case "freeze":
+        if (!hasUpgrade(id)) await prepareUpgradeTargets([body.plan?.input?.baselineId,body.plan?.input?.candidateId],body.settings?.thinkingMode);
+        freezeUpgrade(id, body.plan, body.settings, body.policy);
+        break;
+      case "run":
+        if (body.stage !== "pilot" && body.stage !== "evaluation") throw new Error("未知的评测阶段。");
+        return Response.json(await runUpgrade(id, body.stage));
+      case "resume":
+        if ((body.stage !== "pilot" && body.stage !== "evaluation") || typeof body.previousRunId !== "string" || !body.previousRunId)
+          throw new Error("请指定原运行。");
+        return Response.json(await runUpgrade(id,body.stage,body.previousRunId));
+      case "stop": {
+        const { session } = readUpgrade(id);
+        const job = Object.values(session.jobs).find((j) => j.status === "running");
+        if (job) requestBenchmarkProgressAction({ runId: job.runId, action: "stop" });
+        break;
+      }
+      case "vote":
+        saveUpgradeVote(id, body.vote);
+        break;
+      case "revision":
+        saveUpgradeRevision(id, upgradeId(body.key), body.policy);
+        break;
+      default:
+        throw new Error("未知操作。");
+    }
+    return Response.json(readUpgrade(id));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}

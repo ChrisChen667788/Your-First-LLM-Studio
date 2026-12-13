@@ -19,16 +19,22 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
   dataset({
     id: "ifeval-starter",
     label: "google/IFEval（starter subset）",
-    description: "面向格式遵循与可验证约束的轻量子集，适合测试小模型的指令执行纪律。",
+    description: "面向格式遵循的本地中文样例。JSON 题现校验完整输出和字段值；历史 json-keys 成绩只校验键名，跨版本比较时需按同一规则重评原始输出。",
     sourceLabel: "Hugging Face · google/IFEval",
     sourceUrl: "https://huggingface.co/datasets/google/IFEval",
     taskCategory: "Instruction following",
-    scoringLabel: "规则校验（line-rules / json-keys）",
+    scoringLabel: "本地规则校验（严格 JSON 对象、行数与关键词）",
     items: [
       {
         id: "ifeval-json-1",
         prompt: "请只输出一个 JSON 对象，并且只能包含 status 与 reason 两个键。status 必须是 ok。",
-        evaluator: { kind: "json-keys", keys: ["status", "reason"], exactKeys: true },
+        evaluator: {
+          kind: "json-object-exact",
+          evaluatorVersion: "1",
+          configId: "ifeval-json-1-strict-v1",
+          keys: ["status", "reason"],
+          requiredValues: { status: "ok" },
+        },
         expectedAnswerPreview: '{"status":"ok","reason":"..."}',
         sourceSplit: "train"
       },

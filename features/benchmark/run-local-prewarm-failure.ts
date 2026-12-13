@@ -16,6 +16,7 @@ export function recordLocalBenchmarkPrewarmFailure({
   runId,
   target,
   contextWindow,
+  requestedContextWindow,
   providerProfile,
   thinkingMode,
   tasks,
@@ -24,6 +25,7 @@ export function recordLocalBenchmarkPrewarmFailure({
   runId: string;
   target: AgentTarget;
   contextWindow: number;
+  requestedContextWindow?: number;
   providerProfile: AgentProviderProfile;
   thinkingMode: AgentThinkingMode;
   tasks: PlannedSampleTask[];
@@ -43,7 +45,8 @@ export function recordLocalBenchmarkPrewarmFailure({
 
   return buildFailedBenchmarkResult({
     target,
-    resolvedModel: resolveTargetWithMode(target.id, thinkingMode).resolvedModel,
+    resolvedTarget: resolveTargetWithMode(target.id, thinkingMode),
+    requestedContextWindow,
     contextWindow,
     providerProfile,
     thinkingMode,

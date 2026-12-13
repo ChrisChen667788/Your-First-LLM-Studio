@@ -15,6 +15,20 @@ import type {
 } from "@/lib/agent/types";
 import { COMPARE_PROGRESS_API_PATH } from "./contracts";
 
+function pollCompareStatus(load: (signal: AbortSignal) => Promise<void>) {
+  const controller = new AbortController();
+  let timer: number | undefined;
+  async function poll() {
+    try {
+      await load(AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
+    } finally {
+      if (!controller.signal.aborted) timer = window.setTimeout(poll, 1500);
+    }
+  }
+  void poll();
+  return () => { controller.abort(); window.clearTimeout(timer); };
+}
+
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
 type UseCompareLifecycleInput = {
@@ -114,22 +128,20 @@ export function useCompareLifecycle({
   useEffect(() => {
     if (!comparePending) return;
     const localCompareTargetIds = compareTargetIds.filter(
-      (targetId) => agentTargets.find((target) => target.id === targetId)?.execution === "local"
+      (targetId) => agentTargets.some((target) => target.id === targetId && target.execution === "local" && target.runtimeOwnership !== "user-managed")
     );
     if (!localCompareTargetIds.length) return;
 
-    let cancelled = false;
-
-    async function loadCompareRuntimeStatuses() {
+    async function loadCompareRuntimeStatuses(signal: AbortSignal) {
       try {
-        const responses = await Promise.all(
+        const responses = await Promise.allSettled(
           localCompareTargetIds.map(async (targetId) => {
             const query = new URLSearchParams({
               targetId,
               thinkingMode
             });
             const response = await fetch(`/api/agent/runtime?${query.toString()}`, {
-              cache: "no-store"
+              cache: "no-store", signal
             });
             const payload = (await response.json()) as AgentRuntimeStatus & { error?: string };
             if (!response.ok) {
@@ -138,40 +150,32 @@ export function useCompareLifecycle({
             return [targetId, payload] as const;
           })
         );
-        if (!cancelled) {
-          setCompareRuntimeByTargetId(Object.fromEntries(responses));
+        if (!signal.aborted) {
+          const entries = responses.flatMap(response => response.status === "fulfilled" ? [response.value] : []);
+          if (entries.length) setCompareRuntimeByTargetId(current => ({ ...current, ...Object.fromEntries(entries) }));
         }
       } catch {
         // Keep the latest known runtime snapshot if a polling round fails.
       }
     }
 
-    void loadCompareRuntimeStatuses();
-    const timer = window.setInterval(() => {
-      void loadCompareRuntimeStatuses();
-    }, 1500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
+    return pollCompareStatus(loadCompareRuntimeStatuses);
   }, [agentTargets, comparePending, compareTargetIds, setCompareRuntimeByTargetId, thinkingMode]);
 
   useEffect(() => {
     if (!comparePending || !compareRequestId) return;
 
-    let cancelled = false;
-
-    async function loadCompareProgress() {
+    async function loadCompareProgress(signal: AbortSignal) {
       try {
         const query = new URLSearchParams({ requestId: compareRequestId });
         const response = await fetch(`${COMPARE_PROGRESS_API_PATH}?${query.toString()}`, {
-          cache: "no-store"
+          cache: "no-store", signal
         });
         const payload = (await response.json()) as AgentCompareProgress & { error?: string };
         if (!response.ok) {
           throw new Error(payload.error || `Failed to load compare progress for ${compareRequestId}.`);
         }
-        if (!cancelled) {
+        if (!signal.aborted) {
           setCompareProgressByTargetId(
             Object.fromEntries(payload.lanes.map((lane) => [lane.targetId, lane]))
           );
@@ -181,14 +185,7 @@ export function useCompareLifecycle({
       }
     }
 
-    void loadCompareProgress();
-    const timer = window.setInterval(() => {
-      void loadCompareProgress();
-    }, 1500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
+    return pollCompareStatus(loadCompareProgress);
   }, [comparePending, compareRequestId, setCompareProgressByTargetId]);
 
   useEffect(() => {
@@ -198,7 +195,8 @@ export function useCompareLifecycle({
       if (!deduped.includes(selectedTargetId)) {
         deduped.unshift(selectedTargetId);
       }
-      return deduped.slice(0, maxCompareLanes);
+      const next = deduped.slice(0, maxCompareLanes);
+      return next.length === current.length && next.every((id, i) => current[i] === id) ? current : next;
     });
   }, [agentTargets, maxCompareLanes, selectedTargetId, setCompareTargetIds]);
 }
