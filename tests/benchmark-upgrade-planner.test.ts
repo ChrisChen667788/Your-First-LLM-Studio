@@ -30,14 +30,25 @@ const original: UpgradePlanInput = {
 const plan = (changes: Partial<UpgradePlanInput> = {}) =>
   rebuildUpgradePlan({ input: { ...original, ...changes } });
 
-test("only same project and lineage can contribute old prompts or mark source groups as used", () => {
+test("material exposure spans series in a project, while old prompt replay requires the exact lineage", () => {
   const scope = {projectId:"私有甲",lineageId:"业务收据"};
   const item = {...bank[0],prompt:"不应发往其他任务的原题"};
   const input = {...original,pack:{...original.pack,scope},holdoutPercent:100};
   const catalog = [{id:"reg-1",active:true,item,scope}];
-  for (const other of [undefined,{...scope,projectId:"私有乙"},{...scope,lineageId:"同场景不同任务"}]) {
+  for (const other of [undefined,{...scope,projectId:"私有乙"}]) {
     const next = rebuildUpgradePlan({input:{...input,pack:{...input.pack,scope:other}}}, catalog);
     assert.ok(next.population.every(row=>!row.regressionId && row.partition==="holdout"));
+  }
+  for (const active of [true, false]) {
+    const pack = {...input.pack,scope:{...scope,lineageId:"同场景不同任务"}};
+    const other = rebuildUpgradePlan({input:{...input,pack}}, [{...catalog[0],active}]);
+    assert.ok(other.population.every(row=>!row.regressionId && row.prompt!==item.prompt));
+    assert.deepEqual(other.input.reviewedSources,[item.sourceGroupId]);
+    const renamed = {...item,caseId:"renamed",sourceGroupId:"renamed"};
+    const repeat = rebuildUpgradePlan({input:{...input,pack:{...pack,cases:[renamed]}}}, [{...catalog[0],active}]);
+    assert.deepEqual(repeat.input.reviewedSources,["renamed"]);
+    assert.equal(repeat.population[0].partition,"development");
+    assert.equal(repeat.population[0].regressionId,undefined);
   }
   const next = rebuildUpgradePlan({input},catalog);
   assert.equal(next.selected.filter(row=>row.regressionId).length,1);

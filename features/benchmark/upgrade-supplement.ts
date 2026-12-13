@@ -1,7 +1,8 @@
 import { buildUpgradeReport, scenarioPolicy } from "./upgrade-report";
 import { reportInput, type UpgradeDetail, type UpgradeSession } from "./upgrade-session";
-import { seenGroupIds, type SeenGroup, type UpgradePlanInput } from "./upgrade-planner";
-import { sameUpgradeScope, type RegressionEntry } from "./upgrade-regression-types";
+import { libraryExposure, type SeenGroup, type UpgradePlanInput } from "./upgrade-planner";
+import { projectExposure } from "./upgrade-exposure";
+import type { RegressionEntry } from "./upgrade-regression-types";
 
 // A supplemental run contains only unseen source groups from still deficient strata.
 // The parent answer sheet, its votes, and its original run ID stay independently reviewable.
@@ -18,8 +19,8 @@ export function missingStrataInput(
   const known = new Set([
     ...plan.selected.map((c) => c.sourceGroupId),
     ...(plan.input.reviewedSources ?? []),
-    ...seenGroupIds(plan.input.pack.scope, seen),
-    ...catalog.filter(r=>sameUpgradeScope(plan.input.pack.scope, r.scope)).map((r) => r.item.sourceGroupId),
+    ...projectExposure(plan.input.pack, seen),
+    ...libraryExposure(plan.input.pack, catalog),
     ...previous.flatMap((r) => r.plan.selected.map((c) => c.sourceGroupId)),
   ]);
   const available = plan.population.filter(row => !known.has(row.sourceGroupId));

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { upgradeReportFixture } from "./fixtures/upgrade-report";
 import { defaultUpgradePolicy, buildUpgradeReport } from "@/features/benchmark/upgrade-report";
-import { dispatchManifest, rebuildUpgradePlan, type UpgradePlan, type UpgradePlanInput } from "@/features/benchmark/upgrade-planner";
+import { dispatchManifest, previewMaterialDigests, rebuildUpgradePlan, seenGroupIds, type UpgradePlan, type UpgradePlanInput } from "@/features/benchmark/upgrade-planner";
+import { projectExposure } from "@/features/benchmark/upgrade-exposure";
 import { missingStrataInput } from "@/features/benchmark/upgrade-supplement";
 import { reportInput, type UpgradeSession } from "@/features/benchmark/upgrade-session";
 
@@ -199,6 +200,40 @@ test("dispatch rejects a competing frozen run once its independent materials wer
   assert.equal(sessions.previouslyTestedGroups().filter(g=>g.scope.projectId===scope.projectId).length,3);
   assert.throws(()=>sessions.claimUpgrade(ids[1],"evaluation"),sessions.UpgradeConflict);
   assert.deepEqual(sessions.readUpgrade(ids[1]).session.jobs,{});
+});
+test("a new file cannot refresh tested material by changing its lineage, question IDs or line endings", async () => {
+  const scope = { projectId: "换文件", lineageId: "json-1" };
+  const row = { ...upgradeReportFixture(1).log.personalCaseSnapshot![0], stratum: "常规", critical: false,
+    sourceGroupId: "r1", prompt: "旧票\r\n123" };
+  const first = rebuildUpgradePlan({ input: {
+    pack: { label: "旧", cases: [row], scope }, baselineId: "local-qwen3-0.6b", candidateId: "local-qwen3-4b-4bit",
+    seed: "probe", rounds: 1, mode: "stratified", subset: "all", holdoutPercent: 100, budget: { kind: "calls", calls: 6 },
+  } });
+  const freeze = (plan: UpgradePlan) =>
+    sessions.freezeUpgrade(randomUUID(), { input: plan.input, manifestDigest: preview(plan) }, recipe, defaultUpgradePolicy());
+  const pack = { label: "追加题后", scope: { ...scope, lineageId: "json-2" }, cases: [
+    { ...row, caseId: "a", prompt: "改写原材料" },
+    { ...row, caseId: "b", sourceGroupId: "renamed", prompt: "旧票\n123" },
+    { ...row, caseId: "c", sourceGroupId: "r2", prompt: "全新" },
+  ] };
+  const input = { ...first.input, pack };
+  const stale = rebuildUpgradePlan({ input });
+  const concurrent = freeze(stale);
+  const tested = freeze(first);
+  assert.equal(sessions.claimUpgrade(tested.id, "evaluation").claimed, true);
+  sessions.finishUpgrade(tested.id, "evaluation", "completed");
+  const seen = sessions.previouslyTestedGroups();
+  assert.ok(!JSON.stringify(seen).includes("旧票"));
+  assert.throws(() => sessions.claimUpgrade(concurrent.id, "evaluation"), sessions.UpgradeConflict);
+  assert.throws(() => freeze(stale), sessions.UpgradeConflict);
+  const digests = await previewMaterialDigests(scope.projectId, pack.cases);
+  const agreed = seenGroupIds(pack.scope, seen, digests);
+  assert.deepEqual(agreed, projectExposure(pack, seen));
+  const next = rebuildUpgradePlan({ input }, [], agreed);
+  assert.deepEqual(next.selected.filter(x => x.partition === "holdout").map(x => x.sourceGroupId), ["r2"]);
+  assert.ok(next.population.every(x => !x.regressionId));
+  assert.deepEqual(freeze(next).plan.input.reviewedSources, ["r1", "renamed"]);
+  assert.deepEqual(projectExposure({ ...pack, scope: { ...scope, projectId: "新项目" } }, seen), []);
 });
 test("supplements reserve unused source groups exclusively for missing strata", () => {
   const f = upgradeReportFixture(1);

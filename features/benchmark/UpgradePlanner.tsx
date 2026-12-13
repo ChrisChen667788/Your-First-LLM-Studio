@@ -8,6 +8,8 @@ import {
   parseUpgradePack,
   rebuildUpgradePlan,
   seenGroupIds,
+  previewMaterialDigests,
+  type MaterialDigest,
   type SeenGroup,
   type UpgradePack,
   type UpgradePlan,
@@ -123,11 +125,28 @@ export function UpgradePlanner({
   }, [packChoice, savedPacks, uploaded]);
   const lineageId = series ?? (packChoice === "file" ? fileSeries : packChoice);
   const scope = useMemo(() => ({projectId:project.trim(),lineageId:lineageId.trim()}), [project,lineageId]);
+  const [checked, setChecked] = useState<{
+    pack: UpgradePack; projectId: string; rows: MaterialDigest[]; error?: string;
+  } | null>(null);
+  const checkMaterials = seen.some(row => row.scope.projectId === scope.projectId && row.materialDigest);
+  useEffect(() => {
+    const projectId = scope.projectId;
+    if (!pack || !checkMaterials || !projectId) return;
+    let current = true;
+    previewMaterialDigests(projectId, pack.cases).then(
+      rows => { if (current) setChecked({ pack, projectId, rows }); },
+      () => { if (current) setChecked({ pack, projectId, rows: [], error: "无法核对本项目的已见材料，请刷新后重试。" }); },
+    );
+    return () => { current = false; };
+  }, [pack, scope.projectId, checkMaterials]);
+  const matched = checked?.pack === pack && checked?.projectId === scope.projectId ? checked : null;
   const owned = useMemo(() => catalog?.filter(entry=>sameUpgradeScope(entry.scope,scope)) ?? [], [catalog,scope]);
   const unassigned = catalog?.filter(entry=>!entry.scope) ?? [];
   const result = useMemo((): { plan: UpgradePlan | null; error?: string } => {
     if (verifiedTargets !== targets || !catalog || reading || fileError || !pack || !baseline || !candidate)
       return { plan: null };
+    if (checkMaterials && !matched) return { plan: null };
+    if (checkMaterials && matched?.error) return { plan: null, error: matched.error };
     try {
       if (![baseline, candidate].every((id) => local.some((target) => target.id === id)))
         throw new Error("所选模型已不在目录，请重新选择。");
@@ -159,7 +178,7 @@ export function UpgradePlanner({
             },
           },
           catalog,
-          seenGroupIds(scope, seen),
+          seenGroupIds(scope, seen, matched?.rows),
         ),
       };
     } catch (error) {
@@ -168,6 +187,8 @@ export function UpgradePlanner({
   }, [
     targets,
     verifiedTargets,
+    checkMaterials,
+    matched,
     scope,
     seen,
     fresh,
@@ -308,7 +329,7 @@ export function UpgradePlanner({
             <input className={fieldStyle} value={lineageId} maxLength={256} onChange={e=>setSeries(e.target.value)} />
           </Field>
         </div>
-        <p className="mt-2 text-xs text-slate-300">只自动带回同一项目、题包系列和场景的旧错例。修改后的 JSON 会开启新系列，需沿用时请填入原系列或从下方选择。</p>
+        <p className="mt-2 text-xs text-slate-300">同项目内，即使更换题包系列，已测来源或相同题面仍按已见处理。只有同系列、同场景才会自动带回旧错例。要复测旧错，请沿用原系列。</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {Array.from(new Map([...seen, ...(catalog ?? [])].flatMap(r => r.scope ? [[JSON.stringify(r.scope), r.scope] as const] : [])).entries())
             .filter(([, prior])=>!sameUpgradeScope(prior,scope))
@@ -323,7 +344,7 @@ export function UpgradePlanner({
           {pack.cases.some(row=>row.previousRun) && <p>原答卷中的材料只做复测，不再计入新留出。</p>}
           {pack.cases.some(row=>!row.previousRun) && <label>
             <input type="checkbox" checked={fresh} onChange={e=>setFresh(e.target.checked)}/> 确认这份文件中的无标记材料此前未用于评测
-            <span className="block text-xs">未确认时按已见材料处理。本机已记录的同来源材料始终不作新留出。</span>
+            <span className="block text-xs">未确认时按已见材料处理。同项目已记录的来源或题面不能通过勾选变为新留出。</span>
           </label>}
         </div>
       )}

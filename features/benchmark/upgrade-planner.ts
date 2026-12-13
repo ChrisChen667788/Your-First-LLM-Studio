@@ -51,9 +51,49 @@ export function dispatchManifest(plan: UpgradePlan, settings: unknown, policy: u
       : value);
 }
 
-export type SeenGroup = { scope: UpgradeScope; sourceGroupId: string };
-export function seenGroupIds(scope: UpgradeScope | undefined, seen: SeenGroup[]) {
-  return seen.filter(row => sameUpgradeScope(row.scope, scope)).map(row => row.sourceGroupId);
+export type SeenGroup = { scope: UpgradeScope; sourceGroupId: string; materialDigest?: string };
+type Material = Pick<UpgradePoolCase, "prompt" | "sourceGroupId">;
+export type MaterialDigest = { sourceGroupId: string; materialDigest: string };
+
+// Scope the hash to the project, not the file or question name. A renamed question
+// still matches, without passing its text into another pack's preview or manifest.
+export function materialKey(projectId: string, prompt: string) {
+  return JSON.stringify(["upgrade-material-v1", projectId, prompt.trim().replace(/\r\n?/g, "\n").normalize("NFC")]);
+}
+export function seenGroupIds(
+  scope: UpgradeScope | undefined,
+  seen: SeenGroup[],
+  current: MaterialDigest[] = [],
+) {
+  if (!scope) return [];
+  const project = seen.filter(row => row.scope.projectId === scope.projectId);
+  const groups = new Set(project.map(row => row.sourceGroupId));
+  const digests = new Set(project.map(row => row.materialDigest).filter(Boolean));
+  for (const row of current) if (digests.has(row.materialDigest)) groups.add(row.sourceGroupId);
+  return [...groups];
+}
+
+// Exposure spans the project. Replaying the old prompt itself still requires
+// both project and lineage to match in rebuildUpgradePlan.
+export function libraryExposure(pack: UpgradePack, catalog: RegressionEntry[]) {
+  const scope = pack.scope;
+  if (!scope) return [];
+  const entries = catalog.filter(row => row.scope?.projectId === scope.projectId);
+  const groups = new Set(entries.map(row => row.item.sourceGroupId));
+  const prompts = new Set(entries.map(row => materialKey(scope.projectId, row.item.prompt)));
+  for (const row of pack.cases) {
+    if (prompts.has(materialKey(scope.projectId, row.prompt))) groups.add(row.sourceGroupId);
+  }
+  return [...groups];
+}
+
+export async function previewMaterialDigests(projectId: string, rows: Material[]): Promise<MaterialDigest[]> {
+  const encoder = new TextEncoder();
+  return Promise.all(rows.map(async ({ sourceGroupId, prompt }) => {
+    const bytes = encoder.encode(materialKey(projectId, prompt));
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    return { sourceGroupId, materialDigest: Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("") };
+  }));
 }
 
 export const MAX_PACK_BYTES = 1024 * 1024;
@@ -155,7 +195,11 @@ function selectStratified(rows: UpgradeCase[], required: UpgradeCase[], count: n
 
 // The server rebuilds the plan from its input; client-supplied derived counts,
 // selected rows, partitions and ordering are never accepted as authoritative.
-export function rebuildUpgradePlan(value: unknown, catalog: RegressionEntry[] = [], seenSources: string[] = []): UpgradePlan {
+export function rebuildUpgradePlan(
+  value: unknown,
+  catalog: RegressionEntry[] = [],
+  seenSources: string[] | ((pack: UpgradePack) => string[]) = [],
+): UpgradePlan {
   const raw = object(object(value).input);
   const supplementOf = raw.supplementOf === undefined ? undefined : text(raw.supplementOf, "原比较编号", 80);
   const pack = parseUpgradePack(raw.pack);
@@ -188,7 +232,8 @@ export function rebuildUpgradePlan(value: unknown, catalog: RegressionEntry[] = 
   const active = relevant.filter((entry) => entry.active).sort((a, b) => a.id.localeCompare(b.id));
   const regressionIds = active.map((entry) => entry.id);
   // All variants of material already reviewed are development data, even after retirement.
-  const knownSources = new Set([...seenSources, ...scoped.map((entry) => entry.item.sourceGroupId)]);
+  const exposures = typeof seenSources === "function" ? seenSources(pack) : seenSources;
+  const knownSources = new Set([...exposures, ...libraryExposure(pack, catalog)]);
   const cases: Array<UpgradePoolCase & { regressionId?: string }> = pack.cases.map((row) => {
     if (row.previousRun) knownSources.add(row.sourceGroupId);
     const oldId = row.previousRun?.regressionId;

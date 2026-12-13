@@ -1,7 +1,8 @@
 import { captureUpgradeRecovery, prepareRecoveryFiles, probeRecoveryDisk, UpgradeRecoveryConflict } from "./upgrade-recovery";
 import { getLocalAgentDataDir } from "@/lib/agent/data-dir";
 import { createHash } from "node:crypto";
-import { dispatchManifest, seenGroupIds, type SeenGroup, type UpgradePlan } from "./upgrade-planner";
+import { dispatchManifest, type SeenGroup, type UpgradePlan } from "./upgrade-planner";
+import { materialDigest, projectExposure } from "./upgrade-exposure";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
 import { readJsonFileDurably, updateJsonFileDurably } from "@/features/persistence/durable-json-file";
 import { readBenchmarkAnswerLog } from "@/lib/agent/log-store";
@@ -10,7 +11,6 @@ import { readBenchmarkProgressRecord } from "./application";
 import { buildUpgradeReport, parseUpgradePolicy, parseUpgradeVote } from "./upgrade-report";
 import { missingStrataInput } from "./upgrade-supplement";
 import { regressionCatalog } from "./upgrade-regression-store";
-import { parseUpgradeScope } from "./upgrade-regression-types";
 import { rebuildUpgradePlan } from "./upgrade-planner";
 import {
   reportInput,
@@ -38,8 +38,11 @@ export function previouslyTestedGroups(rows: UpgradeSession[] = list()) {
   for (const { plan, jobs } of rows) {
     const scope = plan.input.pack.scope;
     if (!scope || !jobs.evaluation) continue;
-    for (const {sourceGroupId} of plan.selected) {
-      seen.set(JSON.stringify([scope.projectId, scope.lineageId, sourceGroupId]), {scope, sourceGroupId});
+    for (const {sourceGroupId, prompt} of plan.selected) {
+      const digest = materialDigest(scope.projectId, prompt);
+      seen.set(JSON.stringify([scope.projectId, scope.lineageId, sourceGroupId, digest]), {
+        scope, sourceGroupId, materialDigest: digest,
+      });
     }
   }
   return [...seen.values()];
@@ -159,9 +162,7 @@ export function freezeUpgrade(id: string, draft: unknown, configuration: unknown
       const catalog = regressionCatalog();
       const parent = (draft as {input?: {supplementOf?:unknown}})?.input?.supplementOf;
       const seen = previouslyTestedGroups(rows);
-      const rawScope = proposed?.input?.pack?.scope;
-      const scope = rawScope === undefined ? undefined : parseUpgradeScope(rawScope);
-      const plan = rebuildUpgradePlan(draft, parent ? [] : catalog, seenGroupIds(scope, seen));
+      const plan = rebuildUpgradePlan(draft, parent ? [] : catalog, pack => projectExposure(pack, seen));
       if (parent !== undefined) {
         const prior = readUpgrade(upgradeId(parent));
         const canonical = missingStrataInput(prior,catalog,rows.filter(r=>r.plan.input.supplementOf===prior.session.id), seen);
@@ -298,10 +299,10 @@ export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: st
       throw new UpgradeConflict("卷身份、制品、模板或运行配方已改变。请恢复原环境，或新建比较。");
     if (row.plan.manifestDigest && !previousRunId) {
       // A second frozen comparison can consume the same holdout before this one starts.
-      const seen = seenGroupIds(row.plan.input.pack.scope, previouslyTestedGroups(rows));
+      const seen = previouslyTestedGroups(rows);
       let live: UpgradePlan;
       try {
-        live = rebuildUpgradePlan(row.plan, regressionCatalog(), seen);
+        live = rebuildUpgradePlan(row.plan, regressionCatalog(), pack => projectExposure(pack, seen));
       } catch {
         throw new UpgradeConflict("冻结后题单已不可用，请重新核对错例、来源和预算。");
       }
