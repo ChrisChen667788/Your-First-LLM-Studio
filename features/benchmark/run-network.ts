@@ -30,31 +30,23 @@ export async function fetchWithTimeout(
   externalSignal?: AbortSignal,
 ) {
   const controller = new AbortController();
-  const abortFromExternal = () => controller.abort();
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort();
-    } else {
-      externalSignal.addEventListener("abort", abortFromExternal, { once: true });
-    }
-  }
+  // Keep user cancellation connected after fetch resolves the response headers.
+  const signal = externalSignal ? AbortSignal.any([controller.signal, externalSignal]) : controller.signal;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...init,
-      signal: controller.signal,
+      signal,
     });
   } finally {
     clearTimeout(timer);
-    if (externalSignal) {
-      externalSignal.removeEventListener("abort", abortFromExternal);
-    }
   }
 }
 
 export async function readNdjsonStream(
   response: Response,
   onObject: (value: Record<string, unknown>) => void | Promise<void>,
+  idleTimeoutMs?: number,
 ) {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -64,24 +56,34 @@ export async function readNdjsonStream(
   const decoder = new TextDecoder();
   let buffer = "";
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    let lineBreak = buffer.indexOf("\n");
-    while (lineBreak !== -1) {
-      const line = buffer.slice(0, lineBreak).trim();
-      buffer = buffer.slice(lineBreak + 1);
-      if (line) {
-        await onObject(JSON.parse(line) as Record<string, unknown>);
+  let timedOut = false;
+  let complete = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    while (true) {
+      if (idleTimeoutMs) {
+        timer = setTimeout(() => {
+          timedOut = true;
+          void reader.cancel().catch(() => undefined);
+        }, idleTimeoutMs);
       }
-      lineBreak = buffer.indexOf("\n");
+      const { done, value } = await reader.read();
+      clearTimeout(timer);
+      if (timedOut) throw new Error("Local benchmark stream idle timeout.");
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (line.trim()) await onObject(JSON.parse(line));
+      }
     }
-  }
-
-  const tail = buffer.trim();
-  if (tail) {
-    await onObject(JSON.parse(tail) as Record<string, unknown>);
+    const tail = (buffer + decoder.decode()).trim();
+    if (tail) await onObject(JSON.parse(tail));
+    complete = true;
+  } finally {
+    clearTimeout(timer);
+    if (!complete) void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
 }

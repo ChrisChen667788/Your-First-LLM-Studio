@@ -1,3 +1,4 @@
+import { normalizeFiveQuestionNotes } from "./five-question-notes";
 import {
   readBenchmarkReleaseEvidence,
   removeBenchmarkReleaseEvidence,
@@ -23,11 +24,13 @@ import {
   hasActiveBenchmarkRunController,
 } from "@/lib/agent/benchmark-run-control";
 
-type BenchmarkPromptSetInput = {
+export type BenchmarkPromptSetInput = {
   id?: string;
   label?: string;
   description?: string;
   prompts?: string[];
+  fiveQuestionNotes?: unknown;
+  personalCases?: unknown;
 };
 
 type BenchmarkProgressAction = "stop" | "abandon";
@@ -78,14 +81,21 @@ function normalizeBenchmarkPromptSetPrompts(prompts: unknown) {
 function validateBenchmarkPromptSetInput(input: BenchmarkPromptSetInput) {
   const label = input.label?.trim() || "";
   const description = input.description?.trim() || "";
-  const prompts = normalizeBenchmarkPromptSetPrompts(input.prompts);
   if (!label) {
     throw new Error("Prompt set label is required.");
   }
+  if (input.personalCases !== undefined) {
+    if (input.fiveQuestionNotes !== undefined) {
+      throw new Error("Provide either personalCases or fiveQuestionNotes.");
+    }
+    return { label, description, prompts: input.prompts ?? [], personalCases: input.personalCases };
+  }
+  const prompts = normalizeBenchmarkPromptSetPrompts(input.prompts);
   if (!prompts.length) {
     throw new Error("At least one prompt is required.");
   }
-  return { label, description, prompts };
+  const fiveQuestionNotes = normalizeFiveQuestionNotes(input.prompts, input.fiveQuestionNotes);
+  return { label, description, prompts, fiveQuestionNotes };
 }
 
 export function readBenchmarkPromptSets() {
@@ -245,27 +255,12 @@ export function requestBenchmarkProgressAction(input: {
   if (!current) {
     throw new Error("Progress record not found.");
   }
-  const next =
-    current.status === "pending" || current.status === "running"
-      ? (() => {
-          const updated = requestBenchmarkProgressControl(runId, action);
-          const aborted = abortBenchmarkRun(runId);
-          if (aborted) return updated;
-          return finalizeBenchmarkProgressControl(
-            runId,
-            action,
-            action === "stop"
-              ? "Benchmark run stopped."
-              : "Benchmark run abandoned.",
-          );
-        })()
-      : finalizeBenchmarkProgressControl(
-          runId,
-          action,
-          action === "stop"
-            ? "Benchmark run stopped."
-            : "Benchmark run abandoned.",
-        );
+  if (current.status !== "pending" && current.status !== "running") return current;
+  const updated = requestBenchmarkProgressControl(runId, action);
+  if (updated && updated.status !== "running" && updated.status !== "pending") return updated;
+  const next = abortBenchmarkRun(runId) ? updated : finalizeBenchmarkProgressControl(
+    runId, action, action === "stop" ? "Benchmark run stopped." : "Benchmark run abandoned.",
+  );
 
   if (!next) {
     throw new Error("Failed to update progress record.");

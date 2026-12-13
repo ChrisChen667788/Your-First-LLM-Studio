@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 
 import {
   MATH_VERIFY_SOURCE_REVISION,
+  MATH500_EVALUATOR_CONFIG_ID,
+  MATH_VERIFY_EVALUATOR_ID,
+  MATH_VERIFY_VERSION,
 } from "@/features/benchmark/math-evaluator-port";
 import {
   MATH500_REPRODUCIBILITY_SCHEMA_VERSION,
@@ -89,6 +92,41 @@ export function findMath500Run(runId?: string) {
   return logs.at(-1) || null;
 }
 
+/** Scorer identity is a property of each qualified item, independent of answer order. */
+export function inspectMath500Bindings(
+  samples: AgentBenchmarkSample[],
+  qualifiedRows?: Array<{ unique_id: string }>,
+) {
+  const expected = qualifiedRows && new Set(qualifiedRows.map(row => row.unique_id));
+  const seen = new Set<string>();
+  const invalid = new Set<string>();
+  for (const sample of samples) {
+    const id = typeof sample.itemId === "string" ? sample.itemId : "";
+    const ev = sample.evaluation;
+    if (!id.trim() || seen.has(id) || (expected && !expected.has(id)) ||
+        !sample.ok || sample.skipped || sample.legacyIdentityUnverified ||
+        ev?.status !== "scored" || typeof sample.passed !== "boolean" ||
+        ev.evaluatorId !== MATH_VERIFY_EVALUATOR_ID ||
+        ev.evaluatorVersion !== MATH_VERIFY_VERSION ||
+        ev.configId !== MATH500_EVALUATOR_CONFIG_ID) invalid.add(id || "<missing-id>");
+    seen.add(id);
+  }
+  if (expected) for (const id of expected) if (!seen.has(id)) invalid.add(id);
+  const complete = samples.length === 500 && invalid.size === 0 &&
+    (!qualifiedRows || (qualifiedRows.length === 500 && expected?.size === 500));
+  return {
+    complete,
+    invalidItemIds: [...invalid].sort(),
+    // Listing historical runs only needs completeness; fingerprint selected runs on demand.
+    get fingerprint() {
+      const bindings = samples.map(({itemId, evaluation: ev}) =>
+        JSON.stringify([itemId, ev?.evaluatorId, ev?.evaluatorVersion, ev?.configId, ev?.status]),
+      ).sort();
+      return digest({ sourceRevision: MATH_VERIFY_SOURCE_REVISION, bindings });
+    },
+  };
+}
+
 export function buildMath500RunAnalysis(
   log: StoredBenchmarkLog,
   rawRows: Math500Row[],
@@ -102,13 +140,7 @@ export function buildMath500RunAnalysis(
     (sample) => sample.evaluation?.status === "scored" && typeof sample.passed === "boolean",
   );
   const correct = scored.filter((sample) => sample.passed === true);
-  const evaluator = scored[0]?.evaluation;
-  const evaluatorFingerprint = digest({
-    id: evaluator?.evaluatorId || null,
-    version: evaluator?.evaluatorVersion || null,
-    configId: evaluator?.configId || null,
-    sourceRevision: MATH_VERIFY_SOURCE_REVISION,
-  });
+  const bindings = inspectMath500Bindings(samples, rawRows);
   const runDigest = digest(
     samples.map((sample) => ({
       itemId: sample.itemId || null,
@@ -126,11 +158,7 @@ export function buildMath500RunAnalysis(
         : null,
     })),
   );
-  const complete =
-    samples.length === 500 &&
-    new Set(samples.map((sample) => sample.itemId).filter(Boolean)).size === 500 &&
-    scored.length === 500 &&
-    rawRows.length === 500;
+  const complete = dataset.rowCount === 500 && bindings.complete;
   const totalTokens = samples.reduce((sum, sample) => sum + sample.totalTokens, 0);
   const completionTokens = samples.reduce(
     (sum, sample) => sum + sample.completionTokens,
@@ -181,15 +209,17 @@ export function buildMath500RunAnalysis(
     },
     dataset,
     evaluator: {
-      id: evaluator?.evaluatorId || null,
-      version: evaluator?.evaluatorVersion || null,
-      configId: evaluator?.configId || null,
+      id: bindings.complete ? MATH_VERIFY_EVALUATOR_ID : null,
+      version: bindings.complete ? MATH_VERIFY_VERSION : null,
+      configId: bindings.complete ? MATH500_EVALUATOR_CONFIG_ID : null,
       sourceRevision: MATH_VERIFY_SOURCE_REVISION,
-      fingerprint: evaluatorFingerprint,
+      fingerprint: bindings.fingerprint,
+      invalidItemIds: bindings.invalidItemIds,
     },
     runDigest,
-    disclosure:
-      "This scorecard analyzes one complete local run. Confidence intervals quantify sampling uncertainty; they do not establish external leaderboard equivalence or independent-host reproducibility.",
+    disclosure: !complete
+      ? "Partial observations only. Check item IDs, runtime status and pinned evaluator for each sample."
+      : "This scorecard analyzes one complete local run. Confidence intervals quantify sampling uncertainty; they do not establish external leaderboard equivalence or independent-host reproducibility.",
   };
 }
 

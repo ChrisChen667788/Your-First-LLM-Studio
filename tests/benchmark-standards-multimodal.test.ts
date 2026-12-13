@@ -171,3 +171,33 @@ test("an all-capability-skip run completes without being reported as a crashed p
   assert.equal(payload.ok, true);
   assert.match(payload.warning || "", /completed with skips/i);
 });
+
+test("managed model load failure reports the gateway error instead of a successful all-skipped run", async () => {
+  const { recordLocalBenchmarkPrewarmFailure } = await import("@/features/benchmark/run-local-prewarm-failure");
+  const { createSkippedBenchmarkSample } = await import("@/features/benchmark/run-result-builders");
+  const { buildBenchmarkRunPayload, createBenchmarkRunPayloadContext } = await import("@/features/benchmark/run-payload");
+  const { resolveTargetWithMode } = await import("@/lib/agent/providers");
+  const { isSkippedBenchmarkSample } = await import("@/lib/agent/metrics");
+  const runId = "managed-load-failure";
+  const target = resolveTargetWithMode("local-qwen3-0.6b", "standard");
+  const task = {sampleRun: 1, itemId: "amount", prompt: "提取金额", contextWindow: 4096, maxTokens: 160,
+    workloadId: "expense", workloadLabel: "费用"};
+  const { createBenchmarkProgress, markBenchmarkProgressRunning, readBenchmarkProgress } = await import("@/lib/agent/benchmark-progress-store");
+  const { completeBenchmarkRunProgress } = await import("@/features/benchmark/run-progress");
+  createBenchmarkProgress({runId, totalGroups: 1, totalSamples: 1});
+  markBenchmarkProgressRunning(runId);
+  const warning = "Prewarm failed: local model weights could not be loaded.";
+  const failure = recordLocalBenchmarkPrewarmFailure({ runId, target, providerProfile: "balanced", thinkingMode: "standard",
+    contextWindow: 4096, tasks: [task], warning });
+  const context = createBenchmarkRunPayloadContext({runId, plan: {benchmarkMode: "prompt", prompt: task.prompt, items: []},
+    contextWindow: 4096, runs: 1, profileBatchScope: "full-suite", profileModes: []});
+  const payload = buildBenchmarkRunPayload(context, [failure]);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.warning, warning);
+  completeBenchmarkRunProgress({runId, payload, targetIds: [target.id]});
+  assert.equal(readBenchmarkProgress(runId)?.status, "failed");
+  assert.equal(readBenchmarkProgress(runId)?.error, warning);
+  assert.equal(failure.skippedRuns, 0);
+  assert.equal(isSkippedBenchmarkSample(failure.samples[0]), false);
+  assert.equal(isSkippedBenchmarkSample(createSkippedBenchmarkSample(task, "No supported modality.")), true);
+});

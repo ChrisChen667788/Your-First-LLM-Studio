@@ -1,5 +1,6 @@
 "use client";
 
+import { BENCHMARK_EVIDENCE_API_PATH } from "@/features/benchmark/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openAdminBenchmarkReport } from "@/features/admin/benchmark-report-application";
 import type { AdminDashboardResponse } from "@/features/admin/dashboard-contract";
@@ -103,8 +104,8 @@ export function useAdminBenchmarkInteractions(input: {
       try {
         const response = await fetch(
           pinned
-            ? `/api/admin/benchmark/evidence?runId=${encodeURIComponent(entry.runId)}`
-            : "/api/admin/benchmark/evidence",
+            ? `${BENCHMARK_EVIDENCE_API_PATH}?runId=${encodeURIComponent(entry.runId)}`
+            : BENCHMARK_EVIDENCE_API_PATH,
           pinned
             ? { method: "DELETE" }
             : {

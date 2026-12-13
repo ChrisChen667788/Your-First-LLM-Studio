@@ -16,6 +16,8 @@ load_env_file() {
     [[ -z "$line" || "${line#\#}" != "$line" ]] && continue
     [[ "$line" == *=* ]] || continue
     local key="${line%%=*}"
+    # Explicit launcher settings take precedence over dotenv defaults.
+    if printenv "$key" >/dev/null 2>&1; then continue; fi
     local value="${line#*=}"
     value="${value%\"}"
     value="${value#\"}"

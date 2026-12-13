@@ -199,7 +199,8 @@ export function completeBenchmarkRunProgress(input: {
       generatedAt: input.payload.generatedAt,
     },
   });
-  completeBenchmarkProgress(input.runId);
+  if (input.payload.ok) completeBenchmarkProgress(input.runId);
+  else failBenchmarkProgress(input.runId, input.payload.warning || "No benchmark samples completed successfully.");
 }
 
 export function finalizeBenchmarkControlProgress(input: {

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useEvaluationTargets } from "@/features/benchmark/use-evaluation-targets";
 import { useLocale } from "@/components/layout/LocaleProvider";
 import { agentTargets as builtinAgentTargets } from "@/lib/agent/catalog";
 import {
@@ -26,7 +27,6 @@ import type {
   AgentCompareSourceSurface,
   AgentMessage,
   AgentProviderProfile,
-  AgentTarget,
   AgentThinkingMode,
 } from "@/lib/agent/types";
 
@@ -57,13 +57,9 @@ type CompareRoutePreferences = {
   compareOutputShape?: AgentCompareOutputShape;
 };
 
-type AgentTargetsResponse = {
-  targets?: AgentTarget[];
-};
-
 function getInitialTargetId() {
   return (
-    builtinAgentTargets.find((target) => target.id === "anthropic-claude")?.id ||
+    builtinAgentTargets.find((target) => target.execution === "local")?.id ||
     builtinAgentTargets[0]?.id ||
     ""
   );
@@ -92,9 +88,8 @@ export function CompareRouteWorkbench({
   sourceSurface?: AgentCompareSourceSurface;
 }) {
   const { locale } = useLocale();
-  const [availableTargets, setAvailableTargets] =
-    useState<AgentTarget[]>(builtinAgentTargets);
-  const agentTargets = availableTargets;
+  const { targets, loaded, error: catalogError, refresh } = useEvaluationTargets();
+  const agentTargets = loaded ? targets : builtinAgentTargets;
   const [selectedTargetId, setSelectedTargetId] = useState(getInitialTargetId);
   const activateCompareMode = useCallback((_mode: "compare") => {}, []);
   const [input, setInput] = useState(
@@ -103,7 +98,7 @@ export function CompareRouteWorkbench({
   const [systemPrompt, setSystemPrompt] = useState(() =>
     getDefaultSystemPromptForLocale(locale),
   );
-  const [enableTools, setEnableTools] = useState(true);
+  const [requestedTools, setEnableTools] = useState(true);
   const [enableRetrieval, setEnableRetrieval] = useState(false);
   const [contextWindow, setContextWindow] = useState(32768);
   const [providerProfile, setProviderProfile] =
@@ -112,6 +107,7 @@ export function CompareRouteWorkbench({
     useState<AgentThinkingMode>("standard");
   const [copyState, setCopyState] = useState("");
   const preferencesHydratedRef = useRef(false);
+  const [unavailableLanes, setUnavailableLanes] = useState<string[]>([]);
   const historyMessages = useMemo<AgentMessage[]>(() => [], []);
 
   const {
@@ -127,6 +123,8 @@ export function CompareRouteWorkbench({
     compareTargetIds,
     setCompareTargetIds,
   } = compareTargetState;
+  const includesUserEndpoint = agentTargets.some((target) => compareTargetIds.includes(target.id) && target.runtimeOwnership === "user-managed");
+  const enableTools = requestedTools && !includesUserEndpoint;
   const {
     compareIntent,
     compareOutputShape,
@@ -193,63 +191,34 @@ export function CompareRouteWorkbench({
     maxCompareLanes: MAX_COMPARE_LANES,
   });
 
-  const loadAvailableTargets = useCallback(async () => {
-    try {
-      const response = await fetch("/api/agent/targets", { cache: "no-store" });
-      const payload = (await response.json()) as AgentTargetsResponse;
-      if (
-        !response.ok ||
-        !Array.isArray(payload.targets) ||
-        !payload.targets.length
-      ) {
-        return;
-      }
-      setAvailableTargets(payload.targets);
-    } catch {
-      // Keep the builtin catalog when the foreground target sync is unavailable.
-    }
-  }, []);
-
   useEffect(() => {
-    let cancelled = false;
-    void loadAvailableTargets();
-    const timer = window.setInterval(() => {
-      if (!cancelled) {
-        void loadAvailableTargets();
-      }
-    }, 30000);
-
+    const refreshIfVisible = () => { if (!document.hidden) refresh(); };
+    const timer = window.setInterval(refreshIfVisible, 30000);
+    document.addEventListener("visibilitychange", refreshIfVisible);
     return () => {
-      cancelled = true;
+      document.removeEventListener("visibilitychange", refreshIfVisible);
       window.clearInterval(timer);
     };
-  }, [loadAvailableTargets]);
+  }, [refresh]);
 
   useEffect(() => {
     void loadStudioRecipes();
   }, [loadStudioRecipes]);
 
   useEffect(() => {
-    if (!agentTargets.length) return;
-    if (!agentTargets.some((target) => target.id === selectedTargetId)) {
-      setSelectedTargetId(agentTargets[0].id);
-    }
-    setCompareTargetIds((current) =>
-      current.filter((targetId) =>
-        agentTargets.some((target) => target.id === targetId),
-      ),
-    );
-  }, [agentTargets, selectedTargetId, setCompareTargetIds]);
+    if (!loaded) return;
+    const removed = compareTargetIds.filter(id => id !== selectedTargetId && !validTargetIds.includes(id));
+    if (removed.length) setUnavailableLanes(removed);
+  }, [loaded, validTargetIds, compareTargetIds, selectedTargetId]);
 
   useEffect(() => {
-    if (preferencesHydratedRef.current || !validTargetIds.length) return;
+    if (preferencesHydratedRef.current || !loaded || !validTargetIds.length) return;
     const preferences = readCompareRoutePreferences();
     preferencesHydratedRef.current = true;
     if (!preferences) return;
 
     if (
-      typeof preferences.selectedTargetId === "string" &&
-      validTargetIds.includes(preferences.selectedTargetId)
+      typeof preferences.selectedTargetId === "string" && preferences.selectedTargetId.trim()
     ) {
       setSelectedTargetId(preferences.selectedTargetId);
     }
@@ -276,13 +245,14 @@ export function CompareRouteWorkbench({
   }, [
     applyStoredPreferenceInput,
     validTargetIds,
+    loaded,
   ]);
 
   useEffect(() => {
     if (!preferencesHydratedRef.current) return;
     const preferences = {
       selectedTargetId,
-      enableTools,
+      enableTools: requestedTools,
       enableRetrieval,
       contextWindow,
       providerProfile,
@@ -297,7 +267,7 @@ export function CompareRouteWorkbench({
     buildStoredPreferenceSlice,
     contextWindow,
     enableRetrieval,
-    enableTools,
+    requestedTools,
     providerProfile,
     selectedTargetId,
     thinkingMode,
@@ -515,5 +485,39 @@ export function CompareRouteWorkbench({
     copyState,
   });
 
-  return <CompareWorkbenchShell {...compareWorkbenchShellProps} />;
+  const pinnedMissing = loaded && !validTargetIds.includes(selectedTargetId);
+  const english = locale.startsWith("en");
+  return (
+    <>
+      {catalogError && <p role="alert" className="px-5 py-2 text-sm text-amber-100">
+        {english ? "Could not refresh the model catalog." : "未能刷新模型目录。"}
+        <button type="button" onClick={refresh} className="ml-2 underline">{english ? "Retry" : "重试"}</button>
+      </p>}
+      {pinnedMissing && <p role="alert" className="px-5 py-2 text-sm text-amber-100">
+        {english ? "The pinned model is unavailable. Select an installed model to continue." : "固定对比模型已不可用，请重新选择要对比的模型。"}
+      </p>}
+      {unavailableLanes.length > 0 && <p role="status" className="px-5 py-2 text-sm text-amber-100">
+        {english ? "Models removed from this comparison" : "以下模型已离开目录，本次对比已移除"} · {unavailableLanes.join("、")}
+      </p>}
+      <label className="flex flex-wrap items-center gap-3 border-b border-white/10 px-5 py-3 text-sm text-slate-200">
+        {locale.startsWith("en") ? "Pinned comparison model" : "固定对比模型"}
+        <select className="max-w-full rounded-xl bg-slate-900 px-3 py-2" value={selectedTargetId} disabled={!loaded || comparePending}
+          onChange={(event) => {
+            const next = event.target.value;
+            setUnavailableLanes([]);
+            setCompareTargetIds((current) => [next, ...current.filter((id) => id !== selectedTargetId && id !== next)].slice(0, MAX_COMPARE_LANES));
+            setSelectedTargetId(next);
+          }}>
+          {pinnedMissing && <option value={selectedTargetId} disabled>{selectedTargetId}</option>}
+          {agentTargets.map((target) => <option value={target.id} key={target.id}>{target.label} · {target.providerLabel}</option>)}
+        </select>
+      </label>
+      {includesUserEndpoint && <p className="px-5 py-2 text-sm text-amber-100">{locale.startsWith("en")
+        ? "A user-managed endpoint is selected. All models will run the same text task with tools off."
+        : "已选用户自管端点。本次所有模型均关闭工具，按同一文本任务对比。"}</p>}
+      <fieldset disabled={!loaded || pinnedMissing} className="min-w-0">
+        <CompareWorkbenchShell {...compareWorkbenchShellProps} />
+      </fieldset>
+    </>
+  );
 }

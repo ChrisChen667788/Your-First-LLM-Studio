@@ -61,6 +61,7 @@ export type BenchmarkRunComparison = {
   latencyP95RegressionPct: number | null;
   nonInferiorityMarginPct: number;
   evaluatorCompatible: boolean;
+  incompatibleItemIds?: string[];
   promotionDecision: "pass" | "hold" | "evidence-needed";
   blockers: string[];
 };

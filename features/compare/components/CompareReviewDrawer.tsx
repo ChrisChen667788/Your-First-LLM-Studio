@@ -1,29 +1,15 @@
+import { UpgradeRegressionControl } from "@/features/benchmark/UpgradeRegressionControl";
+import { useMemo } from "react";
+import { buildCompareReviewRows } from "../review-view-model";
 import type {
-  ReactNode,
-} from "react";
-import type {
-  AgentCompareLaneResult,
   AgentCompareResponse,
   AgentCompareReviewSummaryDetail,
   AgentCompareReviewSummaryTone,
 } from "@/lib/agent/types";
-import { formatContextWindowLabel } from "./compare-utils";
+import { CompareLaneDiff } from "./CompareLaneDiff";
+import { CompareBaseLaneResult } from "./CompareBaseLaneResult";
 
-export type CompareReviewRow = {
-  lane: AgentCompareLaneResult;
-  overlap: number;
-  lengthDelta: number;
-  schemaStatus: string;
-  isBase: boolean;
-};
-
-type CompareReviewLayoutCopy = {
-  primaryResult: string;
-  secondaryDiffs: string;
-  secondaryDiffsHint: string;
-  openDrawer: string;
-  drawerNotes: string;
-};
+export type { CompareReviewRow } from "../review-view-model";
 
 export type CompareReviewDrawerProps = {
   locale: string;
@@ -33,9 +19,7 @@ export type CompareReviewDrawerProps = {
   compareResult: AgentCompareResponse | null;
   compareReviewSummaryTone: AgentCompareReviewSummaryTone;
   compareReviewSummaryDetail: AgentCompareReviewSummaryDetail;
-  primaryReviewRow: CompareReviewRow | null;
-  secondaryReviewRows: CompareReviewRow[];
-  reviewLayoutCopy: CompareReviewLayoutCopy;
+  compareBaseTargetId: string;
   onRerunLane: (targetId: string) => void;
   onSetBaseLane: (targetId: string) => void;
   onCopy: (text: string, key: string) => void;
@@ -51,27 +35,46 @@ export type CompareReviewDrawerProps = {
   ) => void;
 };
 
-export function CompareReviewDrawer({
-  locale,
-  copy,
-  copyState,
-  comparePending,
-  compareResult,
-  compareReviewSummaryTone,
-  compareReviewSummaryDetail,
-  primaryReviewRow,
-  secondaryReviewRows,
-  reviewLayoutCopy,
-  onRerunLane,
-  onSetBaseLane,
-  onCopy,
-  onExportLaneMarkdown,
-  onPreviewLaneMarkdown,
-  onCopyLaneMarkdown,
-  onCopyLaneReviewSummary,
-  onCompareReviewSummaryToneChange,
-  onCompareReviewSummaryDetailChange,
-}: CompareReviewDrawerProps) {
+export function CompareReviewDrawer(props: CompareReviewDrawerProps) {
+  const {
+    copy,
+    compareResult,
+    compareReviewSummaryTone,
+    compareReviewSummaryDetail,
+    compareBaseTargetId,
+    onCompareReviewSummaryToneChange,
+    onCompareReviewSummaryDetailChange,
+  } = props;
+  const baseResult = useMemo(
+    () =>
+      compareResult?.results.find(
+        (lane) => lane.targetId === compareBaseTargetId,
+      ) ||
+      compareResult?.results[0] ||
+      null,
+    [compareBaseTargetId, compareResult?.results],
+  );
+  const reviewRows = useMemo(
+    () =>
+      buildCompareReviewRows({
+        results: compareResult?.results,
+        baseResult,
+        schemaUnavailableLabel: copy.schemaUnavailable,
+        schemaMatchLabel: copy.schemaMatch,
+        schemaMismatchLabel: copy.schemaMismatch,
+      }),
+    [
+      baseResult,
+      compareResult?.results,
+      copy.schemaMatch,
+      copy.schemaMismatch,
+      copy.schemaUnavailable,
+    ],
+  );
+  const primaryReviewRow =
+    reviewRows.find((row) => row.isBase) || reviewRows[0] || null;
+  const secondaryReviewRows = reviewRows.filter((row) => !row.isBase);
+
   return (
     <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -164,123 +167,11 @@ export function CompareReviewDrawer({
       ) : (
         <div className="mt-4 space-y-4">
           {primaryReviewRow ? (
-            <article className="rounded-[26px] border border-cyan-400/15 bg-[linear-gradient(135deg,rgba(15,23,42,0.92),rgba(2,6,23,0.88))] px-4 py-4 shadow-[0_24px_70px_rgba(2,6,23,0.35)]">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-cyan-200/80">
-                    {reviewLayoutCopy.primaryResult}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <p className="text-base font-semibold text-white">
-                      {primaryReviewRow.lane.targetLabel}
-                    </p>
-                    <span className="rounded-full bg-cyan-400/10 px-2 py-[3px] text-[10px] uppercase tracking-[0.18em] text-cyan-100">
-                      {copy.baseLaneTag}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-[3px] text-[10px] uppercase tracking-[0.18em] ${
-                        primaryReviewRow.lane.ok
-                          ? "bg-emerald-400/10 text-emerald-200"
-                          : "bg-rose-400/10 text-rose-200"
-                      }`}
-                    >
-                      {primaryReviewRow.lane.ok
-                        ? copy.laneOk
-                        : copy.laneFailed}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs leading-6 text-slate-400">
-                    {primaryReviewRow.lane.providerLabel} ·{" "}
-                    {primaryReviewRow.lane.resolvedModel}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onRerunLane(primaryReviewRow.lane.targetId)}
-                    disabled={comparePending}
-                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {copy.rerunLane}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onCopy(
-                        primaryReviewRow.lane.content ||
-                          primaryReviewRow.lane.warning ||
-                          "",
-                        `compare:${primaryReviewRow.lane.targetId}`,
-                      )
-                    }
-                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                  >
-                    {copyState === `compare:${primaryReviewRow.lane.targetId}`
-                      ? copy.copied
-                      : copy.copyOutput}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onExportLaneMarkdown(primaryReviewRow.lane.targetId)
-                    }
-                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                  >
-                    {copy.exportLane}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onPreviewLaneMarkdown(primaryReviewRow.lane.targetId)
-                    }
-                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                  >
-                    {copy.previewLane}
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-4 2xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-                <pre className="min-h-[220px] max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 px-4 py-4 text-xs leading-6 text-slate-100">
-                  {primaryReviewRow.lane.content ||
-                    primaryReviewRow.lane.warning ||
-                    "—"}
-                </pre>
-                <div className="space-y-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <ReviewMetric label={copy.actualContext}>
-                      {formatContextWindowLabel(primaryReviewRow.lane.contextWindow)}
-                    </ReviewMetric>
-                    <ReviewMetric label={locale.startsWith("en") ? "Latency" : "耗时"}>
-                      {primaryReviewRow.lane.latencyMs.toFixed(1)} ms
-                    </ReviewMetric>
-                    <ReviewMetric label={copy.overlap}>
-                      {(primaryReviewRow.overlap * 100).toFixed(0)}%
-                    </ReviewMetric>
-                    <ReviewMetric label={copy.schema}>
-                      {primaryReviewRow.schemaStatus}
-                    </ReviewMetric>
-                  </div>
-                  {primaryReviewRow.lane.usage ? (
-                    <UsageChips copy={copy} usage={primaryReviewRow.lane.usage} />
-                  ) : null}
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3">
-                    <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                      {copy.fairnessFingerprint}
-                    </p>
-                    <p className="mt-2 text-xs leading-6 text-slate-300">
-                      {compareResult.fairnessFingerprint}
-                    </p>
-                  </div>
-                  {primaryReviewRow.lane.warning ? (
-                    <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 px-3 py-3 text-xs leading-6 text-amber-100">
-                      <span className="font-semibold">{copy.warning}: </span>
-                      {primaryReviewRow.lane.warning}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </article>
+            <CompareBaseLaneResult
+              {...props}
+              row={primaryReviewRow}
+              fairnessFingerprint={compareResult.fairnessFingerprint}
+            />
           ) : null}
 
           {secondaryReviewRows.length ? (
@@ -288,10 +179,10 @@ export function CompareReviewDrawer({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-                    {reviewLayoutCopy.secondaryDiffs}
+                    {copy.secondaryDiffs}
                   </p>
                   <p className="mt-2 text-sm leading-6 text-slate-400">
-                    {reviewLayoutCopy.secondaryDiffsHint}
+                    {copy.secondaryDiffsHint}
                   </p>
                 </div>
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-slate-300">
@@ -299,195 +190,23 @@ export function CompareReviewDrawer({
                 </span>
               </div>
               <div className="mt-4 grid gap-3 2xl:grid-cols-2">
-                {secondaryReviewRows.map(
-                  ({ lane, overlap, lengthDelta, schemaStatus }) => (
-                    <details
-                      key={`${compareResult.runId}:${lane.targetId}`}
-                      className="rounded-2xl border border-white/10 bg-slate-950/75 px-4 py-4"
-                    >
-                      <summary className="cursor-pointer list-none">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-medium text-white">
-                                {lane.targetLabel}
-                              </p>
-                              <span
-                                className={`rounded-full px-2 py-[3px] text-[10px] uppercase tracking-[0.18em] ${
-                                  lane.ok
-                                    ? "bg-emerald-400/10 text-emerald-200"
-                                    : "bg-rose-400/10 text-rose-200"
-                                }`}
-                              >
-                                {lane.ok ? copy.laneOk : copy.laneFailed}
-                              </span>
-                            </div>
-                            <p className="mt-2 text-xs leading-6 text-slate-400">
-                              {lane.providerLabel} · {lane.resolvedModel}
-                            </p>
-                          </div>
-                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-200">
-                            {reviewLayoutCopy.openDrawer}
-                          </span>
-                        </div>
-                        <div className="mt-4 grid gap-2 text-xs leading-6 text-slate-300 sm:grid-cols-2">
-                          <p>
-                            {copy.overlap}: {(overlap * 100).toFixed(0)}%
-                          </p>
-                          <p>
-                            {copy.lengthDelta}:{" "}
-                            {lengthDelta >= 0 ? `+${lengthDelta}` : `${lengthDelta}`}
-                          </p>
-                          <p>
-                            {copy.schema}: {schemaStatus}
-                          </p>
-                          <p>
-                            {locale.startsWith("en") ? "Latency" : "耗时"}:{" "}
-                            {lane.latencyMs.toFixed(1)} ms
-                          </p>
-                        </div>
-                      </summary>
-
-                      <div className="mt-4 border-t border-white/10 pt-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onRerunLane(lane.targetId)}
-                            disabled={comparePending}
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            {copy.rerunLane}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onSetBaseLane(lane.targetId)}
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                          >
-                            {copy.setBaseLane}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onCopy(
-                                lane.content || lane.warning || "",
-                                `compare:${lane.targetId}`,
-                              )
-                            }
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                          >
-                            {copyState === `compare:${lane.targetId}`
-                              ? copy.copied
-                              : copy.copyOutput}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onExportLaneMarkdown(lane.targetId)}
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                          >
-                            {copy.exportLane}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onPreviewLaneMarkdown(lane.targetId)}
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                          >
-                            {copy.previewLane}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onCopyLaneMarkdown(lane.targetId)}
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                          >
-                            {copyState ===
-                            `compare:lane-markdown:${lane.targetId}`
-                              ? copy.copied
-                              : copy.copyLaneMarkdown}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onCopyLaneReviewSummary(lane.targetId)}
-                            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-                          >
-                            {copyState ===
-                            `compare:lane-summary:${lane.targetId}`
-                              ? copy.copied
-                              : copy.copyLaneReviewSummary}
-                          </button>
-                        </div>
-
-                        {lane.warning ? (
-                          <div className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/10 px-3 py-3 text-xs leading-6 text-amber-100">
-                            <span className="font-semibold">
-                              {copy.warning}:{" "}
-                            </span>
-                            {lane.warning}
-                          </div>
-                        ) : null}
-
-                        {lane.usage ? (
-                          <UsageChips copy={copy} usage={lane.usage} subdued />
-                        ) : null}
-
-                        <p className="mt-3 text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                          {reviewLayoutCopy.drawerNotes}
-                        </p>
-                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-xs leading-6 text-slate-200">
-                          {lane.content || lane.warning || "—"}
-                        </pre>
-                      </div>
-                    </details>
-                  ),
-                )}
+                {secondaryReviewRows.map((row) => (
+                  <CompareLaneDiff
+                    key={`${compareResult.runId}:${row.lane.targetId}`}
+                    {...props}
+                    row={row}
+                  />
+                ))}
               </div>
             </div>
           ) : null}
         </div>
       )}
+      {compareResult?.results.filter(l=>l.ok && l.content && l.sourceInput).map(l=>
+        <div key={l.sourceInput!.requestId + ":" + l.targetId} className="mt-2">
+          <span className="text-xs text-slate-400">{l.targetLabel}</span>
+          <UpgradeRegressionControl source={{action:"compare",runId:l.sourceInput!.requestId,targetId:l.targetId,prompt:l.sourceInput!.prompt,output:l.content}}/>
+        </div>)}
     </section>
-  );
-}
-
-function ReviewMetric({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3">
-      <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-        {label}
-      </p>
-      <p className="mt-2 text-sm font-semibold text-white">{children}</p>
-    </div>
-  );
-}
-
-function UsageChips({
-  copy,
-  usage,
-  subdued = false,
-}: {
-  copy: Record<string, string>;
-  usage: NonNullable<AgentCompareLaneResult["usage"]>;
-  subdued?: boolean;
-}) {
-  const textClass = subdued ? "text-slate-400" : "text-slate-300";
-  return (
-    <div className={`mt-3 flex flex-wrap gap-2 text-[11px] ${textClass}`}>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.usage}
-      </span>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.promptTokens} {usage.promptTokens}
-      </span>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.completionTokens} {usage.completionTokens}
-      </span>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.totalTokens} {usage.totalTokens}
-      </span>
-    </div>
   );
 }

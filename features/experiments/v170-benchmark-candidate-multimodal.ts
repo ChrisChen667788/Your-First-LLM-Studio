@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { inspectMath500Bindings } from "@/features/benchmark/math500-run-analysis";
 
 import {
   readBenchmarkDecisionIntelligence,
@@ -94,7 +95,7 @@ function describeRun(log: StoredBenchmarkLog | null): RunIdentity | null {
     (sample) =>
       sample.evaluation?.status === "scored" && typeof sample.passed === "boolean",
   );
-  const evaluator = scored[0]?.evaluation;
+  const bindings = inspectMath500Bindings(samples);
   const modelBinding = {
     targetId: result.targetId,
     resolvedModel: result.resolvedModel,
@@ -107,13 +108,7 @@ function describeRun(log: StoredBenchmarkLog | null): RunIdentity | null {
     totalSamples: samples.length,
     scoredSamples: scored.length,
     runtimeFailures: samples.filter((sample) => !sample.ok).length,
-    evaluatorFingerprint: evaluator
-      ? digest({
-          id: evaluator.evaluatorId,
-          version: evaluator.evaluatorVersion,
-          configId: evaluator.configId,
-        })
-      : null,
+    evaluatorFingerprint: bindings.complete ? bindings.fingerprint : null,
     modelBindingDigest: digest(modelBinding),
     runDigest: digest({
       ...modelBinding,
@@ -195,7 +190,7 @@ export function buildV170BenchmarkCandidateMultimodalState(input: {
 
   const candidatePromotionStatus: GateStatus = !candidate
     ? "evidence-needed"
-    : !distinctModelBinding
+    : !distinctModelBinding || !evaluatorCompatible || !pairedSamples
       ? "hold"
       : comparison?.promotionDecision || "evidence-needed";
   const multimodalExecutionStatus: "pass" | "hold" = officialExecutionPassed

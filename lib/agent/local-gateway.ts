@@ -437,6 +437,11 @@ export async function ensureLocalGatewayAvailable(
   return result.ok;
 }
 
+function usesBundledGatewayPort(baseUrl: string) {
+  const url = new URL(baseUrl);
+  return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.port === "4000";
+}
+
 export async function ensureLocalGatewayAvailableDetailed(
   baseUrl: string,
   options?: { waitMs?: number; autoPrewarmModel?: string | null }
@@ -449,6 +454,7 @@ export async function ensureLocalGatewayAvailableDetailed(
     };
   }
 
+  if (!usesBundledGatewayPort(baseUrl)) return {ok:false, reason:"Configured gateway is unreachable at its own address.", attempts:0};
   const python = getLocalGatewayPythonInfo();
   if (!python.executable) {
     appendGatewayBootstrapLog(python.reason);
@@ -613,6 +619,7 @@ export async function restartLocalGatewayDirect(
   baseUrl: string,
   options?: { waitMs?: number; autoPrewarmModel?: string | null }
 ) {
+  if (!usesBundledGatewayPort(baseUrl)) return false;
   const waitMs = options?.waitMs ?? GATEWAY_STARTUP_GRACE_MS;
   stopLocalGatewaySupervisor();
   stopLocalGatewayChild();

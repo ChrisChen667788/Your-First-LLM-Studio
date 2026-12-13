@@ -7,6 +7,7 @@ export type AgentRuntimeResourceGuardrailLevel = "safe" | "caution" | "blocked";
 export type AgentProviderProfile = "speed" | "balanced" | "tool-first";
 
 export type AgentThinkingMode = "standard" | "thinking";
+export type AgentDecodeProfile = "interactive" | "long";
 
 export type AgentCacheMode = "exact" | "semantic";
 
@@ -137,11 +138,59 @@ export type AgentGroundedVerification = {
   notes: string[];
 };
 
+export type BenchmarkQuestionNote = {
+  scenario: string;
+  source: string;
+  concern?: { kind: "observed" | "anticipated"; note: string };
+};
+
+export type PersonalJsonValue = string | number | boolean | null | PersonalJsonValue[] | { [key: string]: PersonalJsonValue };
+
+export type PersonalJsonField = {
+  key: string;
+  type: "string" | "number" | "boolean" | "null" | "array" | "object";
+  equals?: PersonalJsonValue;
+  amount?: { expected: number; tolerance: number };
+};
+
+export type PersonalJsonRule = {
+  version: 1;
+  exactKeys?: boolean;
+  fields: PersonalJsonField[];
+};
+
+export type PersonalJsonCheck = {
+  kind: "parse" | "keys" | "type" | "value" | "amount";
+  key?: string;
+  differencePath?: string;
+  reason?: "unsafe-integer";
+  expected: string;
+  actual?: string;
+  status: "pass" | "fail" | "unchecked";
+};
+
+export type BenchmarkPersonalCase = BenchmarkQuestionNote & {
+  contextProbe?: "verbatim-v1";
+  caseId: string;
+  jsonRule?: PersonalJsonRule;
+  sourceGroupId: string;
+  prompt: string;
+};
+
+export type BenchmarkQuestionSnapshot = {
+  itemId: string;
+  prompt: string;
+  scenario: string;
+  concern?: BenchmarkQuestionNote["concern"];
+};
+
 export type AgentBenchmarkPromptSet = {
   id: string;
   label: string;
   description: string;
   prompts: string[];
+  fiveQuestionNotes?: BenchmarkQuestionNote[];
+  personalCases?: BenchmarkPersonalCase[];
 };
 
 export type AgentStudioRecipeKind = "compare";
@@ -170,6 +219,7 @@ export type AgentStudioRecipe = {
 };
 
 export type AgentBenchmarkDatasetEvaluationRule =
+  | { kind: "personal-json"; configId: string; rule: PersonalJsonRule }
   | {
       kind: "choice-exact";
       answer: string;
@@ -184,6 +234,13 @@ export type AgentBenchmarkDatasetEvaluationRule =
       kind: "json-keys";
       keys: string[];
       exactKeys?: boolean;
+    }
+  | {
+      kind: "json-object-exact";
+      evaluatorVersion: "1";
+      configId: string;
+      keys: string[];
+      requiredValues: Record<string, string>;
     }
   | {
       kind: "line-rules";
@@ -305,6 +362,7 @@ export type AgentToolRun = {
 export type AgentToolDecisionAction = "approve" | "reject";
 
 export type AgentTarget = {
+  runtimeOwnership?: "user-managed";
   id: string;
   label: string;
   providerLabel: string;
@@ -334,6 +392,11 @@ export type AgentTarget = {
   sourceLabel?: string;
   sourcePath?: string;
   sourceRepoId?: string;
+  artifactRevision?: string;
+  adapterId?: string;
+  adapterPath?: string;
+  runtimeFingerprint?: string;
+  adapterDigest?: string;
   recommendedContextWindow?: number | null;
   loadGuardrailLevel?: AgentRuntimeResourceGuardrailLevel;
   loadGuardrailSummary?: string;
@@ -346,6 +409,7 @@ export type AgentChatRequest = {
   systemPrompt?: string;
   enableTools?: boolean;
   enableRetrieval?: boolean;
+  enableHostedSearch?: boolean;
   contextWindow?: number;
   providerProfile?: AgentProviderProfile;
   thinkingMode?: AgentThinkingMode;
@@ -353,14 +417,59 @@ export type AgentChatRequest = {
   memorySummary?: string;
   disableLocalFallback?: boolean;
   maxTokens?: number;
+  decodeProfile?: AgentDecodeProfile;
   temperature?: number;
   topP?: number;
+};
+
+export type AgentContextCompactionReceipt = {
+  status: "not-needed" | "compacted";
+  strategy: "atomic-prefix-trim";
+  inputMessages: number;
+  retainedMessages: number;
+  droppedMessages: number;
+  estimatedInputTokens: number;
+  estimatedRetainedTokens: number;
+  providerBilledTokens: 0;
+  generatedAt: string;
+};
+
+export type AgentReplayBinding = {
+  targetId: string;
+  resolvedModel: string;
+  accountScopeDigest: string;
+  promptPrefixDigest: string;
 };
 
 export type AgentUsage = {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  cachedInputTokens?: number;
+  cacheCreationInputTokens?: number;
+  serverToolUse?: {
+    search: number;
+    fetch: number;
+    imageSearch: number;
+  };
+  // One receipt per upstream response, not a financial savings estimate.
+  nativeUsage?: AgentNativeUsage[];
+};
+
+export type AgentNativeUsage = {
+  format: "openai-compatible" | "openai-responses" | "anthropic";
+  fields: Partial<Record<
+    | "prompt_tokens" | "completion_tokens" | "total_tokens"
+    | "prompt_tokens_details.cached_tokens"
+    | "prompt_tokens_details.cache_write_tokens"
+    | "prompt_cache_hit_tokens" | "prompt_cache_miss_tokens"
+    | "input_tokens" | "output_tokens"
+    | "input_tokens_details.cached_tokens"
+    | "cache_read_input_tokens" | "cache_creation_input_tokens"
+    | "cache_creation.ephemeral_5m_input_tokens"
+    | "cache_creation.ephemeral_1h_input_tokens",
+    number
+  >>;
 };
 
 export type AgentChatResponse = {
@@ -379,6 +488,7 @@ export type AgentChatResponse = {
   toolRuns: AgentToolRun[];
   execution?: AgentExecution;
   usage?: AgentUsage;
+  cachedResponseUsage?: AgentUsage;
   warning?: string;
   retrieval?: AgentRetrievalSummary;
   verification?: AgentGroundedVerification;
@@ -386,6 +496,8 @@ export type AgentChatResponse = {
   cacheMode?: AgentCacheMode;
   plannerSteps?: string[];
   memorySummary?: string;
+  contextCompaction?: AgentContextCompactionReceipt;
+  replayBinding?: AgentReplayBinding;
 };
 
 export type AgentCompareRequest = {
@@ -414,6 +526,7 @@ export type AgentCompareSourceSurface =
   | "admin-audit";
 
 export type AgentCompareLaneResult = {
+  sourceInput?: { requestId:string; prompt:string };
   targetId: string;
   targetLabel: string;
   providerLabel: string;
@@ -628,18 +741,61 @@ export type AgentMetricPercentiles = {
   p99: number;
 };
 
+export type BenchmarkRuntimeEvidence = {
+  actualAdapterDigest?: string | null;
+  actualAdapterId?: string | null;
+  runtimeFingerprint?: string;
+  submittedInputTokens?: number;
+  inputTruncated?: boolean;
+  nativeDecodeTokensPerSecond?: number;
+  mlxPeakBytes?: number;
+  weightFileBytes?: number;
+  totalParameters?: number;
+  activeParameters?: number;
+  inputTokens?: number;
+  actualModel?: string;
+  actualArtifactRevision?: string;
+  actualQuantization?: string;
+  effectiveContextWindow?: number;
+  effectiveThinkingMode?: AgentThinkingMode;
+};
+
+export type BenchmarkModelIdentity = {
+  adapterDigest?: string;
+  legacyUnverifiedSamples?: number;
+  variantKey: string;
+  requestedModel: string;
+  provider: string;
+  repository?: string;
+  quantization?: string;
+  artifactRevision?: string;
+  adapterId?: string;
+  requestedContextWindow: number;
+  requestedThinkingMode: AgentThinkingMode;
+  actualModel: string | null;
+  actualArtifactRevision: string | null;
+  actualQuantization: string | null;
+  effectiveContextWindow: number | null;
+  effectiveThinkingMode: AgentThinkingMode | null;
+};
+
 export type AgentBenchmarkSample = {
+  runtimeEvidence?: BenchmarkRuntimeEvidence;
   run: number;
   workloadId?: string;
   workloadLabel?: string;
   itemId?: string;
   firstTokenLatencyMs: number | null;
+  firstVisibleTokenLatencyMs?: number | null;
   latencyMs: number;
   completionTokens: number;
   totalTokens: number;
   tokenThroughputTps: number | null;
   outputPreview?: string;
   outputText?: string;
+  outputTruncated?: boolean;
+  outputBudgetTokens?: number;
+  finishReason?: string;
   score?: number | null;
   passed?: boolean | null;
   evaluation?: {
@@ -648,17 +804,28 @@ export type AgentBenchmarkSample = {
     configId: string;
     status: "scored" | "unavailable" | "error" | "manual-review";
     rationale: string;
+    checks?: PersonalJsonCheck[];
     extractedGold?: string[];
     extractedPrediction?: string[];
   };
   resumedFromCheckpoint?: boolean;
+  legacyIdentityUnverified?: boolean;
   expectedAnswerPreview?: string;
   requiredModalities?: AgentBenchmarkModality[];
+  skipped?: boolean;
   ok: boolean;
   warning?: string;
 };
 
+export type BenchmarkLoadEvidence = {
+  state: "cold" | "resident" | "unknown";
+  coldLoadMs: number | null;
+  preparationMs: number;
+};
+
 export type AgentBenchmarkResult = {
+  loadEvidence?: BenchmarkLoadEvidence;
+  modelIdentity?: BenchmarkModelIdentity;
   targetId: string;
   targetLabel: string;
   providerLabel?: string;
@@ -694,6 +861,8 @@ export type AgentBenchmarkResponse = {
   promptSetId?: string;
   promptSetLabel?: string;
   promptSetPromptCount?: number;
+  fiveQuestionSnapshot?: BenchmarkQuestionSnapshot[];
+  personalCaseSnapshot?: Array<BenchmarkPersonalCase & { itemId: string }>;
   datasetId?: string;
   datasetLabel?: string;
   datasetSourceLabel?: string;

@@ -40,6 +40,7 @@ test("paired quality freezes identity and reports a multi-seed confidence decisi
     evaluatorId: "ifeval-deterministic",
     evaluatorVersion: "1",
     seeds: [101, 202, 303],
+    effectiveSeedsVerified: true,
     observations,
   });
 

@@ -1,9 +1,10 @@
 import { getManagedBenchmarkPromptSet } from "@/lib/agent/benchmark-prompt-set-store";
+import { getPersonalCases } from "@/lib/agent/benchmark-personal-cases";
 import {
   getBenchmarkDataset,
   getBenchmarkMilestoneSuite,
 } from "@/lib/agent/benchmark-datasets";
-import { listServerAgentTargets } from "@/lib/agent/server-targets";
+import { getEvaluationTarget } from "./evaluation-targets";
 import {
   clampContextWindowForTarget,
   normalizeContextWindow,
@@ -17,6 +18,9 @@ import type {
   AgentBenchmarkMediaAsset,
   AgentBenchmarkMode,
   AgentBenchmarkModality,
+  AgentBenchmarkPromptSet,
+  AgentBenchmarkResponse,
+  BenchmarkQuestionSnapshot,
   AgentBenchmarkProfileBatchScope,
   AgentBenchmarkWorkloadSummary,
   AgentProviderProfile,
@@ -27,6 +31,7 @@ import { validateBenchmarkMediaAssets } from "@/features/benchmark/model-capabil
 import { getQualifiedBenchmarkDataset } from "@/features/benchmark/qualified-dataset-service";
 
 export type BenchmarkRequestBody = {
+  reuseUnverifiedLegacy?: boolean;
   runId?: string;
   targetIds?: string[];
   runs?: number;
@@ -81,6 +86,7 @@ export type PlannedBenchmarkItem = {
 
 export type PlannedSampleTask = {
   sampleRun: number;
+  personalOutputBudget?: boolean;
   prompt: string;
   workloadId: string;
   workloadLabel: string;
@@ -94,6 +100,10 @@ export type PlannedSampleTask = {
 };
 
 export type BenchmarkPlan = BenchmarkWorkload & {
+  /** A frozen upgrade plan starts each scheduled generation at most once. */
+  executionBudget?: { deadlineMs?: number; recovery?: { namespace: string; fingerprint: string; reusable: Record<string,string>; checkStorage:()=>void } };
+  fiveQuestionSnapshot?: BenchmarkQuestionSnapshot[];
+  personalCaseSnapshot?: AgentBenchmarkResponse["personalCaseSnapshot"];
   items: PlannedBenchmarkItem[];
 };
 
@@ -107,6 +117,23 @@ const REMOTE_PROFILE_COMPARISON_WORKLOAD_IDS = new Set([
   "ifeval-starter",
   "bfcl-starter",
 ]);
+
+function promptSetItems(set: AgentBenchmarkPromptSet, runs: number): PlannedBenchmarkItem[] {
+  return set.prompts.map((prompt, index) => ({
+    id: `${set.id}:${set.personalCases?.[index]?.caseId ?? index + 1}`,
+    prompt,
+    workloadId: set.id,
+    workloadLabel: set.label,
+    runCount: runs,
+    ...(set.personalCases?.[index]?.jsonRule && {
+      evaluator: {
+        kind: "personal-json" as const,
+        configId: set.id + ":" + set.personalCases[index].caseId,
+        rule: set.personalCases[index].jsonRule!,
+      },
+    }),
+  }));
+}
 
 function buildSuitePlan(
   benchmarkMode: AgentBenchmarkMode,
@@ -128,17 +155,9 @@ function buildSuitePlan(
         label: promptSet.label,
         description: promptSet.description,
         sampleCount: promptSet.prompts.length,
-        scorable: false,
+        scorable: Boolean(promptSet.personalCases?.some((row) => row.jsonRule)),
       });
-      for (const [index, prompt] of promptSet.prompts.entries()) {
-        items.push({
-          id: `${promptSet.id}:${index + 1}`,
-          prompt,
-          workloadId: promptSet.id,
-          workloadLabel: promptSet.label,
-          runCount: workload.runs || runs,
-        });
-      }
+      for (const item of promptSetItems(promptSet, workload.runs || runs)) items.push(item);
       continue;
     }
 
@@ -333,7 +352,8 @@ export function expandPlanTasks(
         requiredModalities: benchmarkPrompt.requiredModalities,
         media: benchmarkPrompt.media,
         contextWindow: budget.contextWindow,
-        maxTokens: budget.maxTokens,
+        maxTokens: plan.personalCaseSnapshot?.length ? requestedMaxTokens : budget.maxTokens,
+        ...(plan.personalCaseSnapshot?.length && { personalOutputBudget: true }),
       });
       sampleRun += 1;
     }
@@ -370,7 +390,7 @@ export function clampBenchmarkContextWindowForTarget(
   targetId: string,
   requestedContextWindow: number,
 ) {
-  const target = listServerAgentTargets().find((item) => item.id === targetId);
+  const target = getEvaluationTarget(targetId);
   if (target?.execution === "local") {
     return Math.min(normalizeContextWindow(requestedContextWindow, 8192), 32768);
   }
@@ -475,7 +495,21 @@ export function buildPlan(
       : "请用一段简短中文解释本地编码 Agent 的价值。";
 
   if (promptSet) {
+    const items = promptSetItems(promptSet, runs);
+    const personalCaseSnapshot = getPersonalCases(promptSet)?.map((row, index) => ({
+      ...row, itemId: items[index].id,
+    }));
+    const notes = promptSet.fiveQuestionNotes;
+    const fiveQuestionSnapshot = notes?.length === 5 && items.length === 5
+      ? items.map((item, index) => {
+          const { scenario, concern } = notes[index];
+          return { itemId: item.id, prompt: item.prompt, scenario, ...(concern && { concern: { ...concern } }) };
+        })
+      : undefined;
+
     return {
+      fiveQuestionSnapshot,
+      personalCaseSnapshot,
       benchmarkMode,
       prompt: `[prompt-set] ${promptSet.label}`,
       promptSetId: promptSet.id,
@@ -488,16 +522,10 @@ export function buildPlan(
           label: promptSet.label,
           description: promptSet.description,
           sampleCount: promptSet.prompts.length,
-          scorable: false,
+          scorable: items.some((item) => item.evaluator),
         },
       ],
-      items: promptSet.prompts.map((entry, index) => ({
-        id: `${promptSet.id}:${index + 1}`,
-        prompt: entry,
-        workloadId: promptSet.id,
-        workloadLabel: promptSet.label,
-        runCount: runs,
-      })),
+      items,
     };
   }
 

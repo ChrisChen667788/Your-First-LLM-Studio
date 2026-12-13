@@ -3,6 +3,7 @@ import type {
   AgentBenchmarkModality,
   AgentTarget,
 } from "@/lib/agent/types";
+import { readProviderModelContract } from "@/lib/agent/provider-model-lifecycle";
 
 export const BENCHMARK_CAPABILITY_SCHEMA_VERSION =
   "benchmark.model-capability.v1" as const;
@@ -51,21 +52,30 @@ export function getBenchmarkTargetCapability(
   target: AgentTarget,
 ): BenchmarkTargetCapability {
   if (target.id === "minimax-m3") {
+    const record = readProviderModelContract(target.id, target.modelDefault);
     return {
       schemaVersion: BENCHMARK_CAPABILITY_SCHEMA_VERSION,
       targetId: target.id,
       targetLabel: target.label,
       evidenceStatus: "unverified",
       officialDocsUrl: PROVIDER_DOCS[target.id],
-      reviewedAt: REVIEWED_AT,
-      modelModalities: ["text"],
+      reviewedAt: record.reviewedAt || REVIEWED_AT,
+      modelModalities: record.vendorCapabilities.vision === true ? ["text", "image", "video"] : ["text"],
       transportModalities: ["text", "image", "video"],
       effectiveModalities: ["text"],
       reason:
-        "The pinned public MiniMax catalog documents M2.7 text routes. The configured account-specific M3 alias must pass model discovery and a model-specific modality probe before image or video tasks are enabled.",
+        "Vendor M3 documentation includes image/video input, while M2.7 is text-only. Native account and transport evidence is still required before image or video execution is enabled.",
     };
   }
 
+  if (target.runtimeOwnership === "user-managed") {
+    return {
+      schemaVersion: BENCHMARK_CAPABILITY_SCHEMA_VERSION,
+      targetId: target.id, targetLabel: target.label, evidenceStatus: "runtime-limited",
+      reviewedAt: REVIEWED_AT, modelModalities: ["text"], transportModalities: ["text"],
+      effectiveModalities: ["text"], reason: "User-managed services use the text chat completions transport.",
+    };
+  }
   if (target.execution === "local") {
     const modelModalities: AgentBenchmarkModality[] = /gemma[-_. ]?3/i.test(
       `${target.id} ${target.modelDefault} ${target.sourceRepoId || ""}`,

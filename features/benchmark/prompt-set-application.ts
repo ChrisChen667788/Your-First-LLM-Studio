@@ -1,17 +1,11 @@
 import { NextResponse } from "next/server";
 import {
+  type BenchmarkPromptSetInput,
   createBenchmarkPromptSet,
   deleteBenchmarkPromptSet,
   readBenchmarkPromptSets,
   updateBenchmarkPromptSet,
 } from "@/features/benchmark/application";
-
-type PromptSetBody = {
-  id?: string;
-  label?: string;
-  description?: string;
-  prompts?: string[];
-};
 
 export async function GET() {
   return NextResponse.json({
@@ -21,7 +15,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as PromptSetBody;
+    const body = (await request.json()) as BenchmarkPromptSetInput;
     const promptSet = createBenchmarkPromptSet(body);
     return NextResponse.json({ ok: true, promptSet });
   } catch (error) {
@@ -34,7 +28,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const body = (await request.json()) as PromptSetBody;
+    const body = (await request.json()) as BenchmarkPromptSetInput;
     const promptSet = updateBenchmarkPromptSet(body);
     return NextResponse.json({ ok: true, promptSet });
   } catch (error) {

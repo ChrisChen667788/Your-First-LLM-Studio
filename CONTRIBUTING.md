@@ -1,5 +1,8 @@
 # Contributing
 
+[跨设备复测与改进建议 / Device checks](./docs/device-feedback.md) · [共同贡献者 / Project credits](./CONTRIBUTORS.md)
+
+
 Thanks for taking a look at Local Agent Lab.
 
 Chinese quickstart: [`docs/chinese-contributor-quickstart.md`](./docs/chinese-contributor-quickstart.md)

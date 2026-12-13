@@ -6,6 +6,15 @@ import {
 import { percentile } from "@/lib/agent/metrics";
 import { serializeBenchmarkIssueSummary } from "@/features/benchmark/issue-summary-export";
 
+const MAX_BENCHMARK_EXPORT_BYTES = 4 * 1024 * 1024;
+
+function exportResponse(content: string, headers: HeadersInit) {
+  if (new TextEncoder().encode(content).byteLength > MAX_BENCHMARK_EXPORT_BYTES) {
+    return NextResponse.json({ ok: false, error: "Benchmark export exceeds the 4 MiB output limit. Narrow the filters or export a smaller window." }, { status: 413 });
+  }
+  return new NextResponse(content, { headers });
+}
+
 function average(values: Array<number | null | undefined>) {
   const filtered = values.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   if (!filtered.length) return 0;
@@ -50,9 +59,8 @@ export async function GET(request: Request) {
   const limitValue = Number(searchParams.get("limit") || "200");
   const limit = Number.isFinite(limitValue) ? Math.min(Math.max(limitValue, 1), 1000) : 200;
 
-  const logs = readBenchmarkLogs({ sinceIso, limit })
+  const logs = readBenchmarkLogs({ sinceIso, limit, runId })
     .filter((entry) => {
-      if (runId && entry.runId !== runId && entry.id !== runId) return false;
       if (benchmarkMode !== "all" && (entry.benchmarkMode || "prompt") !== benchmarkMode) return false;
       if (profileBatchScope && (entry.profileBatchScope || "") !== profileBatchScope) return false;
       if (suiteId) return entry.suiteId === suiteId;
@@ -121,8 +129,7 @@ export async function GET(request: Request) {
     .filter((entry) => entry.results.length > 0);
 
   if (format === "json") {
-    return new NextResponse(
-      JSON.stringify(
+    const content = JSON.stringify(
         {
           kind: "benchmark-history-export",
           schemaVersion: "0.2.1",
@@ -148,22 +155,18 @@ export async function GET(request: Request) {
         },
         null,
         2
-      ),
-      {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename=\"benchmark-history${targetIds.length ? `-${targetIds.join("-")}` : ""}.json\"`
-      }
+      );
+    return exportResponse(content, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="benchmark-history${targetIds.length ? `-${targetIds.join("-")}` : ""}.json"`
     });
   }
 
   if (format === "issue-summary") {
     const markdown = serializeBenchmarkIssueSummary(logs, { generatedAt, maxRuns: runId ? 1 : 3 });
-    return new NextResponse(markdown, {
-      headers: {
-        "Content-Type": "text/markdown; charset=utf-8",
-        "Content-Disposition": `attachment; filename="benchmark-issue-summary${runId ? `-${runId}` : ""}.md"`,
-      },
+    return exportResponse(markdown, {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Content-Disposition": `attachment; filename="benchmark-issue-summary${runId ? `-${runId}` : ""}.md"`,
     });
   }
 
@@ -186,10 +189,8 @@ export async function GET(request: Request) {
       limit
     }
   });
-  return new NextResponse(markdown, {
-    headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "Content-Disposition": `attachment; filename=\"benchmark-history${targetIds.length ? `-${targetIds.join("-")}` : ""}.md\"`
-    }
+  return exportResponse(markdown, {
+    "Content-Type": "text/markdown; charset=utf-8",
+    "Content-Disposition": `attachment; filename="benchmark-history${targetIds.length ? `-${targetIds.join("-")}` : ""}.md"`
   });
 }

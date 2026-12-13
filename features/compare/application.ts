@@ -1,3 +1,4 @@
+import { recordCompareOriginal } from "./regression-receipt";
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { DEFAULT_AGENT_SYSTEM_PROMPT } from "@/lib/agent/prompts";
@@ -9,16 +10,16 @@ import {
   normalizeProviderProfile,
   normalizeThinkingMode,
   resolveEffectiveProviderProfile,
-  resolveTargetWithMode,
   runAgentRequest
 } from "@/lib/agent/providers";
-import { getServerAgentTarget } from "@/lib/agent/server-targets";
+import { listEvaluationTargets, resolveEvaluationTarget } from "@/features/benchmark/evaluation-targets";
+import { runUserManagedLane } from "./user-managed-lane";
 import {
   completeCompareProgress,
   createCompareProgress,
   touchCompareLaneProgress
 } from "@/lib/agent/compare-progress-store";
-import { restartLocalGateway } from "@/lib/agent/local-gateway";
+import { ensureCompareLocalLaneReady } from "./local-lane-readiness";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
 import {
   buildExperimentSourceLinks,
@@ -30,7 +31,6 @@ import {
   buildGroundedSystemPrompt,
   searchKnowledgeBase
 } from "@/lib/agent/retrieval-store";
-import { prewarmLocalTargetWithRecovery } from "@/features/agent/runtime-prewarm";
 import { buildSessionMemory, buildTaskPlan, composeOperationalSystemPrompt } from "@/lib/agent/session-intelligence";
 import { buildWorkspaceScoutEvidence } from "@/lib/agent/workspace-scout";
 import { beginTrackedRequest, finishTrackedRequest } from "@/lib/agent/runtime-state";
@@ -38,7 +38,6 @@ import type {
   AgentChatRequest,
   AgentCompareIntent,
   AgentCompareOutputShape,
-  AgentCompareProgress,
   AgentCompareRequest,
   AgentCompareResponse,
   AgentCompareSourceSurface,
@@ -49,237 +48,6 @@ import type { ExperimentSourceContext } from "@/features/experiments/contracts";
 import { COMPARE_PROGRESS_API_PATH } from "./contracts";
 
 export const runtime = "nodejs";
-const COMPARE_LOCAL_PREWARM_WAIT_MS = 120000;
-const COMPARE_LOCAL_PREWARM_POLL_MS = 1500;
-const COMPARE_LOCAL_LOADING_STALL_MS = 90000;
-
-type LocalGatewayHealthPayload = {
-  loaded_alias?: string | null;
-  loading_alias?: string | null;
-  loading_elapsed_ms?: number | null;
-  loading_error?: string | null;
-  busy?: boolean;
-};
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function healthUrl(baseUrl: string) {
-  return `${baseUrl.replace(/\/v1$/, "")}/health`;
-}
-
-async function fetchLocalGatewayHealth(baseUrl: string, timeoutMs = 2000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(healthUrl(baseUrl), {
-      cache: "no-store",
-      signal: controller.signal
-    });
-    if (!response.ok) {
-      return null;
-    }
-    return (await response.json()) as LocalGatewayHealthPayload;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function ensureCompareLocalLaneReady(params: {
-  requestId: string;
-  baseUrl: string;
-  model: string;
-  targetId: string;
-  targetLabel: string;
-}) {
-  const { requestId, baseUrl, model, targetId, targetLabel } = params;
-  let recoveryNote = "";
-  let restarted = false;
-
-  const setLaneProgress = (
-    patch: Partial<AgentCompareProgress["lanes"][number]> & {
-      phase: AgentCompareProgress["lanes"][number]["phase"];
-      detail: string;
-      recordTimeline?: boolean;
-    }
-  ) => {
-    touchCompareLaneProgress(requestId, targetId, patch);
-  };
-
-  const runPrewarm = async (allowRetry = true) =>
-    prewarmLocalTargetWithRecovery({
-      baseUrl,
-      model,
-      targetId,
-      targetLabel,
-      allowRetry
-    });
-
-  setLaneProgress({
-    phase: "prewarming",
-    detail: `Checking the local runtime and prewarming ${targetLabel}.`,
-    recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-    recordTimeline: true
-  });
-
-  let prewarm = await runPrewarm(true);
-  if (!prewarm.ok) {
-    setLaneProgress({
-      phase: "failed",
-      detail: prewarm.message,
-      warning: prewarm.message,
-      recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-      recordTimeline: true
-    });
-    return { ok: false as const, message: prewarm.message };
-  }
-  if (prewarm.status === "ready") {
-    setLaneProgress({
-      phase: "running",
-      detail: `${targetLabel} is ready. Starting compare inference.`,
-      recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-      recordTimeline: true
-    });
-    return { ok: true as const, warning: undefined };
-  }
-
-  setLaneProgress({
-    phase: "loading",
-    detail: `${targetLabel} is still loading. Compare will trigger one recovery if loading reaches ${Math.round(
-      COMPARE_LOCAL_LOADING_STALL_MS / 1000
-    )}s.`,
-    recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-    recordTimeline: true
-  });
-
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < COMPARE_LOCAL_PREWARM_WAIT_MS) {
-    const health = await fetchLocalGatewayHealth(baseUrl);
-    if (health?.loaded_alias === model && !health.loading_alias) {
-      setLaneProgress({
-        phase: "running",
-        detail: `${targetLabel} finished loading. Starting compare inference.`,
-        recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-        recordTimeline: true
-      });
-      return {
-        ok: true as const,
-        warning: recoveryNote || (prewarm.status !== "ready" ? prewarm.message : undefined)
-      };
-    }
-
-    const loadingCurrentTarget = health?.loading_alias === model;
-    const loadingStalled =
-      loadingCurrentTarget &&
-      typeof health?.loading_elapsed_ms === "number" &&
-      health.loading_elapsed_ms >= COMPARE_LOCAL_LOADING_STALL_MS;
-
-    if (loadingCurrentTarget) {
-      const loadingElapsedMs =
-        typeof health?.loading_elapsed_ms === "number" ? health.loading_elapsed_ms : null;
-      setLaneProgress({
-        phase: "loading",
-        detail:
-          loadingElapsedMs !== null
-            ? `${targetLabel} has been loading for ${Math.max(1, Math.round(loadingElapsedMs / 1000))}s. Compare will restart the gateway once if this lane stays stalled.`
-            : `${targetLabel} is still loading. Compare is watching for a stalled local runtime before recovering it.`,
-        loadingElapsedMs,
-        recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-        recordTimeline: false
-      });
-    }
-
-    if ((health?.loading_error || loadingStalled) && !restarted) {
-      const recoveryTriggerElapsedMs =
-        typeof health?.loading_elapsed_ms === "number"
-          ? health.loading_elapsed_ms
-          : Date.now() - startedAt;
-      const recoveryAction = health?.loading_error
-        ? `Restarted the local gateway after ${Math.max(1, Math.round(recoveryTriggerElapsedMs / 1000))}s because ${targetLabel} reported a loading error.`
-        : `Restarted the local gateway after ${Math.max(1, Math.round(recoveryTriggerElapsedMs / 1000))}s because ${targetLabel} exceeded the compare loading budget.`;
-      setLaneProgress({
-        phase: "recovering",
-        detail: recoveryAction,
-        loadingElapsedMs:
-          typeof health?.loading_elapsed_ms === "number" ? health.loading_elapsed_ms : null,
-        recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-        recoveryAction,
-        recoveryTriggeredAt: new Date().toISOString(),
-        recoveryTriggerElapsedMs,
-        recordTimeline: true
-      });
-      const restartedOk = await restartLocalGateway(baseUrl, { waitMs: 180000, autoPrewarmModel: "false" });
-      if (!restartedOk) {
-        setLaneProgress({
-          phase: "failed",
-          detail: health?.loading_error || `${targetLabel} load recovery timed out after restart.`,
-          warning: health?.loading_error || `${targetLabel} load recovery timed out after restart.`,
-          recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-          recordTimeline: true
-        });
-        return {
-          ok: false as const,
-          message: health?.loading_error || `${targetLabel} load recovery timed out after restart.`
-        };
-      }
-      restarted = true;
-      recoveryNote = health?.loading_error
-        ? `Recovered after restarting the local gateway because ${targetLabel} reported a loading error.`
-        : `Recovered after restarting the local gateway because ${targetLabel} exceeded the compare loading budget.`;
-      setLaneProgress({
-        phase: "prewarming",
-        detail: `Retrying ${targetLabel} after compare recovery.`,
-        recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-        recoveryAction,
-        recordTimeline: true
-      });
-      const retryPrewarm = await runPrewarm(false);
-      if (!retryPrewarm.ok) {
-        setLaneProgress({
-          phase: "failed",
-          detail: retryPrewarm.message,
-          warning: retryPrewarm.message,
-          recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-          recoveryAction,
-          recordTimeline: true
-        });
-        return { ok: false as const, message: retryPrewarm.message };
-      }
-      prewarm = retryPrewarm;
-      if (retryPrewarm.status === "ready") {
-        setLaneProgress({
-          phase: "running",
-          detail: `${targetLabel} recovered and is ready. Starting compare inference.`,
-          recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-          recoveryAction,
-          recordTimeline: true
-        });
-        return { ok: true as const, warning: recoveryNote };
-      }
-    }
-
-    await sleep(COMPARE_LOCAL_PREWARM_POLL_MS);
-  }
-
-  const timeoutMessage = `${targetLabel} did not finish loading within the compare window (${Math.round(
-    COMPARE_LOCAL_PREWARM_WAIT_MS / 1000
-  )}s).`;
-  setLaneProgress({
-    phase: "failed",
-    detail: timeoutMessage,
-    warning: timeoutMessage,
-    recoveryThresholdMs: COMPARE_LOCAL_LOADING_STALL_MS,
-    recordTimeline: true
-  });
-  return {
-    ok: false as const,
-    message: timeoutMessage
-  };
-}
-
 function isValidMessageArray(value: unknown): value is AgentMessage[] {
   return (
     Array.isArray(value) &&
@@ -361,7 +129,8 @@ function buildFairnessFingerprint(params: {
 }
 
 function normalizeCompareSourceSurface(
-  value: unknown
+  value: unknown,
+  fallback: AgentCompareSourceSurface
 ): AgentCompareSourceSurface {
   if (
     value === "agent-embedded" ||
@@ -372,10 +141,10 @@ function normalizeCompareSourceSurface(
   ) {
     return value;
   }
-  return "agent-embedded";
+  return fallback;
 }
 
-export async function POST(request: Request) {
+export async function runCompare(request: Request, defaultSurface: AgentCompareSourceSurface) {
   let requestId = "";
   let experimentContext: ExperimentSourceContext | undefined;
   try {
@@ -403,10 +172,11 @@ export async function POST(request: Request) {
       typeof body.requestId === "string" && body.requestId.trim()
         ? body.requestId.trim()
         : crypto.randomUUID();
-    const sourceSurface = normalizeCompareSourceSurface(body.sourceSurface);
+    const sourceSurface = normalizeCompareSourceSurface(body.sourceSurface, defaultSurface);
 
+    const catalog = new Map(listEvaluationTargets().map((target) => [target.id, target]));
     for (const targetId of targetIds) {
-      if (!getServerAgentTarget(targetId)) {
+      if (!catalog.has(targetId)) {
         return NextResponse.json({ error: `Unknown target: ${targetId}` }, { status: 404 });
       }
     }
@@ -414,7 +184,7 @@ export async function POST(request: Request) {
     createCompareProgress({
       requestId,
       lanes: targetIds.map((targetId) => {
-        const target = getServerAgentTarget(targetId)!;
+        const target = catalog.get(targetId)!;
         return {
           targetId,
           targetLabel: target.label,
@@ -456,7 +226,8 @@ export async function POST(request: Request) {
       body.messages
     );
     const requestedContextWindow = normalizeContextWindow(body.contextWindow, 32768);
-    const enableTools = Boolean(body.enableTools);
+    const textOnly = targetIds.some((id) => catalog.get(id)?.runtimeOwnership === "user-managed");
+    const enableTools = Boolean(body.enableTools) && !textOnly;
     const enableRetrieval = Boolean(body.enableRetrieval);
     const retrieval = enableRetrieval
       ? applyRetrievalBypassStrategy(body.input, searchKnowledgeBase(body.input, 4))
@@ -491,7 +262,7 @@ export async function POST(request: Request) {
     const effectiveInput = `${body.input}${shapeInstructions.inputSuffix}`;
 
     const localLaneContexts = targetIds
-      .filter((targetId) => getServerAgentTarget(targetId)?.execution === "local")
+      .filter((targetId) => catalog.get(targetId)?.execution === "local")
       .map((targetId) =>
         clampContextWindowForTarget(targetId, requestedContextWindow, {
           enableTools,
@@ -504,8 +275,14 @@ export async function POST(request: Request) {
 
     const results: AgentCompareLaneResult[] = [];
     for (const targetId of targetIds) {
-      const target = getServerAgentTarget(targetId)!;
-      const resolvedTarget = resolveTargetWithMode(targetId, thinkingMode);
+      if (request.signal.aborted) {
+        for (const queued of targetIds.slice(results.length)) {
+          touchCompareLaneProgress(requestId, queued, { phase: "failed", detail: "Caller cancelled the comparison.", recordTimeline: true });
+        }
+        throw new Error("Caller cancelled the comparison.");
+      }
+      const target = catalog.get(targetId)!;
+      const resolvedTarget = resolveEvaluationTarget(target, thinkingMode);
       const laneContextWindow = clampContextWindowForTarget(
         targetId,
         target.execution === "remote" ? alignedRemoteContextWindow : requestedContextWindow,
@@ -517,7 +294,7 @@ export async function POST(request: Request) {
 
       const laneStartedAt = Date.now();
       let laneWarning: string | undefined;
-      if (target.execution === "local") {
+      if (target.execution === "local" && target.runtimeOwnership !== "user-managed") {
         const localReady = await ensureCompareLocalLaneReady({
           requestId,
           baseUrl: resolvedTarget.resolvedBaseUrl,
@@ -554,14 +331,13 @@ export async function POST(request: Request) {
       } else {
         touchCompareLaneProgress(requestId, targetId, {
           phase: "running",
-          detail: `${target.label} is a remote lane. Starting compare inference.`,
+          detail: `Starting compare inference on ${target.label}.`,
           recordTimeline: true
         });
       }
       beginTrackedRequest(targetId);
       try {
-        const response = await runAgentRequest(
-          {
+        const laneRequest: AgentChatRequest = {
             targetId,
             input: effectiveInput,
             messages: body.messages,
@@ -574,14 +350,19 @@ export async function POST(request: Request) {
             plannerEnabled: body.plannerEnabled,
             memorySummary,
             disableLocalFallback: true
-          },
-          systemPrompt
-        );
+        };
+        request.signal.throwIfAborted();
+        const response = target.runtimeOwnership === "user-managed"
+          ? await runUserManagedLane(resolvedTarget, laneRequest, systemPrompt, request.signal)
+          : await runAgentRequest(laneRequest, systemPrompt);
         const grounded = enableRetrieval
           ? applyGroundedResponsePolicy(response.content || response.warning || "", retrieval)
           : null;
         results.push({
           targetId,
+          sourceInput: recordCompareOriginal({
+            requestId, targetId, prompt: body.input, output: grounded?.content || response.content || "",
+          }),
           targetLabel: response.targetLabel,
           providerLabel: response.providerLabel,
           execution: response.execution || target.execution,
@@ -637,6 +418,7 @@ export async function POST(request: Request) {
       }
     }
 
+    if (request.signal.aborted) throw new Error("Caller cancelled the comparison.");
     const response: AgentCompareResponse = {
       ok: results.some((lane) => lane.ok),
       requestId,
@@ -655,7 +437,7 @@ export async function POST(request: Request) {
         targetIds
       }),
       warning:
-        compareIntent === "model-vs-model"
+        textOnly && body.enableTools ? "User-managed endpoints support text evaluation. All lanes ran with tools disabled." : compareIntent === "model-vs-model"
           ? undefined
           : "Compare v1 currently executes shared locked controls across lanes. Preset and template lane overrides land in the next slice.",
       results
@@ -719,7 +501,7 @@ export async function POST(request: Request) {
       {
         error: error instanceof Error ? error.message : "Unknown compare error."
       },
-      { status: 500 }
+      { status: request.signal.aborted ? 499 : 500 }
     );
   }
 }

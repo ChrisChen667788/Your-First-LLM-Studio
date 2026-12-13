@@ -9,7 +9,8 @@ import {
 import { getBenchmarkRunSignal } from "@/lib/agent/benchmark-run-control";
 import { resolveTargetWithMode } from "@/lib/agent/providers";
 import type { AgentBenchmarkProgress } from "@/lib/agent/types";
-import { assertBenchmarkRunActive } from "@/features/benchmark/run-control";
+import { isBenchmarkOutOfMemory } from "./upgrade-performance";
+import { assertBenchmarkRunActive, BenchmarkControlError } from "@/features/benchmark/run-control";
 import {
   fetchWithTimeout,
   sleep,
@@ -23,6 +24,7 @@ const LOCAL_BENCHMARK_GATEWAY_RECOVERY_WAIT_MS = 30000;
 const LOCAL_BENCHMARK_AUTO_PREWARM_MODEL = "false";
 
 type LocalGatewayHealthPayload = {
+  loaded_metrics?: { load_ms?: number };
   status?: string;
   loaded_alias?: string | null;
   loading_alias?: string | null;
@@ -133,20 +135,24 @@ export async function restartLocalBenchmarkGateway(baseUrl: string) {
 
 export async function releaseLocalBenchmarkRuntime(baseUrl: string) {
   try {
-    await fetchWithTimeout(
+    const response = await fetchWithTimeout(
       `${baseUrl.replace(/\/v1$/, "")}/v1/models/release`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       },
       15000,
+      AbortSignal.timeout(15_000),
     );
+    return response.ok && (await response.json()).loaded_alias === null;
   } catch {
-    // Best effort cleanup only.
+    return false;
   }
 }
 
-async function fetchLocalGatewayHealth(baseUrl: string) {
+async function fetchLocalGatewayHealth(baseUrl: string, runId?: string) {
+  const deadline = AbortSignal.timeout(10_000);
+  const runSignal = runId ? getBenchmarkRunSignal(runId) : undefined;
   try {
     const response = await fetchWithTimeout(
       `${baseUrl.replace(/\/v1$/, "")}/health`,
@@ -154,6 +160,7 @@ async function fetchLocalGatewayHealth(baseUrl: string) {
         cache: "no-store",
       },
       10000,
+      runSignal ? AbortSignal.any([deadline, runSignal]) : deadline,
     );
     if (!response.ok) return null;
     return (await response.json()) as LocalGatewayHealthPayload;
@@ -191,6 +198,7 @@ async function requestLocalBenchmarkPrewarm(options: {
   runId?: string;
 }) {
   const runSignal = options.runId ? getBenchmarkRunSignal(options.runId) : undefined;
+  const deadline = AbortSignal.timeout(LOCAL_BENCHMARK_PREWARM_TIMEOUT_MS);
   try {
     const response = await fetchWithTimeout(
       `${options.baseUrl.replace(/\/v1$/, "")}/v1/models/prewarm`,
@@ -200,7 +208,7 @@ async function requestLocalBenchmarkPrewarm(options: {
         body: JSON.stringify({ model: options.model }),
       },
       LOCAL_BENCHMARK_PREWARM_TIMEOUT_MS,
-      runSignal,
+      runSignal ? AbortSignal.any([deadline, runSignal]) : deadline,
     );
     let detail = "";
     try {
@@ -229,25 +237,38 @@ async function waitForLocalBenchmarkPrewarm(options: {
   targetLabel: string;
   runId?: string;
   startedAt: number;
+  prewarmFailure?: () => string | undefined;
 }) {
   let lastRecoveryAt = 0;
   let lastReason = "Local gateway did not report a completed prewarm state yet.";
 
-  while (Date.now() - options.startedAt < LOCAL_BENCHMARK_PREWARM_TIMEOUT_MS) {
+  // A healthy loader may need several minutes on external storage. Keep
+  // polling the same job while it reports the requested model as loading.
+  let waitBudgetMs = LOCAL_BENCHMARK_PREWARM_TIMEOUT_MS;
+  while (Date.now() - options.startedAt < waitBudgetMs) {
     if (options.runId) {
       assertBenchmarkRunActive(options.runId);
     }
 
-    const health = await fetchLocalGatewayHealth(options.baseUrl);
+    const health = await fetchLocalGatewayHealth(options.baseUrl, options.runId);
+    if (options.runId) assertBenchmarkRunActive(options.runId);
+    const failure = options.prewarmFailure?.();
+    if (failure && isBenchmarkOutOfMemory(failure)) throw new Error(failure);
     const elapsedMs = Date.now() - options.startedAt;
 
     if (health?.loaded_alias === options.targetId && !health.loading_alias) {
       setLocalBenchmarkPrewarmState(options.runId, null);
-      return { ok: true, reason: `Loaded ${options.targetId}.` };
+      const measured = health.loaded_metrics?.load_ms;
+      return { ok: true, reason: `Loaded ${options.targetId}.`,
+        loadMs: typeof measured === "number" && Number.isFinite(measured) && measured >= 0 ? measured : null };
     }
 
     if (health) {
+      if (isBenchmarkOutOfMemory(health.loading_error ?? undefined)) throw new Error(health.loading_error!);
       const loadingAlias = health.loading_alias || null;
+      waitBudgetMs = loadingAlias === options.targetId
+        ? LOCAL_BENCHMARK_LOAD_STALL_RECOVERY_MS
+        : LOCAL_BENCHMARK_PREWARM_TIMEOUT_MS;
       const healthElapsed =
         typeof health.loading_elapsed_ms === "number" && Number.isFinite(health.loading_elapsed_ms)
           ? health.loading_elapsed_ms
@@ -487,11 +508,12 @@ export async function prewarmTarget(targetId: string, runId?: string) {
           startedAt: startedAtIso,
           elapsedMs: Date.now() - startedAt,
         });
-        kickLocalBenchmarkPrewarm({
+        let postedFailure: string | undefined;
+        void requestLocalBenchmarkPrewarm({
           baseUrl: target.resolvedBaseUrl,
           model: target.resolvedModel,
           runId,
-        });
+        }).then(outcome => { if (!outcome.ok) postedFailure = outcome.detail; });
         const waited = await waitForLocalBenchmarkPrewarm({
           baseUrl: target.resolvedBaseUrl,
           model: target.resolvedModel,
@@ -499,13 +521,15 @@ export async function prewarmTarget(targetId: string, runId?: string) {
           targetLabel: target.label,
           runId,
           startedAt,
+          prewarmFailure: () => postedFailure,
         });
         if (waited.ok) {
           setLocalBenchmarkPrewarmState(runId, null);
-          return;
+          return waited.loadMs ?? null;
         }
         errors.push(`attempt ${attempt} wait: ${waited.reason}`);
       } catch (error) {
+        if (error instanceof BenchmarkControlError || (error instanceof Error && isBenchmarkOutOfMemory(error.message))) throw error;
         errors.push(
           `attempt ${attempt}: ${error instanceof Error ? error.message : "Unknown prewarm error."}`,
         );
@@ -519,7 +543,7 @@ export async function prewarmTarget(targetId: string, runId?: string) {
         });
         if (waited.ok) {
           setLocalBenchmarkPrewarmState(runId, null);
-          return;
+          return waited.loadMs ?? null;
         }
         errors.push(`attempt ${attempt} wait: ${waited.reason}`);
       }

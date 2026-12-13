@@ -1,19 +1,12 @@
-import type { AgentBenchmarkDatasetItem, AgentBenchmarkDatasetEvaluationRule } from "@/lib/agent/types";
+import { countJsonMembers, evaluatePersonalJson } from "./benchmark-personal-json";
+import type { AgentBenchmarkSample, AgentBenchmarkDatasetItem, AgentBenchmarkDatasetEvaluationRule } from "@/lib/agent/types";
 import { evaluateMathEquivalence } from "@/features/benchmark/math-evaluator-port";
 
 export type BenchmarkEvaluationResult = {
   score: number | null;
   passed: boolean | null;
   rationale: string;
-  evaluation?: {
-    evaluatorId: string;
-    evaluatorVersion: string;
-    configId: string;
-    status: "scored" | "unavailable" | "error" | "manual-review";
-    rationale: string;
-    extractedGold?: string[];
-    extractedPrediction?: string[];
-  };
+  evaluation?: AgentBenchmarkSample["evaluation"];
 };
 
 function stripCodeFences(value: string) {
@@ -106,6 +99,48 @@ function evaluateJsonKeys(output: string, rule: Extract<AgentBenchmarkDatasetEva
   };
 }
 
+function evaluateExactJsonObject(
+  output: string,
+  rule: Extract<AgentBenchmarkDatasetEvaluationRule, { kind: "json-object-exact" }>,
+): BenchmarkEvaluationResult {
+  const result = (passed: boolean, rationale: string): BenchmarkEvaluationResult => ({
+    score: passed ? 100 : 0,
+    passed,
+    rationale,
+    evaluation: {
+      evaluatorId: rule.kind,
+      evaluatorVersion: rule.evaluatorVersion,
+      configId: rule.configId,
+      status: "scored",
+      rationale,
+    },
+  });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    return result(false, "The entire response must be one valid JSON object.");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return result(false, "Expected a JSON object at the top level.");
+  }
+
+  const object = parsed as Record<string, unknown>;
+  const keys = Object.keys(object);
+  if (keys.length !== rule.keys.length || rule.keys.some((key) => !keys.includes(key))) {
+    return result(false, "Expected exactly these keys: " + rule.keys.join(", ") + ".");
+  }
+  if (countJsonMembers(output) !== keys.length) {
+    return result(false, "Duplicate top-level JSON keys.");
+  }
+  for (const [key, expected] of Object.entries(rule.requiredValues)) {
+    if (object[key] !== expected) {
+      return result(false, "Expected " + key + " to equal " + JSON.stringify(expected) + ".");
+    }
+  }
+  return result(true, "JSON object matched the required keys and values.");
+}
+
 function evaluateLineRules(output: string, rule: Extract<AgentBenchmarkDatasetEvaluationRule, { kind: "line-rules" }>): BenchmarkEvaluationResult {
   const lines = output
     .split(/\r?\n/u)
@@ -175,12 +210,16 @@ export async function evaluateBenchmarkDatasetOutput(
   output: string
 ): Promise<BenchmarkEvaluationResult> {
   switch (item.evaluator.kind) {
+    case "personal-json":
+      return evaluatePersonalJson(output, item.evaluator.rule, item.evaluator.configId);
     case "choice-exact":
       return evaluateChoiceExact(output, item.evaluator);
     case "keyword-match":
       return evaluateKeywordMatch(output, item.evaluator);
     case "json-keys":
       return evaluateJsonKeys(output, item.evaluator);
+    case "json-object-exact":
+      return evaluateExactJsonObject(output, item.evaluator);
     case "line-rules":
       return evaluateLineRules(output, item.evaluator);
     case "json-tool-call":

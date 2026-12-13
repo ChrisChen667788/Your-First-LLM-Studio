@@ -1,3 +1,5 @@
+import { PERSONAL_LOCAL_OUTPUT_LIMIT, STANDARD_OUTPUT_LIMIT } from "./contracts";
+import { validateLegacyResumeRequest } from "./official-run-service";
 import { normalizeContextWindow } from "@/lib/agent/metrics";
 import {
   normalizeProviderProfile,
@@ -37,6 +39,9 @@ export type BenchmarkRunRequestContext = {
   contextWindow: number;
   runNote?: string;
   requestedProviderProfile: AgentProviderProfile;
+  requestedThinkingMode: AgentThinkingMode;
+  reuseUnverifiedLegacy: boolean;
+  requestedContextWindow: number;
   profileModes: BenchmarkRunMode[];
   profileBatchScope: AgentBenchmarkProfileBatchScope;
   resolvedPlan: BenchmarkPlan;
@@ -61,9 +66,12 @@ export function createBenchmarkRunRequestContext({
   body: BenchmarkRequestBody;
   runId: string;
 }): BenchmarkRunRequestContext | BenchmarkRunRequestContextError {
+  if (body.reuseUnverifiedLegacy === true) {
+    const error = validateLegacyResumeRequest(runId, body);
+    if (error) return { error };
+  }
   const runs = Math.max(1, Math.min(Math.trunc(body.runs || 3), 10));
   const contextWindow = normalizeContextWindow(body.contextWindow, 32768);
-  const maxTokens = Math.max(32, Math.min(Math.trunc(body.maxTokens || 192), 1024));
   const runNote =
     typeof body.runNote === "string" && body.runNote.trim()
       ? body.runNote.trim()
@@ -80,12 +88,18 @@ export function createBenchmarkRunRequestContext({
     return { error: plan.error };
   }
   const resolvedPlan = plan;
+  if (plan.personalCaseSnapshot?.length && body.maxTokens !== undefined && !Number.isFinite(body.maxTokens)) {
+    return { error: "The output token budget must be a finite number." };
+  }
+  const defaultMaxTokens = plan.personalCaseSnapshot?.length ? 160 : 192;
 
   const targetSelection = resolveBenchmarkRunTargetSelection(body);
   if ("error" in targetSelection) {
     return { error: targetSelection.error };
   }
   const { targetIds, localTargets, remoteTargets } = targetSelection;
+  const outputLimit = plan.personalCaseSnapshot?.length && !remoteTargets.length ? PERSONAL_LOCAL_OUTPUT_LIMIT : STANDARD_OUTPUT_LIMIT;
+  const maxTokens = Math.max(32, Math.min(Math.trunc(body.maxTokens || defaultMaxTokens), outputLimit));
   const profileBatchScope: AgentBenchmarkProfileBatchScope =
     body.profileBatchScope === "comparison-subset" ? "comparison-subset" : "full-suite";
   const plannedTasks = expandPlanTasks(resolvedPlan, contextWindow, maxTokens);
@@ -106,6 +120,7 @@ export function createBenchmarkRunRequestContext({
     localTargets,
     remoteTargets,
     requestedProviderProfile,
+    requestedThinkingMode: thinkingMode,
     profileModes,
     profileBatchScope,
     plannedTasks,
@@ -118,7 +133,10 @@ export function createBenchmarkRunRequestContext({
     runs,
     contextWindow,
     runNote,
+    reuseUnverifiedLegacy: body.reuseUnverifiedLegacy === true,
+    requestedContextWindow: typeof body.contextWindow === "number" && Number.isSafeInteger(body.contextWindow) && body.contextWindow > 0 ? body.contextWindow : contextWindow,
     requestedProviderProfile,
+    requestedThinkingMode: thinkingMode,
     profileModes,
     profileBatchScope,
     resolvedPlan,

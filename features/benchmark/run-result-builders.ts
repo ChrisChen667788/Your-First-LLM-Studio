@@ -1,3 +1,5 @@
+import { isSkippedBenchmarkSample } from "@/lib/agent/metrics";
+import { benchmarkModelIdentity } from "./model-identity";
 import {
   average,
   averageNullable,
@@ -13,9 +15,10 @@ import type {
   ResolvedTarget,
 } from "@/lib/agent/types";
 
-export function createSkippedBenchmarkSample(
+function unexecutedBenchmarkSample(
   task: PlannedSampleTask,
   warning: string,
+  skipped: boolean,
 ): AgentBenchmarkSample {
   return {
     run: task.sampleRun,
@@ -31,13 +34,19 @@ export function createSkippedBenchmarkSample(
     tokenThroughputTps: null,
     outputPreview: "",
     ok: false,
+    skipped,
     warning,
   };
+}
+
+export function createSkippedBenchmarkSample(task: PlannedSampleTask, warning: string) {
+  return unexecutedBenchmarkSample(task, warning, true);
 }
 
 export function buildBenchmarkResultFromSamples(input: {
   target: AgentTarget;
   resolvedTarget: ResolvedTarget;
+  requestedContextWindow: number;
   contextWindow: number;
   providerProfile: AgentProviderProfile;
   thinkingMode: AgentThinkingMode;
@@ -46,14 +55,11 @@ export function buildBenchmarkResultFromSamples(input: {
   const okSamples = input.samples.filter((sample) => sample.ok);
   const scoredSamples = input.samples.filter((sample) => typeof sample.score === "number");
   const passSamples = input.samples.filter((sample) => typeof sample.passed === "boolean");
-  const skippedSamples = input.samples.filter((sample) =>
-    !sample.ok &&
-    sample.latencyMs === 0 &&
-    (sample.warning || "").toLowerCase().includes("skipped")
-  );
+  const skippedSamples = input.samples.filter(isSkippedBenchmarkSample);
   const firstSkipWarning = skippedSamples.find((sample) => sample.warning)?.warning || null;
 
   return {
+    modelIdentity: benchmarkModelIdentity(input.resolvedTarget, input.requestedContextWindow, input.thinkingMode, input.samples),
     targetId: input.target.id,
     targetLabel: input.target.label,
     providerLabel: input.target.providerLabel,
@@ -83,7 +89,8 @@ export function buildBenchmarkResultFromSamples(input: {
 
 export function buildFailedBenchmarkResult(input: {
   target: AgentTarget;
-  resolvedModel: string;
+  resolvedTarget: ResolvedTarget;
+  requestedContextWindow?: number;
   contextWindow: number;
   providerProfile: AgentProviderProfile;
   thinkingMode: AgentThinkingMode;
@@ -95,20 +102,20 @@ export function buildFailedBenchmarkResult(input: {
     targetLabel: input.target.label,
     providerLabel: input.target.providerLabel,
     execution: input.target.execution,
-    resolvedModel: input.resolvedModel,
+    modelIdentity: benchmarkModelIdentity(input.resolvedTarget, input.requestedContextWindow ?? input.contextWindow, input.thinkingMode),
+    resolvedModel: input.resolvedTarget.resolvedModel,
     contextWindow: input.contextWindow,
     providerProfile: input.providerProfile,
     thinkingMode: input.thinkingMode,
     runs: input.tasks.length,
     okRuns: 0,
-    skippedRuns: input.tasks.length,
-    skipSummary: input.warning,
+    skippedRuns: 0,
     avgFirstTokenLatencyMs: 0,
     avgLatencyMs: 0,
     avgTokenThroughputTps: 0,
     firstTokenLatencyPercentiles: buildPercentiles([]),
     totalLatencyPercentiles: buildPercentiles([]),
     tokenThroughputPercentiles: buildPercentiles([]),
-    samples: input.tasks.map((task) => createSkippedBenchmarkSample(task, input.warning)),
+    samples: input.tasks.map((task) => unexecutedBenchmarkSample(task, input.warning, false)),
   };
 }

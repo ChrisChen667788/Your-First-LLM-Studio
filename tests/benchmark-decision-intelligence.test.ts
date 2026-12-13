@@ -6,6 +6,7 @@ import {
   classifyMath500Sample,
   exactMcnemarPValue,
 } from "@/features/benchmark/decision-intelligence-service";
+import { buildMath500RunAnalysis } from "@/features/benchmark/math500-run-analysis";
 import type { StoredBenchmarkLog } from "@/lib/agent/log-store";
 import type { AgentBenchmarkSample } from "@/lib/agent/types";
 
@@ -131,4 +132,62 @@ test("error taxonomy distinguishes extraction and runtime failures", () => {
   );
   assert.equal(classifyMath500Sample({ ...sample, ok: false }), "runtime-failure");
   assert.equal(exactMcnemarPValue(10, 0), 0.001953);
+});
+
+const dataset = { revision: "fixture", sha256: "a".repeat(64), rowCount: 500 };
+
+test("499 changed evaluator configs cannot inherit the first item's valid fingerprint", () => {
+  const baseline = makeLog("baseline", "2026-08-10T00:00:00Z", 160);
+  const candidate = makeLog("candidate", "2026-08-11T00:00:00Z", 170);
+  for (const sample of candidate.results[0].samples.slice(1)) sample.evaluation!.configId = "math-500-v2";
+  const before = buildMath500RunAnalysis(baseline, rows, dataset)!;
+  const after = buildMath500RunAnalysis(candidate, rows, dataset)!;
+  assert.equal(before.localStatus, "pass");
+  assert.equal(after.localStatus, "hold");
+  assert.notEqual(before.evaluator.fingerprint, after.evaluator.fingerprint);
+  assert.equal(after.evaluator.configId, null);
+  const decision = buildBenchmarkDecisionIntelligence({ logs: [baseline, candidate], rows, dataset });
+  assert.equal(decision.localStatus, "hold");
+  assert.equal(decision.comparison?.promotionDecision, "hold");
+  assert.equal(decision.comparison?.evaluatorCompatible, false);
+  assert.equal(decision.comparison?.sharedSamples, 1);
+  assert.deepEqual(decision.comparison?.incompatibleItemIds, rows.slice(1).map(row => row.unique_id).sort());
+  assert.deepEqual(decision.eligibleRuns.map(run => run.runId), ["baseline"]);
+});
+
+test("both runs using the same invalid binding must still fail closed", () => {
+  const mutations: Array<(samples: AgentBenchmarkSample[]) => void> = [
+    samples => { samples[499].evaluation!.evaluatorId = "other"; },
+    samples => { samples[499].evaluation!.evaluatorVersion = "unknown"; },
+    samples => { samples[499].evaluation!.status = "error"; },
+    samples => { samples[499].evaluation = undefined; },
+    samples => { samples[499].itemId = "foreign"; },
+    samples => { samples[499].itemId = samples[498].itemId; },
+    samples => { samples[499].ok = false; },
+    samples => { samples[499].legacyIdentityUnverified = true; },
+  ];
+  for (const mutate of mutations) {
+    const logs = [makeLog("baseline", "2026-08-10T00:00:00Z", 160), makeLog("candidate", "2026-08-11T00:00:00Z", 170)];
+    for (const log of logs) mutate(log.results[0].samples);
+    const decision = buildBenchmarkDecisionIntelligence({ logs, rows, dataset });
+    assert.equal(decision.localStatus, "hold");
+    assert.equal(decision.comparison?.promotionDecision, "hold");
+    assert.equal(decision.comparison?.evaluatorCompatible, false);
+    assert.ok(decision.comparison?.incompatibleItemIds?.includes(rows[499].unique_id));
+    assert.equal(decision.eligibleRuns.length, 0);
+  }
+});
+
+test("frozen item and evaluator identity survives result reordering but not a malformed dataset", () => {
+  const baseline = makeLog("baseline", "2026-08-10T00:00:00Z", 160);
+  const candidate = makeLog("candidate", "2026-08-11T00:00:00Z", 170);
+  candidate.results[0].samples.reverse();
+  const decision = buildBenchmarkDecisionIntelligence({ logs: [baseline, candidate], rows, dataset });
+  assert.equal(decision.comparison?.promotionDecision, "pass");
+  assert.equal(decision.comparison?.sharedSamples, 500);
+  assert.equal(decision.comparison?.discordant.candidateWins, 10);
+  assert.deepEqual(decision.comparison?.incompatibleItemIds, []);
+  const duplicate = [...rows.slice(0, 499), rows[0]];
+  assert.equal(buildMath500RunAnalysis(candidate, duplicate, dataset)?.localStatus, "hold");
+  assert.equal(buildMath500RunAnalysis(candidate, rows, { ...dataset, rowCount: 499 })?.localStatus, "hold");
 });

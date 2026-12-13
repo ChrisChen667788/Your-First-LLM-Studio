@@ -80,6 +80,7 @@ async function readRemoteBenchmarkStream(
     onPayload: (payload: Record<string, unknown>) => void | Promise<void>;
   },
 ) {
+  let receivedDone = false;
   await readNdjsonStream(
     new Response(
       new ReadableStream({
@@ -131,14 +132,13 @@ async function readRemoteBenchmarkStream(
                   });
               },
             );
-            if (done) break;
             if (input.getFirstTokenLatency() === null && Date.now() >= input.firstTokenDeadlineAt) {
               void reader.cancel().catch(() => undefined);
               input.setFirstTokenTimeout();
             }
-            buffer += decoder.decode(value, { stream: true });
-            const events = buffer.split("\n\n");
-            buffer = events.pop() || "";
+            buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+            const events = buffer.split(/\r?\n\r?\n/u);
+            buffer = done ? "" : events.pop() || "";
             for (const event of events) {
               const lines = event
                 .split("\n")
@@ -146,13 +146,14 @@ async function readRemoteBenchmarkStream(
                 .filter((line) => line.startsWith("data:"));
               for (const line of lines) {
                 const data = line.slice(5).trim();
-                if (!data || data === "[DONE]") continue;
+                if (data === "[DONE]") receivedDone = true;
+                if (!data || receivedDone) continue;
                 controller.enqueue(encoder.encode(`${data}\n`));
               }
             }
-            if (input.getFirstTokenLatency() === null && Date.now() >= input.firstTokenDeadlineAt) {
-              void reader.cancel().catch(() => undefined);
-              input.setFirstTokenTimeout();
+            if (done || receivedDone) {
+              if (!done) void reader.cancel().catch(() => undefined);
+              break;
             }
           }
           controller.close();
@@ -161,6 +162,7 @@ async function readRemoteBenchmarkStream(
     ),
     input.onPayload,
   );
+  return receivedDone;
 }
 
 function buildRemoteFailureSample(input: {
@@ -218,6 +220,8 @@ export async function runRemoteBenchmarkSample(
     let attemptCompletionTokens = 0;
     let attemptTotalTokens = 0;
     let attemptOutputBuffer = "";
+    let actualModel: string | undefined;
+    let finishReason = "unknown";
 
     try {
       const requestShape = buildOpenAICompatibleRequestShape({
@@ -293,7 +297,7 @@ export async function runRemoteBenchmarkSample(
         return buildRemoteFailureSample({ startedAt: attemptStartedAt, warning: lastWarning });
       }
 
-      await readRemoteBenchmarkStream(response, {
+      const receivedDone = await readRemoteBenchmarkStream(response, {
         firstTokenDeadlineAt,
         streamIdleTimeoutMs: remotePolicy.streamIdleTimeoutMs,
         getFirstTokenLatency: () => attemptFirstTokenLatencyMs,
@@ -304,9 +308,12 @@ export async function runRemoteBenchmarkSample(
           throw new Error("Remote benchmark stream idle timeout.");
         },
         onPayload: async (payload) => {
+          if (typeof payload.model === "string" && payload.model) actualModel = payload.model;
           const choices = Array.isArray(payload.choices)
             ? (payload.choices as Array<Record<string, unknown>>)
             : [];
+          const reason = choices[0]?.finish_reason;
+          if (typeof reason === "string" && reason) finishReason = reason;
           const delta = choices[0]?.delta as Record<string, unknown> | undefined;
           const content = typeof delta?.content === "string" ? delta.content : "";
           const reasoningContent =
@@ -325,6 +332,7 @@ export async function runRemoteBenchmarkSample(
           }
         },
       });
+      if (!receivedDone && finishReason === "unknown") throw new Error("Remote stream ended before its completion record.");
       if (attemptFirstTokenLatencyMs === null) {
         attemptFirstTokenLatencyMs = Date.now() - attemptStartedAt;
       }
@@ -340,7 +348,10 @@ export async function runRemoteBenchmarkSample(
         completionTokens: attemptCompletionTokens,
         totalTokens: attemptTotalTokens,
         tokenThroughputTps,
-        outputText: attemptOutputBuffer.trim().slice(0, 12000),
+        runtimeEvidence: { actualModel },
+        outputText: attemptOutputBuffer,
+        outputBudgetTokens: effectiveMaxTokens,
+        finishReason,
         outputPreview: attemptOutputBuffer.trim().slice(0, 400),
         ok: true,
       };

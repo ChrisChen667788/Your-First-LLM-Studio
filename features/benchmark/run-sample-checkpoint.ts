@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
@@ -73,9 +74,17 @@ function taskDigest(task: PlannedSampleTask) {
       prompt: task.prompt,
       evaluator: task.evaluator || null,
       maxTokens: task.maxTokens,
+      ...(task.personalOutputBudget && { personalOutputBudget: true }),
       media: task.media || [],
     }),
   );
+}
+
+export function countLegacyBenchmarkCheckpoints(runId: string, groupKey: string) {
+  const path = checkpointPath(runId, groupKey);
+  if (!existsSync(path)) return 0;
+  const store = readJsonFileDurably(path, () => initial(runId, groupKey), valid);
+  return Object.values(store.samples).filter(({ sample }) => sample.ok && sample.evaluation?.status === "scored").length;
 }
 
 export function readBenchmarkSampleCheckpoint(

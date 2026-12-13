@@ -2,6 +2,7 @@ import difflib
 import gc
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -12,6 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from functools import lru_cache
 from typing import Any
 
 print("[boot] local_model_gateway importing framework dependencies", flush=True)
@@ -117,6 +119,8 @@ def clamp_int(
         )
     return raw
 loaded_alias = None
+loaded_artifact = None
+loaded_metrics = {}
 loaded_model = None
 loaded_tokenizer = None
 loading_alias = None
@@ -277,9 +281,9 @@ def list_huggingface_cache_roots():
     return roots
 
 
-def find_cached_repo_snapshot(repo_id: str):
+def find_cached_repo_snapshot(repo_id: str, roots: list[Path] | None = None):
     cache_name = f"models--{repo_id.replace('/', '--')}"
-    for root in list_huggingface_cache_roots():
+    for root in roots if roots is not None else list_huggingface_cache_roots():
         repo_cache = root / cache_name
         snapshots_dir = repo_cache / "snapshots"
         if not snapshots_dir.exists():
@@ -363,27 +367,14 @@ def discover_cached_model_repos():
             repo_id = infer_repo_id_from_cache_dir(entry)
             if not repo_id or repo_id in BASE_MODEL_REPOS.values():
                 continue
-            snapshots_dir = entry / "snapshots"
-            if not snapshots_dir.exists():
-                continue
-            try:
-                snapshots = sorted(
-                    [child for child in snapshots_dir.iterdir() if child.is_dir()],
-                    key=lambda child: child.stat().st_mtime,
-                    reverse=True,
-                )
-            except Exception:
-                continue
-            if not snapshots:
-                continue
-            snapshot_dir = snapshots[0]
-            if not is_probably_generative_mlx_repo(repo_id, snapshot_dir):
+            snapshot_dir = find_cached_repo_snapshot(repo_id, [root])
+            if not snapshot_dir:
                 continue
             alias = normalize_local_model_alias(repo_id.split("/", 1)[1] if "/" in repo_id else repo_id)
             if alias in BASE_MODEL_REPOS or alias in discovered:
                 continue
             discovered[alias] = build_model_registry_entry(
-                repo_id,
+                str(snapshot_dir),
                 repo_id=repo_id,
                 source_path=snapshot_dir,
                 source_kind="huggingface-cache",
@@ -475,10 +466,17 @@ def discover_attached_adapter_runtimes():
             continue
 
         normalized_alias = normalize_local_model_alias(alias)
+        # Use the same installed snapshot as the base registry. With only the Hub
+        # name, loading works but the measured quantization and window are lost.
+        base_ref = base_model_ref.strip()
+        pinned = entry.get("baseSourcePath")
+        snapshot = None
+        if not pinned and not is_probable_local_path(base_ref):
+            snapshot = find_cached_repo_snapshot(base_ref)
         discovered[normalized_alias] = build_model_registry_entry(
-            base_model_ref.strip(),
+            str(snapshot) if snapshot else base_ref,
             repo_id=entry.get("baseSourceRepoId") if isinstance(entry.get("baseSourceRepoId"), str) else None,
-            source_path=entry.get("baseSourcePath") if isinstance(entry.get("baseSourcePath"), str) else None,
+            source_path=pinned or snapshot or (base_ref if Path(base_ref).is_absolute() else None),
             source_kind="adapter-runtime",
             discovery_root=RUNTIME_ATTACHMENTS_FILE.parent,
             adapter_path=adapter_path.strip(),
@@ -631,8 +629,11 @@ class ChatCompletionsRequest:
     tool_choice: Any = None
     extra_body: dict[str, Any] | None = None
 
+    personal_benchmark: bool = False
+    context_window: int | None = None
+
     @classmethod
-    def from_payload(cls, payload: Any):
+    def from_payload(cls, payload: Any, *, managed_stream: bool = False):
         if not isinstance(payload, dict):
             raise HTTPException(status_code=400, detail="Chat completion request must be an object.")
         raw_messages = payload.get("messages")
@@ -649,10 +650,14 @@ class ChatCompletionsRequest:
         stream = payload.get("stream", False)
         if not isinstance(stream, bool):
             raise HTTPException(status_code=400, detail="`stream` must be a boolean when provided.")
+        personal_benchmark = managed_stream and payload.get("personal_benchmark") is True
+        output_limit = 16384 if personal_benchmark else 2048
         return cls(
             model=require_string(payload, "model"),
             messages=[ChatMessage.from_payload(item) for item in raw_messages],
-            max_tokens=clamp_int(payload, "max_tokens", default=512, minimum=1, maximum=2048),
+            personal_benchmark=personal_benchmark,
+            context_window=clamp_int(payload, "context_window", default=32768, minimum=1, maximum=131072) if personal_benchmark and "context_window" in payload else None,
+            max_tokens=clamp_int(payload, "max_tokens", default=512, minimum=1, maximum=output_limit),
             stream=stream,
             tools=tools,
             tool_choice=payload.get("tool_choice"),
@@ -1502,8 +1507,135 @@ TOOL_HANDLERS = {
 }
 
 
+def gateway_generation_revision():
+    from importlib.metadata import PackageNotFoundError, version
+    versions = []
+    for library in ("mlx", "mlx-lm", "transformers", "tokenizers"):
+        try:
+            versions.append(version(library))
+        except PackageNotFoundError:
+            versions.append(None)
+    return hashlib.sha256(Path(__file__).read_bytes() + json.dumps(versions).encode()).hexdigest()
+
+
+GATEWAY_GENERATION_REVISION = gateway_generation_revision()
+
+
+@lru_cache(maxsize=32)
+def hash_adapter_files(root, stamps):
+    digest = hashlib.sha256()
+    for name in ("adapter_config.json", "adapters.safetensors"):
+        part = hashlib.sha256()
+        with (root / name).open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                part.update(chunk)
+        digest.update(part.digest())
+    return digest.hexdigest()
+
+
+def adapter_signature(adapter_path):
+    if not adapter_path:
+        return None
+    try:
+        root = Path(adapter_path)
+        stats = [(root / n).stat() for n in ("adapter_config.json", "adapters.safetensors")]
+        return hash_adapter_files(root, tuple((s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for s in stats))
+    except OSError:
+        return None
+
+
+# The publisher specifies a fixed non-thinking mode for this immutable conversion.
+# Bind the receipt to the HF weight object and the template actually in the tokenizer.
+FIXED_STANDARD_SNAPSHOTS = {
+    ("models--mlx-community--Qwen3-4B-Instruct-2507-4bit", "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"): (
+        "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+        "40c21f34cf67d8c760ef72f8ad3ae5afad514299d4b06e91dd9a8d705af7b541",
+    ),
+}
+
+
+@lru_cache(maxsize=8)
+def snapshot_weight_digest(file, stamp):
+    # A replaced or edited blob receives a new cache entry, even if its name is unchanged.
+    digest = hashlib.sha256()
+    with file.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fixed_standard_mode(repo, tokenizer, adapter):
+    path = Path(repo)
+    expected = FIXED_STANDARD_SNAPSHOTS.get((path.parent.parent.name, path.name))
+    if adapter or not expected or path.parent.name != "snapshots":
+        return False
+    template = getattr(tokenizer, "chat_template", None)
+    weight = path / "model.safetensors"
+    if not (
+        isinstance(template, str) and hashlib.sha256(template.encode()).hexdigest() == expected[1]
+        and weight.is_symlink() and list(path.glob("*.safetensors")) == [weight]
+    ):
+        return False
+    try:
+        blob = weight.resolve(strict=True)
+        if blob != path.parent.parent.resolve() / "blobs" / expected[0]:
+            return False
+        stat = blob.stat()
+        stamp = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        return snapshot_weight_digest(blob, stamp) == expected[0]
+    except (OSError, RuntimeError):
+        return False
+
+
+def describe_loaded_weights(repo, model, adapter_path):
+    metrics = {}
+    try:
+        from mlx_lm.utils import get_total_parameters
+
+        metrics["total_parameters"] = int(get_total_parameters(model))
+    except Exception:
+        # Some MLX architectures do not expose a countable module tree.
+        pass
+    try:
+        root = Path(repo)
+        config = json.loads((root / "config.json").read_text())
+        max_window = config.get("max_position_embeddings")
+        if type(max_window) is int and max_window > 0:
+            metrics["model_context_limit"] = max_window
+        bits = (config.get("quantization") or {}).get("bits")
+        if type(bits) is int and bits > 0:
+            metrics["quantization"] = f"{bits}-bit"
+        active = config.get("num_active_parameters") if isinstance(config, dict) else None
+        if type(active) is int and active > 0:
+            metrics["active_parameters"] = active
+        # Measure the loaded weight set, including a requested adapter. A partial
+        # or ambiguous shard set has no defensible size.
+        index = root / "model.safetensors.index.json"
+        if index.is_file():
+            mapping = json.loads(index.read_text())["weight_map"]
+            weights = [root / name for name in set(mapping.values())]
+        else:
+            weights = [root / "model.safetensors"]
+        if adapter_path:
+            weights.append(Path(adapter_path) / "adapters.safetensors")
+        if weights and all(weight.is_file() for weight in weights):
+            metrics["weight_file_bytes"] = sum(weight.stat().st_size for weight in weights)
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return metrics
+
+
+def model_directory_stamp(repo):
+    root = Path(repo)
+    if not root.is_dir():
+        return None
+    names = sorted(p for p in root.iterdir() if p.is_file() and p.suffix in {".json", ".safetensors", ".jinja", ".model"})
+    stats = [p.stat() for p in names]
+    return tuple((p.name, s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for p, s in zip(names, stats))
+
+
 def get_loaded_runtime(alias: str):
-    global loaded_alias, loaded_model, loaded_tokenizer, loading_alias, loading_started_at, loading_error
+    global loaded_alias, loaded_artifact, loaded_metrics, loaded_model, loaded_tokenizer, loading_alias, loading_started_at, loading_error
 
     refresh_model_repos()
     metadata = MODEL_METADATA.get(alias) or {}
@@ -1514,8 +1646,9 @@ def get_loaded_runtime(alias: str):
     if not isinstance(adapter_path, str):
         adapter_path = None
 
-    if loaded_alias == alias and loaded_model is not None and loaded_tokenizer is not None:
-        return repo, loaded_model, loaded_tokenizer
+    adapter_digest = adapter_signature(adapter_path)
+    base_stamp = model_directory_stamp(repo)
+    artifact = (alias, repo, base_stamp, adapter_path, adapter_digest)
 
     if not load_lock.acquire(blocking=False):
         current_loading_alias = loading_alias
@@ -1532,11 +1665,13 @@ def get_loaded_runtime(alias: str):
         raise HTTPException(status_code=409, detail=detail)
 
     try:
-        if loaded_alias != alias or loaded_model is None or loaded_tokenizer is None:
+        if loaded_artifact != artifact or loaded_model is None or loaded_tokenizer is None:
             loading_alias = alias
             loading_started_at = time.time()
             loading_error = None
-            if loaded_alias != alias:
+            if loaded_artifact != artifact:
+                loaded_alias = None
+                loaded_artifact = None
                 loaded_model = None
                 loaded_tokenizer = None
                 gc.collect()
@@ -1559,7 +1694,16 @@ def get_loaded_runtime(alias: str):
                     loaded_model, loaded_tokenizer = load_fn(repo, adapter_path=adapter_path)
                 else:
                     loaded_model, loaded_tokenizer = load_fn(repo)
+                load_ms = round((time.time() - loading_started_at) * 1000, 1)
+                loaded_metrics = {"load_ms": load_ms, **describe_loaded_weights(repo, loaded_model, adapter_path)}
+                loaded_metrics["fixed_standard_mode"] = fixed_standard_mode(repo, loaded_tokenizer, adapter_path)
+                if model_directory_stamp(repo) != base_stamp or (adapter_path and adapter_signature(adapter_path) != adapter_digest):
+                    loaded_model = loaded_tokenizer = loaded_artifact = loaded_alias = None
+                    raise RuntimeError("Model or adapter files changed during load; select a stable artifact.")
+                loaded_metrics["adapter_digest"] = adapter_digest
+                loaded_metrics["adapter_id"] = metadata.get("adapter_job_id") if adapter_path else None
                 loaded_alias = alias
+                loaded_artifact = artifact
                 print(
                     f"[load] finished alias={alias} elapsed_ms={round((time.time() - loading_started_at) * 1000, 1)}",
                     flush=True,
@@ -1578,11 +1722,12 @@ def get_loaded_runtime(alias: str):
 
 
 def release_loaded_runtime():
-    global loaded_alias, loaded_model, loaded_tokenizer, loading_alias, loading_started_at, loading_error
+    global loaded_alias, loaded_artifact, loaded_metrics, loaded_model, loaded_tokenizer, loading_alias, loading_started_at, loading_error
 
     with load_lock:
         released_alias = loaded_alias
         loaded_alias = None
+        loaded_artifact = None
         loaded_model = None
         loaded_tokenizer = None
         loading_alias = None
@@ -1634,99 +1779,52 @@ def build_prompt(
             return tokenizer.apply_chat_template(messages, add_generation_prompt=True)
 
 
-def project_visible_content(raw: str) -> str:
-    tags = [
-        ("<think>", "</think>"),
-        ("<thinking>", "</thinking>"),
-    ]
+class VisibleAnswerStream:
+    """Project visible deltas without rescanning previously generated tokens."""
+    tags = {"<think>": "</think>", "<thinking>": "</thinking>"}
+    markers = re.compile(r"</?think(?:ing)?>")
 
-    cursor = 0
-    visible = ""
+    def __init__(self):
+        self.pending = ""
+        self.closing = None
 
-    while cursor < len(raw):
-        earliest_start = -1
-        earliest_open = ""
-        earliest_close = ""
+    def push(self, segment: str) -> str:
+        text = self.pending + segment
+        self.pending = ""
+        visible = []
+        start = 0
+        for match in self.markers.finditer(text):
+            tag = match.group()
+            if self.closing is None:
+                visible.append(text[start:match.start()])
+                self.closing = self.tags.get(tag)
+            elif tag == self.closing:
+                self.closing = None
+            start = match.end()
 
-        for open_tag, close_tag in tags:
-            start = raw.find(open_tag, cursor)
-            if start == -1:
-                continue
-            if earliest_start == -1 or start < earliest_start:
-                earliest_start = start
-                earliest_open = open_tag
-                earliest_close = close_tag
+        tail = text[start:]
+        # A tokenizer may split either delimiter anywhere, including after '<'.
+        marker = tail.rfind("<", max(0, len(tail) - len("</thinking>")))
+        if marker >= 0:
+            suffix = tail[marker:]
+            candidates = (self.closing,) if self.closing else (*self.tags, *self.tags.values())
+            if any(tag.startswith(suffix) for tag in candidates):
+                self.pending = suffix
+                tail = tail[:marker]
+        if self.closing is None:
+            visible.append(tail)
+        return "".join(visible)
 
-        if earliest_start == -1:
-            visible += raw[cursor:]
-            break
-
-        visible += raw[cursor:earliest_start]
-        close_index = raw.find(earliest_close, earliest_start + len(earliest_open))
-        if close_index == -1:
-            break
-        cursor = close_index + len(earliest_close)
-
-    return visible
-
-
-def sanitize_assistant_content(content: str) -> str:
-    sanitized = (
-        content.replace("\r\n", "\n")
-        .replace("\r", "\n")
-        .replace("<think>", "")
-        .replace("</think>", "")
-        .replace("<thinking>", "")
-        .replace("</thinking>", "")
-        .strip()
-    )
-    return sanitized or content.strip()
+    def finish(self) -> str:
+        tail = self.pending
+        self.pending = ""
+        return tail if self.closing is None else ""
 
 
 def finalize_visible_content(raw: str) -> str:
-    visible = sanitize_assistant_content(project_visible_content(raw))
-    if visible:
-        return visible
-
-    tags = [
-        ("<think>", "</think>"),
-        ("<thinking>", "</thinking>"),
-    ]
-    fallback = raw
-    used_fallback = False
-    for open_tag, close_tag in tags:
-        if fallback.count(open_tag) > fallback.count(close_tag):
-            fallback = fallback.replace(open_tag, "").replace(close_tag, "")
-            used_fallback = True
-
-    if used_fallback:
-        repaired = sanitize_assistant_content(fallback)
-        if repaired:
-            return repaired
-
-    return visible
-
-
-def create_visible_projector():
-    raw = ""
-    sent = ""
-
-    def push(segment: str):
-        nonlocal raw, sent
-        raw += segment
-        visible = project_visible_content(raw)
-        delta = visible[len(sent):]
-        sent = visible
-        return {"delta": delta, "visible": visible}
-
-    def finish():
-        nonlocal sent
-        visible = finalize_visible_content(raw)
-        delta = visible[len(sent):]
-        sent = visible
-        return {"delta": delta, "visible": visible}
-
-    return {"push": push, "finish": finish}
+    projector = VisibleAnswerStream()
+    visible = projector.push(raw) + projector.finish()
+    return visible.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def tool_catalog_text() -> str:
@@ -1956,66 +2054,127 @@ def generate_with_usage(
 def stream_plain_completion(
     model: Any,
     tokenizer: Any,
+    model_alias: str,
+    repo: str,
     messages: list[dict[str, str]],
     max_tokens: int,
     chat_template_kwargs: dict[str, Any] | None = None,
+    personal_benchmark: bool = False,
+    context_window: int | None = None,
 ):
     _, _, stream_generate_fn = get_mlx_runtime()
     prompt = build_prompt(tokenizer, messages, chat_template_kwargs)
     prompt_tokens = count_tokens(tokenizer, prompt)
 
+    # Match mlx_lm's BOS handling, then supply the complete template as token IDs.
+    # Without a matching generator receipt, input coverage remains unknown.
+    stream_prompt = prompt
+    submitted_tokens = None
+    if personal_benchmark:
+        if isinstance(prompt, str):
+            bos = getattr(tokenizer, "bos_token", None)
+            try:
+                stream_prompt = tokenizer.encode(prompt, add_special_tokens=bos is None or not prompt.startswith(bos))
+            except TypeError:
+                stream_prompt = prompt
+        if isinstance(stream_prompt, list) and all(type(token) is int for token in stream_prompt):
+            submitted_tokens = len(stream_prompt)
+
+    # This ceiling is enforced on the formatted prompt and the reserved output.
+    # Only attest the selected mode if toggling it actually changes the rendered template.
+    applied_window = None
+    applied_mode = None
+    runtime_metrics = loaded_metrics.copy() if loaded_model is model else {}
+    if personal_benchmark and context_window and runtime_metrics.get("model_context_limit"):
+        applied_window = min(context_window, runtime_metrics["model_context_limit"])
+        encoded_count = submitted_tokens if submitted_tokens is not None else len(prompt if not isinstance(prompt, str) else tokenizer.encode(prompt))
+        if encoded_count + max_tokens > applied_window:
+            raise HTTPException(status_code=400, detail="Formatted input plus output budget exceeds the effective context window.")
+    if personal_benchmark and type((chat_template_kwargs or {}).get("enable_thinking")) is bool:
+        thinking = chat_template_kwargs["enable_thinking"]
+        alternative = build_prompt(tokenizer, messages, {**chat_template_kwargs, "enable_thinking": not thinking})
+        if alternative != prompt:
+            applied_mode = "thinking" if thinking else "standard"
+        elif runtime_metrics.get("fixed_standard_mode") is True:
+            applied_mode = "standard"
+
     def generate_events():
         request_id = f"local-stream-{uuid.uuid4().hex}"
         created = int(time.time())
-        visible_projector = create_visible_projector()
-        completion_text = ""
+        visible_projector = VisibleAnswerStream()
+        chunks = []
         generation_tokens = 0
+        finish_reason = None
+        native_decode_tps = None
+        input_tokens = None
+        peak_bytes = None
+        measure_peak = False
+        if personal_benchmark:
+            try:
+                import mlx.core as mx
+                mx.reset_peak_memory()
+                measure_peak = True
+            except (ImportError, AttributeError, RuntimeError):
+                pass
 
         try:
             for response in stream_generate_fn(
                 model,
                 tokenizer,
-                prompt=prompt,
+                prompt=stream_prompt,
                 max_tokens=max_tokens,
             ):
+                n_prompt = getattr(response, "prompt_tokens", None)
+                if type(n_prompt) is int and n_prompt > 0:
+                    input_tokens = n_prompt
+                decode_tps = getattr(response, "generation_tps", None)
+                if isinstance(decode_tps, (float, int)) and math.isfinite(decode_tps) and decode_tps > 0:
+                    native_decode_tps = decode_tps
+                if measure_peak:
+                    peak_gb = getattr(response, "peak_memory", None)
+                    if isinstance(peak_gb, (float, int)) and math.isfinite(peak_gb) and peak_gb > 0:
+                        peak_bytes = round(peak_gb * 1e9)
+                if getattr(response, "finish_reason", None):
+                    finish_reason = response.finish_reason
                 segment = getattr(response, "text", "") or ""
                 if segment:
-                    projected = visible_projector["push"](segment)
-                    delta = projected["delta"]
-                    completion_text = projected["visible"]
+                    delta = visible_projector.push(segment)
                     if delta:
+                        chunks.append(delta)
                         yield json.dumps(
                             {
                                 "type": "delta",
                                 "id": request_id,
                                 "created": created,
-                                "model": loaded_alias,
+                                "model": model_alias,
                                 "delta": delta,
                             },
                             ensure_ascii=False,
                         ) + "\n"
                 generation_tokens = max(generation_tokens, int(getattr(response, "generation_tokens", 0) or 0))
 
-            final_projection = visible_projector["finish"]()
-            final_delta = final_projection["delta"]
-            completion_text = final_projection["visible"]
+            final_delta = visible_projector.finish()
+            chunks.append(final_delta)
+            completion_text = "".join(chunks)
             if final_delta:
                 yield json.dumps(
                     {
                         "type": "delta",
                         "id": request_id,
                         "created": created,
-                        "model": loaded_alias,
+                        "model": model_alias,
                         "delta": final_delta,
                     },
                     ensure_ascii=False,
-                        ) + "\n"
+                ) + "\n"
 
             total_prompt_tokens = prompt_tokens
             total_completion_tokens = max(generation_tokens, count_tokens(tokenizer, completion_text))
             warning = None
 
-            if not completion_text.strip():
+            if not personal_benchmark and not completion_text.strip():
+                # The non-streaming retry returns text without a termination reason.
+                finish_reason = None
                 retry_messages = build_empty_response_recovery_messages(messages)
                 retry_completion, retry_usage = generate_with_usage(
                     model, tokenizer, retry_messages, max_tokens, chat_template_kwargs
@@ -2030,7 +2189,7 @@ def stream_plain_completion(
                             "type": "delta",
                             "id": request_id,
                             "created": created,
-                            "model": loaded_alias,
+                            "model": model_alias,
                             "delta": completion_text,
                         },
                         ensure_ascii=False,
@@ -2043,8 +2202,22 @@ def stream_plain_completion(
                     "type": "done",
                     "id": request_id,
                     "created": created,
-                    "model": loaded_alias,
+                    "model": model_alias,
+                    "repo": repo,
+                    "runtime_fingerprint": GATEWAY_GENERATION_REVISION,
+                    "effective_context_window": applied_window,
+                    "effective_thinking_mode": applied_mode,
+                    "quantization": runtime_metrics.get("quantization"),
+                    "measurement": {
+                        **runtime_metrics,
+                        "native_decode_tps": native_decode_tps,
+                        "mlx_peak_bytes": peak_bytes,
+                        "input_tokens": input_tokens,
+                        "submitted_input_tokens": submitted_tokens,
+                        "input_truncated": input_tokens < submitted_tokens if input_tokens and submitted_tokens and input_tokens <= submitted_tokens else None,
+                    },
                     "content": completion_text,
+                    "finish_reason": finish_reason,
                     "usage": {
                         "prompt_tokens": total_prompt_tokens,
                         "completion_tokens": total_completion_tokens,
@@ -2253,6 +2426,7 @@ def health():
         "loaded_alias": loaded_alias,
         "loading_alias": loading_alias,
         "loading_elapsed_ms": round((time.time() - loading_started_at) * 1000, 1) if loading_started_at else None,
+        "loaded_metrics": loaded_metrics if loaded_alias else None,
         "loading_error": loading_error,
         "runtime_import_error": mlx_import_error,
         "available_models": list(MODEL_REPOS.keys()),
@@ -2281,6 +2455,8 @@ def list_models():
                 "discovery_root": metadata.get("discovery_root"),
                 "adapter_path": metadata.get("adapter_path"),
                 "adapter_name": metadata.get("adapter_name"),
+                "adapter_digest": adapter_signature(metadata.get("adapter_path")),
+                "runtime_fingerprint": GATEWAY_GENERATION_REVISION,
                 "adapter_job_id": metadata.get("adapter_job_id"),
                 "base_alias": metadata.get("base_alias"),
             }
@@ -2450,21 +2626,15 @@ def chat_completions(request: ChatCompletionsRequest):
 
 
 def chat_completions_stream(request: ChatCompletionsRequest):
-    global queued_requests, active_requests
-
-    with state_lock:
-        queued_requests += 1
-
-    repo, model, tokenizer = get_loaded_runtime(request.model)
-    tool_mode = bool(request.tools) and request.tool_choice != "none"
-    if tool_mode:
-        with state_lock:
-            queued_requests = max(0, queued_requests - 1)
+    if request.tools and request.tool_choice != "none":
         raise HTTPException(status_code=400, detail="Streaming is available only for chat-only local requests.")
+    repo, model, tokenizer = get_loaded_runtime(request.model)
 
     def event_stream():
         global queued_requests, active_requests
         promoted_to_active = False
+        with state_lock:
+            queued_requests += 1
         try:
             with inference_lock:
                 with state_lock:
@@ -2476,9 +2646,13 @@ def chat_completions_stream(request: ChatCompletionsRequest):
                 yield from stream_plain_completion(
                     model,
                     tokenizer,
+                    request.model,
+                    repo,
                     prompt_messages,
                     request.max_tokens,
                     extract_chat_template_kwargs(request),
+                    personal_benchmark=request.personal_benchmark,
+                    context_window=request.context_window,
                 )
         finally:
             with state_lock:
@@ -2526,7 +2700,7 @@ def openai_chat_completions_stream(request: ChatCompletionsRequest):
                         {
                             "index": 0,
                             "delta": {},
-                            "finish_reason": "stop",
+                            "finish_reason": event.get("finish_reason"),
                         }
                     ],
                     "usage": event.get("usage"),
@@ -2623,7 +2797,7 @@ class GatewayRequestHandler(BaseHTTPRequestHandler):
                 return "sse", openai_chat_completions_stream(request)
             return 200, chat_completions(request)
         if path == "/v1/chat/completions/stream":
-            return "stream", chat_completions_stream(ChatCompletionsRequest.from_payload(payload))
+            return "stream", chat_completions_stream(ChatCompletionsRequest.from_payload(payload, managed_stream=True))
         raise HTTPException(status_code=404, detail=f"Unknown route: {path}")
 
     def do_GET(self):

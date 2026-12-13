@@ -15,8 +15,10 @@ import type { BenchmarkPlan, PlannedSampleTask } from "@/features/benchmark/run-
 import type {
   AgentBenchmarkProfileBatchScope,
   AgentBenchmarkResult,
+  BenchmarkLoadEvidence,
   AgentProviderProfile,
   AgentTarget,
+  AgentThinkingMode,
 } from "@/lib/agent/types";
 
 const REMOTE_BENCHMARK_GROUP_CONCURRENCY = 2;
@@ -26,6 +28,7 @@ type BenchmarkGroupExecutionInput = {
   runId: string;
   resolvedPlan: BenchmarkPlan;
   contextWindow: number;
+  requestedContextWindow: number;
   profileModes: BenchmarkResultGroupMode[];
   profileBatchScope: AgentBenchmarkProfileBatchScope;
   plannedTasks: PlannedSampleTask[];
@@ -50,8 +53,11 @@ export async function runLocalBenchmarkResultGroups({
   runId,
   localTargets,
   requestedProviderProfile,
+  requestedThinkingMode,
+  reuseUnverifiedLegacy,
   resolvedPlan,
   contextWindow,
+  requestedContextWindow,
   profileModes,
   profileBatchScope,
   plannedTasks,
@@ -60,11 +66,14 @@ export async function runLocalBenchmarkResultGroups({
 }: BenchmarkGroupExecutionInput & {
   localTargets: AgentTarget[];
   requestedProviderProfile: AgentProviderProfile;
+  requestedThinkingMode: AgentThinkingMode;
+  reuseUnverifiedLegacy: boolean;
 }): Promise<AgentBenchmarkResult[]> {
   const results: AgentBenchmarkResult[] = [];
 
   for (const target of localTargets) {
     lifecycle.assertActive();
+    if (resolvedPlan.executionBudget?.deadlineMs && Date.now() >= resolvedPlan.executionBudget.deadlineMs) break;
     if (!hasRunnableBenchmarkTask(target, plannedTasks)) {
       results.push(
         await runBenchmarkResultGroup({
@@ -72,10 +81,12 @@ export async function runLocalBenchmarkResultGroups({
           target,
           mode: {
             providerProfile: requestedProviderProfile,
-            thinkingMode: "standard",
+            thinkingMode: requestedThinkingMode,
           },
           resolvedPlan,
           contextWindow,
+          requestedContextWindow,
+          reuseUnverifiedLegacy,
           profileModes,
           profileBatchScope,
           plannedTasks,
@@ -86,21 +97,24 @@ export async function runLocalBenchmarkResultGroups({
       );
       continue;
     }
-    let benchmarkBaseUrl = "";
+    let benchmarkBaseUrl: string | null;
+    let loadEvidence: BenchmarkLoadEvidence | undefined;
     try {
-      ({ benchmarkBaseUrl } = await prepareLocalBenchmarkRuntime({
+      ({ benchmarkBaseUrl, loadEvidence } = await prepareLocalBenchmarkRuntime({
         runId,
         target,
       }));
     } catch (error) {
       clearLocalBenchmarkRuntimePrewarmState(runId);
+      lifecycle.assertActive();
       results.push(
         recordLocalBenchmarkPrewarmFailure({
           runId,
           target,
           contextWindow,
+          requestedContextWindow,
           providerProfile: requestedProviderProfile,
-          thinkingMode: "standard",
+          thinkingMode: requestedThinkingMode,
           tasks: plannedTasks,
           warning: error instanceof Error ? error.message : "Prewarm failed.",
         }),
@@ -109,24 +123,26 @@ export async function runLocalBenchmarkResultGroups({
     }
 
     try {
-      results.push(
-        await runBenchmarkResultGroup({
-          runId,
-          target,
-          mode: {
-            providerProfile: requestedProviderProfile,
-            thinkingMode: "standard",
-          },
-          resolvedPlan,
-          contextWindow,
-          profileModes,
-          profileBatchScope,
-          plannedTasks,
-          remoteComparisonTasks,
-          comparisonLocalContextWindow,
-          heartbeat: lifecycle.heartbeat,
-        }),
-      );
+      const group = await runBenchmarkResultGroup({
+        runId,
+        target,
+        mode: {
+          providerProfile: requestedProviderProfile,
+          thinkingMode: requestedThinkingMode,
+        },
+        resolvedPlan,
+        contextWindow,
+        requestedContextWindow,
+        reuseUnverifiedLegacy,
+        profileModes,
+        profileBatchScope,
+        plannedTasks,
+        remoteComparisonTasks,
+        comparisonLocalContextWindow,
+        heartbeat: lifecycle.heartbeat,
+      });
+      if (loadEvidence) group.loadEvidence = loadEvidence;
+      results.push(group);
     } finally {
       await releasePreparedLocalBenchmarkRuntime({
         runId,
@@ -144,6 +160,7 @@ export async function runRemoteBenchmarkResultGroups({
   remoteTargets,
   resolvedPlan,
   contextWindow,
+  requestedContextWindow,
   profileModes,
   profileBatchScope,
   plannedTasks,
@@ -161,6 +178,7 @@ export async function runRemoteBenchmarkResultGroups({
           mode,
           resolvedPlan,
           contextWindow,
+          requestedContextWindow,
           profileModes,
           profileBatchScope,
           plannedTasks,

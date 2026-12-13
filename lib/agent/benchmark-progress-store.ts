@@ -141,6 +141,12 @@ export function updateBenchmarkProgress(
   );
 }
 
+function updateRunningProgress(runId: string, updater: (current: AgentBenchmarkProgress) => AgentBenchmarkProgress) {
+  return updateBenchmarkProgress(runId, (current) =>
+    (current.status === "running" || current.status === "pending") && !current.controlAction
+      ? updater(current) : current);
+}
+
 function estimateRemainingMs(progress: AgentBenchmarkProgress) {
   if (progress.completedSamples <= 0) return null;
   const remaining = Math.max(progress.totalSamples - progress.completedSamples, 0);
@@ -150,7 +156,7 @@ function estimateRemainingMs(progress: AgentBenchmarkProgress) {
 }
 
 export function markBenchmarkProgressRunning(runId: string) {
-  return updateBenchmarkProgress(runId, (current) => ({
+  return updateRunningProgress(runId, (current) => ({
     ...current,
     status: "running",
     updatedAt: new Date().toISOString(),
@@ -169,7 +175,7 @@ export function touchBenchmarkProgressWorker(
     phase?: string | null;
   }
 ) {
-  return updateBenchmarkProgress(runId, (current) => ({
+  return updateRunningProgress(runId, (current) => ({
     ...current,
     updatedAt: worker?.heartbeatAt || new Date().toISOString(),
     workerHeartbeatAt: worker?.heartbeatAt || new Date().toISOString(),
@@ -197,7 +203,7 @@ export function startBenchmarkProgressGroup(
     sampleCount?: number;
   }
 ) {
-  return updateBenchmarkProgress(runId, (current) => {
+  return updateRunningProgress(runId, (current) => {
     const now = new Date().toISOString();
     const pendingGroups = (current.pendingGroups || []).filter((entry) => entry.key !== group.key);
     return {
@@ -231,7 +237,7 @@ export function advanceBenchmarkProgress(
     workloadLabel: string;
   }
 ) {
-  return updateBenchmarkProgress(runId, (current) => {
+  return updateRunningProgress(runId, (current) => {
     const elapsedMs = Date.now() - new Date(current.startedAt).getTime();
     const next: AgentBenchmarkProgress = {
       ...current,
@@ -252,7 +258,7 @@ export function advanceBenchmarkProgress(
 }
 
 export function completeBenchmarkProgressGroup(runId: string, groupKey: string) {
-  return updateBenchmarkProgress(runId, (current) => {
+  return updateRunningProgress(runId, (current) => {
     const now = new Date().toISOString();
     const activeGroup = (current.activeGroups || []).find((entry) => entry.key === groupKey);
     const pendingGroup = (current.pendingGroups || []).find((entry) => entry.key === groupKey);
@@ -279,7 +285,7 @@ export function completeBenchmarkProgressGroup(runId: string, groupKey: string) 
 }
 
 export function completeBenchmarkProgress(runId: string) {
-  return updateBenchmarkProgress(runId, (current) => ({
+  return updateRunningProgress(runId, (current) => ({
     ...current,
     status: "completed",
     updatedAt: new Date().toISOString(),
@@ -299,7 +305,7 @@ export function completeBenchmarkProgress(runId: string) {
 }
 
 export function requestBenchmarkProgressControl(runId: string, action: "stop" | "abandon") {
-  return updateBenchmarkProgress(runId, (current) => ({
+  return updateBenchmarkProgress(runId, (current) => current.status !== "pending" && current.status !== "running" ? current : ({
     ...current,
     updatedAt: new Date().toISOString(),
     controlAction: action === "stop" ? "stop-requested" : "abandon-requested",
@@ -313,7 +319,7 @@ export function finalizeBenchmarkProgressControl(
   action: "stop" | "abandon",
   message?: string
 ) {
-  return updateBenchmarkProgress(runId, (current) => ({
+  return updateBenchmarkProgress(runId, (current) => current.status !== "pending" && current.status !== "running" ? current : ({
     ...current,
     status: action === "stop" ? "stopped" : "abandoned",
     updatedAt: new Date().toISOString(),
@@ -333,7 +339,7 @@ export function finalizeBenchmarkProgressControl(
 }
 
 export function failBenchmarkProgress(runId: string, error: string) {
-  return updateBenchmarkProgress(runId, (current) => ({
+  return updateRunningProgress(runId, (current) => ({
     ...current,
     status: "failed",
     updatedAt: new Date().toISOString(),
@@ -357,7 +363,7 @@ export function setBenchmarkProgressLocalPrewarm(
     | AgentBenchmarkProgress["localPrewarm"]
     | null
 ) {
-  return updateBenchmarkProgress(runId, (current) => {
+  return updateRunningProgress(runId, (current) => {
     const now = new Date().toISOString();
     const previous = current.localPrewarm;
     const preserveRecovery =

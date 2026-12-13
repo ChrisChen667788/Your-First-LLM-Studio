@@ -1,3 +1,4 @@
+import { BENCHMARK_REPORT_API_PATH } from "@/features/benchmark/contracts";
 export type AdminBenchmarkReportEntry = {
   runId?: string;
   benchmarkMode?: "prompt" | "dataset" | "suite";
@@ -45,5 +46,5 @@ export function openAdminBenchmarkReport(input: {
   windowMinutes: number;
 }) {
   const query = buildAdminBenchmarkReportQuery(input);
-  window.open(`/api/admin/benchmark/report?${query.toString()}`, "_blank");
+  window.open(`${BENCHMARK_REPORT_API_PATH}?${query.toString()}`, "_blank");
 }

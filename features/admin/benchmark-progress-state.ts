@@ -1,5 +1,6 @@
 "use client";
 
+import { BENCHMARK_PROGRESS_API_PATH } from "@/features/benchmark/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentBenchmarkProgress } from "@/lib/agent/types";
 
@@ -20,7 +21,7 @@ export function useAdminBenchmarkProgressState(input: {
   const loadBenchmarkProgress = useCallback(async (runId: string) => {
     try {
       const response = await fetch(
-        `/api/admin/benchmark/progress?runId=${encodeURIComponent(runId)}`,
+        `${BENCHMARK_PROGRESS_API_PATH}?runId=${encodeURIComponent(runId)}`,
         { cache: "no-store" },
       );
       if (!response.ok) {
@@ -43,7 +44,7 @@ export function useAdminBenchmarkProgressState(input: {
   const loadLatestBenchmarkProgress = useCallback(async () => {
     try {
       const response = await fetch(
-        "/api/admin/benchmark/progress?latest=1&unfinishedOnly=1",
+        `${BENCHMARK_PROGRESS_API_PATH}?latest=1&unfinishedOnly=1`,
         { cache: "no-store" },
       );
       if (!response.ok) {

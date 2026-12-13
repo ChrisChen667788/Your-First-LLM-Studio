@@ -14,18 +14,17 @@ import type {
   AgentCacheMode,
   AgentBenchmarkResponse,
   AgentConnectionCheckResponse,
+  AgentContextCompactionReceipt,
+  AgentReplayBinding,
   AgentExecution,
   AgentGroundedVerificationVerdict,
   AgentThinkingMode,
-  AgentProviderProfile
+  AgentProviderProfile,
+  AgentUsage
 } from "@/lib/agent/types";
 import { getLocalAgentDataDir, getLocalAgentDataPath } from "@/lib/agent/data-dir";
 
-export type UsageSummary = {
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-};
+export type UsageSummary = AgentUsage;
 
 export type StoredChatLog = {
   kind: "chat";
@@ -48,6 +47,8 @@ export type StoredChatLog = {
   groundedUnsupportedCitationCount?: number;
   cacheHit?: boolean;
   cacheMode?: AgentCacheMode;
+  contextCompaction?: AgentContextCompactionReceipt;
+  replayBinding?: AgentReplayBinding;
   plannerStepCount?: number;
   memorySummaryLength?: number;
   startedAt: string;
@@ -61,6 +62,8 @@ export type StoredChatLog = {
   toolRunsCount: number;
   warning?: string;
   usage: UsageSummary;
+  cachedResponseUsage?: UsageSummary;
+  usageSource?: "provider-response" | "local-response-cache" | "unknown";
 };
 
 export type StoredConnectionCheckLog = AgentConnectionCheckResponse & {
@@ -202,8 +205,23 @@ export function getObservabilityPaths() {
   };
 }
 
+function attributeChatUsage(value: StoredChatLog): StoredChatLog {
+  if (value.cacheHit || value.usageSource === "local-response-cache") {
+    return {
+      ...value,
+      usageSource: "local-response-cache",
+      cachedResponseUsage: value.cachedResponseUsage || value.usage,
+      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+    };
+  }
+  return {
+    ...value,
+    usageSource: value.usage.nativeUsage?.length ? "provider-response" : "unknown",
+  };
+}
+
 export function appendChatLog(value: StoredChatLog) {
-  appendJsonl(CHAT_LOG_FILE, value);
+  appendJsonl(CHAT_LOG_FILE, attributeChatUsage(value));
 }
 
 export function readChatLogs(options?: {
@@ -216,7 +234,7 @@ export function readChatLogs(options?: {
   thinkingMode?: AgentThinkingMode;
   limit?: number;
 }) {
-  const rows = readJsonl<StoredChatLog>(CHAT_LOG_FILE);
+  const rows = readJsonl<StoredChatLog>(CHAT_LOG_FILE).map(attributeChatUsage);
   const filtered = filterSince(rows, options?.sinceIso).filter((row) => {
     if (options?.targetId && row.targetId !== options.targetId) return false;
     if (options?.providerLabel && row.providerLabel !== options.providerLabel) return false;
@@ -277,14 +295,33 @@ export function appendBenchmarkLog(value: StoredBenchmarkLog) {
   appendJsonl(BENCHMARK_LOG_FILE, value);
 }
 
-export function readBenchmarkLogs(options?: { sinceIso?: string; limit?: number }) {
+export function readBenchmarkLogs(options?: { sinceIso?: string; limit?: number; runId?: string }) {
   const rows = readJsonl<StoredBenchmarkLog>(BENCHMARK_LOG_FILE);
-  const filtered = filterSince(rows, options?.sinceIso);
+  const { runId } = options || {};
+  const matches = runId ? rows.filter((row) => row.runId === runId || row.id === runId) : rows;
+  const filtered = filterSince(matches, options?.sinceIso);
   const sorted = filtered.sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
   if (options?.limit && options.limit > 0) {
     return sorted.slice(-options.limit);
   }
   return sorted;
+}
+
+// Detail views page and rescore the same immutable run repeatedly. Keep at most
+// one selected record, and re-read after an append, replacement or deletion.
+let lastAnswerLog: { runId: string; revision: string; log: StoredBenchmarkLog } | undefined;
+
+export function readBenchmarkAnswerLog(runId: string): StoredBenchmarkLog | undefined {
+  const stat = statSync(BENCHMARK_LOG_FILE, { bigint: true, throwIfNoEntry: false });
+  if (!stat) {
+    lastAnswerLog = undefined;
+    return undefined;
+  }
+  const revision = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
+  if (lastAnswerLog?.runId === runId && lastAnswerLog.revision === revision) return lastAnswerLog.log;
+  const [log] = readBenchmarkLogs({ runId, limit: 1 });
+  lastAnswerLog = log?.personalCaseSnapshot || log?.fiveQuestionSnapshot ? { runId, revision, log } : undefined;
+  return log;
 }
 
 export function appendBenchmarkBaseline(value: StoredBenchmarkBaseline) {
