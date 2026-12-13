@@ -230,3 +230,39 @@ test("only two different complete local runs with stable matching catalog entrie
   await assert.rejects(parse({ ...a, recipe: altered, recipeSha256: createHash("sha256").update(JSON.stringify(altered)).digest("hex") }));
   await assert.rejects(parse({ ...a, artifact: { ...a.artifact, digest: "invalid" } }));
 });
+
+test("a load goal is bound before dispatch and cannot be edited into an existing receipt", async t => {
+  const service = await serve(t, reply);
+  const args = ["--min-goodput", "80", "--max-miss-pct", "0"];
+  const input = service.config(...args, "--first-p50-ms", "250", "--levels", "1");
+  assert.deepEqual(input.recipe.goals, { minGoodput: 80, maxMissPct: 0, firstP50Ms: 250 });
+  assert.equal(service.config(...args).recipe.goals?.firstP50Ms, null);
+  for (const bad of [["--min-goodput","80"], ["--max-miss-pct", "1"], ["--first-p50-ms","1"],
+    ["--min-goodput", "5", "--max-miss-pct", ""], [...args, "--first-p50-ms", "0"],
+    ["--min-goodput","0","--max-miss-pct","0"], ["--min-goodput","1","--max-miss-pct","100"]])
+    assert.throws(() => service.config(...bad));
+  const {summary} = await check(input);
+  const parse = () => parseDeviceReceipt(new File([JSON.stringify(summary)], "summary.json"));
+  assert.equal((await parse()).recipe.goals?.minGoodput, 80);
+  summary.recipe.goals!.minGoodput = 200;
+  await assert.rejects(parse());
+  summary.recipe.goals!.minGoodput = -8;
+  const {createHash} = await import("node:crypto");
+  summary.recipeSha256 = createHash("sha256").update(JSON.stringify(summary.recipe)).digest("hex");
+  await assert.rejects(parse());
+});
+
+test("a failed later stage still checks the catalog after completed windows", async t => {
+  const service = await serve(t, (res, amount, i) => {
+    if (i <= 6) return reply(res, amount);
+    res.writeHead(503).end();
+  }, path => path === "/api/version" ? { version: "0.31.1" } : {
+    models: [{ name: endpointModel, digest: "a".repeat(64), details: { quantization_level: "Q4_K_M" } }],
+  });
+  const { summary } = await check(service.config("--levels", "1,2", "--requests", "2",
+    "--windows", "3", "--verify-artifact", "--local-execution", "--min-goodput", "1", "--max-miss-pct", "0"));
+  assert.equal(summary.stopped, "stage-failed");
+  assert.equal(summary.artifact?.status, "catalog-match");
+  assert.equal(summary.stages.length, 4);
+  assert.equal(summary.stages[3].level, 2);
+});

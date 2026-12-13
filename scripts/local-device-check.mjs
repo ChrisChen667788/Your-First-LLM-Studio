@@ -19,6 +19,9 @@ node scripts/local-device-check.mjs --api openai --base http://127.0.0.1:1234/v1
   --rate 2           可选，额外以固定速率投递，每秒 0.1–20 项
   --queue 2          固定速率时最多等待数 0–32
   --deadline-ms 5000 计划到达到答完的时限，含客户端排队
+  --min-goodput 80   每个窗口每分钟至少按时答对的任务数（1–60000，配合 --max-miss-pct）
+  --max-miss-pct 0   每个窗口允许答错、迟到或未完成的计划占比上限（0–99，整数百分比）
+  --first-p50-ms 250 可选，每窗首字等待中位数上限。无可见流时无法核验
   --timeout-ms 30000 每个已派发请求的超时
   --max-seconds 180  整次测试的时间预算，含预热，最大 1800 秒
   --timing buffered  已知上游切片回放时关闭首字计时。默认 auto 只计观察到的流式内容
@@ -42,7 +45,8 @@ const publicTask = i => {
 
 export function options(args) {
   const names = ["api", "base", "model", "levels", "requests", "windows", "rate", "queue",
-    "deadline-ms", "timeout-ms", "max-seconds", "timing", "out", "details"];
+    "deadline-ms", "timeout-ms", "max-seconds", "timing", "out", "details",
+    "min-goodput", "max-miss-pct", "first-p50-ms"];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(names.map(name => [name, { type: "string" }])),
     "local-execution": { type: "boolean" }, "verify-artifact": { type: "boolean" },
@@ -75,12 +79,22 @@ export function options(args) {
   const rate = v.rate === undefined ? null : number("rate", null, 0.1, 20, false);
   const timing = v.timing ?? "auto";
   if (!["auto", "buffered"].includes(timing)) throw Error("Use --timing auto or buffered.");
+  const useGoals = ["min-goodput", "max-miss-pct", "first-p50-ms"].some(name => v[name] !== undefined);
+  if (useGoals && (!v["min-goodput"]?.trim() || !v["max-miss-pct"]?.trim())) {
+    throw Error("Specify both --min-goodput and --max-miss-pct to set load goals.");
+  }
+  const goals = useGoals ? {
+    minGoodput: number("min-goodput", null, 1, 60000),
+    maxMissPct: number("max-miss-pct", null, 0, 99),
+    firstP50Ms: v["first-p50-ms"] === undefined ? null : number("first-p50-ms", null, 1, 300000),
+  } : undefined;
   const recipe = {
     id: "zh-receipt-amount.v1", api, levels, requests, windows, rate, timing,
     queue: number("queue", 2, 0, 32),
     deadlineMs: number("deadline-ms", 5000, 1, 300000),
     timeoutMs: number("timeout-ms", 30000, 1, 300000),
     maxSeconds: number("max-seconds", 180, 1, 1800),
+    ...(goals ? { goals } : {}),
     temperature: 0, maxTokens: 80, warmups: 1, strictRule: "one-numeric-amount-exact",
     tasksSha256: sha(JSON.stringify(Array.from({ length: requests + 1 }, (_, i) => publicTask(i - 1)))),
   };
@@ -356,7 +370,7 @@ export async function check(cfg, stop = new AbortController().signal) {
       if (summary.incomplete || summary.failed) stopped = "stage-failed";
     }
   }
-  const after = before && !stopped ? await catalogEntry(cfg, signal) : null;
+  const after = before && !signal.aborted ? await catalogEntry(cfg, signal) : null;
   const artifact = !before || !after ? { status: "unknown" } :
     JSON.stringify(before) !== JSON.stringify(after) ? { status: "changed" } :
     { status: "catalog-match", ...after };

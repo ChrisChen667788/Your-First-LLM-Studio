@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { GoalSetup, CommonLevel, RunGoals, goalArgs } from "./DeviceGoalPanel";
+import { isDeviceGoals, type DeviceGoals } from "./device-goals";
 
 type Stage = {
   mode: "closed" | "rate";
@@ -43,6 +45,7 @@ type Receipt = {
     api: "openai" | "ollama"; id: string; levels: number[]; windows: number; requests: number;
     rate: number | null; queue: number; deadlineMs: number; timeoutMs: number;
     timing: "auto" | "buffered"; maxSeconds: number;
+    goals?: DeviceGoals;
     temperature: number; maxTokens: number; warmups: number; strictRule: string; tasksSha256: string;
   };
   stages: Stage[];
@@ -76,6 +79,7 @@ export async function parseDeviceReceipt(file: File) {
     ![r.windows, r.requests, r.deadlineMs, r.timeoutMs, r.maxSeconds].every(n => count(n) && n > 0) ||
     !count(r.queue) || r.queue > 32 || r.windows > 5 || r.requests > 120 || r.requests < Math.max(...r.levels) ||
     r.deadlineMs > 300000 || r.timeoutMs > 300000 || r.maxSeconds > 1800 ||
+    (r.goals !== undefined && !isDeviceGoals(r.goals)) ||
     r.temperature !== 0 || r.maxTokens !== 80 || r.warmups !== 1 || r.strictRule !== "one-numeric-amount-exact" ||
     (r.rate !== null && (!num(r.rate) || r.rate < 0.1 || r.rate > 20)) ||
     !Array.isArray(stages) || ![null, "budget", "cancelled", "stage-failed", "warmup-failed"].includes(stopped) ||
@@ -100,6 +104,9 @@ export async function parseDeviceReceipt(file: File) {
       ![s.p50Ms, s.p95Ms, s.p99Ms, s.firstVisibleP50Ms].every(n => n === null || num(n)) ||
       s.planned !== r.requests || s.dispatched + s.unsent !== s.planned || s.maxInFlight > s.level ||
       s.dispatched !== s.succeeded + s.timeouts + s.failed + s.cancelled || s.queueFull > s.unsent ||
+      (s.correct > s.succeeded || s.timely > s.succeeded) ||
+      (s.timeouts + s.cancelled > 0 && !s.incomplete) ||
+      (s.maxInFlight > s.dispatched || (s.maxInFlight === 0) !== (s.dispatched === 0)) ||
       (!stopped && (s.timeouts || s.failed || s.cancelled || s.unsent !== s.queueFull)) ||
       (!rate && s.queueFull > 0) || (s.p50Ms === null) !== !s.succeeded ||
       (s.firstVisibleP50Ms === null) !== !s.firstVisibleCount ||
@@ -123,7 +130,16 @@ export async function parseDeviceReceipt(file: File) {
 export function comparisonBlockers(a: Receipt, b: Receipt) {
   if (a.runId === b.runId) return ["同一次运行，重复导入不会增加复测次数。"];
   const reasons: string[] = [];
-  if (a.recipeSha256 !== b.recipeSha256) reasons.push("配方不同，请核对负载、时限和接口。");
+  if (a.recipeSha256 !== b.recipeSha256) {
+    const x = a.recipe.goals, y = b.recipe.goals;
+    const fields = [
+      x?.minGoodput !== y?.minGoodput && "每分钟任务量",
+      x?.maxMissPct !== y?.maxMissPct && "允许未达标比例",
+      x?.firstP50Ms !== y?.firstP50Ms && "首字 P50 上限",
+      a.recipe.deadlineMs !== b.recipe.deadlineMs && "整题时限",
+    ].filter(Boolean);
+    reasons.push(fields.length ? "配方不同，请统一" + fields.join("、") + "后重测。" : "配方不同，请核对负载、时限和接口。");
+  }
   if (a.stopped || b.stopped) reasons.push("存在中断或失败的测试，请先完整复跑。");
   if ([a,b].some(r => r.execution.source !== "user-declared-local")) reasons.push("执行设备未确认，不能按控制机归因。");
   const x = a.artifact, y = b.artifact;
@@ -137,14 +153,14 @@ export function comparisonBlockers(a: Receipt, b: Receipt) {
 }
 
 function command(r?: Receipt["recipe"]) {
-  const model = r?.api === "openai" ? "--api openai --base http://127.0.0.1:1234/v1 --model MODEL_ID" : "--model qwen3:0.6b";
+  const model = r?.api === "openai" ? "--api openai --base http://127.0.0.1:1234/v1 --model MODEL_ID" : r ? "--model MODEL_ID" : "--model qwen3:0.6b";
   const args = !r ? "" : [
     "--levels " + r.levels.join(","), "--requests " + r.requests, "--windows " + r.windows,
     r.rate && "--rate " + r.rate, r.queue !== 2 && "--queue " + r.queue,
     r.deadlineMs !== 5000 && "--deadline-ms " + r.deadlineMs,
     r.timeoutMs !== 30000 && "--timeout-ms " + r.timeoutMs,
     r.maxSeconds !== 180 && "--max-seconds " + r.maxSeconds,
-    r.timing === "buffered" && "--timing buffered",
+    r.timing === "buffered" && "--timing buffered", goalArgs(r.goals),
   ].filter(Boolean).join(" ") + " ";
   return "node scripts/local-device-check.mjs " + model + " " + args +
     (r?.api === "openai" ? "" : "--verify-artifact ") + "--out summary.json";
@@ -189,6 +205,7 @@ function Retest({ first, second }: { first: Receipt; second: Receipt }) {
     {reasons.length ? <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800">
       {reasons.map(reason => <li key={reason}>{reason}</li>)}
     </ul> : <>
+      <CommonLevel first={first} second={second} />
       <div className="mt-4 overflow-x-auto">
         <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
           <thead><tr>{["负载档", "A 按时且正确", "B 按时且正确", "A 有效任务/分", "B 有效任务/分", "A 首字 P50", "B 首字 P50"].map(k =>
@@ -239,6 +256,7 @@ function Results({ report }: { report: Receipt }) {
       </div>
       {stop && <p className="mt-4 text-amber-200">{stop}。仅统计已开始的窗口，中断的窗口不折算吞吐量。</p>}
     </section>
+    <RunGoals report={report} />
     {stages.length > 0 && <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">负载表现</h2>
@@ -301,6 +319,7 @@ export function DeviceCheckPanel() {
     setCopied("");
     setError(false);
     setSecond(undefined);
+    if (!compare) setReport(undefined);
     try {
       const data = await parseDeviceReceipt(file);
       if (current === loadId.current) {
@@ -337,21 +356,29 @@ export function DeviceCheckPanel() {
       </div>
     </header>
     {error && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">无法校验，请选择自测脚本生成的原始 summary.json，检查版本、配方摘要及完整计数。请在 localhost 或 HTTPS 打开页面。</p>}
+    {!report && <GoalSetup />}
     {report && second && <Retest first={report} second={second} />}
     {report && second && <div className="flex items-center justify-between">
       <h2 className="text-lg font-semibold">运行 A 详情</h2>
+      <button type="button" className="text-sm font-medium text-teal-800 underline underline-offset-4" onClick={() => {
+        loadId.current++; setReport(second); setSecond(report); setCopied("");
+      }}>交换 A / B</button>
       <button className="text-sm text-teal-800 underline underline-offset-4" onClick={() => { loadId.current++; setSecond(undefined); }}>移除对照</button>
     </div>}
     {report && <Results report={report} />}
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{report ? "换设备复测" : "生成第一份自测摘要"}</h2>
+        <h2 className="text-lg font-semibold">{report ? "复用本次配方" : "只想先试跑 12 题？"}</h2>
+        {report && <button className="text-sm font-medium text-teal-800 underline underline-offset-4" type="button"
+          onClick={() => { loadId.current++; setReport(undefined); setSecond(undefined); setError(false); setCopied(""); window.scrollTo(0, 0); }}>
+          返回设置新目标
+        </button>}
         <button type="button" className="text-sm font-medium text-teal-800 underline underline-offset-4" onClick={async () => {
           try { await navigator.clipboard.writeText(cmd); setCopied("已复制"); }
           catch { setCopied("请手动复制"); }
         }}>{copied || "复制命令"}</button>
       </div>
-      <p className={"mt-2 " + hint}>在目标设备安装 Node 22，启动本地推理服务，进入项目根目录。将示例模型和端口换成实际值，确保输出文件不存在。仅在确认模型运行于本机时添加 <code>--local-execution</code>。</p>
+      <p className={"mt-2 " + hint}>在目标设备安装 Node 22，启动本地推理服务，进入项目根目录。{report ? "为保护隐私，摘要不含明文模型名。请将 MODEL_ID 和端口替换为实际值，确认量化和引擎版本一致。" : "将示例模型和端口换成实际值。"}确保输出文件不存在。仅在确认模型运行于本机时添加 <code>--local-execution</code>。</p>
       <pre className="mt-3 whitespace-pre-wrap break-all rounded-xl bg-slate-100 p-4 text-sm text-slate-800"><code>{cmd}</code></pre>
       <p className={"mt-2 " + hint}>如需对照两份摘要，请在两端均确认本机执行。Ollama 的 <code>--verify-artifact</code> 会在测试前后读取本机模型目录和版本，只保留所选模型的摘要、量化和引擎版本。旧摘要和其他接口仍可单独查看。</p>
       <p className={"mt-3 " + hint}>页面只在浏览器内读取文件，不会上传。反馈前请检查设备信息和模型名摘要，隐藏个人资料、目录、凭据与原答。 </p>
