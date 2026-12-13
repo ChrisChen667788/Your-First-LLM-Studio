@@ -1,14 +1,31 @@
 #!/usr/bin/env bash
-# 把 scripts/git-hooks/* 拷进 .git/hooks/(在 git worktree 里也装到共用的 hooks 目录)。
-# 用拷贝而不是软链:跨文件系统时软链可能悄悄失效。
-set -e
+# Install only the repository's pre-push hook. Worktrees share the common hooks directory.
+set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DST="$(git -C "$ROOT" rev-parse --git-path hooks)"
-case "$DST" in /*) ;; *) DST="$ROOT/$DST" ;; esac
+cd "$ROOT"
+if git config --get core.hooksPath >/dev/null; then
+  echo "core.hooksPath is configured. Keep your hook and integrate scripts/git-hooks/pre-push manually." >&2
+  exit 1
+fi
+DST="$(git rev-parse --git-common-dir)/hooks"
+FILE="$DST/pre-push"
+SRC=scripts/git-hooks/pre-push
+if [ -L "$DST" ] || [ -L "$FILE" ] || [ -L "$SRC" ] || [ ! -f "$SRC" ]; then
+  echo "Refusing a symlink or missing hook. Check your Git hooks directory." >&2
+  exit 1
+fi
 mkdir -p "$DST"
-for hook in "$ROOT"/scripts/git-hooks/*; do
-  name="$(basename "$hook")"
-  cp -f "$hook" "$DST/$name"
-  chmod +x "$DST/$name"
-  echo "✓ installed $name → $DST/$name"
-done
+# Only replace this project's exact original hook. Leave custom and Git LFS hooks untouched.
+if [ -e "$FILE" ]; then
+  if [ ! -f "$FILE" ] || { ! cmp -s "$FILE" "$SRC" && [ "$(git hash-object --no-filters "$FILE")" != d3fffdfec588cae0e8d848db202b013e941eaf33 ]; }; then
+    echo "Another pre-push hook is installed. Integrate the checks manually to preserve it." >&2
+    exit 1
+  fi
+  if cmp -s "$FILE" "$SRC" && [ -x "$FILE" ]; then exit 0; fi
+fi
+temp="$(mktemp "$DST/.pre-push.XXXXXX")"
+trap 'rm -f "$temp"' EXIT
+cat "$SRC" >"$temp"
+chmod 755 "$temp"
+mv "$temp" "$FILE"
+echo "Installed pre-push"

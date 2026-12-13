@@ -8,14 +8,16 @@ set -e
 INPUT="$(cat)"
 feed() { if [ -n "$INPUT" ]; then printf '%s\n' "$INPUT"; fi; }
 
-if [ -f scripts/secret-scan.mjs ] && command -v node >/dev/null 2>&1; then
-  if ! feed | node scripts/secret-scan.mjs --pre-push "$1"; then
-    echo "✗ 推送已取消:上面列出的地方像是密钥。真密钥先删掉并去控制台吊销重发,再推。" >&2
-    exit 1
-  fi
+if [ ! -f scripts/secret-scan.mjs ] || ! command -v node >/dev/null 2>&1; then
+  echo "Cannot run the secret scan. Check Node and scripts/secret-scan.mjs before pushing." >&2
+  exit 2
+fi
+if ! feed | node scripts/secret-scan.mjs --pre-push "$1"; then
+  echo "Push stopped. Resolve the scan failure before retrying." >&2
+  exit 1
 fi
 
-# 这个钩子会替换掉 `git lfs install` 装的 pre-push。LFS 的那一步(上传大文件)要照样做。
+# Preserve Git LFS uploads after a successful scan.
 if command -v git-lfs >/dev/null 2>&1; then
   feed | git lfs pre-push "$@"
 elif grep -qs 'filter=lfs' .gitattributes; then

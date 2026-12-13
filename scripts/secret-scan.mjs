@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { scanText, parseEnvSecrets, findRealSecrets, envExampleProblems, describe, isTestPath } from './secret-scan-rules.mjs';
 
 const BINARY_EXT = /\.(png|jpe?g|gif|webp|avif|ico|icns|bmp|tiff?|mp4|mov|webm|mp3|wav|ogg|m4a|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|7z|wasm|glb|gltf|bin|onnx|task|tflite|db|sqlite)$/i;
+const ENV_EXAMPLE = /(^|\/)\.env(\.[\w-]+)*\.example$|(^|\/)[\w.-]*\.env\.example$/;
 const MAX_BYTES = 5 * 1024 * 1024;
 const ZERO = /^0+$/;
 
@@ -71,11 +72,11 @@ export function localSecrets(root) {
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
     const exampleFile = path.join(dir, '.env.example');
-    const example = fs.existsSync(exampleFile) ? fs.readFileSync(exampleFile, 'utf8') : '';
+    const example = fs.existsSync(exampleFile) && fs.lstatSync(exampleFile).isFile() ? fs.readFileSync(exampleFile, 'utf8') : '';
     for (const name of names) {
       if (!/^\.env($|\.)/.test(name) || /example|sample|template/i.test(name)) continue;
       const file = path.join(dir, name);
-      if (!fs.statSync(file).isFile()) continue;
+      if (!fs.lstatSync(file).isFile()) continue;
       for (const s of parseEnvSecrets(fs.readFileSync(file, 'utf8'), example)) {
         if (seen.has(s.value)) continue;
         seen.add(s.value);
@@ -92,7 +93,7 @@ export function scanTracked(root, { secrets = localSecrets(root), allow = loadAl
   for (const f of trackedTextFiles(root)) {
     problems.push(...scanText(f.path, f.text, { allow }));
     if (secrets.length) problems.push(...findRealSecrets(f.path, f.text, secrets));
-    if (/(^|\/)\.env(\.[\w-]+)*\.example$|(^|\/)[\w.-]*\.env\.example$/.test(f.path)) problems.push(...envExampleProblems(f.path, f.text));
+    if (ENV_EXAMPLE.test(f.path)) problems.push(...envExampleProblems(f.path, f.text));
   }
   return problems;
 }
@@ -110,11 +111,17 @@ export function scanCommits(root, revArgs, { secrets = localSecrets(root), allow
     const where = `提交说明 ${short}`;
     problems.push(...scanText(where, msg, { allow }).map((p) => ({ ...p, path: where })));
     if (secrets.length) problems.push(...findRealSecrets(where, msg, secrets));
-    const patch = git(root, ['show', '--format=', '--no-color', '--unified=0', '--no-ext-diff', '--diff-filter=AMR', '-m', '--first-parent', sha]);
+    const patch = git(root, ['-c', 'core.quotePath=false', 'show', '--format=', '--no-renames', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--no-color', '--unified=0', '--no-ext-diff', '--diff-filter=AMR', '-m', '--first-parent', sha]);
     let file = '';
     const added = new Map();
     for (const line of patch.split('\n')) {
-      if (line.startsWith('+++ ')) { file = line.slice(4).replace(/^b\//, ''); continue; }
+      if (line.startsWith('diff --git ')) { file = ''; continue; }
+      if (!file && line.startsWith('+++ ')) {
+        const raw = line.slice(4).replace(/\t$/, '');
+        // Quoted Git paths may contain escaped characters. Match the suffix even when quoting is needed.
+        file = raw.replace(/^"?b\//, '').replace(/"$/, '');
+        continue;
+      }
       if (line.startsWith('+') && file && !BINARY_EXT.test(file)) {
         if (!added.has(file)) added.set(file, []);
         added.get(file).push(line.slice(1));
@@ -124,6 +131,7 @@ export function scanCommits(root, revArgs, { secrets = localSecrets(root), allow
       const text = lines.join('\n');
       const label = `${f}(提交 ${short} 新增的行)`;
       problems.push(...scanText(f, text, { allow }).map((p) => ({ ...p, path: label, line: undefined })));
+      if (ENV_EXAMPLE.test(f)) problems.push(...envExampleProblems(f, text).map(p => ({ ...p, path: label, line: undefined })));
       if (secrets.length) problems.push(...findRealSecrets(label, text, secrets).map((p) => ({ ...p, line: undefined })));
     }
   }
@@ -189,8 +197,8 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch((e) => {
-    console.error('[secret-scan] 运行出错:', e?.message || e);
+  main().catch(() => {
+    console.error('[secret-scan] Could not complete scan. Check the repository, revisions and allow list.');
     process.exit(2);
   });
 }

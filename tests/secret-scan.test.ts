@@ -151,9 +151,9 @@ describe('放行名单', () => {
       assert.match(a.fingerprint, /^[0-9a-f]{12}$/);
       assert.ok(a.path, `${a.fingerprint} 要写明文件`);
       const file = path.join(ROOT, a.path!);
-      assert.equal(fs.existsSync(file), `${a.path} 不存在`, true);
+      assert.ok(fs.existsSync(file), `${a.path} 不存在`);
       const hits = scanText(a.path!, fs.readFileSync(file, 'utf8'));
-      assert.equal(hits.some((h) => h.fingerprint === a.fingerprint), `${a.path} 里已经没有指纹 ${a.fingerprint} 了,这条放行可以删`, true);
+      assert.ok(hits.some((h) => h.fingerprint === a.fingerprint), `${a.path} 里已经没有指纹 ${a.fingerprint} 了,这条放行可以删`);
     }
   });
 });
@@ -357,5 +357,65 @@ describe('pre-push 钩子真的会拦(临时仓库里真跑 git push)', () => {
     assert.ok((r.err).includes('提交说明'));
     assert.ok(!(r.err).includes(BARE));
     assert.equal(remoteHead(), before);
+  });
+});
+
+describe('hook installation and incoming range', () => {
+  function sandbox(t: import('node:test').TestContext) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-hook-'));
+    t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+    const git = (...args: string[]) => execFileSync('git', ['-C', d, ...args], { stdio: 'pipe', encoding: 'utf8' });
+    git('init', '-q');
+    git('config', 'user.email', 'test@example.org');
+    git('config', 'user.name', 'tester');
+    fs.mkdirSync(path.join(d, 'scripts/git-hooks'), { recursive: true });
+    for (const f of ['install-git-hooks.sh', 'git-hooks/pre-push', 'secret-scan.mjs', 'secret-scan-rules.mjs']) {
+      fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(d, 'scripts', f));
+    }
+    const install = () => execFileSync('bash', ['scripts/install-git-hooks.sh'], { cwd: d, stdio: 'pipe' });
+    return { d, git, install, hook: path.join(d, '.git/hooks/pre-push') };
+  }
+
+  it('preserves an existing hook, symlink and configured hooks path', (t) => {
+    const { d, git, hook, install } = sandbox(t);
+    fs.writeFileSync(hook, 'custom');
+    assert.throws(install);
+    assert.equal(fs.readFileSync(hook, 'utf8'), 'custom');
+    const other = path.join(d, 'original');
+    fs.renameSync(hook, other);
+    fs.symlinkSync(other, hook);
+    assert.throws(install);
+    assert.equal(fs.readFileSync(other, 'utf8'), 'custom');
+    fs.unlinkSync(hook);
+    git('config', 'core.hooksPath', 'custom');
+    assert.throws(install);
+    assert.ok(!fs.existsSync(path.join(d, 'custom/pre-push')));
+  });
+
+  it('reinstalls cleanly and refuses to push without the scanner or Node', (t) => {
+    const { d, hook, install } = sandbox(t);
+    install();
+    install();
+    const bin = path.join(d, 'bin');
+    fs.mkdirSync(bin);
+    fs.symlinkSync('/bin/cat', path.join(bin, 'cat'));
+    const invoke = (env: NodeJS.ProcessEnv) => execFileSync('/bin/bash', [hook, 'origin'], { cwd: d, env, input: '', stdio: 'pipe' });
+    assert.throws(() => invoke({ PATH: bin }), { status: 2 });
+    fs.unlinkSync(path.join(d, 'scripts/secret-scan.mjs'));
+    assert.throws(() => invoke(process.env), { status: 2 });
+  });
+
+  it('checks commented examples in a removed intermediate file and masks malformed input', (t) => {
+    const { d, git } = sandbox(t);
+    fs.writeFileSync(path.join(d, '.env.example'), '# DEMO_API_KEY=' + realistic(27, 71));
+    git('add', '-f', '.env.example');
+    git('commit', '-qm', 'add example');
+    git('rm', '-q', '.env.example');
+    git('commit', '-qm', 'remove example');
+    const result = scanCommits(d, ['HEAD'], { secrets: [], allow: [] });
+    assert.ok(result.problems.some(p => p.rule === 'env-example-not-placeholder'));
+    fs.writeFileSync(path.join(d, 'scripts/secret-scan-allow.json'), BARE);
+    assert.throws(() => execFileSync(process.execPath, ['scripts/secret-scan.mjs'], { cwd: d, stdio: 'pipe' }),
+      (e: { stderr: Buffer; status: number }) => e.status === 2 && !e.stderr.toString().includes(BARE));
   });
 });
