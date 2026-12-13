@@ -82,15 +82,32 @@ function slice(id: string, label: string, passed: boolean, summary: string): Sli
   return { id, label, status: passed ? "pass" : "hold", summary };
 }
 
-function seedFromRunNote(note: string | undefined, fallback: number) {
-  const match = note?.match(/seed\s+(\d+)/i);
-  return match ? Number(match[1]) : fallback;
+/** Only the runtime may attest that the requested seed actually took effect. */
+export function resolvePairedRunSeed(
+  note: string | undefined,
+  baseline: readonly { runtimeEvidence?: unknown }[],
+  adapter: readonly { runtimeEvidence?: unknown }[],
+) {
+  const match = note?.match(/\bseed(?:\s*[:=]\s*|\s+)(-?\d+)\b(?!\.\d)/i);
+  const declared = match ? Number(match[1]) : undefined;
+  const observed = [...baseline, ...adapter].map(({ runtimeEvidence }) => {
+    const evidence = runtimeEvidence as { effectiveSeed?: number; actualSeed?: number } | undefined;
+    if (evidence?.effectiveSeed !== undefined && evidence.actualSeed !== undefined &&
+        evidence.effectiveSeed !== evidence.actualSeed) return undefined;
+    const value = evidence?.effectiveSeed ?? evidence?.actualSeed;
+    return Number.isSafeInteger(value) ? value : undefined;
+  });
+  const seed = declared ?? observed.find(value => value !== undefined);
+  if (seed === undefined || !Number.isSafeInteger(seed))
+    throw new Error("Missing seed in historical paired run. No seed inferred from position.");
+  const verified = baseline.length > 0 && adapter.length > 0 && observed.every(value => value === seed);
+  return { seed, verified };
 }
 
 function groupByItem<T extends { itemId?: string }>(samples: T[]) {
   const groups = new Map<string, T[]>();
   samples.forEach((sample) => {
-    if (!sample.itemId) return;
+    if (!sample.itemId) throw new Error("Missing paired sample identity.");
     const current = groups.get(sample.itemId) || [];
     current.push(sample);
     groups.set(sample.itemId, current);
@@ -115,31 +132,49 @@ function buildRealPairedQuality() {
   }
   const runIds = new Set(releaseCandidate.workload.benchmarkRunIds);
   const logs = readBenchmarkLogs().filter((log) => runIds.has(log.id));
+  if (!runIds.size || logs.length !== runIds.size || new Set(logs.map(log => log.id)).size !== runIds.size ||
+      releaseCandidate.workload.baseTargetId !== baseTargetId ||
+      releaseCandidate.workload.adapterTargetId !== adapterTargetId)
+    throw new Error("The paired run manifest is incomplete or targets a different model.");
+  let effectiveSeedsVerified = true;
   const observations: FineTunePairedQualityObservation[] = [];
   const seeds: number[] = [];
-  logs.forEach((log, logIndex) => {
-    const seed = seedFromRunNote(log.runNote, logIndex + 1);
-    seeds.push(seed);
+  const expected = new Set<string>();
+  logs.forEach((log) => {
     const baseline = log.results.find((result) => result.targetId === baseTargetId);
     const adapter = log.results.find((result) => result.targetId === adapterTargetId);
-    if (!baseline || !adapter) return;
+    if (!baseline || !adapter || log.datasetId !== logs[0]?.datasetId ||
+        log.results.filter(r => r.targetId === baseTargetId || r.targetId === adapterTargetId).length !== 2) {
+      throw new Error("Incompatible paired runs or missing baseline/adapter.");
+    }
+    const { seed, verified } = resolvePairedRunSeed(log.runNote, baseline.samples, adapter.samples);
+    seeds.push(seed);
+    effectiveSeedsVerified &&= verified;
+    for (const item of log.personalCaseSnapshot ?? []) expected.add(item.itemId);
     const baselineGroups = groupByItem(baseline.samples);
     const adapterGroups = groupByItem(adapter.samples);
-    baselineGroups.forEach((baselineSamples, itemId) => {
+    for (const itemId of new Set([...baselineGroups.keys(), ...adapterGroups.keys()])) {
+      const baselineSamples = baselineGroups.get(itemId) || [];
       const adapterSamples = adapterGroups.get(itemId) || [];
+      if (baselineSamples.length > 1 || adapterSamples.length > 1) {
+        throw new Error("A paired run requires exactly one result per item and effective seed on both sides.");
+      }
+      expected.add(itemId);
       const pairCount = Math.min(baselineSamples.length, adapterSamples.length);
       for (let index = 0; index < pairCount; index += 1) {
         const left = baselineSamples[index];
         const right = adapterSamples[index];
-        if (!Number.isFinite(left.score) || !Number.isFinite(right.score)) continue;
+        if (!left.ok || !right.ok || left.skipped || right.skipped ||
+            !Number.isFinite(left.score) || !Number.isFinite(right.score)) continue;
         observations.push({
-          sampleId: `${log.id}:${itemId}:${index + 1}`,
+          sampleId: itemId,
+          sourceGroupId: log.personalCaseSnapshot?.find(row => row.itemId === itemId)?.sourceGroupId,
           seed,
           baselineScore: left.score as number,
           adapterScore: right.score as number,
         });
       }
-    });
+    }
   });
   const promptSetSha256 = sha256(
     JSON.stringify(
@@ -166,6 +201,8 @@ function buildRealPairedQuality() {
     evaluatorVersion: bindingEvidence.schemaVersion,
     seeds,
     observations,
+    expectedSampleIds: [...expected],
+    effectiveSeedsVerified,
     minimumImprovement: 0,
   });
   return { binding, releaseCandidate, adapterId, checkpointPath, logs, quality };
@@ -193,11 +230,11 @@ export function runFineTuneQualityExportAcceptance() {
     };
     slices.push(
       slice("real-quality-binding", "Real quality binding", paired.binding.status === "pass", paired.binding.id),
-      slice("paired-sample-coverage", "Paired sample coverage", quality.coverage.observations >= 30, `${quality.coverage.observations} observations`),
-      slice("multi-seed-coverage", "Multi-seed coverage", quality.coverage.seeds >= 3, `${quality.coverage.seeds} seeds`),
+      slice("paired-sample-coverage", "Paired sample coverage", quality.coverage.observations >= 30 && !quality.coverage.missing.length, `${quality.coverage.observations}/${quality.coverage.expected} observations`),
+      slice("multi-seed-coverage", "Multi-seed coverage", quality.coverage.seeds >= 3 && quality.frozenInputs.effectiveSeedsVerified, `${quality.coverage.seeds} seeds · ${quality.frozenInputs.effectiveSeedsVerified ? "runtime verified" : "unverified"}`),
       slice("frozen-inputs", "Frozen input identity", /^[a-f0-9]{64}$/i.test(quality.frozenInputs.promptSetSha256) && /^[a-f0-9]{64}$/i.test(quality.frozenInputs.checkpointSha256), `${quality.frozenInputs.datasetId} · ${quality.frozenInputs.baseModelId}`),
       slice("confidence-interval", "Paired confidence interval", Number.isFinite(quality.statistics.confidenceInterval95.lower) && Number.isFinite(quality.statistics.confidenceInterval95.upper), JSON.stringify(quality.statistics.confidenceInterval95)),
-      slice("quality-decision", "Explicit quality decision", ["promote", "hold", "reject"].includes(quality.decision), quality.decision),
+      slice("quality-decision", "Verified quality improvement", quality.decision === "promote", quality.decision),
     );
 
     const destinationDir = path.join(PACKAGE_ROOT, id);

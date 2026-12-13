@@ -1,6 +1,7 @@
+import { splitFineTuneSources } from "./dataset-split";
 import crypto from "crypto";
 import { spawn } from "child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
 import path from "path";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
 import type {
@@ -39,6 +40,26 @@ import {
   assertMlxBackendExecutionContract,
   type MlxLearningRateSchedule,
 } from "@/features/finetune/backend-execution-contract";
+export function writeFineTuneJobTextAtomically(filePath: string, content: string) {
+  const temporary = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    const descriptor = openSync(temporary, "wx", 0o600);
+    try {
+      writeFileSync(descriptor, content, "utf8");
+      fsyncSync(descriptor);
+    } finally { closeSync(descriptor); }
+    renameSync(temporary, filePath);
+    try {
+      const directory = openSync(path.dirname(filePath), "r");
+      try { fsyncSync(directory); } finally { closeSync(directory); }
+    } catch {
+      // Directory fsync is unavailable on some filesystems; content is already synced.
+    }
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
 function normalizeInstructionSample(line: string) {
   const parsed = JSON.parse(line) as Record<string, unknown>;
   const prompt = readStringField(parsed, [
@@ -55,8 +76,10 @@ function normalizeInstructionSample(line: string) {
     "answer",
     "target",
   ]);
+  const context = typeof parsed.instruction === "string" && prompt === parsed.instruction.trim()
+    && typeof parsed.input === "string" ? parsed.input.trim() : "";
   return {
-    prompt: prompt.trim(),
+    prompt: context && context !== prompt.trim() ? prompt.trim() + "\n\n" + context : prompt.trim(),
     completion: completion.trim(),
   };
 }
@@ -101,10 +124,9 @@ export function prepareFineTuneDataset(
   const validCount =
     total >= 10 ? Math.max(1, Math.round(total * validRatio)) : 0;
   const testCount = total >= 40 ? Math.max(1, Math.round(total * 0.05)) : 0;
-  const trainCount = Math.max(1, total - validCount - testCount);
-  let train = normalizedSamples.slice(0, trainCount);
-  let valid = normalizedSamples.slice(trainCount, trainCount + validCount);
-  const test = normalizedSamples.slice(trainCount + validCount);
+  const split = splitFineTuneSources(rawLines, normalizedSamples, validCount, testCount);
+  let { train, valid } = split;
+  const { test } = split;
   let validationDisabledReason: string | undefined;
 
   if (valid.length > 0 && valid.length < minEvalBatchSize) {
@@ -114,11 +136,10 @@ export function prepareFineTuneDataset(
   }
 
   const writeJsonl = (filePath: string, values: unknown[]) => {
-    writeFileSync(
+    writeFineTuneJobTextAtomically(
       filePath,
       values.map((value) => JSON.stringify(value)).join("\n") +
         (values.length ? "\n" : ""),
-      "utf8",
     );
   };
 
@@ -136,6 +157,11 @@ export function prepareFineTuneDataset(
   if (test.length) {
     writeJsonl(testPath, test);
   }
+
+  writeFineTuneJobTextAtomically(
+    path.join(datasetDir, "source-audit.json"),
+    JSON.stringify(split.audit(Boolean(validationDisabledReason)), null, 2) + "\n",
+  );
 
   return {
     trainSamples: train.length,
