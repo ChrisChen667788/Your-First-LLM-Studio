@@ -26,6 +26,14 @@ node scripts/local-device-check.mjs --model qwen3:0.6b --out summary.json
 node scripts/local-device-check.mjs --model qwen3:0.6b --levels 1,2,4 --requests 8 --windows 3 --rate 2 --local-execution --out summary-96.json
 ```
 
+**对照两次运行**。在同一台或两台机器上各运行一次。只有确认本机执行时才加 `--local-execution`。每次换一个输出文件名。请使用与本机目录完全一致的模型名。此处每次 36 个计时请求。
+
+```sh
+node scripts/local-device-check.mjs --model qwen3:0.6b --levels 1,2,4 --requests 4 --windows 3 --local-execution --verify-artifact --out run-a.json
+```
+
+选用 `--verify-artifact` 时，脚本在测试前后读取本机 Ollama 的 `/api/tags` 和 `/api/version`。它只保留目标模型的制品摘要、量化和引擎版本，不记录目录清单。请检查这些字段是否适合公开。模型名经过哈希仍可能被猜出，敏感场景请只描述现象。进入自测页，依次选「导入自测摘要」「导入第二份对照」。重复文件不计新运行，旧摘要仍可单看。目录信息无法证明实际执行位置或硬件性能。请另注明实际系统版本，摘要中的 release 是内核版本。
+
 **本机 OpenAI 兼容服务**。指向正在监听的本机端口，使用服务实际返回的模型 ID。下例从单请求起步。服务返回的是整段答案或模拟流时加上 --timing buffered。
 
 ```sh

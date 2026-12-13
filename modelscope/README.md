@@ -46,9 +46,9 @@ Start with five prompts from the past week. Include one your current model got w
 
 ### 2026-12-13 · 换模复测与设备自测 / Model and device checks
 
-**在你的机器上，同时交两份收据，能按时答对几份？** 现在可以在「评测」里比较两套配置、核对原答，或导入本机负载摘要。M1 Max 32 GiB 上，Qwen3 0.6B 与 4B 在三道中文金额题上分别严格通过 0/3、3/3。另一组更简单的固定格式短题用 Ollama 跑了 96 次计时请求，结果只适用于这次配方。
+**在你的机器上，同时交两份收据，能按时答对几份？** 现在可以在「评测」里比较两套配置、核对原答，或导入本机负载摘要。M1 Max 32 GiB 上，Qwen3 0.6B 与 4B 在三道中文金额题上分别严格通过 0/3、3/3。另一组更简单的固定格式短题用 Ollama 跑了 96 次计时请求。追加两轮各 36 次，同机同配方的 4 档速度也有明显波动，现可导入两份摘要逐档对照。
 
-[逐版变更与五张实机截图](../docs/development-updates-2026-12-13.md) · [跨设备复测方法](../docs/device-feedback.md) · [提交反馈 / Send feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml)
+[逐版变更与六张实机截图](../docs/development-updates-2026-12-13.md) · [跨设备复测方法](../docs/device-feedback.md) · [提交反馈 / Send feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml)
 
 ![本机 96 次短收据请求，按在途数与固定到达率分别统计](../docs/assets/local-check-2026-12-13/device-check.png)
 

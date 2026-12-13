@@ -48,13 +48,36 @@
 
 [下载本次脱敏摘要](./assets/local-check-2026-12-13/ollama-summary.json)后，可从工作台「评测 → 设备与并发自测」导入。想生成自己的结果，请使用[复跑指南](./device-feedback.md)。本次只验证了上述 Mac 和这组配置。其他型号、Windows、Linux、不同引擎、大内存与 20–39B MoE 等待独立反馈。
 
+## 同机复测 · 两次都答对，速度会一样吗？
+
+在同一台 M1 Max 上，用相同的 Ollama 版本和 qwen3:0.6b Q4_K_M 再跑两次。每次独立预热，1、2、4 档各 3 窗口，每窗 **4** 次。两轮分别有 36/36 次按时答对。两次的请求数和前面 96 次测试不同，分开计算。
+
+| 最多在途 | A 有效任务/分钟 | B 有效任务/分钟 | A 首字 P50 | B 首字 P50 |
+|---|---:|---:|---:|---:|
+| 1 | 148.8 | 191.6 | 168–222 ms | 153–217 ms |
+| 2 | 320.5 | 377.0 | 165–179 ms | 185–217 ms |
+| 4 | 256.9 | 402.9 | 339–412 ms | 258–343 ms |
+
+A 轮从 2 档升至 4 档，折算吞吐下降约 20%。B 轮则上升约 7%。两轮的首字等待都增加。若更看重交互响应，先试 2 档，再用自己的长任务复核。短窗未控制所有后台活动，无法判断波动原因或推出最优档位。
+
+![同一 M1 Max 的两次独立启动，短窗速度不同](./assets/local-check-2026-12-13/same-device.png)
+
+下载 [摘要 A](./assets/local-check-2026-12-13/catalog-a.json) 和 [摘要 B](./assets/local-check-2026-12-13/catalog-b.json)，在「设备与并发自测」导入 A，再选「导入第二份对照」。重复运行号、配方不同、执行位置未知、中断、制品记录缺失或测试前后发生变化时，页面列明原因，不计算档位对照。两份摘要均由同一位作者在同一设备产生。模型目录摘要一致只能说明目录记录相符，无法核实每次实际加载的权重，也不能证明异机复现。
+
+### 同轮修复
+
+- **v1.9.2** 同一项目在 JSON 题包里追加新题、修改来源编号或更换系列时，用来源及规范化题面摘要复核已见材料。旧错例的原文仍只自动带回原项目、原系列和原场景。
+- **v1.7.0** MATH-500 按题号核对判分器标识、版本及配置。合成反例中首题一致，其余 499 题配置改变，报告标出 499 题差异并阻止升级。该测试没有生成新的数学成绩。
+- **v1.11.3** 微调的任务包和训练来源审计改用现有可恢复的 JSON 存储。配置和说明文件以原子方式写入。
+- **构建与依赖** 更新 Next.js、MCP SDK、Zod 等同一主版本内的依赖并重建。此次生产依赖审计剩 3 项中危，涉及文件系统服务的 glob 和 minimatch 依赖链，保留后续兼容性验证。
+
 ## 复核与待验范围
 
-- 本轮候选源码在独立目录构建。Node 22 的 399 项测试通过，包含 151 项相关定向测试。Python 本机网关 11 项测试、Chromium 6 项换模流程测试通过。数学测试使用本机已安装的 Math-Verify 0.9.0。
+- 本轮候选源码在独立目录构建。首轮 Node 22 测试 399 项通过，追加修复后完整重跑 404 项通过。Python 本机网关 11 项测试、Chromium 6 项换模流程和 95 项路由检查通过。另在正式构建核对了新旧摘要、重复导入、移除对照、390 像素窄屏和导入时无上传请求。数学测试使用本机已安装的 Math-Verify 0.9.0。
 - 既有运行、旧归档回放、真实新生成和合成反例分别统计。截图来自实际页面，历史题目均为作者自拟。未公开私有复跑包、设备路径、用户数据或权重。
 - 独立安装、用户主动二次复测、跨机复现、异构硬件性能、长期负载与正式签名发行仍待验证。没有新的桌面 GA 或生产签收。
 - [上一阶段开发记录](./development-updates-2026-12-03.md) · [开发者反馈与署名说明](./device-feedback.md)
 
 ## English summary
 
-The source preview adds scoped regression retests, more consistent paired decisions, verified adapter reporting and a local load check. In a three-receipt MLX comparison, the 0.6B and 4B configurations passed 0/3 and 3/3. A separate base-versus-adapter run yielded 0/3 on each side. The 96 Ollama requests used a much simpler extraction recipe on one M1 Max. These measurements apply to those specific runs. [Reproduce the workload or report a failure](./device-feedback.md).
+The source preview adds scoped regression retests, more consistent paired decisions, verified adapter reporting and a local load check. In a three-receipt MLX comparison, the 0.6B and 4B configurations passed 0/3 and 3/3. A separate base-versus-adapter run yielded 0/3 on each side. The 96 Ollama requests used a much simpler extraction recipe on one M1 Max. Two additional 36-request runs on the same Mac demonstrate short-window variability. These measurements apply to those specific runs. [Reproduce the workload or report a failure](./device-feedback.md).
