@@ -1,67 +1,30 @@
-# Release Process
+# 发布说明怎么写
 
-## Goal
+读者打开首页时，先回答「这次更新会改变我选模型的决定吗？」。维护者在准备正式发布时，再回答「我的旧数据还能用吗？应该安装哪一个文件？」。
 
-Keep each stable node easy to compare, roll back, and explain.
+## 版本号
 
-## Steps
+- 项目沿用 [SemVer](https://semver.org/lang/zh-CN/)。公开约定包括已记录的 API、命令行选项和可导入的评测格式。无法兼容地变更这些约定时升主版本，兼容地新增功能升次版本，向后兼容的错误修复升修订号。
+- 候选包使用目标版本加 `-rc.1`、`-rc.2`，在 GitHub 勾选预发布。相同发布号不替换内容。发布后发现问题时发新修订版。
+- 主分支的日常变化合并到 [CHANGELOG](../CHANGELOG.md) 的「尚未发布」，需要精确复现时附提交号。历史研发批次保留在开发档案中。它们不决定下一次公开版本号。源码基线、候选包和已发布版本可以暂时不同。
+- `VERSION`、`package.json`、锁文件根包及 `release-state.json` 的源码标识随同一次正式版本准备更新。公开版本和候选包字段只在对应发布可访问后更新。不要为一次开发进度更新创建标签。
 
-1. Update [`VERSION`](../VERSION)
-   - Use `SemVer`, for example `0.1.1`.
+## 写给谁看
 
-2. Generate the release note skeleton
-   - Run:
+| 位置 | 写什么 |
+| --- | --- |
+| README | 最多三条近日变化。保留影响选择结果、升级安全或常用操作的内容。有重要兼容性风险时放在第一条。 |
+| CHANGELOG | 按发布日期倒序合并同类项。写清新增能力、关键错误、受影响人群、是否需要重测与迁移。旧版的代表性变化只写一次。 |
+| GitHub Release | 绑定标签与最终提交，写出支持平台、获取方式、升级和回退方法、已知限制。若有二进制包，标明签名状态、校验和及验证环境。 |
+| 开发档案 | 保存测试细节、截图与复跑步骤。代码整理、文案小改与内部任务编号留在提交记录。 |
 
-```bash
-./scripts/prepare-release.sh
-```
+例如，「修复超时统计」可以改成「之前只看到答对的那一题。现在另一题的 9 秒超时也会显示，两道任务严格通过 1/2。请用保留的原答复核旧报告。」只有在适用版本和历史行为都核实后才写入正式说明。
 
-3. Fill the generated release note
-   - File pattern:
-     - `docs/releases/vX.Y.Z_YYYY-MM-DD.md`
-   - Required sections:
-     - `Scope`
-     - `Included`
-     - `Verification`
-     - `Screenshots`
-     - `Notes`
+## 发布前核对
 
-4. Run the minimum verification set
-   - `npm run typecheck:changed`
-   - `npm run build`
-   - `npm run smoke:routes`
-   - `npm run smoke:screenshots`
-   - verify [http://localhost:3011/agent](http://localhost:3011/agent)
-   - verify [http://localhost:3011/compare](http://localhost:3011/compare)
-   - verify [http://localhost:3011/fine-tune](http://localhost:3011/fine-tune)
-   - verify [http://localhost:3011/models](http://localhost:3011/models)
-   - verify [http://localhost:3011/benchmarks](http://localhost:3011/benchmarks)
-   - verify [http://localhost:3011/retrieval](http://localhost:3011/retrieval)
-   - verify [http://localhost:3011/experiments](http://localhost:3011/experiments)
-   - verify [http://localhost:3011/admin](http://localhost:3011/admin)
-   - record one benchmark summary if the release touches runtime or benchmark behavior
+1. 从未发布条目选出本次变化，检查破坏性修改、用户需要采取的行动、旧档和回退。用 `./scripts/prepare-release.sh` 生成草稿，已有同版本记录会保留。脚本不读取个人答卷，不打标签，也不上传。
+2. 运行 `npm run validate:release-truth`、`npm run typecheck:changed`、`npm run lint`、`npm test` 和 `npm run build`。用生产构建运行 `npm run smoke:ci-routes` 和对应截图检查。按改动复核 Agent、Compare、Fine-tune、Models、Benchmarks、Retrieval、Experiments 和 Admin。检查检索权限、实验保留策略和运行时切换等受影响的流程。
+3. 评测变化须复核同一条失败样本在页面、导出文件和自动检查中的结果。性能变化注明设备、模型、量化、运行时、负载和基准。区分协议测试、开发机实测、用户自测与独立复现。仅发布已检查的公开数据。对远端、第三方服务或其他设备未验证的部分写明限制。
+4. 更新日志和下载说明，去掉所有占位文案。确认版本、产物、校验和及分发状态后，再按授权创建发布提交与标签。发布后检查 GitHub 与各镜像的默认分支、下载链接、图片及文件摘要。签名和外部验收仍以 [release-state.json](../release-state.json) 为准。
 
-5. Capture the stable node
-   - Git commit message:
-     - `release: vX.Y.Z`
-   - Git tag:
-     - `vX.Y.Z`
-
-## Stable node checklist
-
-- UI order and density match the current roadmap direction
-- Local runtime can report status without crashing the page
-- Benchmark can at least run one local and one remote smoke path
-- Benchmark release evidence is visible from `/benchmarks` before a release note is cut
-- Retrieval CRUD/query smoke passes through the foreground `/api/retrieval` contract
-- Experiments timeline and retention endpoints return a valid feature-owned response
-- Release note contains a real verification summary, not placeholders
-- Production build follows a passing partitioned typecheck; Next's build-time
-  monolithic checker remains disabled in favor of that explicit release gate
-
-## Notes
-
-- Keep release notes short and factual.
-- If a release is UI-only, benchmark can be a smoke summary rather than a full formal suite.
-- `v0.2.x` cadence guidance: [v0.2.x-cadence.md](./v0.2.x-cadence.md)
-- `v0.3.0` preread: [v0.3.0-preread.md](./v0.3.0-preread.md)
+[历次说明](./releases/) · [早期发布节奏](./v0.2.x-cadence.md) · [v0.3 设计记录](./v0.3.0-preread.md)
