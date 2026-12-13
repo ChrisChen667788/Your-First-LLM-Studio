@@ -1,0 +1,255 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+type Stage = {
+  mode: "closed" | "rate";
+  level: number;
+  window: number;
+  rate: number | null;
+  maxInFlight: number;
+  incomplete: boolean;
+  planned: number;
+  dispatched: number;
+  succeeded: number;
+  correct: number;
+  timely: number;
+  correctTimely: number;
+  timeouts: number;
+  cancelled: number;
+  failed: number;
+  unsent: number;
+  queueFull: number;
+  durationMs: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+  firstVisibleP50Ms: number | null;
+  firstVisibleCount: number;
+};
+
+type Receipt = {
+  schema: string;
+  runId: string;
+  startedAt: string;
+  controller: { chip: string | null; platform: string; arch: string; memoryGiB: number; node: string };
+  execution: { source: string };
+  modelHash: string;
+  recipeSha256: string;
+  warmup: { elapsedMs: number | null; status: string };
+  recipe: {
+    api: "openai" | "ollama"; id: string; levels: number[]; windows: number; requests: number;
+    rate: number | null; queue: number; deadlineMs: number; timeoutMs: number;
+    timing: "auto" | "buffered"; maxSeconds: number;
+  };
+  stages: Stage[];
+  stopped: string | null;
+};
+
+const feedback = "https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml";
+const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+const count = (n: unknown): n is number => num(n) && Number.isSafeInteger(n);
+const short = (s: unknown): s is string => typeof s === "string" && /^[\w .()+@-]{1,100}$/.test(s);
+const hash = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
+
+export async function parseDeviceReceipt(file: File) {
+  if (file.size > 256 * 1024) throw Error();
+  const data: Receipt = JSON.parse(await file.text());
+  const { recipe: r, stages, controller: host, stopped } = data;
+  if (data.schema !== "local-llm-lab.device-check.v1" || r.id !== "zh-receipt-amount.v1" ||
+    !hash(data.recipeSha256) || !hash(data.modelHash) || typeof data.runId !== "string" ||
+    !/^[a-f0-9-]{36}$/.test(data.runId) || typeof data.startedAt !== "string" ||
+    !["unknown", "user-declared-local"].includes(data.execution.source) ||
+    ![host.platform, host.arch, host.node].every(short) || (host.chip !== null && !short(host.chip)) ||
+    !num(host.memoryGiB) || !Number.isFinite(Date.parse(data.startedAt)) ||
+    !["openai", "ollama"].includes(r.api) || !["auto", "buffered"].includes(r.timing) ||
+    !Array.isArray(r.levels) || !r.levels.length ||
+    !r.levels.every((n, i) => [1, 2, 4].includes(n) && (!i || r.levels[i - 1] < n)) ||
+    ![r.windows, r.requests, r.deadlineMs, r.timeoutMs, r.maxSeconds].every(n => count(n) && n > 0) ||
+    !count(r.queue) || r.windows > 5 || r.requests > 120 || r.requests < Math.max(...r.levels) ||
+    (r.rate !== null && (!num(r.rate) || r.rate < 0.1 || r.rate > 20)) ||
+    !Array.isArray(stages) || ![null, "budget", "cancelled", "stage-failed", "warmup-failed"].includes(stopped) ||
+    !(data.warmup.elapsedMs === null || num(data.warmup.elapsedMs))) throw Error();
+  const total = (r.levels.length + Number(Boolean(r.rate))) * r.windows;
+  if (stages.length > total || (!stopped && (stages.length !== total || data.warmup.status !== "success"))) throw Error();
+  stages.forEach((s, i) => {
+    const group = Math.floor(i / r.windows);
+    const rate = group === r.levels.length;
+    if (s.mode !== (rate ? "rate" : "closed") || s.rate !== (rate ? r.rate : null) ||
+      s.window !== i % r.windows + 1 || s.level !== r.levels[Math.min(group, r.levels.length - 1)] ||
+      ![s.planned, s.dispatched, s.succeeded, s.correct, s.timely, s.correctTimely, s.timeouts, s.cancelled,
+        s.failed, s.unsent, s.queueFull, s.maxInFlight, s.firstVisibleCount].every(count) ||
+      typeof s.incomplete !== "boolean" || (!stopped && s.incomplete) ||
+      !num(s.durationMs) || (!s.incomplete && !s.durationMs) ||
+      ![s.p50Ms, s.p95Ms, s.p99Ms, s.firstVisibleP50Ms].every(n => n === null || num(n)) ||
+      s.planned !== r.requests || s.dispatched + s.unsent !== s.planned || s.maxInFlight > s.level ||
+      s.dispatched !== s.succeeded + s.timeouts + s.failed + s.cancelled || s.queueFull > s.unsent ||
+      s.correctTimely > Math.min(s.correct, s.timely) || s.correct + s.timely - s.correctTimely > s.succeeded ||
+      s.firstVisibleCount > s.succeeded || (s.succeeded < 20 && s.p95Ms !== null) ||
+      (s.succeeded < 100 && s.p99Ms !== null)) throw Error();
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(r)));
+  if (Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("") !== data.recipeSha256)
+    throw Error();
+  return data;
+}
+
+function command(r?: Receipt["recipe"]) {
+  const model = r?.api === "openai" ? "--api openai --base http://127.0.0.1:1234/v1 --model MODEL_ID" : "--model qwen3:0.6b";
+  const args = !r ? "" : [
+    "--levels " + r.levels.join(","), "--requests " + r.requests, "--windows " + r.windows,
+    r.rate && "--rate " + r.rate, r.queue !== 2 && "--queue " + r.queue,
+    r.deadlineMs !== 5000 && "--deadline-ms " + r.deadlineMs,
+    r.timeoutMs !== 30000 && "--timeout-ms " + r.timeoutMs,
+    r.maxSeconds !== 180 && "--max-seconds " + r.maxSeconds,
+    r.timing === "buffered" && "--timing buffered",
+  ].filter(Boolean).join(" ") + " ";
+  return "node scripts/local-device-check.mjs " + model + " " + args + "--out summary.json";
+}
+
+const total = (rows: Stage[], key: keyof Stage) => rows.reduce((n, row) => n + Number(row[key]), 0);
+function goodput(rows: Stage[]) {
+  const duration = total(rows, "durationMs");
+  return !duration || rows.some(s => s.incomplete) ? null : total(rows, "correctTimely") * 60000 / duration;
+}
+function ms(n: number | null) {
+  return n === null ? "—" : Math.round(n).toLocaleString("zh-CN") + " ms";
+}
+function range(rows: Stage[], key: "firstVisibleP50Ms" | "p50Ms") {
+  const values = rows.map(s => s[key]);
+  if (!values.every(num)) return "—";
+  const low = Math.round(Math.min(...values));
+  const high = Math.round(Math.max(...values));
+  return low === high ? ms(low) : low + "–" + high + " ms";
+}
+const label = (s: Stage) => s.mode === "closed" ? s.level + " 个在途" : s.rate + " 次/秒";
+const card = "rounded-2xl border border-slate-200 bg-white p-5 sm:p-6";
+const hint = "text-sm leading-6 text-slate-600";
+
+function Results({ report }: { report: Receipt }) {
+  const { controller, recipe, stages, stopped } = report;
+  const grouped = new Map<string, Stage[]>();
+  for (const s of stages) {
+    const key = label(s);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key)!.push(s);
+  }
+  const groups = Array.from(grouped.values());
+  const max = Math.max(1, ...groups.map(g => goodput(g) ?? 0));
+  const os = ({ darwin: "macOS", win32: "Windows", linux: "Linux" } as Record<string, string>)[controller.platform] ?? controller.platform;
+  const local = report.execution.source === "user-declared-local";
+  const stop = stopped && ({ budget: "时间预算用尽", cancelled: "手动停止", "stage-failed": "窗口异常", "warmup-failed": "预热失败" } as Record<string, string>)[stopped];
+  return <>
+    <section className="rounded-2xl bg-slate-950 p-5 text-white sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">{controller.chip ?? "未知芯片"} · {controller.memoryGiB.toFixed(0)} GiB</h2>
+        <span className="rounded-full border border-teal-300/30 bg-teal-400/10 px-3 py-1 text-xs text-teal-200">
+          {local ? "用户声明在本机推理" : "仅识别控制机 · 执行端未知"}
+        </span>
+      </div>
+      <p className="mt-1 text-sm text-slate-300">{os} {controller.arch}　·　Node {controller.node}　·　{recipe.api === "ollama" ? "Ollama" : "OpenAI 兼容接口"}　·　{new Date(report.startedAt).toLocaleString("zh-CN", { hour12: false })}</p>
+      <div className="mt-5 grid grid-cols-2 gap-5 border-t border-white/15 pt-5 md:grid-cols-4">
+        {[
+          ["计划请求", total(stages, "planned")], ["成功完成", total(stages, "succeeded")],
+          ["按时且正确", total(stages, "correctTimely")], ["超时 / 未派发", total(stages, "timeouts") + " / " + total(stages, "unsent")],
+        ].map(([key, value]) => <div key={key}><p className="text-sm text-slate-300">{key}</p><div className={"mt-1 text-3xl font-semibold tabular-nums " + (key === "按时且正确" ? "text-teal-300" : "")}>{value}</div></div>)}
+      </div>
+      {stop && <p className="mt-4 text-amber-200">{stop}。仅统计已开始的窗口，中断的窗口不折算吞吐量。</p>}
+    </section>
+    {stages.length > 0 && <section className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">负载表现</h2>
+        <p className={hint}>每窗 {recipe.requests} 次 · 时限 {recipe.deadlineMs / 1000} 秒 · 单独预热 {ms(report.warmup.elapsedMs)}</p>
+      </div>
+      <p className={"mt-1 " + hint}>中文收据抽取。仅输出含正确数字金额的单字段 JSON，且从计划到达到返回满足时限，才计入有效吞吐。</p>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[710px] text-right text-sm tabular-nums">
+          <thead className="bg-slate-50 text-slate-600"><tr>
+            <th className="p-3 text-left font-medium">负载档</th>
+            {["窗口", "按时且正确", "首字 P50", "总耗时 P50"].map(c => <th key={c} className="px-2 font-medium">{c}</th>)}
+            <th className="w-[30%] px-3 font-medium">有效吞吐 · 项/分钟</th>
+          </tr></thead>
+          <tbody>{groups.map(rows => {
+            const s = rows[0], value = goodput(rows);
+            return <tr className="border-b border-slate-100" key={label(s)}>
+              <th className="p-3 text-left font-semibold">{label(s)}{s.mode === "rate" && <span className="ml-2 text-xs font-normal text-slate-500">定时</span>}</th>
+              <td className="px-2">{rows.length}</td><td className="px-2">{total(rows, "correctTimely")} / {total(rows, "planned")}</td>
+              <td className="px-2">{range(rows, "firstVisibleP50Ms")}</td><td className="px-2">{range(rows, "p50Ms")}</td>
+              <td className="p-3"><div className="flex items-center gap-3">
+                <div className="h-2 flex-1 rounded-full bg-slate-100"><div style={{ width: ((value ?? 0) / max * 100) + "%" }} className={"h-full rounded-full " + (s.mode === "closed" ? "bg-teal-600" : "bg-sky-500")} /></div>
+                <span className="w-14 font-semibold">{value?.toFixed(1) ?? "—"}</span>
+              </div></td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+      <p className="mt-4 text-xs leading-5 text-slate-500">区间为各窗口中位数的最小值至最大值，首字以客户端观测为准。按各档总时长含排空折算，定时档受投递速率限制。在途数不代表并行解码数或用户容量。</p>
+      <details className="mt-4 border-t border-slate-200 pt-4">
+        <summary className="cursor-pointer text-sm font-medium text-teal-800">逐窗口明细 · {stages.length} 个窗口</summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
+            <thead><tr>{["负载", "窗口", "派发/计划", "成功", "超时", "失败", "取消", "按时", "正确", "按时且正确", "P95", "P99"].map(k => <th className="p-2 font-medium" key={k}>{k}</th>)}</tr></thead>
+            <tbody>{stages.map((s, i) => <tr key={i} className="border-t border-slate-100">
+              {[label(s), s.window, s.dispatched + "/" + s.planned, s.succeeded, s.timeouts, s.failed, s.cancelled, s.timely, s.correct, s.correctTimely, ms(s.p95Ms), ms(s.p99Ms)].map((x, j) => <td className="p-2" key={j}>{x}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <p className={hint}>每个窗口的成功数少于 20 或 100 时，分别隐藏 P95 或 P99。</p>
+      </details>
+    </section>}
+    <p className="break-words px-1 text-xs leading-5 text-slate-500">
+      配方 {recipe.id} · {report.recipeSha256.slice(0, 12)}　/　模型名摘要 {report.modelHash.slice(0, 12)}　/　运行 {report.runId.slice(0, 8)}。仅复核配方摘要与计数，未验证权重身份和设备来源。
+    </p>
+  </>;
+}
+
+export function DeviceCheckPanel() {
+  const [report, setReport] = useState<Receipt>();
+  const [error, setError] = useState(false);
+  const [copied, setCopied] = useState("");
+  const loadId = useRef(0);
+  const cmd = command(report?.recipe);
+  async function read(file: File) {
+    const current = ++loadId.current;
+    setCopied("");
+    setError(false);
+    setReport(undefined);
+    try {
+      const data = await parseDeviceReceipt(file);
+      if (current === loadId.current) setReport(data);
+    } catch {
+      if (current === loadId.current) setError(true);
+    }
+  }
+  return <main lang="zh-CN" className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:px-8 sm:py-10">
+    <header className="flex flex-wrap items-center justify-between gap-5">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">Benchmarks　/　Device check</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">本机负载自测</h1>
+      </div>
+      <label className="cursor-pointer rounded-xl bg-teal-700 px-5 py-3 text-sm font-medium text-white hover:bg-teal-800 focus-within:ring-4 focus-within:ring-teal-200">
+        {report ? "更换摘要" : "导入自测摘要"}
+        <input type="file" className="sr-only" accept=".json,application/json" onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void read(file);
+        }} />
+      </label>
+    </header>
+    {error && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">无法校验，请选择自测脚本生成的原始 summary.json，检查版本、配方摘要及完整计数。请在 localhost 或 HTTPS 打开页面。</p>}
+    {report && <Results report={report} />}
+    <section className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{report ? "换设备复测" : "生成第一份自测摘要"}</h2>
+        <button type="button" className="text-sm font-medium text-teal-800 underline underline-offset-4" onClick={async () => {
+          try { await navigator.clipboard.writeText(cmd); setCopied("已复制"); }
+          catch { setCopied("请手动复制"); }
+        }}>{copied || "复制命令"}</button>
+      </div>
+      <p className={"mt-2 " + hint}>在目标设备安装 Node 22，启动本地推理服务，进入项目根目录。将示例模型和端口换成实际值，确保输出文件不存在。仅在确认模型运行于本机时添加 <code>--local-execution</code>。</p>
+      <pre className="mt-3 whitespace-pre-wrap break-all rounded-xl bg-slate-100 p-4 text-sm text-slate-800"><code>{cmd}</code></pre>
+      <p className={"mt-3 " + hint}>页面只在浏览器内读取文件，不会上传。反馈前请检查设备信息和模型名摘要，隐藏个人资料、目录、凭据与原答。 </p>
+      <a href={feedback} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium text-teal-800 underline underline-offset-4">向项目反馈设备与环境差异 ↗</a>
+    </section>
+  </main>;
+}
