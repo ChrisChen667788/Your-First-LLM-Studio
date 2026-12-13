@@ -34,6 +34,14 @@ node scripts/local-device-check.mjs --model qwen3:0.6b --levels 1,2,4 --requests
 
 选用 `--verify-artifact` 时，脚本在测试前后读取本机 Ollama 的 `/api/tags` 和 `/api/version`。它只保留目标模型的制品摘要、量化和引擎版本，不记录目录清单。请检查这些字段是否适合公开。模型名经过哈希仍可能被猜出，敏感场景请只描述现象。进入自测页，依次选「导入自测摘要」「导入第二份对照」。重复文件不计新运行，旧摘要仍可单看。目录信息无法证明实际执行位置或硬件性能。请另注明实际系统版本，摘要中的 release 是内核版本。
 
+**自己定通过条件**。先在「评测 → 设备与并发自测」生成命令，或使用下方示例。确认模型在当前机器执行后再加上本机声明。每次使用新文件名，第二轮把 goals-a.json 改为 goals-b.json。设备内存有限或模型较大时，先用 `--levels 1`，两轮保持相同设置。
+
+```sh
+node scripts/local-device-check.mjs --model qwen3:0.6b --levels 1,2,4 --requests 8 --windows 3 --deadline-ms 5000 --min-goodput 80 --max-miss-pct 0 --first-p50-ms 250 --local-execution --verify-artifact --out goals-a.json
+```
+
+每个窗口都要达到每分钟至少 80 项、5 秒内全部答对、首个可见文字 P50 不超过 250 ms。只关注完整答复可省略 `--first-p50-ms`。不要事后编辑摘要里的目标。选用自己的阈值时，两份文件的全部配方参数须保持一致。请在反馈中注明目标、首次未达标的档位和窗口，以及你希望优化的地方。[看两次实测的完整示例](./development-updates-2026-12-13-followup.md)
+
 **本机 OpenAI 兼容服务**。指向正在监听的本机端口，使用服务实际返回的模型 ID。下例从单请求起步。服务返回的是整段答案或模拟流时加上 --timing buffered。
 
 ```sh
