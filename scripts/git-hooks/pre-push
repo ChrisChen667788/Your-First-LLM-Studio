@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# pre-push:密钥扫描(会拦推送)。安装:npm run hooks:install
+# 扫被跟踪的文件,以及这次要推的每个提交的说明和新增的行(提交后又删掉的也算)。
+# 推上去的东西强推也删不掉(被覆盖的提交在 GitHub 上仍能按哈希取到),所以要在推之前拦。
+set -e
+
+# git 从 stdin 传来「这次要推哪些引用」,只能读一次:先存下来,扫描和 Git LFS 各用一份。
+INPUT="$(cat)"
+feed() { if [ -n "$INPUT" ]; then printf '%s\n' "$INPUT"; fi; }
+
+if [ ! -f scripts/secret-scan.mjs ] || ! command -v node >/dev/null 2>&1; then
+  echo "Cannot run the secret scan. Check Node and scripts/secret-scan.mjs before pushing." >&2
+  exit 2
+fi
+if ! feed | node scripts/secret-scan.mjs --pre-push "$1"; then
+  echo "Push stopped. Resolve the scan failure before retrying." >&2
+  exit 1
+fi
+
+# Preserve Git LFS uploads after a successful scan.
+if command -v git-lfs >/dev/null 2>&1; then
+  feed | git lfs pre-push "$@"
+elif grep -qs 'filter=lfs' .gitattributes; then
+  echo "This repository uses Git LFS but 'git-lfs' is not on your PATH." >&2
+  exit 2
+fi
+exit 0

@@ -8,8 +8,8 @@ out
 dist
 coverage
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 .venv
 .idea
 tmp

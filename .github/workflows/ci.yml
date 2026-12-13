@@ -21,12 +21,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
+
+      - name: Secret scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TIP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            printf 'HEAD %s refs/heads/main %s\n' "$TIP_SHA" "$BASE_SHA" | node scripts/secret-scan.mjs --pre-push origin
+          else
+            npm run secret-scan
+          fi
 
       - name: Setup Python for official evaluators
         uses: actions/setup-python@v6

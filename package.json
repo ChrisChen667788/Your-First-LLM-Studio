@@ -107,6 +107,8 @@
     "evidence:v540-v554-external-evidence-activation": "node scripts/run-v540-v554-external-evidence-activation.mjs",
     "preflight:aws-production-promotion": "node scripts/preflight-aws-production-promotion.mjs",
     "preflight:release-security": "node scripts/release-security-preflight.mjs",
+    "secret-scan": "node scripts/secret-scan.mjs",
+    "hooks:install": "bash scripts/install-git-hooks.sh",
     "rehearse:post-v1-foundations": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/rehearse-post-v1-foundations.mjs",
     "rehearse:postgres-rls": "node scripts/rehearse-postgres-rls.mjs",
     "rehearse:remote-worker-failover": "tsx scripts/rehearse-remote-workflow-failover.mjs",
