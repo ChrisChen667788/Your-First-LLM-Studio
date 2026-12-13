@@ -9,6 +9,7 @@ import {
 } from "./upgrade-report";
 import { reportInput, type UpgradeDetail } from "./upgrade-session";
 import { isBenchmarkOutOfMemory } from "./upgrade-performance";
+import { callState, measuredWait, ruleGrade, upgradeAccounting } from "./upgrade-accounting";
 import {
   devices,
   envelopeSchema,
@@ -67,9 +68,10 @@ function anonymized(input: UpgradeReportInput, deviceClass: (typeof devices)[num
         ev = sample?.runtimeEvidence;
       const quant = ev?.actualQuantization?.toUpperCase();
       const known = ["Q4_K_M", "Q5_K_M", "Q4_0", "Q8_0", "4BIT", "8BIT"] as const;
+      const execution = callState(sample);
       const state = !sample
         ? "missing"
-        : sample.skipped
+        : execution === "skipped"
           ? "skipped"
           : !sample.ok
             ? isBenchmarkOutOfMemory(sample.warning)
@@ -94,7 +96,7 @@ function anonymized(input: UpgradeReportInput, deviceClass: (typeof devices)[num
         ruleVersion: rule ? 1 : null,
         round: pair.round,
         side,
-        state,
+        state, execution, grade: ruleGrade(pair, side),
         errors: [...new Set(sample?.evaluation?.checks?.filter((c) => c.status === "fail").map((c) => c.kind))],
         artifact: ev?.actualArtifactRevision ? hash(["artifact", ev.actualArtifactRevision]) : null,
         quantization: quant ? (known.find((x) => x === quant) ?? "OTHER") : null,
@@ -105,7 +107,7 @@ function anonymized(input: UpgradeReportInput, deviceClass: (typeof devices)[num
         inputTruncated: ev?.inputTruncated ?? null,
         outputLimit: sample?.outputBudgetTokens ?? null,
         adapter: ev?.actualAdapterDigest ? hash(["adapter", ev.actualAdapterDigest]) : null,
-        elapsedMs: sample?.latencyMs ?? null,
+        elapsedMs: measuredWait(sample, execution),
         totalParameters: ev?.totalParameters ?? null,
         activeParameters: ev?.activeParameters ?? null,
       });
@@ -132,7 +134,8 @@ export function exportUpgradePackage(
     votes = revision?.votes ?? session.votes;
   const input = reportInput(session, evaluation);
   const report = revision?.report ?? buildUpgradeReport(input, policy, votes);
-  if (kind === "summary")
+  if (kind === "summary") {
+    const accounting = upgradeAccounting(buildUpgradePairs(input), report);
     return seal(
       kind,
       summarySchema.parse({
@@ -149,9 +152,11 @@ export function exportUpgradePackage(
           regressed: s.regressed,
           bothFailed: s.bothFailed,
           rawBothFailed: s.rawBothRuleFailures,
+          accounting: accounting[i],
         })),
       }),
     );
+  }
   if (kind === "receipt") return seal(kind, anonymized(input, deviceClass));
   const data = privateDataSchema.parse({
     input,
@@ -207,6 +212,11 @@ function validatePrivate(data: PrivateData) {
     const seen = new Set<number>();
     for (const sample of group.samples) {
       check(
+        !(sample.ok && (sample.dispatched === false || sample.skipped)) &&
+          !(sample.resumedFromCheckpoint && !sample.ok),
+        "样本派发与完成状态不一致。",
+      );
+      check(
         items.get(sample.itemId) === Math.floor((sample.run - 1) / input.runs) && !seen.has(sample.run),
         "答卷题号或轮次不匹配。",
       );
@@ -235,6 +245,20 @@ function validateReceipt(data: ReceiptData) {
     check(!seen.has(key) && row.round <= data.rounds, "逐项记录重复或轮次超出声明。");
     check(!rules.has(row.task) || rules.get(row.task) === row.rule, "同一材料的规则指纹不一致。");
     rules.set(row.task, row.rule);
+    if (row.execution !== undefined || row.grade !== undefined) {
+      const success = row.execution === "completed" || row.execution === "reused";
+      const notSent = row.execution === "missing" || row.execution === "skipped";
+      check(
+        row.execution !== undefined && row.grade !== undefined &&
+          (!notSent || row.execution === row.state) &&
+          (success === ["wrong", "pass", "truncated", "unscored"].includes(row.state)) &&
+          (notSent || success || row.state === "oom" || row.state === "failed") &&
+          (!(notSent || row.execution === "unknown" || row.execution === "reused") || row.elapsedMs === null) &&
+          (Boolean(row.rule) === (row.grade !== "preference")) &&
+          (success || row.grade === "unverified" || row.grade === "preference"),
+        "逐项记录中的派发、耗时或判分不一致。",
+      );
+    }
     if (row.state === "missing")
       check(
         [
@@ -281,6 +305,8 @@ export function inspectPackage(value: unknown) {
   for (const [i, s] of data.scenarios.entries())
     check(
       s.number === i + 1 &&
+        (!s.accounting || (s.accounting.baseline.planned === s.pairs && s.accounting.candidate.planned === s.pairs &&
+          s.accounting.baseline.rulePlanned === s.accounting.candidate.rulePlanned)) &&
         Math.max(s.scored, s.sources, s.missing, s.reviewed, s.rawBothFailed) <= s.pairs &&
         s.sources <= s.scored &&
         s.improved + s.regressed + s.tied + s.bothFailed <= s.pairs,

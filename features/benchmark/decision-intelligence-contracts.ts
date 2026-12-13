@@ -1,3 +1,4 @@
+import type { Math500ItemReview } from "./math500-item-review";
 import type { WilsonInterval } from "@/features/benchmark/reproducibility-contracts";
 
 export const BENCHMARK_DECISION_INTELLIGENCE_SCHEMA_VERSION =
@@ -98,6 +99,8 @@ export type BenchmarkDecisionIntelligence = {
     disclosure: string;
   } | null;
   comparison: BenchmarkRunComparison | null;
+  reviewRuns?: BenchmarkDecisionIntelligence["eligibleRuns"];
+  itemReview?: Math500ItemReview;
   eligibleRuns: Array<{
     runId: string;
     generatedAt: string;

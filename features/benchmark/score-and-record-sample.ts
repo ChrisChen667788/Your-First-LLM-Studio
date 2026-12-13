@@ -1,3 +1,4 @@
+import { captureMath500Binding } from "./math500-item-binding";
 import { evaluateBenchmarkDatasetOutput } from "@/lib/agent/benchmark-evaluation";
 import { BENCHMARK_OUTPUT_LIMIT } from "@/lib/agent/benchmark-personal-json";
 import type { AgentBenchmarkSample } from "@/lib/agent/types";
@@ -13,6 +14,7 @@ export async function scoreAndRecordBenchmarkSample(sample: AgentBenchmarkSample
     : undefined;
   return {
     ...sample,
+    dispatched: sample.dispatched ?? !sample.skipped,
     ...(typeof output === "string" && {
       outputText: output.slice(0, BENCHMARK_OUTPUT_LIMIT),
       outputTruncated: output.length > BENCHMARK_OUTPUT_LIMIT,
@@ -22,6 +24,7 @@ export async function scoreAndRecordBenchmarkSample(sample: AgentBenchmarkSample
     workloadId: task.workloadId,
     workloadLabel: task.workloadLabel,
     itemId: task.itemId,
+    ...captureMath500Binding(task),
     expectedAnswerPreview: task.expectedAnswerPreview,
     requiredModalities: task.requiredModalities,
     score: result?.score ?? null,

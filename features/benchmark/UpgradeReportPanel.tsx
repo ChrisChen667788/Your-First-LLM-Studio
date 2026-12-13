@@ -1,5 +1,6 @@
 "use client";
 
+import { LoraQualityPanel } from "./LoraQualityPanel";
 import { VerifyUpgrade } from "./VerifyUpgrade";
 import { UpgradeRegressionControl } from "./UpgradeRegressionControl";
 import { useMemo, useState } from "react";
@@ -349,8 +350,10 @@ export function UpgradeReportPanel({
             key={JSON.stringify([sessionId, input.log.runId, votes, policy])}
             sessionId={sessionId}
             report={report.data}
+            pairs={pairs}
           />
         )}
+        {input.changeKind === "lora" && <LoraQualityPanel input={input} pairs={pairs} />}
         {report.error && <p role="alert">修正条件后将重新计算 · {report.error}</p>}
         {report.data?.scenarios.map((s) => (
           <details
@@ -418,8 +421,7 @@ export function UpgradeReportPanel({
               {scenarioPolicy(policy, s.scenario).minGain}。
             </p>
             <p>
-              {s.sources} 个纳入判定的独立来源 · {s.scoredPairs}/{s.pairs} 对纳入计分 · 记录 {s.calls}{" "}
-              次调用结果 · 本人评过 {s.reviewed} 对
+              {s.sources} 个纳入判定的独立来源 · {s.scoredPairs}/{s.pairs} 对纳入计分 · 本人评过 {s.reviewed} 对
             </p>
             <p>
               旧错例 {s.regressionPairs ?? 0} 对 · 候选规则通过 {s.regressionPassed ?? 0}、仍失败{" "}

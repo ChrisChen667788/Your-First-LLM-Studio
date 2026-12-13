@@ -1,3 +1,4 @@
+import { captureMath500Binding } from "./math500-item-binding";
 import { isSkippedBenchmarkSample } from "@/lib/agent/metrics";
 import { benchmarkModelIdentity } from "./model-identity";
 import {
@@ -25,6 +26,7 @@ function unexecutedBenchmarkSample(
     workloadId: task.workloadId,
     workloadLabel: task.workloadLabel,
     itemId: task.itemId,
+    ...captureMath500Binding(task),
     expectedAnswerPreview: task.expectedAnswerPreview,
     requiredModalities: task.requiredModalities,
     firstTokenLatencyMs: null,
@@ -35,6 +37,7 @@ function unexecutedBenchmarkSample(
     outputPreview: "",
     ok: false,
     skipped,
+    dispatched: false,
     warning,
   };
 }

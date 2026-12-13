@@ -1,4 +1,4 @@
-import { isInferenceOutOfMemory, isSkippedBenchmarkSample } from "@/lib/agent/metrics";
+import { callState, requestAccounting } from "./upgrade-accounting";
 import type { AgentBenchmarkResult, BenchmarkRuntimeEvidence } from "@/lib/agent/types";
 
 export { isInferenceOutOfMemory as isBenchmarkOutOfMemory } from "@/lib/agent/metrics";
@@ -31,19 +31,20 @@ function mean(values: number[]) {
 
 export function estimateUpgradePerformance(result: AgentBenchmarkResult, callsPerTarget: number) {
   const samples = result.samples.filter(s => !s.resumedFromCheckpoint);
-  const skipped = samples.filter(isSkippedBenchmarkSample).length;
-  const ok = samples.filter(s => s.ok);
+  const counts = requestAccounting(samples);
+  const ok = samples.filter(s => callState(s) === "completed");
   const times = observations(ok.map(s => s.latencyMs));
   const memory = observations(samples.map(s => s.runtimeEvidence?.mlxPeakBytes));
-  const oom = samples.filter(s => !s.ok && !isSkippedBenchmarkSample(s) && isInferenceOutOfMemory(s.warning)).length;
-  const failed = samples.length - ok.length - skipped;
+  const { failed, skipped, oom, unknown } = counts;
   const overhead = result.loadEvidence?.preparationMs;
-  const canEstimate = times.length > 0 && !failed && !skipped && Number.isSafeInteger(callsPerTarget) && callsPerTarget > 0;
+  const canEstimate = times.length > 0 && times.length === ok.length && !failed && !skipped && !unknown && Number.isSafeInteger(callsPerTarget) && callsPerTarget > 0;
   const hardware = samples.find(s => s.runtimeEvidence?.weightFileBytes || s.runtimeEvidence?.totalParameters)?.runtimeEvidence;
   return {
-    measured: samples.length, succeeded: ok.length, failed, skipped, oom,
+    measured: samples.length, succeeded: ok.length, failed, skipped, oom, unknown,
     meanResponseMs: mean(times),
-    successfulRequestMs: times.length ? times.reduce((sum, n) => sum + n, 0) : null,
+    successfulRequestMs: counts.successfulRequestMs,
+    failedRequestMs: counts.failedRequestMs,
+    attemptedRequestMs: counts.attemptedRequestMs,
     meanVisibleMs: mean(observations(ok.map(s => s.firstVisibleTokenLatencyMs))),
     nativeDecodeTps: mean(observations(ok.map(s => s.runtimeEvidence?.nativeDecodeTokensPerSecond))),
     peakMlxBytes: memory.length ? Math.max(...memory) : null,

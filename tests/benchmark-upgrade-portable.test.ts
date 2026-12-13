@@ -201,3 +201,39 @@ test("legacy archives receive names once and opening them always verifies the fu
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("summary readers preserve legacy documents and reject mismatched waits and counts", () => {
+  const { detail } = fixture();
+  const summary = exportUpgradePackage(detail, "summary");
+  const parsed = inspectPackage(summary);
+  if (parsed.kind !== "summary") assert.fail();
+  const data = parsed.data;
+  const a = data.scenarios[0].accounting!.candidate;
+  a.attemptedRequestMs! += 1;
+  assert.throws(() => inspectPackage(rehash({ ...summary, data })));
+  a.attemptedRequestMs! -= 1;
+  a.strictPassed = a.planned + 1;
+  assert.throws(() => inspectPackage(rehash({ ...summary, data })));
+  delete data.scenarios[0].accounting;
+  const legacy = inspectPackage(rehash({ ...summary, data }));
+  if (legacy.kind !== "summary") assert.fail();
+  assert.equal(legacy.data.scenarios[0].accounting, undefined);
+});
+
+test("private replay retains optional dispatch and reuse markers without printing original answers in the summary", () => {
+  const { detail } = fixture();
+  const samples = detail.evaluation!.results[0].samples;
+  samples[0].resumedFromCheckpoint = true;
+  samples[1].dispatched = false;
+  samples[1].ok = false;
+  samples[1].latencyMs = 0;
+  const checked = inspectPackage(exportUpgradePackage(detail, "private"));
+  if (checked.kind !== "private") assert.fail();
+  const archived = checked.data.input.log.results[0].samples;
+  assert.equal(archived[0].resumedFromCheckpoint, true);
+  assert.equal(archived[1].dispatched, false);
+  const receipt = inspectPackage(exportUpgradePackage(detail, "receipt"));
+  if (receipt.kind !== "receipt") assert.fail();
+  assert.equal(receipt.data.rows.find(row => row.execution === "reused")?.elapsedMs, null);
+  assert.equal(receipt.data.rows.find(row => row.execution === "skipped")?.elapsedMs, null);
+});

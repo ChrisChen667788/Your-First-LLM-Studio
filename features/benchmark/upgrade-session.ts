@@ -57,6 +57,12 @@ export function reportInput(session: UpgradeSession, log: StoredBenchmarkLog): U
     baselineVariantKey: identities[0].variantKey,
     candidateVariantKey: identities[1].variantKey,
     changeKind: settings.changeKind,
+    ...(settings.changeKind === "lora" && session.recovery ? {
+      loraTemplates: {
+        baseline: session.recovery.targets.find(t => t.targetId === plan.baselineId)?.template ?? null,
+        candidate: session.recovery.targets.find(t => t.targetId === plan.candidateId)?.template ?? null,
+      },
+    } : {}),
     runs: plan.rounds,
     mode: plan.mode,
     requiredStrata: plan.population.filter(row=>!row.regressionId).map(({ scenario, stratum }) => ({ scenario, stratum })),

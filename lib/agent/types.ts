@@ -780,6 +780,9 @@ export type BenchmarkModelIdentity = {
 };
 
 export type AgentBenchmarkSample = {
+  /** Submitted to the inference runner, independent of response success. */
+  dispatched?: boolean;
+  math500Binding?: { prompt: string; gold: string; revision: string; sha256: string };
   runtimeEvidence?: BenchmarkRuntimeEvidence;
   run: number;
   workloadId?: string;

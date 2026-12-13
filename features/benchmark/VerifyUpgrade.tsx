@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { UpgradeQualityReceipt } from "@/features/evaluation/upgrade-quality-ci";
-import type { UpgradeReport } from "./upgrade-report";
+import { UpgradeCallDetails } from "./UpgradeCallSummary";
+import { upgradeAccounting } from "./upgrade-accounting";
+import type { UpgradePair, UpgradeReport } from "./upgrade-report";
 
 function matches(receipt: UpgradeQualityReceipt, report: UpgradeReport) {
   const scenarios = receipt.scenarios;
@@ -21,7 +23,9 @@ function matches(receipt: UpgradeQualityReceipt, report: UpgradeReport) {
     });
 }
 
-export function VerifyUpgrade({ sessionId, report }: { sessionId: string; report: UpgradeReport }) {
+export function VerifyUpgrade({ sessionId, report, pairs }: { sessionId: string; report: UpgradeReport; pairs: UpgradePair[] }) {
+  const accounting = useMemo(() => upgradeAccounting(pairs, report), [pairs, report]);
+  const [showDetails, setShowDetails] = useState(false);
   const [result, setResult] = useState<UpgradeQualityReceipt>();
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState("");
@@ -42,7 +46,8 @@ export function VerifyUpgrade({ sessionId, report }: { sessionId: string; report
         return;
       }
       const { receipt }: { receipt: UpgradeQualityReceipt } = await response.json();
-      if (receipt.upgradeId !== sessionId || !matches(receipt, report)) {
+      if (receipt.upgradeId !== sessionId || !matches(receipt, report) ||
+        JSON.stringify(receipt.accounting) !== JSON.stringify(accounting)) {
         setProblem("本页与保存的记录不一致，请刷新核对最新投票和原答。");
         return;
       }
@@ -58,13 +63,21 @@ export function VerifyUpgrade({ sessionId, report }: { sessionId: string; report
         {pending ? "正在复核…" : result ? "再次复核" : "复核冻结报告"}
       </button>
     </div>
+    <details className="mt-3 border-t border-cyan-300/20 pt-3" onToggle={e => setShowDetails(e.currentTarget.open)}>
+      <summary className="cursor-pointer font-medium text-cyan-100">逐侧核对调用与等待</summary>
+      {showDetails && report.scenarios.map((scene, index) => <section className="mt-3" key={scene.scenario}>
+        <h4 className="font-semibold">场景 {index + 1} · {scene.scenario}</h4>
+        <UpgradeCallDetails accounting={accounting[index]} pairs={pairs.filter(p => p.scenario === scene.scenario)} />
+      </section>)}
+      <a className="text-cyan-200 underline" href="#upgrade-portable-export">在可分享摘要中导出这些计数与耗时</a>
+    </details>
     {problem && <p role="alert" className="mt-3 text-amber-200">{problem}</p>}
     {result && <div role="status" className="mt-3 space-y-2 border-t border-cyan-300/20 pt-3">
       <p className="font-semibold text-cyan-200">本地复算与页面一致</p>
       {result.scenarios.map(row => <p key={row.scenario} className="tabular-nums">
         {row.scenario}　{row.sources} 个独立来源 · {row.scoredPairs} / {row.pairs} 对可判 · 成功调用 {row.successfulCalls} / {row.plannedCalls}
       </p>)}
-      <p className="text-slate-300">{!result.manifestVerified ? "旧记录缺少冻结摘要，只供回看，无法自动确认。" :
+      <p className="text-slate-300">{!result.manifestVerified ? "这份记录未附冻结清单摘要，仅供核对，无法自动确认。" :
         result.scenarios.some(s => s.scope !== "confirmation") ? "包含仅限本题包的判断。即使这批题建议替换，也不能自动推广到新任务。" :
         result.status === "pass" ? "各场景均通过预设的独立来源确认。只对这些任务和配置有效。" :
           "本次没有通过全部场景的换用条件。请展开场景查看决定性原答和缺失材料。"}</p>

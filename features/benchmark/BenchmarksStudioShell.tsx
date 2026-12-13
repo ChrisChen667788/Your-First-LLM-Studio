@@ -99,11 +99,16 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
   const [earlierError, setEarlierError] = useState(false);
   const earlierRequest = useRef<AbortController | null>(null);
   const [formalOpen, setFormalOpen] = useState(false);
+  const [reviewFirst, setReviewFirst] = useState(false);
   useEffect(() => {
     const openLinkedPanel = () => {
-      if (window.location.hash === "#math500-reproducibility-performance") {
+      const id = window.location.hash.slice(1);
+      if (id === "math500-reproducibility-performance" || id === "math500-item-review") {
+        // Keep late-loading panels below the linked review. Reorder visually
+        // without remounting the user's selected runs or taking over scrolling.
+        setReviewFirst(id === "math500-item-review");
         setFormalOpen(true);
-        requestAnimationFrame(() => document.getElementById("math500-reproducibility-performance")?.scrollIntoView());
+        requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
       }
     };
     openLinkedPanel();
@@ -896,13 +901,17 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
             <summary className="cursor-pointer text-sm text-slate-300">
               {isEnglish ? "Benchmark standards, official runs and reproducibility" : "正式评测、标准与复现"}
             </summary>
-            {(formalOpen || runMode === "dataset") && <BenchmarkStandardsPanel
-              isEnglish={isEnglish} onQualifiedDatasetChange={setQualifiedDataset} />}
-            {formalOpen && <>
-              <Math500OfficialRunPanel isEnglish={isEnglish} />
-              <Math500ReproducibilityPanel isEnglish={isEnglish} />
-              <BenchmarkDecisionIntelligencePanel isEnglish={isEnglish} />
-            </>}
+            <div className="flex min-w-0 flex-col">
+              {(formalOpen || runMode === "dataset") && <BenchmarkStandardsPanel
+                isEnglish={isEnglish} onQualifiedDatasetChange={setQualifiedDataset} />}
+              {formalOpen && <>
+                <Math500OfficialRunPanel isEnglish={isEnglish} />
+                <Math500ReproducibilityPanel isEnglish={isEnglish} />
+                <div className={reviewFirst ? "order-first min-w-0" : "min-w-0"}>
+                  <BenchmarkDecisionIntelligencePanel isEnglish={isEnglish} />
+                </div>
+              </>}
+            </div>
           </details>
 
           <div className="mt-5 grid gap-4 2xl:grid-cols-[minmax(0,1.25fr)_420px]">

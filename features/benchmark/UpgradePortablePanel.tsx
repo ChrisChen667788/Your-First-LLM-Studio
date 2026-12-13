@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { UpgradeCallSummary } from "./UpgradeCallSummary";
 import { evaluatePersonalJson } from "@/lib/agent/benchmark-personal-json";
 import { useEffect, useRef, useState } from "react";
 import type { PackageKind } from "./upgrade-portable-schema";
@@ -102,7 +103,7 @@ export function UpgradeExport({ sessionId, revisionId }: { sessionId: string; re
           ))}
         </select>
       </label>
-      {kind === "summary" && <p>仅含编号场景、判定和计数。题目、回答、评语、模型名称和端点均已省略。</p>}
+      {kind === "summary" && <p>仅含编号场景、判定、计数和请求等待汇总。题目、回答、评语、模型名称和端点均已省略。</p>}
       {kind === "receipt" && (
         <>
           <p>
@@ -496,12 +497,15 @@ export function UpgradeImport() {
               </>
             ) : (
               <>
-                <p>此摘要只有汇总计数。独立复判需要原答及规则。</p>
+                <p>摘要不含原题和回答。独立复判需要原答及规则。</p>
                 {view.data.scenarios.map((s) => (
-                  <p key={s.number}>
+                  <div className="space-y-2" key={s.number}>
+                    <p>
                     场景 {s.number} · {verdicts[s.verdict]} · {s.scored}/{s.pairs} 对计分 · {s.sources}{" "}
-                    个独立来源
-                  </p>
+                    个独立来源</p>
+                    {s.accounting ? <UpgradeCallSummary accounting={s.accounting} /> :
+                      <p className="text-sm text-slate-400">旧摘要未记录逐侧计数与等待时间。</p>}
+                  </div>
                 ))}
               </>
             )}

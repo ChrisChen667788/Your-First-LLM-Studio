@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { callStates, grades } from "./upgrade-accounting";
 import { normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
 import { parseUpgradePolicy } from "./upgrade-report";
 
@@ -79,6 +80,8 @@ const sample = z.object({
   run: context,
   ok: z.boolean(),
   skipped: z.boolean().optional(),
+  resumedFromCheckpoint: z.boolean().optional(),
+  dispatched: z.boolean().optional(),
   latencyMs: metric,
   firstTokenLatencyMs: metric.nullable(),
   completionTokens: uint,
@@ -135,6 +138,10 @@ export const privateDataSchema = z.object({
     changeKind: z.enum(["model", "quantization", "lora"]).optional(),
     mode: z.enum(["quick", "stratified"]).optional(),
     requiredStrata: bounded(z.object({ scenario: id, stratum: id })).optional(),
+    loraTemplates: z.object({
+      baseline: z.string().regex(/^[a-f0-9]{64}$/i).nullable(),
+      candidate: z.string().regex(/^[a-f0-9]{64}$/i).nullable(),
+    }).optional(),
     actualAdapters: z.object({ baseline: z.string().nullable(), candidate: z.string().nullable() }).optional(),
     cases: bounded(reportCase).min(1),
     log: z.object({
@@ -152,6 +159,23 @@ export const privateDataSchema = z.object({
 });
 export type PrivateData = z.infer<typeof privateDataSchema>;
 const count = uint.max(5120);
+const sideAccounting = z.strictObject({
+  planned: count, attempted: count, completed: count, reused: count,
+  failed: count, skipped: count, missing: count, unknown: count,
+  timeouts: count, oom: count, cancelled: count,
+  rulePlanned: count, scored: count, strictPassed: count,
+  successfulRequestMs: metric.nullable(), failedRequestMs: metric.nullable(), attemptedRequestMs: metric.nullable(),
+}).refine(a => {
+  const known = !a.unknown && !a.missing && a.attempted > 0 &&
+    (!a.completed || a.successfulRequestMs !== null) && (!a.failed || a.failedRequestMs !== null);
+  return a.attempted === a.completed + a.failed &&
+    a.planned === a.attempted + a.reused + a.skipped + a.missing + a.unknown &&
+    a.timeouts + a.oom + a.cancelled <= a.failed &&
+    a.strictPassed <= a.scored && a.scored <= Math.min(a.completed + a.reused, a.rulePlanned) &&
+    a.rulePlanned <= a.planned && (a.completed > 0 || a.successfulRequestMs === null) &&
+    (a.failed > 0 || a.failedRequestMs === null) &&
+    a.attemptedRequestMs === (known ? (a.successfulRequestMs ?? 0) + (a.failedRequestMs ?? 0) : null);
+}, "摘要中的请求计数或等待时间不一致。");
 export const summarySchema = z.strictObject({
   scenarios: bounded(
     z.strictObject({
@@ -167,6 +191,7 @@ export const summarySchema = z.strictObject({
       regressed: count,
       bothFailed: count,
       rawBothFailed: count,
+      accounting: z.strictObject({ baseline: sideAccounting, candidate: sideAccounting }).optional(),
     }),
   ),
 });
@@ -189,6 +214,8 @@ export const receiptSchema = z.strictObject({
       round: context.max(10),
       side: z.enum(["baseline", "candidate"]),
       state: sampleState,
+      execution: z.enum(callStates).optional(),
+      grade: z.enum(grades).optional(),
       errors: bounded(z.enum(["parse", "keys", "value", "amount", "type"]), 5),
       artifact: digest.nullable(),
       quantization: z.enum(["Q4_K_M", "Q5_K_M", "Q4_0", "Q8_0", "4BIT", "8BIT", "OTHER"]).nullable(),

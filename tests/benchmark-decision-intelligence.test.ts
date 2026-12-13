@@ -7,88 +7,8 @@ import {
   exactMcnemarPValue,
 } from "@/features/benchmark/decision-intelligence-service";
 import { buildMath500RunAnalysis } from "@/features/benchmark/math500-run-analysis";
-import type { StoredBenchmarkLog } from "@/lib/agent/log-store";
 import type { AgentBenchmarkSample } from "@/lib/agent/types";
-
-const subjects = [
-  "Algebra",
-  "Counting & Probability",
-  "Geometry",
-  "Intermediate Algebra",
-  "Number Theory",
-  "Prealgebra",
-  "Precalculus",
-];
-
-const rows = Array.from({ length: 500 }, (_, index) => ({
-  answer: String(index),
-  subject: subjects[index % subjects.length],
-  level: (index % 5) + 1,
-  unique_id: `test/item-${index}.json`,
-}));
-
-function makeSample(index: number, correctCount: number): AgentBenchmarkSample {
-  const passed = index < correctCount;
-  return {
-    run: 1,
-    workloadId: "math-500-qualified",
-    itemId: rows[index].unique_id,
-    firstTokenLatencyMs: 10,
-    latencyMs: 100 + index,
-    completionTokens: 20 + (index % 40),
-    totalTokens: 100,
-    tokenThroughputTps: 80,
-    outputText: `\\boxed{${passed ? index : index + 1}}`,
-    score: passed ? 100 : 0,
-    passed,
-    evaluation: {
-      evaluatorId: "huggingface-math-verify",
-      evaluatorVersion: "0.9.0",
-      configId: "math-500-v1",
-      status: "scored",
-      rationale: "fixture",
-      extractedGold: [String(index)],
-      extractedPrediction: [String(passed ? index : index + 1)],
-    },
-    resumedFromCheckpoint: index < 490,
-    ok: true,
-  };
-}
-
-function makeLog(runId: string, generatedAt: string, correctCount: number): StoredBenchmarkLog {
-  const samples = rows.map((_, index) => makeSample(index, correctCount));
-  return {
-    kind: "benchmark",
-    id: runId,
-    runId,
-    generatedAt,
-    benchmarkMode: "dataset",
-    prompt: "",
-    datasetId: "math-500-qualified",
-    contextWindow: 4096,
-    runs: 1,
-    providerProfile: "balanced",
-    thinkingMode: "standard",
-    results: [
-      {
-        targetId: "local-qwen3-0.6b",
-        targetLabel: "Local Qwen3 0.6B",
-        resolvedModel: "local-qwen3-0.6b",
-        contextWindow: 4096,
-        runs: 500,
-        okRuns: 500,
-        avgFirstTokenLatencyMs: 10,
-        avgLatencyMs: 350,
-        avgTokenThroughputTps: 80,
-        firstTokenLatencyPercentiles: { p50: 10, p95: 10, p99: 10 },
-        totalLatencyPercentiles: { p50: 350, p95: 575, p99: 595 },
-        tokenThroughputPercentiles: { p50: 80, p95: 80, p99: 80 },
-        samples,
-      },
-    ],
-    ok: true,
-  };
-}
+import { makeLog, makeSample, rows } from "./fixtures/math500-comparison";
 
 test("decision intelligence audits one full run without inventing a candidate", () => {
   const evidence = buildBenchmarkDecisionIntelligence({
@@ -190,4 +110,117 @@ test("frozen item and evaluator identity survives result reordering but not a ma
   const duplicate = [...rows.slice(0, 499), rows[0]];
   assert.equal(buildMath500RunAnalysis(candidate, duplicate, dataset)?.localStatus, "hold");
   assert.equal(buildMath500RunAnalysis(candidate, rows, { ...dataset, rowCount: 499 })?.localStatus, "hold");
+});
+
+test("the review keeps partial and drifted candidates visible without promoting them", () => {
+  const baseline = makeLog("base", "2026-08-10", 160);
+  const candidate = makeLog("new", "2026-08-11", 170);
+  const samples = candidate.results[0].samples;
+  for (const sample of samples.slice(1)) sample.evaluation!.configId = "math-500-v2";
+  const input = { rows, dataset, logs: [baseline, candidate], review: true, baselineRunId: "base", candidateRunId: "new" };
+  const drift = buildBenchmarkDecisionIntelligence(input);
+  assert.equal(drift.reviewRuns?.length, 2);
+  assert.equal(drift.itemReview?.items.filter(i => i.issues.includes("scorer")).length, 499);
+  assert.equal(drift.comparison?.sharedSamples, 1);
+  assert.equal(drift.comparison?.promotionDecision, "hold");
+  samples.pop();
+  samples[1].itemId = samples[2].itemId;
+  const partial = buildBenchmarkDecisionIntelligence(input);
+  assert.equal(partial.itemReview?.items.filter(i => i.issues.includes("duplicate")).length, 1);
+  assert.equal(partial.itemReview?.items.filter(i => i.issues.includes("missing")).length, 2);
+  assert.equal(partial.comparison?.promotionDecision, "hold");
+  const duplicate = buildBenchmarkDecisionIntelligence({ ...input, itemId: samples[2].itemId });
+  assert.equal(duplicate.itemReview?.detail?.right.length, 2);
+});
+
+test("frozen questions, references, revision, missing answers and old sessions fail closed by item", () => {
+  const baseline = makeLog("base", "2026-08-10", 160);
+  const candidate = makeLog("new", "2026-08-11", 170);
+  const samples = candidate.results[0].samples;
+  samples[0].math500Binding!.prompt += " altered";
+  samples[1].math500Binding!.gold = "changed";
+  samples[2].math500Binding!.revision = "other";
+  delete samples[3].math500Binding;
+  delete samples[4].outputText;
+  const input = { rows, dataset, logs: [baseline, candidate], review: true };
+  const evidence = buildBenchmarkDecisionIntelligence(input);
+  assert.deepEqual(evidence.itemReview?.items.slice(0, 5).map(i => i.issues),
+    [["question"], ["gold"], ["scorer"], ["unknown"], ["runtime"]]);
+  assert.equal(evidence.comparison?.sharedSamples, 495);
+  assert.equal(evidence.comparison?.promotionDecision, "hold");
+  assert.equal(evidence.itemReview?.detail, null);
+  assert.ok(!JSON.stringify(evidence.itemReview).includes("boxed"));
+  const reversed = buildBenchmarkDecisionIntelligence({ ...input, logs: [candidate, baseline], itemId: samples[1].itemId });
+  assert.equal(reversed.itemReview?.detail?.left[0].gold, "1");
+  assert.equal(reversed.itemReview?.detail?.right[0].gold, "changed");
+  assert.equal(reversed.itemReview?.digest, evidence.itemReview?.digest);
+  samples.reverse();
+  assert.equal(buildBenchmarkDecisionIntelligence(input).itemReview?.digest, evidence.itemReview?.digest);
+  samples[0].outputText = "different answer";
+  assert.notEqual(buildBenchmarkDecisionIntelligence(input).itemReview?.digest, evidence.itemReview?.digest);
+});
+
+test("repeated snapshots do not invent a candidate and explicit single review never substitutes another run", () => {
+  const a = makeLog("base", "2026-08-10", 160);
+  const b = makeLog("new", "2026-08-11", 170);
+  const input = { rows, dataset, logs: [a, structuredClone(a)], review: true };
+  const review = buildBenchmarkDecisionIntelligence(input);
+  assert.equal(review.reviewRuns?.length, 1);
+  assert.equal(review.itemReview?.candidate, null);
+  assert.throws(() => buildBenchmarkDecisionIntelligence({ ...input, baselineRunId: "base", candidateRunId: "base" }));
+  const single = buildBenchmarkDecisionIntelligence({ ...input, logs: [a, b], baselineRunId: "base" });
+  assert.equal(single.itemReview?.candidate, null);
+  assert.equal(single.comparison?.promotionDecision, "evidence-needed");
+});
+
+test("a saved review belongs to the selected snapshot and even failed attempts freeze the task", async () => {
+  const { scoreAndRecordBenchmarkSample } = await import("@/features/benchmark/score-and-record-sample");
+  const { math500Prompt } = await import("@/features/benchmark/math500-item-binding");
+  const row = rows[0], baseline = makeLog("base", "2026-08-10", 160);
+  const failed = await scoreAndRecordBenchmarkSample({ ...makeSample(0, 1), ok: false, math500Binding: undefined }, {
+    workloadId: "math-500-qualified", workloadLabel: "MATH-500", sampleRun: 1, itemId: row.unique_id,
+    prompt: math500Prompt(row.problem), evaluator: { kind: "math-equivalence", evaluatorId: "huggingface-math-verify",
+      evaluatorVersion: "0.9.0", configId: "math-500-v1", gold: row.answer }, contextWindow: 4096, maxTokens: 256,
+  });
+  assert.deepEqual(failed.math500Binding, baseline.results[0].samples[0].math500Binding);
+  const input = { dataset, logs: [baseline], review: true };
+  const original = buildBenchmarkDecisionIntelligence({ ...input, rows });
+  const changed = buildBenchmarkDecisionIntelligence({ ...input, rows: [{ ...row, problem: "changed" }, ...rows.slice(1)] });
+  assert.notEqual(original.itemReview?.digest, changed.itemReview?.digest);
+  assert.deepEqual(changed.itemReview?.items[0].issues, ["question"]);
+});
+
+test("power counts scored answers while the audit retains every recorded attempt", () => {
+  const log = makeLog("base", "2026-08-10", 1);
+  const samples = log.results[0].samples;
+  for (const sample of samples.slice(1)) {
+    sample.ok = false;
+    sample.evaluation = undefined;
+    sample.passed = null;
+    sample.score = null;
+    sample.outputText = undefined;
+  }
+  const assess = () => buildBenchmarkDecisionIntelligence({ logs: [log], rows, dataset, review: true });
+  const one = assess();
+  assert.equal(one.localStatus, "hold");
+  assert.equal(one.baseline?.accuracy, 100);
+  assert.equal(one.audit?.accountedSamples, 500);
+  assert.equal(one.reviewRuns?.[0].scored, 1);
+  assert.deepEqual(one.power?.targets.map(t => t.availableSamples), [1, 1, 1]);
+  assert.ok(one.power?.targets.every(t => !t.sufficientlyPowered));
+
+  samples.length = 7;
+  const partial = assess();
+  assert.equal(partial.audit?.accountedSamples, 7);
+  assert.equal(partial.reviewRuns?.[0].samples, 7);
+  assert.equal(partial.reviewRuns?.[0].scored, 1);
+  assert.deepEqual(partial.power, one.power);
+
+  samples.shift();
+  const zero = assess();
+  assert.equal(zero.reviewRuns?.[0].samples, 6);
+  assert.equal(zero.reviewRuns?.[0].scored, 0);
+  assert.equal(zero.localStatus, "hold");
+  assert.equal(zero.baseline, null);
+  assert.equal(zero.power, null);
 });

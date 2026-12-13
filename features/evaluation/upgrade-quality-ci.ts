@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { dispatchManifest } from "@/features/benchmark/upgrade-planner";
-import { buildUpgradeReport, type UpgradeScenarioReport } from "@/features/benchmark/upgrade-report";
+import { upgradeAccounting, type ScenarioAccounting } from "@/features/benchmark/upgrade-accounting";
+import { buildUpgradePairs, buildUpgradeReport, type UpgradeScenarioReport } from "@/features/benchmark/upgrade-report";
 import { reportInput } from "@/features/benchmark/upgrade-session";
 import { hasUpgrade, readUpgrade, upgradeId } from "@/features/benchmark/upgrade-store";
 
@@ -9,6 +10,7 @@ type GateStatus = "pass" | "hold";
 export type UpgradeQualityReceipt = {
   upgradeId: string;
   manifestVerified: boolean;
+  accounting: ScenarioAccounting[];
   status: GateStatus;
   scenarios: Array<
     Pick<UpgradeScenarioReport, "scenario" | "verdict" | "sources" | "pairs" | "scoredPairs" |
@@ -47,7 +49,9 @@ export function verifyUpgradeQuality(value: unknown): UpgradeQualityReceipt {
       .digest("hex");
     if (digest !== plan.manifestDigest) throw new UpgradeVerificationError(409, "冻结清单已变化，请核对原始记录。");
   }
-  const report = buildUpgradeReport(reportInput(session, evaluation), policy, votes);
+  const input = reportInput(session, evaluation);
+  const report = buildUpgradeReport(input, policy, votes);
+  const accounting = upgradeAccounting(buildUpgradePairs(input), report);
   const scenarios: UpgradeQualityReceipt["scenarios"] = report.scenarios.map(row => {
     const { scenario, verdict, sources, pairs, scoredPairs, score, interval, decidingIds,
       scope, plannedCalls, successfulCalls, strictPasses } = row;
@@ -63,5 +67,5 @@ export function verifyUpgradeQuality(value: unknown): UpgradeQualityReceipt {
   // A pack recommendation is descriptive, even if all of its examples pass.
   // This read-only check must not create a legacy multi-seed approval record.
   const pass = scenarios.length > 0 && scenarios.every(row => row.status === "pass");
-  return { upgradeId: id, manifestVerified, status: pass ? "pass" : "hold", scenarios };
+  return { upgradeId: id, manifestVerified, accounting, status: pass ? "pass" : "hold", scenarios };
 }

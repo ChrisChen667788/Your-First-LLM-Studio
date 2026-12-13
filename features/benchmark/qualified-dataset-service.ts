@@ -1,3 +1,4 @@
+import { math500Prompt } from "./math500-item-binding";
 import type { AgentBenchmarkDataset } from "@/lib/agent/types";
 import {
   MATH500_QUALIFIED_DATASET_ID,
@@ -26,7 +27,7 @@ export function getQualifiedBenchmarkDataset(
     sampleCount: rows.length,
     items: rows.map((row) => ({
       id: row.unique_id,
-      prompt: `${row.problem}\n\nSolve concisely. End with exactly one final line in the form \\boxed{...}.`,
+      prompt: math500Prompt(row.problem),
       evaluator: {
         kind: "math-equivalence",
         gold: row.answer,

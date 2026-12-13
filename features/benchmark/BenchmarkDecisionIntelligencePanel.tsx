@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Math500ItemReview } from "./Math500ItemReview";
 import type { BenchmarkDecisionIntelligence } from "@/features/benchmark/decision-intelligence-contracts";
 
 function statusTone(status: string) {
@@ -21,52 +22,67 @@ export function BenchmarkDecisionIntelligencePanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
+  const active = useRef<AbortController | null>(null);
   const load = useCallback(async (baseline = "", candidate = "") => {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
     setPending(true);
     setError("");
     try {
-      const query = new URLSearchParams();
+      const query = new URLSearchParams({ view: "review" });
       if (baseline) query.set("baselineRunId", baseline);
       if (candidate) query.set("candidateRunId", candidate);
       const response = await fetch(
         `/api/benchmarks/decision-intelligence${query.size ? `?${query}` : ""}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal: controller.signal },
       );
       const body = (await response.json()) as BenchmarkDecisionIntelligence & {
         error?: string;
       };
       if (!response.ok) throw new Error(body.error || "Decision analysis failed.");
+      if (controller.signal.aborted) return;
       setModel(body);
-      if (!baseline && body.baseline?.runId) setBaselineRunId(body.baseline.runId);
+      setBaselineRunId(body.itemReview?.baseline.runId || body.baseline?.runId || "");
+      setCandidateRunId(body.itemReview?.candidate?.runId || "");
     } catch (caught) {
+      if (controller.signal.aborted) return;
       setError(caught instanceof Error ? caught.message : "Decision analysis failed.");
     } finally {
-      setPending(false);
+      if (!controller.signal.aborted) setPending(false);
     }
   }, []);
 
   useEffect(() => {
     void load("", "");
+    return () => active.current?.abort();
   }, [load]);
 
-  const audit = model?.audit;
-  const comparison = model?.comparison;
+  const current = !pending && !error ? model : null;
+  const runs = model?.reviewRuns ?? model?.eligibleRuns ?? [];
+  const selected = current && runs.find(run => run.runId === baselineRunId);
+  const selectedCandidate = current && runs.find(run => run.runId === candidateRunId);
+  const counts = (run: (typeof runs)[number]) => isEnglish
+    ? `Recorded ${run.samples}/500 · Scored ${run.scored}`
+    : `已记录 ${run.samples}/500 · 已判分 ${run.scored}`;
+  const audit = current?.audit;
+  const comparison = current?.comparison;
   const risks = audit?.cohortRisks.filter((entry) => entry.risk !== "stable") || [];
 
   return (
-    <section className="min-w-0 border border-fuchsia-300/20 bg-slate-950/75 p-4 backdrop-blur">
+    <section id="math500-item-review" className="scroll-mt-20 min-w-0 border border-fuchsia-300/20 bg-slate-950/75 p-4 backdrop-blur">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase text-fuchsia-300">
-            V1.6.6 BENCHMARK DECISION INTELLIGENCE
+            MATH-500 · {isEnglish ? "SAVED RUNS" : "历史运行"}
           </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {isEnglish ? "Audit queue, power, and paired promotion gate" : "错误审计、统计功效与配对晋级门槛"}
+            {isEnglish ? "MATH-500 item comparison" : "MATH-500 逐题对照"}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
             {isEnglish
-              ? "Turns the completed MATH-500 run into item-level error classes, confidence-aware cohort risks, a bounded review queue, and a fail-closed candidate comparison."
-              : "把完整 MATH-500 run 转成逐题错误分类、置信区间 cohort 风险、有限复核队列，并对候选 run 执行 fail-closed 配对比较。"}
+              ? "Compare two saved runs by item ID. Review answers without calling a model."
+              : "按题号核对两次运行的题面、参考答案和评分规则。点开题号可读原答，无需调用模型。"}
           </p>
         </div>
         <button
@@ -75,7 +91,7 @@ export function BenchmarkDecisionIntelligencePanel({
           disabled={pending}
           className="shrink-0 border border-fuchsia-300/25 bg-fuchsia-400/10 px-4 py-2 text-sm font-semibold text-fuchsia-50 hover:bg-fuchsia-400/20 disabled:opacity-60"
         >
-          {pending ? (isEnglish ? "Analyzing..." : "分析中...") : isEnglish ? "Refresh audit" : "刷新审计"}
+          {pending ? (isEnglish ? "Analyzing..." : "分析中...") : isEnglish ? "Refresh" : "刷新对照"}
         </button>
       </div>
 
@@ -85,9 +101,13 @@ export function BenchmarkDecisionIntelligencePanel({
         </p>
       ) : null}
 
+      {!runs.length && !pending && !error && <p className="mt-3 text-sm text-slate-300">
+        {isEnglish ? "Complete a MATH-500 run above to review your answers." : "尚无可复核的 MATH-500 答卷。请先在上方执行一次正式评测。"}
+      </p>}
+      {!!runs.length && <>
       <div className="mt-4 grid min-w-0 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
         <label className="min-w-0 border border-white/10 bg-black/25 p-3 text-xs text-slate-400">
-          <span className="block uppercase text-slate-500">Baseline run</span>
+          <span className="block uppercase text-slate-500">{isEnglish ? "Baseline run" : "基准运行"}</span>
           <select
             value={baselineRunId}
             onChange={(event) => {
@@ -98,15 +118,16 @@ export function BenchmarkDecisionIntelligencePanel({
             }}
             className="mt-2 w-full min-w-0 bg-slate-950 px-2 py-2 text-sm text-white"
           >
-            {model?.eligibleRuns.map((run) => (
+            {runs.map((run) => (
               <option key={run.runId} value={run.runId}>
                 {run.resolvedModel} · {run.runId}
               </option>
             ))}
           </select>
+          {selected && <span className="mt-2 block break-words leading-5">{counts(selected)}{!selected.scored && (isEnglish ? " · Accuracy —" : " · 正确率 —")}</span>}
         </label>
         <label className="min-w-0 border border-white/10 bg-black/25 p-3 text-xs text-slate-400">
-          <span className="block uppercase text-slate-500">Candidate run</span>
+          <span className="block uppercase text-slate-500">{isEnglish ? "Candidate run" : "候选运行"}</span>
           <select
             value={candidateRunId}
             onChange={(event) => {
@@ -116,8 +137,8 @@ export function BenchmarkDecisionIntelligencePanel({
             }}
             className="mt-2 w-full min-w-0 bg-slate-950 px-2 py-2 text-sm text-white"
           >
-            <option value="">{isEnglish ? "Evidence needed" : "需要第二次完整 run"}</option>
-            {model?.eligibleRuns
+            <option value="">{isEnglish ? "Review baseline only" : "仅复核基准"}</option>
+            {runs
               .filter((run) => run.runId !== baselineRunId)
               .map((run) => (
                 <option key={run.runId} value={run.runId}>
@@ -125,19 +146,33 @@ export function BenchmarkDecisionIntelligencePanel({
                 </option>
               ))}
           </select>
+          {selectedCandidate && <span className="mt-2 block break-words leading-5">{counts(selectedCandidate)}</span>}
         </label>
         <div className="min-w-48 border border-white/10 bg-black/25 p-3">
-          <p className="text-[10px] uppercase text-slate-500">Candidate promotion</p>
+          <p className="text-[10px] uppercase text-slate-500">{isEnglish ? "Paired statistics" : "配对统计"}</p>
           <p className={`mt-2 text-sm font-semibold uppercase ${statusTone(comparison?.promotionDecision || "evidence-needed")}`}>
-            {comparison?.promotionDecision || "evidence-needed"}
+            {pending ? "…" : isEnglish ? comparison?.promotionDecision || "evidence-needed" :
+              comparison?.promotionDecision === "pass" ? "通过本机配对检查" : comparison?.promotionDecision === "hold" ? "暂缓" : "证据不足"}
           </p>
-          <p className="mt-1 text-xs text-slate-500">margin -2pp · p95 +20%</p>
+          <p className="mt-1 text-xs text-slate-500">{isEnglish ? "Margin −2 pp · p95 +20%" : "质量容差 2 个百分点 · P95 增幅 ≤ 20%"}</p>
         </div>
       </div>
 
+      {runs.length === 1 && <p className="mt-3 text-sm text-slate-300">{isEnglish ? "A second run is needed to compare." : "仅有一次运行。再完成一次后可对照改对和退步的题目。"}</p>}
+      {comparison?.candidateRunId && <p className="mt-3 text-sm leading-6 text-slate-300">
+        {isEnglish ? "Matched" : "可比题目"} {comparison.sharedSamples}/500
+        {" · "}{isEnglish ? "Accuracy change" : "配对正确率变化"} {comparison.deltaPct === null ? "—" : comparison.deltaPct + " pp"}
+        {" · "}{isEnglish ? "95% interval" : "95% 区间"} {comparison.deltaConfidence95 ?
+          "[" + comparison.deltaConfidence95.low + ", " + comparison.deltaConfidence95.high + "] pp" : "—"}
+        {" · "}{isEnglish ? "P95 latency change" : "P95 耗时变化"} {comparison.latencyP95RegressionPct === null ? "—" : comparison.latencyP95RegressionPct + "%"}
+      </p>}
+      {current?.itemReview && <Math500ItemReview key={current.itemReview.digest} review={current.itemReview} en={isEnglish} />}
+      </>}
+      {current?.audit && <>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ["BASELINE", model?.baseline ? `${model.baseline.accuracy}% · ${model.baseline.samples}/500` : "--"],
+          [isEnglish ? "Baseline accuracy · scored only" : "基准正确率 · 仅计已判分题",
+            current.baseline && selected?.scored ? `${current.baseline.accuracy}% · n = ${selected.scored}` : "—"],
           ["EXTRACTION", audit ? `${audit.extractionCoveragePct}%` : "--"],
           ["REVIEW QUEUE", audit ? `${audit.reviewQueue.length}/24` : "--"],
           ["DETECTABLE EFFECT", model?.power ? `${model.power.detectableEffectAtAvailableSamplesPct} pp` : "--"],
@@ -155,7 +190,9 @@ export function BenchmarkDecisionIntelligencePanel({
             <h3 className="text-sm font-semibold text-white">
               {isEnglish ? "Error taxonomy" : "错误分类"}
             </h3>
-            <span className="text-[10px] uppercase text-slate-500">500 accounted</span>
+            <span className="text-[10px] uppercase text-slate-500">
+              {audit?.accountedSamples} {isEnglish ? "recorded" : "条记录"}
+            </span>
           </div>
           <div className="mt-3 space-y-2">
             {audit?.errorTaxonomy.map((entry) => (
@@ -244,6 +281,7 @@ export function BenchmarkDecisionIntelligencePanel({
         <span className="min-w-0 break-all">DIGEST {model?.decisionDigest || "--"}</span>
         <span className="text-amber-200">PRODUCTION HOLD</span>
       </div>
+      </>}
     </section>
   );
 }

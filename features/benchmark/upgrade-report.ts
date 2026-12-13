@@ -1,3 +1,5 @@
+import { ruleGrade } from "./upgrade-accounting";
+import { loraAttributionGap } from "./lora-quality";
 import { citationDiagnosis } from "./long-context";
 import { isBenchmarkOutOfMemory } from "./upgrade-performance";
 import { compareSources, qualityGates, summarizeSources } from "./upgrade-decision";
@@ -30,9 +32,10 @@ export type UpgradeReportInput = {
   cases: UpgradeReportCase[];
   runs: number;
   changeKind?: "model" | "quantization" | "lora";
-  /** Observed adapter identifiers (including measured absence); omitted when the runtime cannot attest them. */
+  loraTemplates?: { baseline: string | null; candidate: string | null };
   mode?: "quick" | "stratified";
   requiredStrata?: { scenario: string; stratum: string }[];
+  /** Observed adapter identifiers (including measured absence); omitted when the runtime cannot attest them. */
   actualAdapters?: { baseline: string | null; candidate: string | null };
 };
 export type UpgradeDecisionSettings = {
@@ -763,9 +766,7 @@ function evaluateScenario(
   const regressionFailed = countVerifiedRegression(false);
   const strict = pairs.filter((p) => !p.preference);
   function countStrict(side: Side) {
-    return strict.filter(
-      (p) => (side === "baseline" ? p.baselineVerified : p.candidateVerified) && scored(p[side]) === true,
-    ).length;
+    return strict.filter(pair => ruleGrade(pair, side) === "pass").length;
   }
   return {
     scenario,
@@ -865,7 +866,7 @@ export function buildUpgradeReport(
             (g) => !/@(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(g.modelIdentity?.repository ?? ""),
           )
           ? "基座仓库没有固定到同一修订，仅显示配置实测，暂不可归因于量化"
-          : null,
+          : loraAttributionGap(input, rows, scenarioPolicy(policy, scene)),
       ),
     ),
   };

@@ -7,6 +7,8 @@ import { after, before, test } from "node:test";
 
 import { upgradeReportFixture } from "./fixtures/upgrade-report";
 import type { UpgradeSession } from "@/features/benchmark/upgrade-session";
+import { upgradeAccounting, requestAccounting, callState } from "@/features/benchmark/upgrade-accounting";
+import { estimateUpgradePerformance } from "@/features/benchmark/upgrade-performance";
 import type { UpgradeQualityReceipt } from "@/features/evaluation/upgrade-quality-ci";
 
 const dir = mkdtempSync(path.join(tmpdir(), "verify-upgrade-"));
@@ -47,12 +49,15 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 const save = (session: UpgradeSession) =>
   writeFileSync(path.join(dir, "benchmark-upgrades-v1.json"), JSON.stringify([session]));
 
-function fixture(count = 10, rounds = 3, scope: "pack" | "confirmation" = "confirmation", chat = false) {
-  const { log, cases, baselineId, candidateId } = upgradeReportFixture(count, chat, rounds);
+function fixture(count = 10, rounds = 3, scope: "pack" | "confirmation" = "confirmation", chat = false,
+  prepare?: (input: ReturnType<typeof upgradeReportFixture>) => void) {
+  const input = upgradeReportFixture(count, chat, rounds);
+  const { log, cases, baselineId, candidateId } = input;
   const id = randomUUID();
   log.runId = "upgrade-" + id + "-evaluation";
   log.id = "log-" + randomUUID();
   for (const item of log.results[0].samples) item.passed = false;
+  prepare?.(input);
   const selected = cases.map((item, index) => ({
     ...log.personalCaseSnapshot![index], ...item, critical: false, partition: "holdout" as const,
   }));
@@ -200,4 +205,75 @@ test("legacy provided-evidence digests remain stable with reordered manifest key
   assert.equal(response.status, 200);
   assert.equal((await response.json()).receipt.scope, "provided-evidence");
   assert.equal((await post({ ...body, action: "verify-upgrade", upgradeId: randomUUID() })).status, 400);
+});
+
+test("120ms success and 9s timeout keep identical counts in report, summary and quality CI", async () => {
+  const { exportUpgradePackage, inspectPackage } = await import("@/features/benchmark/upgrade-portable");
+  const { body, session, log } = fixture(2, 1, "pack", false, x => {
+    const [ok, timeout] = x.log.results[1].samples;
+    ok.latencyMs = 120;
+    Object.assign(timeout, { ok: false, warning: "timed out /private/machine", latencyMs: 9000 });
+  });
+  const input = sessions.reportInput(session, log);
+  const page = report.buildUpgradeReport(input, session.policy, []);
+  const totals = upgradeAccounting(report.buildUpgradePairs(input), page);
+  const a = totals[0].candidate;
+  assert.equal(a.attempted, 2);
+  assert.equal(a.completed, 1);
+  assert.equal(a.failed, 1);
+  assert.equal(a.timeouts, 1);
+  assert.equal(a.successfulRequestMs, 120);
+  assert.equal(a.failedRequestMs, 9000);
+  assert.equal(a.attemptedRequestMs, 9120);
+  assert.deepEqual([a.strictPassed, a.scored, a.rulePlanned], [1, 1, 2]);
+  assert.equal(page.scenarios[0].strictPasses?.candidate, a.strictPassed);
+  const performance = estimateUpgradePerformance(log.results[1], 2);
+  assert.equal(performance.attemptedRequestMs, a.attemptedRequestMs);
+  const detail = { session, pilot: null, evaluation: log, progress: null };
+  const summary = inspectPackage(exportUpgradePackage(detail, "summary"));
+  if (summary.kind !== "summary") assert.fail();
+  assert.deepEqual(summary.data.scenarios.map(row => row.accounting), totals);
+  const exported = inspectPackage(exportUpgradePackage(detail, "receipt"));
+  if (exported.kind !== "receipt") assert.fail();
+  const failure = exported.data.rows.find(row => row.execution === "timeout")!;
+  assert.deepEqual([failure.side, failure.elapsedMs, failure.grade], ["candidate", 9000, "unverified"]);
+  const response = await post(body);
+  assert.equal(response.status, 422);
+  const { receipt } = await response.json();
+  assert.deepEqual(receipt.accounting, totals);
+  assert.doesNotMatch(JSON.stringify([receipt, summary, exported]), /题目|回答|private-pack-name|sourceGroupId|outputText|prompt|private\/machine/);
+});
+
+test("per-side dispatch, missing rows, restored answers and votes keep separate denominators", () => {
+  const input = upgradeReportFixture(5);
+  const [current, challenger] = input.log.results;
+  Object.assign(challenger.samples[0], { resumedFromCheckpoint: true, latencyMs: 7000 });
+  Object.assign(challenger.samples[1], { ok: false, skipped: true, latencyMs: 0 });
+  Object.assign(challenger.samples[2], { ok: false, latencyMs: 0 });
+  Object.assign(challenger.samples[3], { ok: false, dispatched: false, latencyMs: 0 });
+  current.samples.shift();
+  const counts = upgradeAccounting(report.buildUpgradePairs(input), report.buildUpgradeReport(input, report.defaultUpgradePolicy(), []))[0];
+  const a = counts.candidate;
+  assert.deepEqual([a.planned, a.completed, a.reused, a.unknown, a.skipped], [5, 1, 1, 1, 2]);
+  assert.deepEqual([a.strictPassed, a.rulePlanned, a.attempted, a.successfulRequestMs], [2, 5, 1, 500]);
+  assert.equal(a.attemptedRequestMs, null);
+  assert.equal(counts.baseline.missing, 1);
+  assert.equal(counts.baseline.attemptedRequestMs, null);
+  const subjective = upgradeReportFixture(1, true);
+  const pairs = report.buildUpgradePairs(subjective);
+  const voted = report.buildUpgradeReport(subjective, report.defaultUpgradePolicy(), [{ pairId: pairs[0].id, choice: "candidate", reason: "" }]);
+  const voteCounts = upgradeAccounting(pairs, voted)[0].candidate;
+  assert.deepEqual([voteCounts.scored, voteCounts.rulePlanned, voteCounts.strictPassed], [0, 0, 0]);
+});
+
+test("dispatch evidence distinguishes a real zero-duration failure from a missing clock or a prewarm placeholder", () => {
+  const base = upgradeReportFixture(1).log.results[0].samples[0];
+  const explicit = { ...base, ok: false, dispatched: true, latencyMs: 0, warning: "OOM" };
+  assert.equal(callState(explicit), "oom");
+  assert.equal(callState({ ...explicit, dispatched: false }), "skipped");
+  assert.equal(callState({ ...explicit, dispatched: undefined }), "unknown");
+  const counts = requestAccounting([explicit, { ...explicit, latencyMs: Number.NaN, warning: "cancelled" }]);
+  assert.deepEqual([counts.attempted, counts.failed, counts.oom, counts.cancelled], [2, 2, 1, 1]);
+  assert.equal(counts.failedRequestMs, null);
+  assert.equal(counts.attemptedRequestMs, null);
 });
