@@ -1,5 +1,6 @@
 "use client";
 
+import { VerifyUpgrade } from "./VerifyUpgrade";
 import { UpgradeRegressionControl } from "./UpgradeRegressionControl";
 import { useMemo, useState } from "react";
 import {
@@ -342,6 +343,13 @@ export function UpgradeReportPanel({
           <p role="status" className="my-2 text-sm text-amber-200">
             事后调参 · 仅供探索。冻结时的判定条件和原答仍然保留。
           </p>
+        )}
+        {sessionId && report.data && !adjusted && (
+          <VerifyUpgrade
+            key={JSON.stringify([sessionId, input.log.runId, votes, policy])}
+            sessionId={sessionId}
+            report={report.data}
+          />
         )}
         {report.error && <p role="alert">修正条件后将重新计算 · {report.error}</p>}
         {report.data?.scenarios.map((s) => (
