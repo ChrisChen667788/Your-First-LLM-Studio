@@ -146,6 +146,28 @@ export function scanText(path, text, opts = {}) {
   return out;
 }
 
+// A JSON list can contain both a sample key and an actual credential. Never
+// classify the entire array from a placeholder word in just one field.
+const DATASET_KEYS = 'FIRST_LLM_RETRIEVAL_DATASET_KEYS';
+function datasetKeys(value) {
+  try {
+    const entries = JSON.parse(value);
+    if (!Array.isArray(entries)) return null;
+    // Reject duplicate fields instead of trusting JSON.parse's last value.
+    // Only the documented fields are accepted in a template.
+    if (JSON.stringify(entries) !== value.replace(/\s/g, '')) return null;
+    if (!entries.every(row => row && typeof row.key === 'string' &&
+        /^[a-zA-Z0-9_.-]{1,64}$/.test(row.datasetId ?? '') && typeof row.datasetId === 'string' &&
+        Array.isArray(row.permissions) && row.permissions.every(x => ['read', 'index', 'operator'].includes(x)) &&
+        Object.keys(row).length === 3)) return null;
+    return entries.map(row => row.key);
+  } catch { return null; }
+}
+
+function datasetPlaceholder(key) {
+  return key === 'replace-with-a-long-random-key' || /^(?:your[-_]key[-_]here|<[^<>]+>|x{8,})$/i.test(key);
+}
+
 /** 从 .env 文本里取出「看起来是密钥」的真实值。`exampleText` 给了的话,和示例文件里同名同值的不算(那是占位) */
 export function parseEnvSecrets(text, exampleText = '') {
   const example = new Map();
@@ -163,6 +185,13 @@ export function parseEnvSecrets(text, exampleText = '') {
     const value = m[2].replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
     if (!SECRET_NAME.test(name) || NOT_A_SECRET_NAME.test(name)) continue;
     if (value.length < 12 || /^https?:\/\//i.test(value)) continue;
+    if (name === DATASET_KEYS && value.startsWith('[')) {
+      const keys = datasetKeys(value);
+      if (keys) {
+        for (const key of keys) if (key.length >= 12 && !datasetPlaceholder(key)) out.push({ name, value: key });
+        continue;
+      }
+    }
     if (isPlaceholder(value) || example.get(name) === value) continue;
     out.push({ name, value });
   }
@@ -187,7 +216,9 @@ export function envExampleProblems(path, text) {
     const m = /^\s*#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(\S.*)$/.exec(raw);
     if (!m || !SECRET_NAME.test(m[1]) || NOT_A_SECRET_NAME.test(m[1])) return;
     const value = m[2].replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
-    if (/^https?:\/\//i.test(value) || isPlaceholder(value) || value.length < 12) return;
+    if (m[1] === DATASET_KEYS && value.startsWith('[')) {
+      if (datasetKeys(value)?.every(datasetPlaceholder)) return;
+    } else if (/^https?:\/\//i.test(value) || isPlaceholder(value) || value.length < 12) return;
     out.push({ rule: 'env-example-not-placeholder', path, line: i + 1, name: m[1], shown: mask(value) });
   });
   return out;

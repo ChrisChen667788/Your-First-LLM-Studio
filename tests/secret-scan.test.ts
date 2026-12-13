@@ -202,6 +202,20 @@ describe('本机 .env 的真实值', () => {
     assert.deepEqual({ rule: r[0].rule, path: r[0].path, line: r[0].line, name: r[0].name }, { rule: 'real-secret', path: 'notes.md', line: 2, name: 'X_API_KEY' });
   });
 
+  it('数据集授权列表逐项检查，保留注释示例并拦截混入的非占位值', () => {
+    const name = 'FIRST_LLM_RETRIEVAL_DATASET_KEYS';
+    const entry = (key: string) => ({ key, datasetId: 'sample', permissions: ['read', 'index'] });
+    const example = entry('replace-with-a-long-random-key');
+    const line = (rows: unknown[]) => name + '=' + JSON.stringify(rows);
+    assert.deepEqual(envExampleProblems('.env.example', '# ' + line([example])), []);
+    const mixed = line([entry('<your-key>'), entry(BARE)]);
+    assert.equal(envExampleProblems('.env.example', '# ' + mixed).length, 1);
+    assert.deepEqual(parseEnvSecrets(mixed).map(s => s.value), [BARE]);
+    assert.equal(envExampleProblems('.env.example', line([example]).replace('{"key":', '{"key":"' + BARE + '","key":')).length, 1);
+    assert.equal(envExampleProblems('.env.example', line([example]).slice(0, -1)).length, 1);
+    assert.equal(envExampleProblems('.env.example', line([{ ...example, extra: BARE }])).length, 1);
+  });
+
   it('示例文件:密钥类变量只许空着或写占位', () => {
     assert.deepEqual(envExampleProblems('.env.example', 'OPENAI_API_KEY=\nMAKER_TOKEN=please_set_a_random_string_here\nPORT=3100'), []);
     assert.equal((envExampleProblems('.env.example', `# QINGYUN_API_KEY=${BARE}`)).length, 1);
