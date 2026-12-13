@@ -5,11 +5,15 @@ import json
 import math
 import os
 import re
+import select
+import socket
 import subprocess
 import tempfile
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -85,6 +89,18 @@ inference_lock = threading.Lock()
 state_lock = threading.Lock()
 confirmation_lock = threading.Lock()
 mlx_import_lock = threading.Lock()
+
+# MLX streams belong to the creating thread. A lock serializes callers but
+# cannot move a loaded model's pending work between HTTP handler threads.
+# This executor starts lazily and owns warmup, all generation and release.
+mlx_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="local-mlx")
+# Admission stays on HTTP threads. Otherwise a second request can block the
+# worker on inference_lock while the first generator still needs it to advance.
+mlx_request_lock = threading.Lock()
+MLX_ROUTES = frozenset({
+    "/v1/models/prewarm", "/v1/models/release",
+    "/v1/chat/completions", "/v1/chat/completions/stream",
+})
 
 
 class HTTPException(Exception):
@@ -2735,6 +2751,32 @@ def read_json_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
     return parsed
 
 
+@contextmanager
+def admit_mlx_request(connection):
+    """Wait outside the MLX worker and drop disconnected queued clients."""
+    global queued_requests
+    with state_lock:
+        queued_requests += 1
+    acquired = False
+    try:
+        try:
+            acquired = mlx_request_lock.acquire(blocking=False)
+            while not acquired:
+                acquired = mlx_request_lock.acquire(timeout=0.25)
+                # The request body has already been read. Never consume a
+                # pipelined request when checking for a closed connection.
+                if isinstance(connection, socket.socket) and select.select([connection], [], [], 0)[0]:
+                    if not connection.recv(1, socket.MSG_PEEK):
+                        raise BrokenPipeError
+        finally:
+            with state_lock:
+                queued_requests -= 1
+        yield
+    finally:
+        if acquired:
+            mlx_request_lock.release()
+
+
 class GatewayRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "LocalMLXGateway/0.5.0"
@@ -2811,21 +2853,52 @@ class GatewayRequestHandler(BaseHTTPRequestHandler):
             print(f"[http] GET {path} failed error={exc}", flush=True)
             self.send_json(500, {"detail": str(exc)})
 
+    def run_mlx_post(self, path, payload):
+        with admit_mlx_request(self.connection):
+            status, response = mlx_worker.submit(self.dispatch_post, path, payload).result()
+            if status not in ("stream", "sse"):
+                return status, response
+
+            def chunks():
+                # next() and close() both execute lazy MLX code. The handler
+                # owns all socket I/O and requests only one chunk at a time.
+                while True:
+                    chunk = mlx_worker.submit(next, response, None).result()
+                    if chunk is None:
+                        return
+                    yield chunk
+
+            try:
+                # These stream responses close the connection. Limit individual
+                # writes to a stalled local client, never the model's compute.
+                if self.connection.gettimeout() is None:
+                    self.connection.settimeout(30)
+                if status == "stream":
+                    self.send_ndjson_stream(chunks())
+                else:
+                    self.send_sse_stream(chunks())
+            except TimeoutError:
+                self.close_connection = True
+                print(f"[http] POST {path} stream timed out", flush=True)
+            finally:
+                mlx_worker.submit(response.close).result()
+            return None
+
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         try:
             payload = read_json_body(self)
-            status_code, response_payload = self.dispatch_post(path, payload)
-            if status_code == "stream":
-                self.send_ndjson_stream(response_payload)
-                return
-            if status_code == "sse":
-                self.send_sse_stream(response_payload)
-                return
-            self.send_json(status_code, response_payload)
+            if path in MLX_ROUTES:
+                result = self.run_mlx_post(path, payload)
+                if result is None:
+                    return
+            else:
+                result = self.dispatch_post(path, payload)
+            self.send_json(*result)
         except HTTPException as exc:
             self.send_json(exc.status_code, {"detail": exc.detail})
-        except BrokenPipeError:
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
             print(f"[http] POST {path} client disconnected", flush=True)
         except Exception as exc:  # pragma: no cover - server edge
             print(f"[http] POST {path} failed error={exc}", flush=True)
@@ -2846,3 +2919,4 @@ if __name__ == "__main__":
         pass
     finally:
         server.server_close()
+        mlx_worker.shutdown(wait=True, cancel_futures=True)
