@@ -1,0 +1,59 @@
+name: 跨设备自测与改进建议 / Device check
+description: 在自己的 Mac、Windows 或 Linux 上跑一次，或记录第一步失败。A failed attempt is useful too.
+title: "[Device check] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎不同芯片、系统、运行时和量化配置。参考 [复测步骤](https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/device-feedback.md)。请勿上传私有题包、原答、密钥、地址、目录、设备名、序列号或完整日志。
+        Do not share private prompts, raw responses, credentials, URLs, paths, serial numbers or full logs.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 本次完成到哪一步 / What ran?
+      options:
+        - 安装、启动或运行失败 / Blocked
+        - 仅导入或离线回放 / Offline only
+        - 自己的设备真实生成 / New local inference
+        - 独立按公开步骤复跑 / Independent rerun
+        - 纯协议或模拟测试 / Simulated
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: 执行设备和环境 / Execution environment
+      description: 芯片、内存、OS、Node、推理引擎与版本。远端或容器请分别写明客户端和执行机，未知可填 unknown。
+      placeholder: Apple M1 Max 32 GiB, macOS, Node 22, Ollama
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: 版本与复现条件 / Revision and recipe
+      description: Commit、模型公开名称与量化、上下文、实际测试档位和配方摘要。模型可用匿名代号。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实测与预期 / Actual and expected
+      description: 写最短复现步骤，已完成请求、正确且按时数、错误与中止原因。欢迎只提交失败步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你建议怎样改，如何判断改好了 / Suggested fix and verification
+  - type: input
+    id: credit
+    attributes:
+      label: 项目贡献者署名 / Optional public credit
+      description: 建议被采纳后，愿意署名请填写公开昵称或主页。留空默认不在贡献者名单另行列名。Issue 本身公开。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 发布前核对 / Privacy
+      options:
+        - label: 已去除隐私信息，允许公开该反馈。I checked the report for private data.
+          required: true

@@ -44,7 +44,19 @@ A smaller model might be the one you keep for quick conversations. For meeting n
 
 Start with five prompts from the past week. Include one your current model got wrong. Keep the runtime, prompt, and output limit fixed when testing one change, and note anything else that differs. You may end up keeping different models for chat and document work. [Benchmark task coverage](../docs/benchmark-dimension-coverage.md)
 
-**Planned for personal benchmarks.** Choose scoring dimensions, weights, and must-pass cases for each scenario, explain a switch / keep / insufficient-evidence recommendation with the examples that drove it, and automatically retest past failures the next time you try a model or adapter.
+### 2026-12-13 · 换模复测与设备自测 / Model and device checks
+
+**在你的机器上，同时交两份收据，能按时答对几份？** 现在可以在「评测」里比较两套配置、核对原答，或导入本机负载摘要。M1 Max 32 GiB 上，Qwen3 0.6B 与 4B 在三道中文金额题上分别严格通过 0/3、3/3。另一组更简单的固定格式短题用 Ollama 跑了 96 次计时请求，结果只适用于这次配方。
+
+[逐版变更与五张实机截图](../docs/development-updates-2026-12-13.md) · [跨设备复测方法](../docs/device-feedback.md) · [提交反馈 / Send feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml)
+
+![本机 96 次短收据请求，按在途数与固定到达率分别统计](../docs/assets/local-check-2026-12-13/device-check.png)
+
+欢迎不同 Mac、Windows、Linux、GPU 和推理引擎的开发者实测。独立脚本仅需 Node 22 和已有的本机服务，其他系统的完整工作台兼容性仍待核实。被采纳的建议和经核实的复现可按本人意愿署名为项目贡献者。欢迎反馈失败案例。
+
+Compare saved answers, retest old failures, or run the standalone Node 22 load check on your own hardware. The figures above come from two separate tasks on one Mac. We welcome reproducible failures and offer opt-in credit for accepted improvements. [Test guide](../docs/device-feedback.md) · [Contributors](../CONTRIBUTORS.md)
+
+**Personal benchmark preview.** Open Benchmarks → Compare an upgrade. Freeze the tasks and decision rules before testing. Keep old failures separate from new material, and use the saved answers to review a decision without repeating inference.
 
 ## Current Release
 
@@ -249,7 +261,7 @@ The 2026-10-06 gallery is a `1920 x 1200` capture of the current standalone UI w
 
 可以从上周真问过的五道题开始，其中放一道旧模型答错过的。想单独看量化的影响，就固定运行时、提示词和输出上限，记下其他有变化的条件。测完以后，聊天和读文档各留一个模型，也是有用的结论。[评测维度与题集](../docs/benchmark-dimension-coverage.md)
 
-**规划中的个人评测**会让你按场景设置评分维度、权重和必须答对的用例，用具体样本解释「建议替换、保留当前配置、证据不足」，并在下次尝鲜模型或适配器时自动复测以前踩过的坑。
+**个人评测源码预览。** 打开「评测 → 比较一次升级」，先固定任务、关键要求与评分规则。下次换候选时，已确认的同项目、同系列错例可单独复测。原答保存在本地，可以离线复判。
 
 First LLM Studio 是面向 Apple Silicon 的本地优先 LLM 工作台，把 MLX 本地运行时、远端 API 对比、Agent 会话、Compare Lab、Fine-tune/LoRA、Benchmark、模型发现、Retrieval、Experiments、replay、trace review、runtime recovery 和模型遥测统一到一个界面里。
 
