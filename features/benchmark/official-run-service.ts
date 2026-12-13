@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { inspectMath500Bindings } from "./math500-run-analysis";
+import { readQualifiedMath500Rows } from "./qualification-service";
+import { MATH500_EVALUATOR_CONFIG_ID, MATH_VERIFY_EVALUATOR_ID, MATH_VERIFY_VERSION } from "./math-evaluator-port";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -50,12 +53,9 @@ function buildEvidence(runId: string): Math500FullRunEvidence | null {
       typeof sample.passed === "boolean",
   );
   const correct = scored.filter((sample) => sample.passed === true);
-  const evaluator = scored[0]?.evaluation;
   const legacyUnverifiedSamples = samples.filter(sample => sample.legacyIdentityUnverified).length;
-  const complete =
-    samples.length === 500 &&
-    new Set(samples.map((sample) => sample.itemId).filter(Boolean)).size === 500 &&
-    scored.length === 500;
+  const rows = readQualifiedMath500Rows();
+  const complete = !!rows && inspectMath500Bindings(samples, rows).complete;
   return {
     runId,
     generatedAt: log.generatedAt,
@@ -72,14 +72,14 @@ function buildEvidence(runId: string): Math500FullRunEvidence | null {
     accuracy: scored.length
       ? Number(((correct.length / scored.length) * 100).toFixed(2))
       : null,
-    evaluatorId: evaluator?.evaluatorId || null,
-    evaluatorVersion: evaluator?.evaluatorVersion || null,
-    evaluatorConfigId: evaluator?.configId || null,
+    evaluatorId: complete ? MATH_VERIFY_EVALUATOR_ID : null,
+    evaluatorVersion: complete ? MATH_VERIFY_VERSION : null,
+    evaluatorConfigId: complete ? MATH500_EVALUATOR_CONFIG_ID : null,
     complete,
     evidenceStatus: complete && !legacyUnverifiedSamples ? "pass" : "hold",
     disclosure: legacyUnverifiedSamples ? `${legacyUnverifiedSamples} saved samples have unverified historical model identity. Aggregate accuracy contains historical outputs and is unsuitable for comparing model variants.` : complete
       ? "All 500 qualified MATH-500 items completed and were scored by the pinned Math-Verify evaluator. This is local model evidence, not a hosted leaderboard submission."
-      : "A partial or unscored run cannot be presented as full MATH-500 evidence.",
+      : "Full MATH-500 evidence requires 500 qualified item IDs and the pinned evaluator on every result.",
   };
 }
 

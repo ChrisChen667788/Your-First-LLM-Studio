@@ -85,6 +85,7 @@ export type Math500RunAnalysis = {
     configId: string | null;
     sourceRevision: string;
     fingerprint: string;
+    invalidItemIds?: string[];
   };
   runDigest: string;
   disclosure: string;

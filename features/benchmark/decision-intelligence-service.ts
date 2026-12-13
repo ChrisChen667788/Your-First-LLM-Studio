@@ -10,6 +10,7 @@ import {
 } from "@/features/benchmark/decision-intelligence-contracts";
 import {
   buildMath500RunAnalysis,
+  inspectMath500Bindings,
   buildWilsonInterval,
 } from "@/features/benchmark/math500-run-analysis";
 import {
@@ -171,15 +172,14 @@ function buildReviewQueue(samples: AgentBenchmarkSample[], rows: Map<string, Mat
     .slice(0, 24);
 }
 
-function latestCompleteRuns(logs: StoredBenchmarkLog[]) {
+function latestFullLengthRuns(logs: StoredBenchmarkLog[]) {
   const byRun = new Map<string, StoredBenchmarkLog>();
   for (const log of logs) {
     const result = log.results[0];
     const samples = result?.samples || [];
-    const scored = samples.filter(
-      (sample) => sample.evaluation?.status === "scored" && typeof sample.passed === "boolean",
-    ).length;
-    if (log.datasetId !== "math-500-qualified" || samples.length !== 500 || scored !== 500) {
+    // A fully attempted candidate with a scorer error must surface as held,
+    // rather than silently falling back to a different candidate.
+    if (log.datasetId !== "math-500-qualified" || samples.length !== 500) {
       continue;
     }
     byRun.set(log.runId || log.id, log);
@@ -226,11 +226,15 @@ function buildComparison(
   const candidateSamples = new Map(
     (candidateLog.results[0]?.samples || []).map((sample) => [sample.itemId, sample]),
   );
+  const incompatible = new Set([
+    ...(baseline.evaluator.invalidItemIds ?? []),
+    ...(candidate.evaluator.invalidItemIds ?? []),
+  ]);
   const differences: number[] = [];
   let candidateWins = 0;
   let baselineWins = 0;
   for (const [itemId, baselineSample] of baselineSamples) {
-    if (!itemId) continue;
+    if (!itemId || incompatible.has(itemId)) continue;
     const candidateSample = candidateSamples.get(itemId);
     if (!candidateSample) continue;
     const baselineValue = baselineSample.passed === true ? 1 : 0;
@@ -246,10 +250,11 @@ function buildComparison(
   const latencyP95RegressionPct = baseline.latencyMs.p95
     ? round(((candidate.latencyMs.p95 - baseline.latencyMs.p95) / baseline.latencyMs.p95) * 100)
     : null;
-  const evaluatorCompatible = baseline.evaluator.fingerprint === candidate.evaluator.fingerprint;
+  const evaluatorCompatible = baseline.localStatus === "pass" && candidate.localStatus === "pass" &&
+    baseline.evaluator.fingerprint === candidate.evaluator.fingerprint;
   const blockers = [
-    differences.length === 500 ? null : `Only ${differences.length}/500 item ids are shared.`,
-    evaluatorCompatible ? null : "Baseline and candidate evaluator fingerprints differ.",
+    differences.length === 500 ? null : `Only ${differences.length}/500 qualified pairs are comparable.`,
+    evaluatorCompatible ? null : `Pinned scorer or item binding failed (${incompatible.size} affected item IDs).`,
     deltaConfidence95 && deltaConfidence95.low >= -2
       ? null
       : "The paired 95% delta interval crosses the -2 percentage-point non-inferiority margin.",
@@ -269,10 +274,11 @@ function buildComparison(
     deltaPct,
     deltaConfidence95,
     discordant: { candidateWins, baselineWins },
-    mcnemarExactPValue: exactMcnemarPValue(candidateWins, baselineWins),
+    mcnemarExactPValue: differences.length ? exactMcnemarPValue(candidateWins, baselineWins) : null,
     latencyP95RegressionPct,
     nonInferiorityMarginPct: 2,
     evaluatorCompatible,
+    incompatibleItemIds: [...incompatible].sort(),
     promotionDecision: passed ? "pass" : "hold",
     blockers,
   };
@@ -285,7 +291,7 @@ export function buildBenchmarkDecisionIntelligence(input: {
   baselineRunId?: string;
   candidateRunId?: string;
 }): BenchmarkDecisionIntelligence {
-  const completeRuns = latestCompleteRuns(input.logs);
+  const completeRuns = latestFullLengthRuns(input.logs);
   const requestedCandidate = input.candidateRunId
     ? completeRuns.find((entry) => (entry.runId || entry.id) === input.candidateRunId) || null
     : null;
@@ -310,12 +316,13 @@ export function buildBenchmarkDecisionIntelligence(input: {
           .reverse()
           .find((entry) => (entry.runId || entry.id) !== (selectedCandidate.runId || selectedCandidate.id)) || null
       : completeRuns.at(-1) || null;
-  if (!selectedBaseline) {
+  const analysis = selectedBaseline && buildMath500RunAnalysis(selectedBaseline, input.rows, input.dataset);
+  if (!selectedBaseline || !analysis || analysis.accuracy === null || !analysis.confidence) {
     return {
       ok: true,
       schemaVersion: BENCHMARK_DECISION_INTELLIGENCE_SCHEMA_VERSION,
       generatedAt: new Date().toISOString(),
-      localStatus: "evidence-needed",
+      localStatus: selectedBaseline ? "hold" : "evidence-needed",
       productionStatus: "hold",
       baseline: null,
       audit: null,
@@ -327,10 +334,6 @@ export function buildBenchmarkDecisionIntelligence(input: {
       disclosure:
         "Decision intelligence requires a complete pinned run and never substitutes fixtures for model evidence.",
     };
-  }
-  const analysis = buildMath500RunAnalysis(selectedBaseline, input.rows, input.dataset);
-  if (!analysis || analysis.accuracy === null || !analysis.confidence) {
-    throw new Error("Complete baseline analysis could not be built.");
   }
   const samples = selectedBaseline.results[0]?.samples || [];
   const rowMap = new Map(input.rows.map((row) => [row.unique_id, row]));
@@ -393,6 +396,8 @@ export function buildBenchmarkDecisionIntelligence(input: {
     schemaVersion: BENCHMARK_DECISION_INTELLIGENCE_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
     localStatus:
+      analysis.localStatus === "pass" &&
+      (!comparison.candidateRunId || comparison.evaluatorCompatible) &&
       audit.accountedSamples === 500 &&
       audit.errorTaxonomy.reduce((sum, entry) => sum + entry.count, 0) === 500
         ? "pass"
@@ -402,7 +407,8 @@ export function buildBenchmarkDecisionIntelligence(input: {
     audit,
     power,
     comparison,
-    eligibleRuns: completeRuns.map((log) => {
+    eligibleRuns: completeRuns.filter(log => input.dataset.rowCount === 500 &&
+      inspectMath500Bindings(log.results[0].samples, input.rows).complete).map((log) => {
       const result = log.results[0];
       const samplesForRun = result?.samples || [];
       return {
@@ -418,6 +424,7 @@ export function buildBenchmarkDecisionIntelligence(input: {
     }),
     decisionDigest,
     blockers: [
+      ...(analysis.localStatus === "hold" ? ["Baseline contains unverified item or scorer bindings."] : []),
       ...comparison.blockers,
       "Independent-host repetition, official multimodal runs, external leaderboard receipts, and organization promotion remain separate gates.",
     ],
