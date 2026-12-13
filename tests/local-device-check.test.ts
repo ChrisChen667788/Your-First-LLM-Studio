@@ -3,13 +3,17 @@ import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { test, type TestContext } from "node:test";
 import { check, options, summarize } from "../scripts/local-device-check.mjs";
-import { parseDeviceReceipt } from "../features/benchmark/DeviceCheckPanel";
+import { comparisonBlockers, parseDeviceReceipt } from "../features/benchmark/DeviceCheckPanel";
 
 type Respond = (res: ServerResponse, amount: number, i: number, path: string) => void;
 const endpointModel = "private-identifier";
-async function serve(t: TestContext, respond: Respond) {
+async function serve(t: TestContext, respond: Respond, inventory?: (path: string) => unknown) {
   let calls = 0;
   const server = createServer(async (req, res) => {
+    if (req.method === "GET") {
+      res.end(JSON.stringify(inventory?.(req.url!) ?? {}));
+      return;
+    }
     let body = "";
     for await (const chunk of req) body += chunk;
     const json = JSON.parse(body);
@@ -191,4 +195,38 @@ test("browser importer accepts the CLI summary and rejects edited recipes and pa
   await assert.rejects(parse({ ...summary, stages: [] }));
   await assert.rejects(parse({ ...summary, stages: [{ ...summary.stages[0], dispatched: 1 }] }));
   await assert.rejects(parse({ ...summary, stages: [{ ...summary.stages[0], p99Ms: 1 }] }));
+});
+
+test("only two different complete local runs with stable matching catalog entries can be contrasted", async t => {
+  let digest = "a".repeat(64);
+  let drift = false;
+  const service = await serve(t, reply, path => {
+    if (path === "/api/version") return { version: "0.31.1" };
+    assert.equal(path, "/api/tags");
+    if (drift) digest = digest === "a".repeat(64) ? "b".repeat(64) : "a".repeat(64);
+    return { models: [{ name: "other-private-model", digest }, {
+      name: endpointModel, digest, details: { quantization_level: "Q4_K_M" },
+    }] };
+  });
+  const parse = (value: unknown) => parseDeviceReceipt(new File([JSON.stringify(value)], "summary.json"));
+  const run = async (...args: string[]) => parse((await check(service.config("--levels", "1", "--requests", "2",
+    "--local-execution", ...args))).summary);
+  const a = await run("--verify-artifact");
+  const b = await run("--verify-artifact");
+  assert.doesNotMatch(JSON.stringify(a), /private-identifier|other-private-model|127\.0\.0\.1/);
+  assert.equal(a.artifact?.status, "catalog-match");
+  assert.deepEqual(comparisonBlockers(a,b), []);
+  assert.match(comparisonBlockers(a,a).join(), /重复/);
+  assert.match(comparisonBlockers(a,await run()).join(), /缺少制品/);
+  assert.match(comparisonBlockers(a,{ ...b, execution: {source:"unknown"} }).join(), /执行设备/);
+  assert.match(comparisonBlockers(a,await run("--verify-artifact", "--deadline-ms", "1350")).join(), /配方不同/);
+  digest = "b".repeat(64);
+  assert.match(comparisonBlockers(a,await run("--verify-artifact")).join(), /摘要或量化不同/);
+  drift = true;
+  assert.match(comparisonBlockers(a,await run("--verify-artifact")).join(), /发生变化/);
+  assert.throws(() => service.config("--api", "openai", "--verify-artifact"));
+  const altered = { ...a.recipe, tasksSha256: "0".repeat(64) };
+  const { createHash } = await import("node:crypto");
+  await assert.rejects(parse({ ...a, recipe: altered, recipeSha256: createHash("sha256").update(JSON.stringify(altered)).digest("hex") }));
+  await assert.rejects(parse({ ...a, artifact: { ...a.artifact, digest: "invalid" } }));
 });

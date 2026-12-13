@@ -23,6 +23,7 @@ node scripts/local-device-check.mjs --api openai --base http://127.0.0.1:1234/v1
   --max-seconds 180  整次测试的时间预算，含预热，最大 1800 秒
   --timing buffered  已知上游切片回放时关闭首字计时。默认 auto 只计观察到的流式内容
   --local-execution  主动声明模型也在这台设备执行。默认执行机未知
+  --verify-artifact  仅 Ollama，运行前后核对本机目录中的模型摘要及引擎版本
   --details FILE     本机复核用逐请求明细
   --out FILE         可供自行审阅分享的汇总。省略则写至标准输出。文件不可已存在
 仅限本机 Ollama (默认 127.0.0.1:11434) 或 OpenAI 兼容端点。请确认后端不会转发到计费服务。
@@ -44,11 +45,13 @@ export function options(args) {
     "deadline-ms", "timeout-ms", "max-seconds", "timing", "out", "details"];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(names.map(name => [name, { type: "string" }])),
-    "local-execution": { type: "boolean" }, help: { type: "boolean", short: "h" },
+    "local-execution": { type: "boolean" }, "verify-artifact": { type: "boolean" },
+    help: { type: "boolean", short: "h" },
   } });
   if (v.help) return null;
   const api = v.api ?? "ollama";
   if (!["ollama", "openai"].includes(api)) throw Error("Use --api ollama or openai.");
+  if (v["verify-artifact"] && api !== "ollama") throw Error("--verify-artifact requires --api ollama.");
   if (!v.model?.trim() || v.model.length > 256) throw Error("Specify a local --model identifier.");
   const base = new URL(v.base ?? (api === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234"));
   if (!["http:", "https:"].includes(base.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)
@@ -83,6 +86,7 @@ export function options(args) {
   };
   return {
     recipe, endpoint: base, model: v.model.trim(), local: Boolean(v["local-execution"]),
+    verifyArtifact: Boolean(v["verify-artifact"]),
     out: v.out, details: v.details,
   };
 }
@@ -93,12 +97,41 @@ function receive(url, body, signal) {
   return new Promise((accept, reject) => {
     // Use a direct numeric loopback connection, with no proxy, cookies, retries or redirect following.
     const req = request(url, {
-      method: "POST", signal, agent: false,
-      headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+      method: body === undefined ? "GET" : "POST", signal, agent: false,
+      headers: body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
     }, accept);
     req.on("error", reject);
     req.end(body);
   });
+}
+
+// Inventory is read only on explicit opt-in. Never save the catalog, paths or raw service replies.
+async function catalogEntry(cfg, signal) {
+  if (!cfg.verifyArtifact || signal.aborted) return null;
+  const read = async path => {
+    const res = await receive(new URL(path, cfg.endpoint), undefined,
+      AbortSignal.any([signal, AbortSignal.timeout(2500)]));
+    if (res.statusCode !== 200) { res.destroy(); return null; }
+    let bytes = 0;
+    const chunks = [];
+    for await (const chunk of res) {
+      if ((bytes += chunk.length) > 1024 * 1024) return null;
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  };
+  try {
+    const catalog = await read("/api/tags");
+    const matches = catalog?.models?.filter(m => m.name === cfg.model);
+    if (matches?.length !== 1) return null;
+    const digest = matches[0].digest?.replace(/^sha256:/, "");
+    const quantization = matches[0].details?.quantization_level;
+    if (typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest) ||
+        typeof quantization !== "string" || !/^[a-zA-Z0-9_.-]{1,32}$/.test(quantization)) return null;
+    const version = (await read("/api/version"))?.version;
+    if (typeof version !== "string" || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version)) return null;
+    return { digest, quantization, version };
+  } catch { return null; }
 }
 
 function visible(raw) {
@@ -306,6 +339,7 @@ export async function check(cfg, stop = new AbortController().signal) {
   const signal = AbortSignal.any([stop, budget]);
   const warmup = newRow(-1);
   const begin = performance.now();
+  const before = await catalogEntry(cfg, signal);
   if (!signal.aborted) {
     warmup.plannedMs = warmup.enqueuedMs = 0;
     await attempt(cfg, warmup, () => round(performance.now() - begin), signal);
@@ -322,11 +356,16 @@ export async function check(cfg, stop = new AbortController().signal) {
       if (summary.incomplete || summary.failed) stopped = "stage-failed";
     }
   }
+  const after = before && !stopped ? await catalogEntry(cfg, signal) : null;
+  const artifact = !before || !after ? { status: "unknown" } :
+    JSON.stringify(before) !== JSON.stringify(after) ? { status: "changed" } :
+    { status: "catalog-match", ...after };
   if (signal.aborted) stopped = budget.aborted ? "budget" : "cancelled";
   return {
     summary: {
       schema: "local-llm-lab.device-check.v1", runId, startedAt, controller, execution,
       recipe, recipeSha256: sha(JSON.stringify(recipe)), modelHash: sha(cfg.model),
+      ...(cfg.verifyArtifact ? { artifact } : {}),
       warmup, stages, stopped, elapsedMs: round(performance.now() - begin),
     },
     details: { runId, stages: details },

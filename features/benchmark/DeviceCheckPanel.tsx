@@ -34,6 +34,8 @@ type Receipt = {
   startedAt: string;
   controller: { chip: string | null; platform: string; arch: string; memoryGiB: number; node: string };
   execution: { source: string };
+  artifact?: { status: "unknown" | "changed" } |
+    { status: "catalog-match"; version: string; digest: string; quantization: string };
   modelHash: string;
   recipeSha256: string;
   warmup: { elapsedMs: number | null; status: string };
@@ -41,6 +43,7 @@ type Receipt = {
     api: "openai" | "ollama"; id: string; levels: number[]; windows: number; requests: number;
     rate: number | null; queue: number; deadlineMs: number; timeoutMs: number;
     timing: "auto" | "buffered"; maxSeconds: number;
+    temperature: number; maxTokens: number; warmups: number; strictRule: string; tasksSha256: string;
   };
   stages: Stage[];
   stopped: string | null;
@@ -52,13 +55,18 @@ const count = (n: unknown): n is number => num(n) && Number.isSafeInteger(n);
 const short = (s: unknown): s is string => typeof s === "string" && /^[\w .()+@-]{1,100}$/.test(s);
 const hash = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
 
+async function jsonSha(value: unknown) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+}
+
 export async function parseDeviceReceipt(file: File) {
   if (file.size > 256 * 1024) throw Error();
   const data: Receipt = JSON.parse(await file.text());
   const { recipe: r, stages, controller: host, stopped } = data;
   if (data.schema !== "local-llm-lab.device-check.v1" || r.id !== "zh-receipt-amount.v1" ||
     !hash(data.recipeSha256) || !hash(data.modelHash) || typeof data.runId !== "string" ||
-    !/^[a-f0-9-]{36}$/.test(data.runId) || typeof data.startedAt !== "string" ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(data.runId) || typeof data.startedAt !== "string" ||
     !["unknown", "user-declared-local"].includes(data.execution.source) ||
     ![host.platform, host.arch, host.node].every(short) || (host.chip !== null && !short(host.chip)) ||
     !num(host.memoryGiB) || !Number.isFinite(Date.parse(data.startedAt)) ||
@@ -66,10 +74,18 @@ export async function parseDeviceReceipt(file: File) {
     !Array.isArray(r.levels) || !r.levels.length ||
     !r.levels.every((n, i) => [1, 2, 4].includes(n) && (!i || r.levels[i - 1] < n)) ||
     ![r.windows, r.requests, r.deadlineMs, r.timeoutMs, r.maxSeconds].every(n => count(n) && n > 0) ||
-    !count(r.queue) || r.windows > 5 || r.requests > 120 || r.requests < Math.max(...r.levels) ||
+    !count(r.queue) || r.queue > 32 || r.windows > 5 || r.requests > 120 || r.requests < Math.max(...r.levels) ||
+    r.deadlineMs > 300000 || r.timeoutMs > 300000 || r.maxSeconds > 1800 ||
+    r.temperature !== 0 || r.maxTokens !== 80 || r.warmups !== 1 || r.strictRule !== "one-numeric-amount-exact" ||
     (r.rate !== null && (!num(r.rate) || r.rate < 0.1 || r.rate > 20)) ||
     !Array.isArray(stages) || ![null, "budget", "cancelled", "stage-failed", "warmup-failed"].includes(stopped) ||
     !(data.warmup.elapsedMs === null || num(data.warmup.elapsedMs))) throw Error();
+  const artifact = data.artifact;
+  if (artifact !== undefined && (r.api !== "ollama" ||
+      !["catalog-match", "unknown", "changed"].includes(artifact.status) ||
+      (artifact.status === "catalog-match" && (!hash(artifact.digest) || !short(artifact.version) ||
+        !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(artifact.version) || !short(artifact.quantization) ||
+        !/^[\w.-]{1,32}$/.test(artifact.quantization))))) throw Error();
   const total = (r.levels.length + Number(Boolean(r.rate))) * r.windows;
   if (stages.length > total || (!stopped && (stages.length !== total || data.warmup.status !== "success"))) throw Error();
   stages.forEach((s, i) => {
@@ -84,14 +100,40 @@ export async function parseDeviceReceipt(file: File) {
       ![s.p50Ms, s.p95Ms, s.p99Ms, s.firstVisibleP50Ms].every(n => n === null || num(n)) ||
       s.planned !== r.requests || s.dispatched + s.unsent !== s.planned || s.maxInFlight > s.level ||
       s.dispatched !== s.succeeded + s.timeouts + s.failed + s.cancelled || s.queueFull > s.unsent ||
+      (!stopped && (s.timeouts || s.failed || s.cancelled || s.unsent !== s.queueFull)) ||
+      (!rate && s.queueFull > 0) || (s.p50Ms === null) !== !s.succeeded ||
+      (s.firstVisibleP50Ms === null) !== !s.firstVisibleCount ||
+      (r.timing === "buffered" && s.firstVisibleCount > 0) ||
       s.correctTimely > Math.min(s.correct, s.timely) || s.correct + s.timely - s.correctTimely > s.succeeded ||
       s.firstVisibleCount > s.succeeded || (s.succeeded < 20 && s.p95Ms !== null) ||
       (s.succeeded < 100 && s.p99Ms !== null)) throw Error();
   });
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(r)));
-  if (Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("") !== data.recipeSha256)
-    throw Error();
+  // Independently rebuild the public exercise. A self-consistent hash alone does not establish its content.
+  const tasks = Array.from({ length: r.requests + 1 }, (_, i) => {
+    const amount = 110 + (i - 1) * 7;
+    return {
+      prompt: `收据显示实付${amount}元。只输出一个 JSON 对象，唯一字段 amount 必须是数字，等于实付金额。不要解释。/no_think`,
+      amount,
+    };
+  });
+  if ((await jsonSha(tasks)) !== r.tasksSha256 || (await jsonSha(r)) !== data.recipeSha256) throw Error();
   return data;
+}
+
+export function comparisonBlockers(a: Receipt, b: Receipt) {
+  if (a.runId === b.runId) return ["同一次运行，重复导入不会增加复测次数。"];
+  const reasons: string[] = [];
+  if (a.recipeSha256 !== b.recipeSha256) reasons.push("配方不同，请核对负载、时限和接口。");
+  if (a.stopped || b.stopped) reasons.push("存在中断或失败的测试，请先完整复跑。");
+  if ([a,b].some(r => r.execution.source !== "user-declared-local")) reasons.push("执行设备未确认，不能按控制机归因。");
+  const x = a.artifact, y = b.artifact;
+  if (x?.status === "changed" || y?.status === "changed") reasons.push("测试前后模型目录记录或引擎版本发生变化。");
+  else if (x?.status !== "catalog-match" || y?.status !== "catalog-match") reasons.push("缺少制品核对记录，同名模型可能使用不同权重。");
+  else {
+    if (x.digest !== y.digest || x.quantization !== y.quantization) reasons.push("模型目录摘要或量化不同。");
+    if (x.version !== y.version) reasons.push("Ollama 版本不同。");
+  }
+  return reasons;
 }
 
 function command(r?: Receipt["recipe"]) {
@@ -104,7 +146,8 @@ function command(r?: Receipt["recipe"]) {
     r.maxSeconds !== 180 && "--max-seconds " + r.maxSeconds,
     r.timing === "buffered" && "--timing buffered",
   ].filter(Boolean).join(" ") + " ";
-  return "node scripts/local-device-check.mjs " + model + " " + args + "--out summary.json";
+  return "node scripts/local-device-check.mjs " + model + " " + args +
+    (r?.api === "openai" ? "" : "--verify-artifact ") + "--out summary.json";
 }
 
 const total = (rows: Stage[], key: keyof Stage) => rows.reduce((n, row) => n + Number(row[key]), 0);
@@ -125,6 +168,46 @@ function range(rows: Stage[], key: "firstVisibleP50Ms" | "p50Ms") {
 const label = (s: Stage) => s.mode === "closed" ? s.level + " 个在途" : s.rate + " 次/秒";
 const card = "rounded-2xl border border-slate-200 bg-white p-5 sm:p-6";
 const hint = "text-sm leading-6 text-slate-600";
+
+function Retest({ first, second }: { first: Receipt; second: Receipt }) {
+  const reasons = comparisonBlockers(first, second);
+  const describe = (r: Receipt) => {
+    const host = r.controller, a = r.artifact;
+    const model = a?.status === "catalog-match" ? `Ollama ${a.version} · ${a.quantization} · ${a.digest.slice(0, 12)}` :
+      a?.status === "changed" ? "运行期间目录发生变化" : "制品未知";
+    return `${host.chip ?? host.arch} · ${host.memoryGiB.toFixed(0)} GiB · ${model}`;
+  };
+  const loads = Array.from(new Set(first.stages.map(label)));
+  return <section className={card} aria-live="polite">
+    <h2 className="text-lg font-semibold">{reasons.length ? "暂不能对照" : "同一配方的两次运行"}</h2>
+    <div className="mt-3 grid gap-3 md:grid-cols-2">
+      {[first, second].map((r, i) => <div key={i} className="rounded-xl bg-slate-50 p-3 text-sm">
+        <div className="font-medium">{i ? "B" : "A"}　{new Date(r.startedAt).toLocaleString("zh-CN", { hour12: false })} · {r.runId.slice(0, 8)}</div>
+        <p className={"mt-1 " + hint}>{describe(r)}</p>
+      </div>)}
+    </div>
+    {reasons.length ? <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800">
+      {reasons.map(reason => <li key={reason}>{reason}</li>)}
+    </ul> : <>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
+          <thead><tr>{["负载档", "A 按时且正确", "B 按时且正确", "A 有效任务/分", "B 有效任务/分", "A 首字 P50", "B 首字 P50"].map(k =>
+            <th className="p-2 font-medium first:text-left" key={k}>{k}</th>)}</tr></thead>
+          <tbody>{loads.map(load => {
+            const rows = [first, second].map(r => r.stages.filter(s => label(s) === load));
+            return <tr className="border-t border-slate-100" key={load}>
+              <th scope="row" className="p-2 text-left font-medium">{load}</th>
+              {rows.map((g,i) => <td key={"n"+i} className="p-2">{total(g,"correctTimely")} / {total(g,"planned")}</td>)}
+              {rows.map((g,i) => <td key={"v"+i} className="p-2 font-medium text-teal-800">{goodput(g)?.toFixed(1) ?? "—"}</td>)}
+              {rows.map((g,i) => <td key={"t"+i} className="p-2">{range(g,"firstVisibleP50Ms")}</td>)}
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+      <p className={"mt-3 " + hint}>配方、模型目录摘要、量化及引擎版本相同。任务量按短窗口折算，首字为各窗口中位数的范围。两次运行可能来自同一台设备，无法确认独立复现或归因于硬件。</p>
+    </>}
+  </section>;
+}
 
 function Results({ report }: { report: Receipt }) {
   const { controller, recipe, stages, stopped } = report;
@@ -198,25 +281,32 @@ function Results({ report }: { report: Receipt }) {
       </details>
     </section>}
     <p className="break-words px-1 text-xs leading-5 text-slate-500">
-      配方 {recipe.id} · {report.recipeSha256.slice(0, 12)}　/　模型名摘要 {report.modelHash.slice(0, 12)}　/　运行 {report.runId.slice(0, 8)}。仅复核配方摘要与计数，未验证权重身份和设备来源。
+      配方 {recipe.id} · {report.recipeSha256.slice(0, 12)}　/　模型名摘要 {report.modelHash.slice(0, 12)}　/　运行 {report.runId.slice(0, 8)}。
+      {report.artifact?.status === "catalog-match"
+        ? `Ollama ${report.artifact.version} · ${report.artifact.quantization} · 运行前后目录摘要一致 ${report.artifact.digest.slice(0,12)}。未核实实际加载的权重和设备来源。`
+        : report.artifact?.status === "changed" ? "运行前后目录记录有变化，请重新测试。" : "未验证制品身份和设备来源。"}
     </p>
   </>;
 }
 
 export function DeviceCheckPanel() {
   const [report, setReport] = useState<Receipt>();
+  const [second, setSecond] = useState<Receipt>();
   const [error, setError] = useState(false);
   const [copied, setCopied] = useState("");
   const loadId = useRef(0);
   const cmd = command(report?.recipe);
-  async function read(file: File) {
+  async function read(file: File, compare = false) {
     const current = ++loadId.current;
     setCopied("");
     setError(false);
-    setReport(undefined);
+    setSecond(undefined);
     try {
       const data = await parseDeviceReceipt(file);
-      if (current === loadId.current) setReport(data);
+      if (current === loadId.current) {
+        if (compare) setSecond(data);
+        else setReport(data);
+      }
     } catch {
       if (current === loadId.current) setError(true);
     }
@@ -227,6 +317,15 @@ export function DeviceCheckPanel() {
         <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">Benchmarks　/　Device check</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">本机负载自测</h1>
       </div>
+      <div className="flex flex-wrap items-center gap-3">
+      {report && <label className="cursor-pointer rounded-xl border border-teal-700 px-4 py-3 text-sm font-medium text-teal-800 hover:bg-teal-50 focus-within:ring-4 focus-within:ring-teal-200">
+        {second ? "更换对照" : "导入第二份对照"}
+        <input type="file" className="sr-only" accept=".json,application/json" onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void read(file, true);
+        }} />
+      </label>}
       <label className="cursor-pointer rounded-xl bg-teal-700 px-5 py-3 text-sm font-medium text-white hover:bg-teal-800 focus-within:ring-4 focus-within:ring-teal-200">
         {report ? "更换摘要" : "导入自测摘要"}
         <input type="file" className="sr-only" accept=".json,application/json" onChange={event => {
@@ -235,8 +334,14 @@ export function DeviceCheckPanel() {
           if (file) void read(file);
         }} />
       </label>
+      </div>
     </header>
     {error && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">无法校验，请选择自测脚本生成的原始 summary.json，检查版本、配方摘要及完整计数。请在 localhost 或 HTTPS 打开页面。</p>}
+    {report && second && <Retest first={report} second={second} />}
+    {report && second && <div className="flex items-center justify-between">
+      <h2 className="text-lg font-semibold">运行 A 详情</h2>
+      <button className="text-sm text-teal-800 underline underline-offset-4" onClick={() => { loadId.current++; setSecond(undefined); }}>移除对照</button>
+    </div>}
     {report && <Results report={report} />}
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -248,6 +353,7 @@ export function DeviceCheckPanel() {
       </div>
       <p className={"mt-2 " + hint}>在目标设备安装 Node 22，启动本地推理服务，进入项目根目录。将示例模型和端口换成实际值，确保输出文件不存在。仅在确认模型运行于本机时添加 <code>--local-execution</code>。</p>
       <pre className="mt-3 whitespace-pre-wrap break-all rounded-xl bg-slate-100 p-4 text-sm text-slate-800"><code>{cmd}</code></pre>
+      <p className={"mt-2 " + hint}>如需对照两份摘要，请在两端均确认本机执行。Ollama 的 <code>--verify-artifact</code> 会在测试前后读取本机模型目录和版本，只保留所选模型的摘要、量化和引擎版本。旧摘要和其他接口仍可单独查看。</p>
       <p className={"mt-3 " + hint}>页面只在浏览器内读取文件，不会上传。反馈前请检查设备信息和模型名摘要，隐藏个人资料、目录、凭据与原答。 </p>
       <a href={feedback} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium text-teal-800 underline underline-offset-4">向项目反馈设备与环境差异 ↗</a>
     </section>
