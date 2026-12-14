@@ -128,14 +128,28 @@ storyboard.scenes.forEach((beat, index) => {
   assert.equal(beat.end, (index + 1) * 5);
 });
 
-const entryPoints = ["README.md", "README.zh-CN.md", "modelscope/README.md", "docs/product-tour-and-positioning-2026-10-06.md", "docs/product-film-creative-review-2026-10-06.md"];
+await import("../videos/first-llm-studio-promo/one-yuan/verify.mjs");
+const entryPoints = ["docs/product-film-one-yuan.md", "README.md", "README.zh-CN.md", "modelscope/README.md", "docs/product-tour-and-positioning-2026-10-06.md", "docs/product-film-creative-review-2026-10-06.md"];
 for (const entry of entryPoints) {
   const documentPath = path.join(root, entry);
   const document = await readFile(documentPath, "utf8");
   const references = [...document.matchAll(/(?:src|href)="([^"]+)"|\]\(([^)]+)\)/g)]
     .map((match) => match[1] ?? match[2])
     .filter((reference) => reference.includes("product-tour/") && !reference.startsWith("http"));
-  assert.ok(references.length >= 2, `Missing product media references: ${entry}`);
+  if (entry.endsWith("README.md") || entry === "README.zh-CN.md") {
+    for (const type of ["mp4", "gif"]) {
+      const match = document.match(new RegExp('(?:src|href)="([^"]*product-tour/one-yuan/first-llm-studio[.]' + type + ')"'));
+      assert.ok(match, "Missing updated film in " + entry);
+      const url = match[1];
+      const local = "docs/assets/product-tour/one-yuan/first-llm-studio." + type;
+      if (url.startsWith("https://")) {
+        assert.ok(["https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/",
+          "https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/resolve/master/"].some(prefix => url === prefix + local));
+      } else {
+        assert.equal(path.resolve(path.dirname(documentPath), url), path.join(root, local));
+      }
+    }
+  } else assert.ok(references.length >= 2, `Missing product media references: ${entry}`);
   for (const reference of references) {
     const target = decodeURIComponent(reference.split("#")[0]);
     const file = path.resolve(path.dirname(documentPath), target);
@@ -144,4 +158,4 @@ for (const entry of entryPoints) {
   }
 }
 
-console.log(`Product media OK: ${capture.images.length} screenshots, 3 promo artifacts, ${entryPoints.length} document entry points.`);
+console.log(`Product media OK: ${capture.images.length} screenshots, 3 archive artifacts, ${entryPoints.length} document entry points.`);

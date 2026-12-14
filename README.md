@@ -12,26 +12,16 @@
 ![MLX](https://img.shields.io/badge/local%20runtime-MLX-06b6d4)
 
 <p align="center">
-  <a href="https://github.com/ChrisChen667788/Your-First-LLM-Studio">
-    <img src="./docs/assets/github-hero-data.png" alt="First LLM Studio model training, evaluation, and runtime performance overview" width="100%">
+  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4">
+    <img src="./docs/assets/product-tour/one-yuan/first-llm-studio.gif" alt="First LLM Studio · Two local models disagree by one yuan on the same receipt" width="800">
   </a>
 </p>
 
-> The dashboard uses illustrative sample telemetry for product presentation; measured workflows and release evidence remain documented separately.
+**[One Yuan Apart / 一元之差 · Watch the film · 36s / 观看中文配音版](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4)** · [Actual results / 实测与操作](./docs/decision-report-2026-12-13.md) · [Film & captions / 制作与字幕](./docs/product-film-one-yuan.md)
 
-## Product Film / 产品短片
+One more receipt right. Nearly one second longer across four tasks. Would you switch?
 
-<p align="center">
-  <a href="./docs/assets/product-tour/first-llm-studio-promo.mp4">
-    <img src="./docs/assets/product-tour/first-llm-studio-promo.gif" alt="First LLM Studio: 3D model sculpture, training data, evaluation and runtime motion graphics" width="760">
-  </a>
-</p>
-
-**[Watch the 30-second film with original sound / 观看 30 秒原创配乐短片](./docs/assets/product-tour/first-llm-studio-promo.mp4)** · [Current UI gallery / 当前实机截图](./docs/product-tour-and-positioning-2026-10-06.md#current-product-media--当前产品素材) · [Creative review and data sources / 设计复查与数据来源](./docs/product-film-creative-review-2026-10-06.md)
-
-From model choice to reviewable evidence: one local-first workbench for Agent sessions, comparison, fine-tuning, evaluation, and runtime operations. / 从模型选择到可复查证据：用一个本地优先工作台串起 Agent、对比、微调、评测与运行时操作。
-
-Data, not a screenshot collage: a sculptural model fabric, a checkpoint curve, a 500-sample field, and runtime motion graphics. Numeric highlights use **labeled historical local evidence**; animated traces are illustrative. Scorer replay agreement is not model accuracy, and small-sample throughput is not a general performance promise. / 用数据而非截图拼贴讲产品：立体模型结构、训练曲线、500 点评测阵列与运行时动态图形。数字来自**标注日期的历史本地证据**，动态波形为艺术示意；评分回放一致率不等于答题准确率，小样本吞吐量不代表普遍性能承诺。
+四张收据，新模型多答对了一张，也多等了近一秒。值得换吗？
 
 ---
 

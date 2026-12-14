@@ -58,13 +58,13 @@ First LLM Studio 是面向 Apple Silicon 的本地优先模型工作台，把 Ag
 
 For new launch posts or repo discussions, use this order and the [capture manifest](./assets/product-tour/2026-10-06/manifest.json):
 
-1. `docs/assets/product-tour/first-llm-studio-promo.jpg` (link to MP4)
+1. [One Yuan Apart poster](./assets/product-tour/one-yuan/poster.jpg) → [36-second film](./assets/product-tour/one-yuan/first-llm-studio.mp4)
 2. `docs/assets/product-tour/2026-10-06/agent.png`
 3. `docs/assets/product-tour/2026-10-06/compare.png`
 4. `docs/assets/product-tour/2026-10-06/fine-tune.png`
 5. `docs/assets/product-tour/2026-10-06/benchmarks.png`
 
-The screenshots show current isolated UI; dated LoRA and MATH-500 evidence may follow with explicit historical labels.
+The film draws on [four receipt tasks tested on one M1 Max](./decision-report-2026-12-13.md). The four October screenshots show the app in an isolated profile. Label historical LoRA and MATH-500 results separately with their dates.
 
 ## Archived v0.3.0 launch posts / 历史发布帖
 

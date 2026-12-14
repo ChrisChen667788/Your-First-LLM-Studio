@@ -7,22 +7,20 @@
 **新出的模型，值得换掉你 Mac 上现在用的那个吗？拿你常做的事比一轮。**
 
 <p align="center">
-  <a href="../docs/assets/product-tour/first-llm-studio-promo.mp4">
-    <img src="../docs/assets/product-tour/first-llm-studio-promo.gif" alt="First LLM Studio bilingual product film" width="760">
+  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4">
+    <img src="../docs/assets/product-tour/one-yuan/first-llm-studio.gif" alt="First LLM Studio · Two local models disagree by one yuan on the same receipt" width="800">
   </a>
 </p>
 
-[Watch the 30-second film with original sound / 观看 30 秒原创配乐短片](../docs/assets/product-tour/first-llm-studio-promo.mp4) · [Creative review and data sources / 设计复查与数据来源](../docs/product-film-creative-review-2026-10-06.md) · [Current UI / 当前实机界面](../docs/product-tour-and-positioning-2026-10-06.md)
+**[One Yuan Apart / 一元之差 · Watch the film · 36s / 观看中文配音版](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4)** · [Actual results / 实测与操作](../docs/decision-report-2026-12-13.md) · [Film & captions / 制作与字幕](../docs/product-film-one-yuan.md)
 
-The new film uses full-bleed 3D model art, large data typography, checkpoint curves, a 500-sample field, and illustrative runtime traces, not tiny screenshots. Numeric highlights come from labeled historical local evidence; scorer replay agreement is not model accuracy. / 新版采用全幅立体模型、大字号数据、训练曲线、500 点评测阵列与示意运行时波形，不再拼贴缩小截图。数字来自标注日期的历史本地证据；评分回放一致率不等于模型准确率，小样本性能也不是普遍承诺。
+One more receipt right. Nearly one second longer across four tasks. Would you switch?
+
+四张收据，新模型多答对了一张，也多等了近一秒。值得换吗？
 
 ---
 
 A local-first LLM studio for Apple Silicon that brings MLX local runtimes, remote API comparison, Agent sessions, Compare Lab, Fine-tune/LoRA, Benchmark, model discovery, Retrieval, Experiments, replay, trace review, runtime recovery, and telemetry into one workspace.
-
-![First LLM Studio model training, evaluation, and runtime performance overview](../docs/assets/github-hero-data.png)
-
-> The dashboard uses illustrative sample telemetry for product presentation; measured workflows and release evidence remain documented separately.
 
 ## Try a model on your own tasks
 
@@ -178,10 +176,6 @@ The 2026-10-06 gallery is a `1920 x 1200` capture of the current standalone UI w
 源码基线 `1.5.1` · [正式发布 v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac 预览版 v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
 
 First LLM Studio 是面向 Apple Silicon 的本地优先 LLM 工作台，把 MLX 本地运行时、远端 API 对比、Agent 会话、Compare Lab、Fine-tune/LoRA、Benchmark、模型发现、Retrieval、Experiments、replay、trace review、runtime recovery 和模型遥测统一到一个界面里。
-
-![First LLM Studio 模型训练、评测与运行时性能概览](../docs/assets/github-hero-data.png)
-
-> 主视觉中的数据为产品宣传用示例遥测，用于表达训练、评测与性能检测的产品能力；真实工作流与发布证据仍以项目文档为准。
 
 ## 产品入口
 

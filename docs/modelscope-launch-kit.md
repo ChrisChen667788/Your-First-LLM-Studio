@@ -69,20 +69,20 @@ First LLM Studio 面向需要审阅模型决策过程的团队：把本地 MLX �
 
 ## Recommended screenshot stack
 
-1. `docs/assets/product-tour/first-llm-studio-promo.jpg` (link to MP4)
+1. [One Yuan Apart poster](./assets/product-tour/one-yuan/poster.jpg) → [36-second film](./assets/product-tour/one-yuan/first-llm-studio.mp4)
 2. `docs/assets/product-tour/2026-10-06/agent.png`
 3. `docs/assets/product-tour/2026-10-06/compare.png`
 4. `docs/assets/product-tour/2026-10-06/fine-tune.png`
 5. `docs/assets/product-tour/2026-10-06/benchmarks.png`
 
-These are isolated UI captures. The dated LoRA/MATH-500 local runs are separate archived evidence, not results from this capture.
+The four October screenshots show the app in an isolated profile. Cite LoRA and MATH-500 runs separately with their dates.
 
 ## Messaging angle for ModelScope
 
 ### English
 
-Lead with the [product film](./assets/product-tour/first-llm-studio-promo.mp4), then show the dated Agent, Compare, Fine-tune, and Benchmark UI captures. Describe training and scoring with their distinct historical receipts; do not present illustrative hero telemetry or isolated UI as a new run.
+Open with [*One Yuan Apart*](./assets/product-tour/one-yuan/first-llm-studio.mp4). Show the [refund example](./decision-report-2026-12-13.md) to explain how a model can return valid JSON and still get the amount wrong. Then compare the correct answers and total wait across four tasks on one M1 Max.
 
 ### 中文
 
-先展示[产品短片](./assets/product-tour/first-llm-studio-promo.mp4)和带日期的 Agent、Compare、微调、评测界面；训练与评分分别引用历史证据，不把主视觉示例遥测或隔离界面写成新的运行结果。
+从[《一元之差》](./assets/product-tour/one-yuan/first-llm-studio.mp4)里的[退款题](./decision-report-2026-12-13.md)讲起。两个回答的 JSON 格式都合格，为什么金额差了一元？再看一台 M1 Max 上四道题的答对数和请求等待总时间，让读者判断多答对这一题值不值得等。

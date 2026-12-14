@@ -1,0 +1,55 @@
+1
+00:00:00,360 --> 00:00:02,450
+Is it worth switching models?
+
+2
+00:00:02,640 --> 00:00:04,110
+Try your own tasks.
+
+3
+00:00:04,990 --> 00:00:07,950
+You paid ¥86 and got ¥16 back.
+
+4
+00:00:08,280 --> 00:00:09,360
+What did you pay?
+
+5
+00:00:09,800 --> 00:00:11,120
+Same receipt.
+
+6
+00:00:11,240 --> 00:00:14,210
+One says ¥69. The other says ¥70.
+
+7
+00:00:14,610 --> 00:00:16,750
+With LoRA, every format check passed.
+
+8
+00:00:16,790 --> 00:00:19,020
+Still one yuan off.
+
+9
+00:00:19,480 --> 00:00:21,870
+One more correct out of four receipts.
+
+10
+00:00:22,000 --> 00:00:23,940
+Almost a second longer in total.
+
+11
+00:00:24,030 --> 00:00:25,990
+Keep the current model for now.
+
+12
+00:00:26,800 --> 00:00:28,270
+Save the missed case.
+
+13
+00:00:28,400 --> 00:00:30,760
+Retest it automatically next time.
+
+14
+00:00:31,790 --> 00:00:34,510
+Your tasks. Your choice of model.

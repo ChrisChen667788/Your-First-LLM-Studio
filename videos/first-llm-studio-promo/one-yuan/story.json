@@ -1,0 +1,49 @@
+{
+  "title": "一元之差 / One Yuan Apart",
+  "fps": 30,
+  "duration": 36,
+  "chapters": [
+    {
+      "start": 0,
+      "title": "Should you switch?"
+    },
+    {
+      "start": 4.8,
+      "title": "The refund"
+    },
+    {
+      "start": 9.6,
+      "title": "One yuan apart"
+    },
+    {
+      "start": 14.4,
+      "title": "LoRA · structure vs. value"
+    },
+    {
+      "start": 19.2,
+      "title": "Quality and wait"
+    },
+    {
+      "start": 26.4,
+      "title": "Save the case"
+    },
+    {
+      "start": 31.2,
+      "title": "First LLM Studio"
+    }
+  ],
+  "case": {
+    "date": "2026-12-13",
+    "hardware": "M1 Max · 32 GiB",
+    "paid": 86,
+    "refund": 16,
+    "wrong": 69,
+    "right": 70,
+    "formatPasses": 4
+  },
+  "report": "docs/decision-report-2026-12-13.md",
+  "summaries": [
+    "model",
+    "lora"
+  ]
+}

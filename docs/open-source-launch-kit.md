@@ -32,7 +32,7 @@ Local-first LLM studio for Apple Silicon: Agent, comparison, fine-tuning, benchm
 
 ## Short launch summary
 
-First LLM Studio connects local model selection, Agent sessions, comparison, fine-tuning, benchmarks, retrieval, and runtime review for Apple Silicon builders. The [30-second product film](./assets/product-tour/first-llm-studio-promo.mp4) uses 3D model art and data-led motion graphics with original sound, not tiny screenshots. Numeric highlights are scoped historical local evidence, not new benchmarks or production acceptance; animated runtime traces are illustrative. See [creative and data scope](./product-film-creative-review-2026-10-06.md) and [scenario/value hypotheses](./product-tour-and-positioning-2026-10-06.md#use-cases-and-business-value--场景与商业价值) before adapting this copy for a new release.
+Would you wait longer for a model that got one more receipt right? First LLM Studio lets you test models on your own tasks, compare their answers and keep mistakes for the next run. [*One Yuan Apart*](./assets/product-tour/one-yuan/first-llm-studio.mp4) follows one refund through a [four-receipt test on an M1 Max](./decision-report-2026-12-13.md). See the [film notes](./product-film-one-yuan.md) for the results and their limits.
 
 ## Release callout for v0.2.3
 
@@ -92,13 +92,13 @@ Repository: https://github.com/ChrisChen667788/local-agent-lab
 
 ## Screenshot order for README and social posts
 
-1. `docs/assets/product-tour/first-llm-studio-promo.jpg` (poster; link to MP4)
+1. [One Yuan Apart poster](./assets/product-tour/one-yuan/poster.jpg) → [36-second film](./assets/product-tour/one-yuan/first-llm-studio.mp4)
 2. `docs/assets/product-tour/2026-10-06/agent.png`
 3. `docs/assets/product-tour/2026-10-06/compare.png`
 4. `docs/assets/product-tour/2026-10-06/fine-tune.png`
 5. `docs/assets/product-tour/2026-10-06/benchmarks.png`
 
-Use historical LoRA/MATH-500 captures only with their dates and local-evidence labels. The dated images above show an isolated UI state, not new completed runs.
+Use historical LoRA/MATH-500 captures only with their dates and local-evidence labels. The four October screenshots show an isolated UI state. The film draws on a separate December run.
 
 ## Social assets
 

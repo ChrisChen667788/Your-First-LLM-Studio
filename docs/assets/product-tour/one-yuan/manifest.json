@@ -1,0 +1,240 @@
+{
+  "schema": "first-llm-studio.one-yuan.v1",
+  "title": "一元之差 / One Yuan Apart",
+  "story": [
+    {
+      "start": 0,
+      "title": "Should you switch?"
+    },
+    {
+      "start": 4.8,
+      "title": "The refund"
+    },
+    {
+      "start": 9.6,
+      "title": "One yuan apart"
+    },
+    {
+      "start": 14.4,
+      "title": "LoRA · structure vs. value"
+    },
+    {
+      "start": 19.2,
+      "title": "Quality and wait"
+    },
+    {
+      "start": 26.4,
+      "title": "Save the case"
+    },
+    {
+      "start": 31.2,
+      "title": "First LLM Studio"
+    }
+  ],
+  "evidence": {
+    "kind": "historical-local",
+    "date": "2026-12-13",
+    "hardware": "M1 Max · 32 GiB",
+    "runtime": "MLX",
+    "independentReceipts": 4,
+    "amount": {
+      "paid": 86,
+      "refunded": 16,
+      "baseAndLora": 69,
+      "candidate": 70
+    },
+    "baseline": "Qwen3-0.6B-MLX-6bit",
+    "candidate": "Qwen3-4B-Instruct-2507-4bit",
+    "correct": [
+      3,
+      4
+    ],
+    "requestTotalsMs": [
+      565,
+      1564
+    ],
+    "deltaMs": 999,
+    "lora": {
+      "validJSON": 4,
+      "correct": 3
+    },
+    "decision": "retain",
+    "scope": "Four tasks on one Mac. No model ranking. The rollers, counters and file are original illustrations. review.gif replays the saved UI report with edited holds."
+  },
+  "soundtrack": "Original procedural stereo score and foley. Mandarin narration synthesized using MiniMax speech-2.8-hd, system voice Chinese (Mandarin)_Wise_Women. No voice cloning.",
+  "artifacts": [
+    {
+      "file": "docs/assets/product-tour/one-yuan/first-llm-studio.mp4",
+      "bytes": 20217761,
+      "sha256": "4f4ed08c53744bf087589b28bcad9db868939b3ec1f34c94eee6ad37db979ca5",
+      "width": 1920,
+      "height": 1080,
+      "durationSeconds": 36,
+      "frames": 1080
+    },
+    {
+      "file": "docs/assets/product-tour/one-yuan/poster.jpg",
+      "bytes": 847035,
+      "sha256": "2dc1f9433cec7537824c4afb70ee3bbfb4d6576b991c832f7feaf29af61f11e4",
+      "width": 3840,
+      "height": 2160,
+      "frames": 1
+    },
+    {
+      "file": "docs/assets/product-tour/one-yuan/first-llm-studio.gif",
+      "bytes": 5468444,
+      "sha256": "90e7a30503d502d8f5ce04126dad29985fa0488c18175ee54f8a0291d0777593",
+      "width": 800,
+      "height": 450,
+      "durationSeconds": 13.7,
+      "frames": 137
+    },
+    {
+      "file": "docs/assets/product-tour/one-yuan/review.gif",
+      "bytes": 188548,
+      "sha256": "835d6d0cf11536de88a8957a0e86a5b34a52360a33ff19a66b7e0d9dedd19436",
+      "width": 1094,
+      "height": 744,
+      "durationSeconds": 9.8,
+      "frames": 98
+    }
+  ],
+  "sources": [
+    {
+      "file": "docs/decision-report-2026-12-13.md",
+      "bytes": 6382,
+      "sha256": "752b221e87ee6f36b184a5a5fbc901b9f3e12fb59ce17c0c45d0b0404447cc06"
+    },
+    {
+      "file": "docs/assets/decision-2026-12-13/model-summary.json",
+      "bytes": 867,
+      "sha256": "25fdc0bd6392b1918e45803ffbda3558e65ab4c3d8a07b1b6c190410f2a203d9"
+    },
+    {
+      "file": "docs/assets/decision-2026-12-13/lora-summary.json",
+      "bytes": 868,
+      "sha256": "bd010f57784f261fba680131b19dad1fd619d4b219e5dd6d5f6416d424e3515f"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/package-lock.json",
+      "bytes": 1393,
+      "sha256": "8f638d9229a9278672cf267a78f2815430b9888c9695d38479b9cc4a8e8b6ef8"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/story.json",
+      "bytes": 836,
+      "sha256": "3a3467f8f9ce242087be5832b1d0d01617d9d414f02ba4abc4af0afed4447f8d"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/index.html",
+      "bytes": 1031,
+      "sha256": "7729952b7d785524d8e4bebb96ff729cab4594d4c4824b9376844e392fee070b"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/film.mjs",
+      "bytes": 9541,
+      "sha256": "114b09455ffd912e7dde87b9d3460ae6d2bd04f58c0db0be99c990029c8df800"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/objects.mjs",
+      "bytes": 16460,
+      "sha256": "f38d6d964c1a522191d4c24a67c29403a5902276937c4e977b0e7d225e346f8b"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/render.mjs",
+      "bytes": 4741,
+      "sha256": "13cb6989d8f98c7fd3e9e7f4bfdafa6a943529c8dff2d7c4ea16f20fa60e9442"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/package-film.mjs",
+      "bytes": 2711,
+      "sha256": "6f03df00b14143dd30ef974b9c8708138a214ea5f3dbdd006c3d90d70e5a718d"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/mix.mjs",
+      "bytes": 2377,
+      "sha256": "5994573ddfcbee1c830d6d9abf2c290a151aca56b44f341308ec23e6c4525547"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/soundtrack.mjs",
+      "bytes": 10714,
+      "sha256": "64b06251cbf5cbba0be7fb64d224b10d6a3f62c53bd07b31993a0129ea087833"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/capture-review.mjs",
+      "bytes": 6354,
+      "sha256": "84821bf9215cb2e7052d3b07e452d68bdf22439364053e724dd6a42fcf42af35"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/zh.srt",
+      "bytes": 860,
+      "sha256": "7c34b68cadc4de48a85bef2789cf82fb310a895c3e794252b0f639861ffb92e0"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/en.srt",
+      "bytes": 870,
+      "sha256": "24e43884d9f8119920150556fd6ea67e8ea7ed42aeb971425803bf5d7bf50c84"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/0.flac",
+      "bytes": 110815,
+      "sha256": "f4a0dd7f7bcc9dfa732c8e7e3d73fe398846601424ccd4ae7739264009f49354"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/1.flac",
+      "bytes": 127020,
+      "sha256": "c21e4af7a4d61ca1f4a46c2032b198ba67a7aa9b3dbb0fcd0d3edcd9ed5cb7d8"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/2.flac",
+      "bytes": 133785,
+      "sha256": "e3bbc5eccd2e069de58e0850237413c0acb8ce0eb970d179e14660bb2642fcf1"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/3.flac",
+      "bytes": 139379,
+      "sha256": "d6c8b863e396e01c53716cc4e0e1e484acb21a2914838b0f556f28ac5c6e556d"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/4.flac",
+      "bytes": 181979,
+      "sha256": "08e630508b43a5fc7b211cdb2cc4a5c3b19f166b63c275065f5d217e0c14ddf8"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/5.flac",
+      "bytes": 117114,
+      "sha256": "d45402c10d3ecc825f921f0e2763722de68f7817a75a9d7a6f272f8fb19d4108"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/one-yuan/voice/6.flac",
+      "bytes": 76905,
+      "sha256": "2e7decbdaf8919e340274f674c481fa7a2a0af44ad6d905a704229f5579f244e"
+    }
+  ],
+  "render": {
+    "node": "v22.22.2",
+    "ffmpeg": "8.1.1",
+    "chromium": "158.0.8127.108",
+    "samples": [
+      2.88,
+      8.26,
+      13.36,
+      18.5,
+      22.96,
+      25.33,
+      29.72,
+      34.47
+    ],
+    "moving": true,
+    "seekStable": true,
+    "viewport": [
+      1920,
+      1080
+    ],
+    "letterbox": [
+      390,
+      844
+    ],
+    "scale": 2
+  }
+}
