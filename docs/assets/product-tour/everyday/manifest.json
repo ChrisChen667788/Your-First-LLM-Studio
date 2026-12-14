@@ -1,0 +1,224 @@
+{
+  "schema": "first-llm-studio.everyday.v1",
+  "title": "默认用哪一个？ / Your Daily Model",
+  "story": [
+    {
+      "start": 0,
+      "title": "Make it the default?"
+    },
+    {
+      "start": 4.8,
+      "title": "Same six tasks"
+    },
+    {
+      "start": 9.6,
+      "title": "An empty list"
+    },
+    {
+      "start": 14.4,
+      "title": "The meeting moved"
+    },
+    {
+      "start": 19.2,
+      "title": "Waiting and deciding"
+    },
+    {
+      "start": 26.4,
+      "title": "Keep the tricky case"
+    },
+    {
+      "start": 31.2,
+      "title": "First LLM Studio"
+    }
+  ],
+  "evidence": {
+    "kind": "local",
+    "date": "2026-12-14",
+    "hardware": "Apple M1 Max · 32 GiB · macOS 27.2.1",
+    "runtime": "MLX LM 0.32.2",
+    "models": [
+      "Qwen/Qwen3-0.6B-MLX-6bit",
+      "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+    ],
+    "taskCount": 6,
+    "requestsPerTaskPerModel": 1,
+    "meanRequestMs": [
+      334.33,
+      492
+    ],
+    "deltaMs": 157.67,
+    "verdict": "insufficient",
+    "scope": "Six prompts on one Mac. No ranking. The narrator makes a personal choice. The keyboard, consoles, calendar and file are illustrations. review.gif shows actual anonymous comparisons with edited holds."
+  },
+  "soundtrack": "Original procedural stereo score and foley. Mandarin narration synthesized using MiniMax speech-2.8-hd, system voice Chinese (Mandarin)_Wise_Women. No voice cloning.",
+  "artifacts": [
+    {
+      "file": "docs/assets/product-tour/everyday/first-llm-studio.mp4",
+      "bytes": 7910068,
+      "sha256": "86f8e7341a79332a7d3b4bd4b3492bb48f17ae7b3c25a5f4ebd38f347a30f320",
+      "width": 1920,
+      "height": 1080,
+      "durationSeconds": 36,
+      "frames": 1080
+    },
+    {
+      "file": "docs/assets/product-tour/everyday/poster.jpg",
+      "bytes": 607781,
+      "sha256": "e78d0086f2a9dd24782bd7220b96b53b90d747cfba5b0e93fc6738e81f221f42",
+      "width": 3840,
+      "height": 2160,
+      "frames": 1
+    },
+    {
+      "file": "docs/assets/product-tour/everyday/first-llm-studio.gif",
+      "bytes": 5362958,
+      "sha256": "79f8e52e7bc11eeb0350361b4bcc5908a04dcd9eb07d955191b632f11d011426",
+      "width": 800,
+      "height": 450,
+      "durationSeconds": 13.9,
+      "frames": 139
+    },
+    {
+      "file": "docs/assets/product-tour/everyday/review.gif",
+      "bytes": 123101,
+      "sha256": "933a5e23b0f4523695e501099fea46f2bbaa72035cd9e5e5d82aebee915baf60",
+      "width": 1053,
+      "height": 770,
+      "durationSeconds": 9.8,
+      "frames": 98
+    }
+  ],
+  "sources": [
+    {
+      "file": "docs/product-film-everyday.md",
+      "bytes": 5277,
+      "sha256": "f5fd19cc18ff7dddf74efb498639b148b1a13c013bf23d3eba6f24e11009ceea"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/trial.json",
+      "bytes": 11870,
+      "sha256": "4ee0f0868f5ef8a54be079b6d290ed486e39346216e60c2865f0889fa1e0c577"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/package-lock.json",
+      "bytes": 1393,
+      "sha256": "8f638d9229a9278672cf267a78f2815430b9888c9695d38479b9cc4a8e8b6ef8"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/story.json",
+      "bytes": 633,
+      "sha256": "22c8ec526394a6b2c6d5dc06e03ccad7bb0c0cb4a57a94aad11254a38c12f440"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/index.html",
+      "bytes": 1051,
+      "sha256": "d4e64764d579f1e4c926fddfbdda8885cbf031804494c0e3fcb0ed4e521cf73d"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/film.mjs",
+      "bytes": 9117,
+      "sha256": "4a1d3b5a7bd182510aaabab33849fb28a9332193a08813b1e8fc9cddd7554335"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/objects.mjs",
+      "bytes": 13457,
+      "sha256": "c5dbc85ae465c59e057b460140c595ee7e7d536b447c9cf65fa9497e413fba8e"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/render.mjs",
+      "bytes": 4717,
+      "sha256": "e4120d8353e73b7908cb1c911f40b0ec594e0ed78babf23072c9d5248a1dba7a"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/package-film.mjs",
+      "bytes": 2774,
+      "sha256": "8651d3d4899a8fd9fa2d26dd140202ebd845ff2e392b5b817abbbf6b31f7013f"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/mix.mjs",
+      "bytes": 2335,
+      "sha256": "f9ceaf4ee66a431528b3ddbe21a1598b104363ab0ea0d96f9e6631f2fb731a6f"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/soundtrack.mjs",
+      "bytes": 12528,
+      "sha256": "91f300f52d45e57922863d9c7845cc9e496c8222e07bbdd55726f2e482f1b819"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/capture-review.mjs",
+      "bytes": 7549,
+      "sha256": "4808aa11a242494cca1f5edd9ef18df0dc15671830e33c87478ad45ed63ae16f"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/zh.srt",
+      "bytes": 822,
+      "sha256": "34cf40ca91070352f72ed04e8b2cba7d1c0e6c949d1fe79bf10a3afbad586a8b"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/en.srt",
+      "bytes": 893,
+      "sha256": "eda67c97faa0c042075bb34896cd21c2f79fdcae29a852f5bc6b5b16296793cf"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/0.flac",
+      "bytes": 110805,
+      "sha256": "77c4ccdf7b9b9fae528599437af36acad4bbdaf77856c185f8dcd4eb6933bb9e"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/1.flac",
+      "bytes": 129604,
+      "sha256": "2bae7658a319cab5b98f0f8aa5497bf6aca16633deb29f262e2383f1e754c271"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/2.flac",
+      "bytes": 105844,
+      "sha256": "47cd3532112f1fe031f1343dd90a34a21896147548242e7ceab29374510d88a3"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/3.flac",
+      "bytes": 102881,
+      "sha256": "f2a040cc5f94eaf9843370bb223e2e0186faaf80303e1e81728f8c66f9149904"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/4.flac",
+      "bytes": 169920,
+      "sha256": "fa865885ae9f54a496e2f71d588cc29cec265e26f1d58505c3a80c773c785fc4"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/5.flac",
+      "bytes": 117114,
+      "sha256": "d45402c10d3ecc825f921f0e2763722de68f7817a75a9d7a6f272f8fb19d4108"
+    },
+    {
+      "file": "videos/first-llm-studio-promo/everyday/voice/6.flac",
+      "bytes": 124306,
+      "sha256": "bd3c3846fcaeffefeec036118d3c767f7a08fa3fb7ea231f1748890d2b7547c1"
+    }
+  ],
+  "render": {
+    "node": "v22.22.2",
+    "ffmpeg": "8.1.1",
+    "chromium": "158.0.8127.108",
+    "samples": [
+      2.88,
+      8.26,
+      13.36,
+      18.5,
+      22.96,
+      25.33,
+      29.72,
+      34.47
+    ],
+    "moving": true,
+    "seekStable": true,
+    "viewport": [
+      1920,
+      1080
+    ],
+    "letterbox": [
+      390,
+      844
+    ],
+    "scale": 2
+  }
+}

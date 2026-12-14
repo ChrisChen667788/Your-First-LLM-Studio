@@ -45,7 +45,7 @@
     "screenshots:product-tour": "node scripts/capture-product-tour.mjs",
     "screenshots:release": "node scripts/capture-release-demo-screenshots.mjs",
     "video:release": "node scripts/capture-release-demo-video.mjs",
-    "video:promo": "node videos/first-llm-studio-promo/one-yuan/build.mjs",
+    "video:promo": "node videos/first-llm-studio-promo/everyday/build.mjs",
     "video:promo:archive": "node scripts/render-product-promo.mjs",
     "validate:product-promo": "node scripts/validate-product-promo.mjs",
     "validate:screenshots": "node scripts/validate-release-screenshots.mjs",

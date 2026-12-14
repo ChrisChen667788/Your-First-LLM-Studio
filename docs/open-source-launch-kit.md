@@ -32,7 +32,7 @@ Local-first LLM studio for Apple Silicon: Agent, comparison, fine-tuning, benchm
 
 ## Short launch summary
 
-Would you wait longer for a model that got one more receipt right? First LLM Studio lets you test models on your own tasks, compare their answers and keep mistakes for the next run. [*One Yuan Apart*](./assets/product-tour/one-yuan/first-llm-studio.mp4) follows one refund through a [four-receipt test on an M1 Max](./decision-report-2026-12-13.md). See the [film notes](./product-film-one-yuan.md) for the results and their limits.
+Which local model would you use every day? In [*Your Daily Model*](./assets/product-tour/everyday/first-llm-studio.mp4), the 4B model fixed a Python function that failed on empty lists, but both models misread a meeting change. Across [six tasks on one M1 Max](./product-film-everyday.md), the 0.6B and 4B models averaged about 334 and 492 ms per request, respectively. One pass left me unsure, so I kept my default. First LLM Studio lets you compare the answers and save missed cases for the next run.
 
 ## Release callout for v0.2.3
 
@@ -92,7 +92,7 @@ Repository: https://github.com/ChrisChen667788/local-agent-lab
 
 ## Screenshot order for README and social posts
 
-1. [One Yuan Apart poster](./assets/product-tour/one-yuan/poster.jpg) → [36-second film](./assets/product-tour/one-yuan/first-llm-studio.mp4)
+1. [Your Daily Model poster](./assets/product-tour/everyday/poster.jpg) → [Short film](./assets/product-tour/everyday/first-llm-studio.mp4) → [Anonymous answers to the Python and group chat prompts](./assets/product-tour/everyday/review.gif)
 2. `docs/assets/product-tour/2026-10-06/agent.png`
 3. `docs/assets/product-tour/2026-10-06/compare.png`
 4. `docs/assets/product-tour/2026-10-06/fine-tune.png`

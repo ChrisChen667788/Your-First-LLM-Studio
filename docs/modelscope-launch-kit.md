@@ -69,7 +69,7 @@ First LLM Studio 面向需要审阅模型决策过程的团队：把本地 MLX �
 
 ## Recommended screenshot stack
 
-1. [One Yuan Apart poster](./assets/product-tour/one-yuan/poster.jpg) → [36-second film](./assets/product-tour/one-yuan/first-llm-studio.mp4)
+1. [Your Daily Model poster](./assets/product-tour/everyday/poster.jpg) → [Short film](./assets/product-tour/everyday/first-llm-studio.mp4) → [Anonymous answers to the Python and group chat prompts](./assets/product-tour/everyday/review.gif)
 2. `docs/assets/product-tour/2026-10-06/agent.png`
 3. `docs/assets/product-tour/2026-10-06/compare.png`
 4. `docs/assets/product-tour/2026-10-06/fine-tune.png`
@@ -81,8 +81,8 @@ The four October screenshots show the app in an isolated profile. Cite LoRA and 
 
 ### English
 
-Open with [*One Yuan Apart*](./assets/product-tour/one-yuan/first-llm-studio.mp4). Show the [refund example](./decision-report-2026-12-13.md) to explain how a model can return valid JSON and still get the amount wrong. Then compare the correct answers and total wait across four tasks on one M1 Max.
+Would a better coding answer change your default model? In [*Your Daily Model*](./assets/product-tour/everyday/first-llm-studio.mp4), the 4B model fixed a Python function that failed on empty lists. Both models got the new meeting time wrong. Across [six tasks on one M1 Max](./product-film-everyday.md), the 0.6B model averaged 334 ms per request and the 4B model 492 ms. With just one try per task, I kept my default for now.
 
 ### 中文
 
-从[《一元之差》](./assets/product-tour/one-yuan/first-llm-studio.mp4)里的[退款题](./decision-report-2026-12-13.md)讲起。两个回答的 JSON 格式都合格，为什么金额差了一元？再看一台 M1 Max 上四道题的答对数和请求等待总时间，让读者判断多答对这一题值不值得等。
+修好一处代码，够不够让你换掉默认模型？[《默认用哪一个？》](./assets/product-tour/everyday/first-llm-studio.mp4)里，4B 解决了 Python 函数遇到空列表就报错的问题。可群里一改时间，两个模型都把周会记错了。[这台 M1 Max 上的六道题](./product-film-everyday.md)，0.6B 平均每题约 334 毫秒，4B 约 492 毫秒。每题各跑一次，证据还不够，我决定先不换。

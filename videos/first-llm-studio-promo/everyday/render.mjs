@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 
 const here=path.dirname(fileURLToPath(import.meta.url)), root=path.resolve(here,'../../..');
-const work=path.join(root,'output/one-yuan');
+const work=path.join(root,'output/everyday');
 const story=JSON.parse(await readFile(path.join(here,'story.json')));
 await mkdir(work,{recursive:true});
 const scale=Number(process.env.FILM_SCALE||2);
@@ -16,7 +16,7 @@ const server=createServer(async(req,res)=>{
   try{
     const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
     const file=path.resolve(root,'.'+pathname);
-    if(![here,path.resolve(here,'../node_modules'),path.resolve(root,'docs/assets/decision-2026-12-13')].some(base=>file.startsWith(base+path.sep)))throw Error('outside');
+    if(![here,path.resolve(here,'../node_modules')].some(base=>file.startsWith(base+path.sep)))throw Error('outside');
     const types={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.woff2':'font/woff2','.json':'application/json'};
     res.setHeader('content-type',types[path.extname(file)]||'application/octet-stream');
     res.end(await readFile(file));
@@ -29,9 +29,9 @@ const errors=[];
 try {
  const p=await browser.newPage({viewport:{width:1920,height:1080}});
  p.on('pageerror',e=>{console.log(e.message,e.stack);errors.push(e.message)});
- p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,230))});
+ p.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,230));console.log(errors.at(-1))}});
  await p.route("**/*",r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
- await p.goto(origin+'/videos/first-llm-studio-promo/one-yuan/index.html?render&scale='+scale);
+ await p.goto(origin+'/videos/first-llm-studio-promo/everyday/index.html?render&scale='+scale);
  await p.waitForFunction(()=>window.ready,{},{timeout:14000});
  async function frame(t,file,view=null){
    const {jpeg,visible,i}=await p.evaluate(([t,view])=>window.frame(t,.96,view),[t,view]);

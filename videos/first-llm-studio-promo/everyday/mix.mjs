@@ -10,13 +10,13 @@ import { fileURLToPath } from "node:url";
 if (!process.argv[2]) throw Error("Supply a destination .wav file");
 const dest = resolve(process.argv[2]);
 const dir = fileURLToPath(new URL(".", import.meta.url));
-const scratch = mkdtempSync(join(tmpdir(), "one-yuan-"));
-const score = join(scratch, "one-yuan.wav");
+const scratch = mkdtempSync(join(tmpdir(), "everyday-"));
+const score = join(scratch, "everyday.wav");
 // Start (ms), line gain matching (dB), playback tempo. Each take has its
-// natural lead and tail. Only the longer LoRA line needs time compression.
+// natural lead and tail.
 const takes = [
-  [260, -2, 1], [4910, .4, 1], [9720, -.4, 1], [14520, .5, 1.1],
-  [19410, .4, 1], [26690, 1, 1], [31730, -.3, 1],
+  [260, .2, 1], [4910, .5, 1.04], [9880, -.1, .94], [14650, .7, .92],
+  [19520, -.9, .93], [26690, 1, 1], [31500, -.3, 1],
 ];
 try {
   execFileSync(process.execPath, [join(dir, "soundtrack.mjs"), score]);
@@ -30,7 +30,7 @@ try {
       "acompressor=threshold=.10:ratio=2.4:attack=5:release=115:makeup=1.24:knee=2," +
       "volume=3.8dB,pan=stereo|c0=c0|c1=c0,asplit=2[voice][key]",
     // Carve a gentle space in the score for speech, retaining stereo movement.
-    "[0:a]volume=-4.7dB,equalizer=f=2100:width_type=o:width=2:g=-2[bed]",
+    "[0:a]volume=-5.1dB,equalizer=f=2100:width_type=o:width=2:g=-2[bed]",
     "[bed][key]sidechaincompress=threshold=.041:ratio=1.62:attack=12:release=340:knee=4[duck]",
     "[duck][voice]amix=inputs=2:duration=first:normalize=0,volume=.7dB," +
       "alimiter=limit=.766:attack=5:release=92:level=0:latency=1,atrim=end_sample=1728000[mix]",

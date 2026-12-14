@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// One Yuan — an original 15-bar cue for First LLM Studio. No samples or plug-ins.
-// Render with Node 22: node soundtrack.mjs /path/to/score.wav
+// Return Key — an original 15-bar cue for First LLM Studio. No samples or plug-ins.
+// Render with Node 22: node soundtrack.mjs /path/to/day-song.wav
 import { writeFile } from "node:fs/promises";
 
 if (!process.argv[2]) throw Error("Supply a destination .wav file");
@@ -9,7 +9,7 @@ const lane = () => new Float32Array(length);
 const left = lane(), right = lane(), room = lane(), pulse = lane(), drum = lane();
 const tau = 2 * Math.PI, sin = Math.sin, exp = Math.exp;
 const hz = key => 440 * 2 ** ((key - 69) / 12);
-let seed = 12142026;
+let seed = 21142026;
 const noise = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2147483648 - 1;
 const ramp = x => x < 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
@@ -51,7 +51,8 @@ function theme(at, notes, strength = 1) {
     key(at + offset + 1.506, note, strength * accent * .10, .62, hold * .92, true);
   }
 }
-const signature = [[.08,77,.92,-.07,1.2],[.82,72,.64,.18,.84],[1.55,75,.78,-.17,1],[2.54,73,1,.04,1.42]];
+const signature = [[.10,70,.84,-.18,.76],[.57,75,.85,.14,1.1],[1.31,77,.7,-.11,.71],
+                   [1.82,79,.87,.15,.98],[3.03,75,.86,-.05,1.2]];
 
 // Bowed glass chords. Independent breath, vibrato and release for each voice.
 function glass(at, notes, strength, duration = 4) {
@@ -84,13 +85,13 @@ function kick(at, gain = 1) {
   for (let j = 0; j < .42 * rate && from + j < length; j++) {
     const t = j / rate;
     pulse[from+j] = Math.max(pulse[from+j], gain * ramp(t / .002) * exp(-13 * t));
-    const a = tau * (51.91 * t + 1.93 * (1 - exp(-48 * t)) + .16 * (1 - exp(-280 * t)));
+    const a = tau * (49 * t + 1.93 * (1 - exp(-48 * t)) + .16 * (1 - exp(-280 * t)));
     drum[from+j] += .31 * gain * ramp(t / .002) * ramp((.42 - t) / .018) * exp(-10.3 * t)
       * Math.tanh(1.52 * sin(a) + .23 * sin(2 * a));
   }
 }
 
-// Filtered fibres for page turns, short machine ticks, brushed backbeats.
+// Band-shaped noise for tactile transients and brushed backbeats.
 function texture(at, seconds, level, pan, tone, shape, send = .11) {
   let low = 0, high = 0;
   const k = 1 - exp(-tau * tone / rate), slow = k * .26;
@@ -101,13 +102,6 @@ function texture(at, seconds, level, pan, tone, shape, send = .11) {
   });
 }
 const brush = x => ramp(x * 26) * exp(-5.5 * x);
-function click(at, strength = 1, pan = 0, pitch = 890) {
-  event(at, .104, .052 * strength, pan, .24, t => {
-    const a = pitch * tau * t;
-    return ramp(t / .0008) * exp(-87 * t) * (sin(a) + .48 * sin(2.38 * a));
-  });
-  texture(at, .064, .084 * strength, pan, 4000, brush);
-}
 function snap(at, strength = 1) {
   for (const [i, offset] of [0, .012, .029].entries()) {
     texture(at + offset, .102 + i * .028, .115 * strength, (i - 1) * .52, 3400, brush, .34);
@@ -115,36 +109,67 @@ function snap(at, strength = 1) {
   event(at, .13, .057 * strength, 0, .21, t =>
     ramp(t / .002) * exp(-38 * t) * sin(tau * (208 * t + .42 * (1 - exp(-110 * t)))));
 }
-function turn(at, strength = 1, direction = 1) {
-  for (const s of [-1,1]) {
-    texture(at - .68 + s * .106, .65, .072 * strength, direction * s * .65, 2050,
-      x => ramp(x / .74) * ramp((1 - x) / .32) * (.79 + .21 * sin(x * 91)), .28);
+
+// Switch top-out and bottom-out are separate impacts. The larger Return
+// key has lower case resonances and two independently rattling stabilisers.
+function press(at, pan, velocity = 1, hold = .126, enter = false) {
+  const body = (enter ? 184 : 268) + noise() * 18;
+  const cap = (enter ? 706 : 1140) + noise() * 93;
+  const strike = (time, pitch, gain, life, resonance) => {
+    event(time, life * 7, gain * velocity, pan, .12, t => {
+      const a = tau * pitch * (t + .00016 * (1 - exp(-240 * t)));
+      return ramp(t / .00065) * exp(-t / life) *
+        (sin(a) + .41 * sin(1.86 * a) + resonance * sin(3.26 * a));
+    });
+  };
+  texture(at, .023, .122 * velocity, pan, 5620, brush);
+  strike(at + .008, cap, .061, .005, .36);
+  strike(at + .012, body, enter ? .146 : .109, enter ? .033 : .018, .29);
+  if (enter) {
+    strike(at + .017, cap * 1.22, .041, .009, .27);
+    strike(at + .023, cap * 1.19, .03, .009, .23);
   }
-  click(at, .81 * strength, .18 * direction, 637);
+  strike(at + hold, cap * 1.31, .032, .009, .15);
+  texture(at + hold, .042, .092 * velocity, pan, 3180, brush);
 }
-function feed(at, duration) {
-  const seconds = duration * beat;
-  click(at, 1.05, -.3, 521);
-  texture(at, seconds, .081, -.17, 2650, x =>
-    ramp(x * 20) * ramp((1 - x) * 12) * (.62 + .38 * sin(x * seconds * tau * 49)));
-  event(at, seconds, .016, .28, .11, t => {
-    const a = tau * (230 * t + 12 * (t - .009 * Math.log(1 + 115 * t)));
-    return ramp(t / .032) * ramp((seconds - t) / .081) * (sin(a) + .34 * sin(3 * a));
-  });
-  for (let n = .05; n < duration; n += .076) click(at + n, .31 + noise() * .1, n / duration - .5, 1180 + noise() * 30);
-  click(at + duration, .76, .2, 787);
+function type(at, pattern, power = 1) {
+  for (const [index, offset] of pattern.entries()) {
+    const pan = [-.42,.13,-.29,.28,.18,-.11,.49,-.20][index % 8];
+    press(at + offset, pan, power * (.94 + .18 * noise()), .12 + .035 * noise());
+  }
 }
 
-// 0:00 identity · 0:04.8 print · 0:09.6 answers · 0:14.4 inspect
-// 0:19.2 tradeoff · 0:26.4 save & retest · 0:31.2 resolve
+// The chime is pitched to the underlying chord, with a smooth upward attack.
+function message(at, low, high, pan, power = 1) {
+  for (const [offset, note, strength] of [[0,low,.81],[.195,high,1]]) {
+    event(at + offset, .96, .092 * strength * power, pan, .42, t => {
+      const a = tau * hz(note) * (t - .0041 * (1 - exp(-24 * t)));
+      return ramp(t / .015) * exp(-6.7 * t) * (sin(a) + .32 * sin(2.002 * a) + .078 * sin(3.04 * a));
+    });
+  }
+}
+
+// Build up a chord as the key travels, resolve on release.
+function confirm(at, hold, top, direction) {
+  press(at, direction * .29, 1.06, hold, true);
+  const duration = hold * beat;
+  for (const side of [-1,1]) {
+    event(at, duration, .035, side * .56, .28, t => {
+      const x = t / duration;
+      const a = tau * hz(top - 12) * (t - .013 * (1 - exp(-6 * t)));
+      return ramp(x) * ramp((1 - x) * 8) * sin(a * (1 + side * .003));
+    });
+  }
+  message(at + hold, top - 5, top, -.1 * direction, .87);
+}
 const harmony = [
-  [37, [53,56,63,68], .92], [41,[56,60,63,68], .89],
-  [34, [53,56,61,65], .94], [32,[51,58,60,63], .86],
-  [30, [49,57,61,66], .74], [30,[49,56,58,66], .88],
-  [37, [53,56,63,68], 1.0], [41,[51,56,60,65], .94],
-  [34, [53,56,61,65], .98], [30,[49,53,58,68], .98],
-  [32, [51,56,61,70], .93], [39,[54,58,61,65], .9],
-  [32, [51,58,60,63], 1.07], [37,[49,53,56,63,68], 1],
+  [39,[55,58,63,65],.95], [43,[53,58,62,67],.92],
+  [36,[51,55,58,62],1.0], [32,[51,55,60,70],.97],
+  [34,[53,58,62,67],.76], [34,[53,56,62,65],.8],
+  [43,[53,58,62,67],.96], [36,[51,55,58,62],1],
+  [32,[51,55,60,67],1], [43,[51,58,63,65],.95],
+  [34,[53,58,62,67],.96], [41,[51,56,60,65],.96],
+  [34,[53,56,62,65],1], [39,[51,55,58,63,65],1.04],
 ];
 for (const [b,[root, notes, volume]] of harmony.entries()) {
   const start = b * 4;
@@ -163,44 +188,65 @@ for (const [b,[root, notes, volume]] of harmony.entries()) {
     if ([6,8,9,11].includes(b)) kick(start + 1.76, .54);
   } else if (b !== 4) kick(start, b === 13 ? 1.02 : .74);
   if (b >= 6 && b <= 12) {
-    for (const [i,k] of [0,1,3,2,0,1,2,3].entries()) {
-      if ((b === 12 && i >= 5) || i === 3 || (i === 6 && b % 2)) continue;
+    for (const [i,k] of [1,2,0,3,0,2,1,3].entries()) {
+      if ((b === 12 && i >= 5) || i === 1 || (i === 5 && b % 2)) continue;
       key(start + i / 2 + (i % 2 ? .019 : 0), notes[k] + 12, .37 - i * .015, (k - 1.5) * .34, .39);
     }
   }
 }
-theme(0, signature);
-theme(4, [[.5,68,.64,.15,1],[1.25,72,.48,-.18,1],[2,65,.76,-.10,1.1]]);
-turn(8); feed(8.47, 1.13); feed(11.49, .76); feed(13.5, .9);
-theme(8, [[.1,65,.73,.26,.75],[1.77,68,.81,-.28,.98],[2.51,73,.74,.06,1.1],
-  [4.06,72,.78,-.22,.76],[5.55,68,.5,.28,.9],[6.03,63,.6,.14,.62]]);
-turn(16, 1.24, -1);
-// The disputed amounts are also the two MIDI pitches. One semitone changes the chord.
-for (const [at, midi, pan] of [[16,69,-.36],[20,70,.36]]) {
-  click(at, 1.24, pan);
-  key(at + .049, midi, 1.12, pan, 1.48);
-  key(at + .086, midi + 12, .5, pan / 2, 1.06);
-  key(at + .80, 61, .52, -pan, .7);
-  key(at + 1.54, 66, .69, -pan, .85);
-  click(at + 2.5, .68, -pan, 1130);
-}
-turn(24);
-theme(24, signature, .81);
-theme(28, [[.04,68,.75,.12,.8],[1.55,72,.8,.18,.72],[2.31,75,.76,-.12,.9]]);
-for (let i = 0; i < 4; i++) click(25.5 + i * .5, .6, (i-1.5)*.33, 820 + 42*i);
-turn(32, 1.15, -1);
-theme(32, [[.04,77,.78,.12,1.4],[1.31,73,.72,.16,.91],[2.53,80,.77,-.19,1.3],
-  [4.02,77,.86,.04,.96],[5.56,75,.52,-.24,.81],[6.33,73,.69,.20,.81],
-  [8.04,70,.78,-.08,1],[9.53,68,.64,.14,.97],[10.32,75,.67,.05,1.1]]);
-for (let i = 0; i < 12; i++) click(36 + i * .49, .44, i/12 - .5, 575 + 45*i);
-turn(44);
-theme(44, [[.1,66,.77,-.1,1.04],[1.56,70,.76,.17,1.1],[2.3,73,.64,-.17,1],
-  [4.02,72,.72,.22,1.22],[5.54,68,.81,-.11,1.04]]);
-feed(46.42, .77);
-turn(52, 1.08, -1);
-theme(52, signature, 1.06);
-key(54.54, 61, .63, -.1, 1.7, true);
 
+// 00.0 · Set a default.
+theme(0, signature);
+press(.02, -.08, 1.14, .31, true);
+type(2.51, [0,.24,.62]);
+theme(4, [[.04,74,.81,.11,1],[.79,70,.71,-.18,.83],[1.56,65,.7,.12,1.4]]);
+type(5.96, [0,.17,.51,.71,1.11], .78);
+press(7.52, .29, .96, .22, true);
+
+// 04.8 · Messages, notes and code.
+message(8.04, 75, 79, -.24, .94);
+theme(8, [[.81,70,.82,-.29,.91],[1.57,72,.86,.11,.88],[2.54,75,.68,-.29,.76],
+          [4.02,79,.77,.15,1.1],[5.31,75,.73,-.07,.67],[6.04,72,.78,.26,1.02]]);
+type(9.57, [0,.23,.49,.83,1.45,1.63,1.94], .84);
+type(13.15, [0,.15,.43,.65,.87,1.47,1.73,1.89], .81);
+press(15.26, .27, 1.1, .27, true);
+
+// 09.6 · A notification, an edit, then a second time.
+message(16.01, 74, 77, -.26, 1.27);
+theme(16, [[1.04,70,.67,.12,1.04],[1.82,67,.69,-.17,.92],[3.04,74,.68,.24,.92]]);
+type(18.45, [0,.25,.61,.83], .88);
+message(20.01, 77, 74, .24, 1.17);
+theme(20, [[1.04,68,.73,-.1,.72],[1.82,70,.72,.19,.96],[3.03,77,.75,-.23,.85]]);
+press(23.5, .15, 1.07, .2, true);
+
+// 14.4 · Compare the replies left to right.
+for (const [at, notes, pan] of [[24,[70,74,77],-.35],[28,[70,75,79],.35]]) {
+  press(at, pan, 1.05);
+  theme(at, [[.06,notes[0],.8,pan,.84],[.82,notes[1],.86,pan,.77],[1.55,notes[2],.86,pan,1.27]]);
+  press(at + 2.55, pan, .84);
+  key(at + 3.03, notes[1], .64, pan, .69);
+}
+
+// 19.2 · The tradeoff. A quiet pulse hangs under the melody.
+theme(32, [[.04,72,.77,.15,.81],[.78,75,.69,-.18,.78],[1.56,79,.82,-.07,1.04],[2.79,82,.7,.18,1.14],
+           [4.05,79,.84,-.09,.96],[5.30,77,.73,.24,.67],[6.04,75,.78,.07,.98],
+           [8.08,74,.86,.13,1.07],[9.28,70,.69,-.16,.87],[10.03,67,.69,.17,.91]]);
+for (let i = 0; i < 10; i++) key(34 + i * .75, 77, .22, i % 2 ? .4 : -.39, .17, true);
+type(41.55, [0,.26,.51,.94], .65);
+press(43.53, .18, .95, .24, true);
+
+// 26.4 · Keep the test. Hold, release and run again.
+theme(44, [[.07,68,.81,-.16,.97],[.56,72,.76,.13,.75],[1.30,75,.77,.09,.87],
+           [3.05,72,.7,-.19,.96],[4.04,70,.77,.16,.75],[5.57,74,.82,-.10,.81]]);
+type(44.44, [0,.21,.37,.93,1.07,1.4], .87);
+confirm(46.51, 1.49, 70, 1);
+type(49.58, [0,.2,.56,.8], .72);
+
+// 31.2 · Return and resolve.
+press(51.986, .22, 1.14, .31, true);
+theme(52, signature, 1.07);
+key(55.05, 63, .76, -.15, 1.46, true);
+key(55.12, 70, .47, .18, 1.33, true);
 // A diffused eight-line feedback room. Orthogonal reflection mixes the returns.
 const delays = [1613,1933,2239,2579,2719,3037,3469,3719].map(n => new Float32Array(n));
 const highs = new Float64Array(8), lows = new Float64Array(8);

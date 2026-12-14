@@ -1,0 +1,51 @@
+1
+00:00:00,280 --> 00:00:01,880
+Just downloaded a new model.
+
+2
+00:00:01,900 --> 00:00:04,100
+Should I make it my default?
+
+3
+00:00:04,920 --> 00:00:07,370
+Reply to a message. Summarize a meeting. Fix a bug.
+
+4
+00:00:07,390 --> 00:00:09,360
+Give both models the same tasks.
+
+5
+00:00:09,900 --> 00:00:13,780
+Only the 4B model fixed the empty-list error.
+
+6
+00:00:14,660 --> 00:00:16,270
+But our meeting moved to Thursday.
+
+7
+00:00:16,290 --> 00:00:18,680
+Both models still said Wednesday.
+
+8
+00:00:19,550 --> 00:00:23,040
+On this Mac, 4B took about 0.16 s longer per task.
+
+9
+00:00:23,060 --> 00:00:25,900
+Just six tasks. I’ll hold off for now.
+
+10
+00:00:26,700 --> 00:00:28,290
+Save the case they missed.
+
+11
+00:00:28,310 --> 00:00:30,930
+It runs again with your next comparison.
+
+12
+00:00:31,530 --> 00:00:33,350
+First LLM Studio
+
+13
+00:00:33,370 --> 00:00:35,770
+Find your everyday model.

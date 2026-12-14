@@ -4,7 +4,7 @@ import {mkdir,stat} from 'node:fs/promises';
 import path from 'node:path';
 
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'../../..');
-const work=path.join(root,'output/one-yuan'),pub=path.join(root,'docs/assets/product-tour/one-yuan');
+const work=path.join(root,'output/everyday'),pub=path.join(root,'docs/assets/product-tour/everyday');
 await mkdir(pub,{recursive:true});await mkdir(work,{recursive:true});
 const video=path.join(work,'silent.mp4'), mix=path.join(work,'final.wav');
 const call=(...args)=>run('ffmpeg',['-loglevel','error','-y',...args],{stdio:'inherit'});
@@ -15,17 +15,17 @@ if(!process.argv.includes('--gif-only')){
     call('-i',video,'-i',mix,'-i',path.join(dir,'zh.srt'),'-i',path.join(dir,'en.srt'),
       '-map','0:v','-map','1:a','-map','2:s','-map','3:s',...encode,
       '-c:a','aac','-ar','48000','-ac','2','-b:a','224k','-c:s','mov_text',
-      '-metadata','title=First LLM Studio · 一元之差 / One Yuan Apart',
+      '-metadata','title=First LLM Studio · 默认用哪一个？ / Your Daily Model',
       '-metadata:s:a:0','language=zho','-metadata:s:s:0','language=zho','-metadata:s:s:1','language=eng',
       '-disposition:s:0','0','-disposition:s:1','0','-movflags','+faststart','-t','36',dest);
   };
   exportFilm(path.join(work,'First-LLM-Studio-master.mp4'),['-c:v','copy']);
   exportFilm(mp4,['-vf','scale=1920:1080:flags=lanczos,format=yuv420p',
-    '-c:v','libx264','-crf','16','-preset','medium','-g','60','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709']);
+    '-c:v','libx264','-crf','18','-maxrate','1800k','-bufsize','2400k','-preset','medium','-g','60','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709']);
   call('-ss','2.7','-i',video,'-frames:v','1','-pix_fmt','yuvj444p','-q:v','2',path.join(pub,'poster.jpg'));
 }
 // Cut on action. Opening frame stays legible in readers that disable GIF playback.
-const shots=[[2.24,4.40],[7.41,9.57],[10.21,14.38],[27.64,30.70],[32.50,34.66]];
+const shots=[[1.98,4.00],[6.78,9.48],[11.76,14.35],[16.44,18.87],[28.27,30.67],[33.11,34.90]];
 const pick=shots.map(([a,b])=>'between(t,'+a+','+b+')').join('+');
 const length=shots.reduce((s,[a,b])=>s+b-a,0);
 const clock=shots.map(([a,b],i)=>'if(between(T,'+a+','+b+'),T-'+a+'+'+

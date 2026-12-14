@@ -58,13 +58,13 @@ First LLM Studio 是面向 Apple Silicon 的本地优先模型工作台，把 Ag
 
 For new launch posts or repo discussions, use this order and the [capture manifest](./assets/product-tour/2026-10-06/manifest.json):
 
-1. [One Yuan Apart poster](./assets/product-tour/one-yuan/poster.jpg) → [36-second film](./assets/product-tour/one-yuan/first-llm-studio.mp4)
+1. [Your Daily Model poster](./assets/product-tour/everyday/poster.jpg) → [Short film](./assets/product-tour/everyday/first-llm-studio.mp4) → [Anonymous answers to the Python and group chat prompts](./assets/product-tour/everyday/review.gif)
 2. `docs/assets/product-tour/2026-10-06/agent.png`
 3. `docs/assets/product-tour/2026-10-06/compare.png`
 4. `docs/assets/product-tour/2026-10-06/fine-tune.png`
 5. `docs/assets/product-tour/2026-10-06/benchmarks.png`
 
-The film draws on [four receipt tasks tested on one M1 Max](./decision-report-2026-12-13.md). The four October screenshots show the app in an isolated profile. Label historical LoRA and MATH-500 results separately with their dates.
+In [six everyday tasks on one M1 Max](./product-film-everyday.md), the 4B model fixed a Python bug that the 0.6B model missed. Both got the rescheduled meeting wrong. The four October screenshots show the app in an isolated profile. Label historical LoRA and MATH-500 results separately with their dates.
 
 ## Archived v0.3.0 launch posts / 历史发布帖
 

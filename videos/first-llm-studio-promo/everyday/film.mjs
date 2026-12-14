@@ -1,10 +1,7 @@
 import {createObjects,ink,lime,paper,red,clamp,ease,out} from './objects.mjs';
 const json=async path=>(await fetch(path)).json();
 const story=await json('./story.json');
-const data=story.case;
-const [m,l]=await Promise.all(story.summaries.map(async name=>
-  (await json('/docs/assets/decision-2026-12-13/'+name+'-summary.json')).data.scenarios[0]));
-const s=m.accounting, count=s.baseline.rulePlanned;
+const data=await json('./trial.json');
 const stage=document.querySelector('canvas');
 const W=1920,H=1080;
 const scale=Number(new URLSearchParams(location.search).get('scale')||1);
@@ -59,7 +56,7 @@ function identity(dark,highlight=true){
 function footer(dark,short=false){
   const fg=dark?'#bdc2bb':'#444940';
   type(data.date+'   /   M1 Max   /   MLX',96,1000,26,fg);
-  if(!short)type("Qwen3   /   4 张收据  ·  4 receipts",1824,1000,26,fg,'right');
+  if(!short)type("Qwen3   /   六道日常题  /  6 tasks",1824,1000,26,fg,'right');
 }
 function intro(t,last=false){
   const col=last?ink:paper;
@@ -68,89 +65,93 @@ function intro(t,last=false){
     enter(t,.04,()=>text("First LLM",85,431,183,ink,{tracking:-10,max:900}));
     enter(t,.13,()=>text("Studio",83,630,220,ink,{tracking:-11,max:810}));
     enter(t,.46,()=>{
-      text("用你的任务，选你的模型。",94,780,60,ink,{tracking:-1.6});
-      text("Your tasks. Your choice of model.",98,848,40,ink,labelOpts);
+      text("选你每天用的模型。",94,780,60,ink,{tracking:-1.6});
+      text("Find your everyday model.",98,848,40,ink,labelOpts);
       type("GitHub   ↗   ChrisChen667788 / Your-First-LLM-Studio",99,1000,26,ink);
     });
   }else{
     identity(true);
     enter(t,-.38,()=>text("新模型，",84,436,171,col,{tracking:-7}));
-    enter(t,-.11,()=>text("值得换吗？",84,635,174,lime,{tracking:-8,max:900}),80);
-    enter(t,-.04,()=>text("Should you switch models?",97,740,54,col,{weight:600,tracking:-1.3}),39);
+    enter(t,-.11,()=>text("设成默认？",84,635,174,lime,{tracking:-8,max:900}),80);
+    enter(t,-.04,()=>text("Make it your default?",97,740,54,col,{weight:600,tracking:-1.3}),39);
     enter(t,1.64,()=>{
       line(98,865,66,6,lime);
-      text("拿自己的题，测本地模型。",98,947,48,paper,{weight:600});
+      text("用每天的任务，测本地模型。",98,947,48,paper,{weight:600});
     });
   }
 }
-function receipt(t) {
+function tasks(t) {
   identity(false);
-  enter(t,0,()=>{
-    text("同一张收据",88,367,110,ink,{tracking:-4});
-    text("One receipt. Two models.",97,434,44,ink,labelOpts);
+  ['回消息','整理纪要','改代码'].forEach((v,i)=>{
+    enter(t,.025+i*.64,()=>{
+      const y=336+155*i;
+      type('0'+(i+1),99,y-19,43,'#535952');
+      text(v,189,y,110,ink,{tracking:-5});
+      line(99,y+27,692,3,ink);
+    });
   });
-  enter(t,.37,()=>text('¥'+data.paid,87,689,197,ink,{tracking:-10}));
-  enter(t,1.52,()=>text('− '+data.refund,459,689,197,ink,{tracking:-10}));
-  enter(t,2.78,()=>{
-    line(100,774,670,5,ink); text('实付多少？',91,904,88,ink,{tracking:-2});
-    text("Net paid?",771,900,43,ink,{align:'right',weight:600});
+  enter(t,2.05,()=>{
+    text('两套模型，同样六道题。',95,835,65,ink,{tracking:-3});
+    text('Two local models. Six everyday tasks.',99,901,38,ink,labelOpts);
   });
   footer(false,true);
 }
 const center={align:'center'};
-function answers(t){
+function code(t){
   identity(true);
-  enter(t,.06,()=>text("一元之差",960,131,79,paper,center));
-  enter(t,.13,()=>type("ONE YUAN APART",960,184,29,lime,'center'));
-  for(const [i,x] of [0,1].map(i=>[i,960+(i?1:-1)*428])){
-    enter(t,i*.34,()=>text(i?'Qwen3 4B':'Qwen3 0.6B',x,258,50,paper,center),5);
-    enter(t,i*1.32+1.35,()=>text(i?"✓  金额正确   /   Correct":"×  少算一元   /   ¥1 short",x,897,48,i?lime:red,center));
+  enter(t,-.11,()=>text("空列表，还报错吗？",960,128,76,paper,center));
+  enter(t,.05,()=>type("PYTHON    /    mean([]) → 0",960,192,35,lime,'center'));
+  for(let i=0;i<2;i++){
+    const x=960+(i?1:-1)*427;
+    enter(t,i*.28,()=>text(i?'Qwen3 4B':'Qwen3 0.6B',x,276,50,paper,center),5);
+    enter(t,.98+i*.754,()=>text(i?"✓  返回 0   /   Fixed":"×  仍报错   /   Error",x,938,49,i?lime:red,center));
   }
   footer(true);
 }
-function checks(t){
+function chat(t){
   identity(false);
-  enter(t,-.05,()=>text("加上 LoRA 呢？",92,278,100,ink,{tracking:-4}));
-  text("Qwen3 0.6B  +  LoRA",1820,121,34,ink,{align:'right'});
+  enter(t,-.07,()=>text("周会改到周四。",86,318,112,ink,{tracking:-5}));
+  enter(t,.12,()=>text('The meeting moved to Thursday.',97,395,44,ink,labelOpts));
   for(let i=0;i<2;i++){
-    const y=i?716:467, value=i?l.accounting.candidate.strictPassed:data.formatPasses;
-    enter(t,i*1.52+.05,()=>{
-      text(i?"金额正确":"格式合格",96,y-9,66,ink,{tracking:-2});
-      text(i?"Correct amount":"Valid JSON",98,y+47,34,ink,labelOpts);
-      text(value+'/'+count,512,y+30,135,ink,{tracking:-6,max:295});
+    const y=553+187*i;
+    enter(t,1.06+i*.506,()=>{
+      type(i?'Qwen3 4B':'Qwen3 0.6B',99,y-13,37,ink);
+      const str=data.results[i].samples.find(r=>r.caseId==='chat').outputText;
+      text(str,390,y,78,ink,{tracking:-2});
+      line(391,y+18,148,9,red);
     });
   }
-  enter(t,2.66,()=>{
-    text("格式全对，金额仍差一元。",96,914,59,ink,{tracking:-1.5});
-    text("Valid JSON. Still ¥1 off.",1824,910,39,ink,{align:'right',weight:600});
+  enter(t,2.15,()=>{
+    text('都答成了周三。',90,908,77,ink,{tracking:-3});
+    text('Both said Wednesday.',659,905,33,ink,labelOpts);
   });
-  footer(false);
+  footer(false,true);
 }
 function wait(t) {
   identity(true);
-  const a=s.baseline,b=s.candidate;
-  const diff=b.attemptedRequestMs-a.attemptedRequestMs;
-  const finish=ease((t-4.20)/.29);
+  const [a,b]=data.results;
+  const diff=(b.avgLatencyMs-a.avgLatencyMs)/1000;
+  const finish=ease((t-3.77)/.29);
   enter(t,.01,()=>{
-    c.save();c.globalAlpha=1-finish; c.translate(0,-72*finish);
-    text('多答对一题',90,311,115,paper,{tracking:-6});
-    enter(t,2.07,()=>text('四题共多等 '+diff+' ms',735,311,105,lime,{tracking:-5}),42);
-    c.restore()
+    c.save();c.globalAlpha=1-finish;c.translate(0,-72*finish);
+    text('4B 每题平均',90,311,115,paper,{tracking:-5});
+    enter(t,.98,()=>text('多等约 '+diff.toFixed(2)+' 秒',800,311,115,lime,{tracking:-5}),42);
+    c.restore();
   });
-  enter(t,4.50,()=>{
-    text('这次，先不换。',88,308,115,lime,{tracking:-4});
-    text("未达到预设换用条件",1818,259,51,paper,{align:'right',weight:600});
-    text("Keep the current model for now.",1818,323,35,paper,{align:'right',weight:600});
+  enter(t,4.07,()=>{
+    text('我先不换。',88,308,123,lime,{tracking:-5});
+    text('只测了六题，证据不足',1818,259,51,paper,{align:'right',weight:600});
+    text('Six tasks. Too soon to switch.',1818,323,36,paper,{align:'right',weight:600});
   },56);
-  for(const [i,row] of [a,b].entries()){
+  for(const [i,row] of data.results.entries()){
     const y=524+i*238, start=.08+i*.44;
     const fg=i?lime:paper;
     enter(t,start,()=>{
-      text(i?'Qwen3 4B':'Qwen3 0.6B',96,y,59,paper,{tracking:-2});
-      text(row.strictPassed+'/'+row.rulePlanned,692,y,96,fg,{align:'right',tracking:-4});
-      text(row.attemptedRequestMs.toLocaleString('en-US')+' ms',1823,y,85,fg,{align:'right',tracking:-4});
+      text(i?'Qwen3 4B':'Qwen3 0.6B',96,y,68,paper,{tracking:-2});
+      type(row.modelIdentity.actualQuantization,610,y-9,42,'#bdc2bb');
+      text(Math.round(row.avgLatencyMs)+' ms',1823,y,99,fg,{align:'right',tracking:-4});
     });
-    const n=138, length=row.attemptedRequestMs/b.attemptedRequestMs*n;
+    const n=138, length=row.avgLatencyMs/b.avgLatencyMs*n;
     for(let k=0;k<n;k++){
       const x=97+12.55*k;line(x,y+45,8,58,'#303632');
       const f=out((t-start-.18-k*.009)/.57);
@@ -159,8 +160,8 @@ function wait(t) {
       if(tick>0&&k<length)line(x,y+45-16*tick,8*Math.min(1,length-k),58+32*tick,i?paper:lime);
     }
   }
-  text("四题答对数  /  请求耗时合计",96,920,33,'#c4c9bf',labelOpts);
-  text("Correct out of four   /   Total request time",1822,920,35,'#c4c9bf',{align:'right',weight:600});
+  text("本机六题平均请求耗时，每题各跑一次",96,920,36,'#c4c9bf',labelOpts);
+  text("Mean request time  /  One run per task",1822,920,35,'#c4c9bf',{align:'right',weight:600});
   footer(true);
 }
 function saveCase(t) {
@@ -181,14 +182,14 @@ function draw(time,view=null){
   else bg(warm,'#ffffff',580,440,1200,940);
   const obj=render(i,t,view);
   if(i===0||i===6)shadow(1410,996,532,90,i===6?.32:.65);
-  if(i===1)shadow(1406,628,531,1067,.42,-.13);
-  if(i===3)for(let n=0;n<8;n++)shadow(1151+202*(n%4),517+(n<4?0:243),150,130,.27);
+  if(i===1)shadow(1372,916,512,91,.22,-.02);
+  if(i===3)shadow(1442,945,446,86,.34);
   if(i===5)shadow(1404,933,546,138,.34);
   c.drawImage(obj,0,0,W,H);
   if(i===0||i===6)intro(t,i===6);
-  if(i===1)receipt(t);
-  if(i===2)answers(t);
-  if(i===3)checks(t);
+  if(i===1)tasks(t);
+  if(i===2)code(t);
+  if(i===3)chat(t);
   if(i===4)wait(t);
   if(i===5)saveCase(t);
   const leave=ease((t-duration+.27)/.27);

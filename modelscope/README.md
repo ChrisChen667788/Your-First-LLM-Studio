@@ -7,16 +7,16 @@
 **新出的模型，值得换掉你 Mac 上现在用的那个吗？拿你常做的事比一轮。**
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4">
-    <img src="../docs/assets/product-tour/one-yuan/first-llm-studio.gif" alt="First LLM Studio · Two local models disagree by one yuan on the same receipt" width="800">
+  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4">
+    <img src="../docs/assets/product-tour/everyday/first-llm-studio.gif" alt="First LLM Studio · Two local models tackle a Python bug and a rescheduled meeting" width="800">
   </a>
 </p>
 
-**[One Yuan Apart / 一元之差 · Watch the film · 36s / 观看中文配音版](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4)** · [Actual results / 实测与操作](../docs/decision-report-2026-12-13.md) · [Film & captions / 制作与字幕](../docs/product-film-one-yuan.md)
+**[Your Daily Model / 默认用哪一个？ · Watch the film · 36s / 观看中文配音版](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4)** · [UI replay / 实机回放](../docs/assets/product-tour/everyday/review.gif) · [Results & captions / 六题结果与字幕](../docs/product-film-everyday.md)
 
-One more receipt right. Nearly one second longer across four tasks. Would you switch?
+The new model fixed a Python bug. Both models got the meeting day wrong. Would you change your default?
 
-四张收据，新模型多答对了一张，也多等了近一秒。值得换吗？
+新模型修好了代码里的报错，却和旧模型一样，把改到周四的周会记成了周三。你会把它设成默认吗？
 
 ---
 

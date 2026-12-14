@@ -1,6 +1,6 @@
 # Data in Motion / 产品短片设计复查（2026-10-06 存档）
 
-> **Archive / 历史版本** · [Watch the new film / 观看新片《一元之差》](./assets/product-tour/one-yuan/first-llm-studio.mp4) · [One Yuan Apart · 制作与数据来源](./product-film-one-yuan.md)
+> **Archive / 历史版本** · [默认用哪一个？ / Your Daily Model](./assets/product-tour/everyday/first-llm-studio.mp4) · [制作与数据来源 / Film notes](./product-film-everyday.md)
 >
 > The links and render steps below describe the October film. Use [its source revision](https://github.com/ChrisChen667788/Your-First-LLM-Studio/tree/4576c8b5e14a650e4cb91f44dc77507bb2a3c4f1) to reproduce it. 下文保留十月版的素材、数据和渲染步骤，复现时请使用对应的源码版本。
 

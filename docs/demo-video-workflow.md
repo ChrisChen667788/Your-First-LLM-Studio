@@ -1,8 +1,8 @@
 # Demo Video Workflow / 演示视频流程
 
-[*One Yuan Apart*](./assets/product-tour/one-yuan/first-llm-studio.mp4) tells the story of a four-receipt comparison in 36 seconds. The Playwright workflow below records an application walkthrough.
+[*Your Daily Model*](./assets/product-tour/everyday/first-llm-studio.mp4) asks whether to change the default model after [six everyday tasks on one Mac](./product-film-everyday.md). The Playwright workflow below records an application walkthrough.
 
-[《一元之差》](./assets/product-tour/one-yuan/first-llm-studio.mp4)用三维纸带和原创配乐讲述一次[本机换模测试](./decision-report-2026-12-13.md)。下方的 Playwright 流程用于录制应用操作过程。
+[《默认用哪一个？》](./assets/product-tour/everyday/first-llm-studio.mp4)用[六道本机实测题](./product-film-everyday.md)讲述一次默认模型的选择。下方的 Playwright 流程用于录制应用操作过程。
 
 The release video workflow records a deterministic product route with Playwright, keeps the raw WebM under ignored `output/`, and publishes a compact H.264 MP4 with a SHA-256 metadata receipt.
 
@@ -38,9 +38,11 @@ Current evidence: [`agent-workbench.mp4`](./assets/demo/agent-workbench.mp4) · 
 
 ## README Product Film / README 产品短片
 
-[One Yuan Apart · 制作与复现](./product-film-one-yuan.md) · [MP4](./assets/product-tour/one-yuan/first-llm-studio.mp4) · [GIF](./assets/product-tour/one-yuan/first-llm-studio.gif) · [Poster](./assets/product-tour/one-yuan/poster.jpg) · [Manifest](./assets/product-tour/one-yuan/manifest.json)
+[默认用哪一个？ / Your Daily Model](./product-film-everyday.md) · [MP4](./assets/product-tour/everyday/first-llm-studio.mp4) · [Silent GIF](./assets/product-tour/everyday/first-llm-studio.gif) · [Poster](./assets/product-tour/everyday/poster.jpg) · [Manifest](./assets/product-tour/everyday/manifest.json)
 
-See the film notes for rendering and verification. The film uses the dated test results and can be rendered independently of the app. 《一元之差》使用已有实测数据。渲染与校验方式见制作说明，无需重新推理或录屏。
+The film uses saved results. See the film notes for rendering and verification. The [UI replay](./assets/product-tour/everyday/review.gif) hides model names while you compare the original answers on a Python bug and a rescheduled meeting.
+
+短片使用已保存的实测结果，渲染与校验方式见制作说明。[界面回放](./assets/product-tour/everyday/review.gif)隐藏了模型名称，可逐题对照 Python 空列表和群聊改期的原答。回放节奏与实际请求耗时无关。
 
 ## UI Gallery / 实机图集
 

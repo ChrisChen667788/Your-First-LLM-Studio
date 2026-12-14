@@ -56,15 +56,17 @@ Historical evidence remains linked, not silently replaced: [Qwen3 4B LoRA archiv
 
 ## Short Film / 宣传短片
 
-### 一元之差 / One Yuan Apart · 2026-12-14
+### 默认用哪一个？ / Your Daily Model · 2026-12-14
 
-[观看 36 秒短片 · MP4](./assets/product-tour/one-yuan/first-llm-studio.mp4) · [Silent GIF](./assets/product-tour/one-yuan/first-llm-studio.gif) · [封面 / Poster](./assets/product-tour/one-yuan/poster.jpg) · [制作与数据来源 / Film notes](./product-film-one-yuan.md) · [Manifest](./assets/product-tour/one-yuan/manifest.json)
+[观看短片 · MP4](./assets/product-tour/everyday/first-llm-studio.mp4) · [Silent GIF](./assets/product-tour/everyday/first-llm-studio.gif) · [封面 / Poster](./assets/product-tour/everyday/poster.jpg) · [制作与数据来源 / Film notes](./product-film-everyday.md) · [Manifest](./assets/product-tour/everyday/manifest.json)
 
-一笔 86 元的订单退了 16 元，两个模型却分别给出 69 元和 70 元。用 First LLM Studio 逐题核对原答，看看 LoRA 能否纠正金额，再把多答对的一题和多等的时间放在一起判断。把这道错题留下，下次换模型时再测。
+传入空列表时，Python 函数应该返回 `0`。0.6B 把原代码抄了一遍，4B 修好了这个错误。再看群聊，周会已经改到周四上午十点，两个模型却都答了周三。[隐藏模型名，对照两道题的原答](./assets/product-tour/everyday/review.gif)。
 
-A refund puts two local models one yuan apart. Follow the receipt through First LLM Studio to see which answer changed, whether the LoRA helped, and how much longer four requests took. Save the tricky case for your next model test.
+The Python function should return `0` for an empty list. The 0.6B model repeated the original code. The 4B model fixed it. Then both said Wednesday for a meeting moved to Thursday at 10 a.m. [Compare the original answers with model names hidden](./assets/product-tour/everyday/review.gif).
 
-片中数字取自 [2026-12-13 的四道自拟收据题](./decision-report-2026-12-13.md)。三维纸带演绎了这次比较，数据仅代表一台 M1 Max 上的这组任务。The animated paper tape illustrates a recorded four-task comparison on one M1 Max. [The test report](./decision-report-2026-12-13.md) includes screenshots, timings and the original answers to the refund question.
+在同一台 M1 Max 上，两套配置各跑了六道日常题，每题一次。0.6B 平均每题约 334 毫秒，4B 约 492 毫秒。六个场景的报告都显示「证据不足」。片中使用者决定先不换默认模型。下次试新模型时，可以再测这道改期题。
+
+Each model answered the same six prompts once on one M1 Max. Average request time was about 334 ms for 0.6B and 492 ms for 4B. The report found insufficient evidence in all six scenarios. The user kept the current default. You can reuse the meeting question next time you try a new model.
 
 [October film archive / 十月版《Data in Motion》与历史数据](./product-film-creative-review-2026-10-06.md)
 

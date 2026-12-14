@@ -10,14 +10,14 @@
 ![MLX](https://img.shields.io/badge/local%20runtime-MLX-06b6d4)
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4">
-    <img src="./docs/assets/product-tour/one-yuan/first-llm-studio.gif" alt="First LLM Studio · 一张退款收据，两个模型分别答出 69 元和 70 元" width="800">
+  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4">
+    <img src="./docs/assets/product-tour/everyday/first-llm-studio.gif" alt="First LLM Studio · 用日常任务对比两套本地模型，检查代码和群聊原答" width="800">
   </a>
 </p>
 
-**[一元之差 · 观看 36 秒短片 · 中文配音](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/one-yuan/first-llm-studio.mp4)** · [真实操作与实测数据](./docs/decision-report-2026-12-13.md) · [制作与字幕](./docs/product-film-one-yuan.md)
+**[默认用哪一个？ · 观看 36 秒短片 · 中文配音](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4)** · [实机原答回放](./docs/assets/product-tour/everyday/review.gif) · [六题结果与字幕](./docs/product-film-everyday.md)
 
-四张收据，新模型多答对了一张，也多等了近一秒。值得换吗？
+新模型修好了代码里的报错，却和旧模型一样，把改到周四的周会记成了周三。你会把它设成默认吗？
 
 ## 用自己的任务试模型
 

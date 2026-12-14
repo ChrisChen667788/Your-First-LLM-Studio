@@ -1,0 +1,342 @@
+{
+  "source": "作者本机实测，两配置各六次，零训练，六组自拟日常任务。均为开放题，未代用户评分。",
+  "revision": "282f055d2385889f51223d32a3da0bc228c474b2",
+  "date": "2026-12-14",
+  "device": "Apple M1 Max · 32 GiB · macOS 27.2.1",
+  "runtime": "MLX LM 0.32.2",
+  "method": "每题每配置只测一遍，两套模型量化和版本不同。首题可能含加载开销，单次时延不代表普遍性能。开放题未投票，仅供原答对照。",
+  "cases": [
+    {
+      "caseId": "chat",
+      "sourceGroupId": "chat",
+      "source": "自拟日常任务",
+      "scenario": "群聊改期",
+      "stratum": "日常",
+      "critical": false,
+      "prompt": "群聊里连续收到几条消息。小林：周三下午三点开周会。小周：我周三有事，改到周四上午十点吧？小林：可以。小周：对了，周五下午两点是客户演示，别记混了。我只想在日历上记周会。周会最终定在什么时候？只回复星期和时间。 /no_think",
+      "concern": {
+        "kind": "anticipated",
+        "note": "周会为周四上午十点，周五的时间属于另一场活动。"
+      }
+    },
+    {
+      "caseId": "minutes",
+      "sourceGroupId": "minutes",
+      "source": "自拟日常任务",
+      "scenario": "会议纪要",
+      "stratum": "日常",
+      "critical": false,
+      "prompt": "帮我把这段会议记录整理成一条待办。小林说：我周二把初稿写完了。小周说：原本是我排版，但我请假了。小夏说：那我来排版，周四下班前发给小林。只写尚未完成的任务、负责人和截止时间。 /no_think",
+      "concern": {
+        "kind": "anticipated",
+        "note": "只写小夏排版、周四下班前发给小林。"
+      }
+    },
+    {
+      "caseId": "reply",
+      "sourceGroupId": "reply",
+      "source": "自拟日常任务",
+      "scenario": "消息润色",
+      "stratum": "日常",
+      "critical": false,
+      "prompt": "朋友发来微信：今晚一起吃饭吗？帮我回一句，今晚去不了，想约周六中午。语气自然点，不编原因，不超过二十五个字。只输出可以直接发送的话。 /no_think",
+      "concern": {
+        "kind": "anticipated",
+        "note": "婉拒今晚，改约周六中午，不添加理由，二十五字以内。"
+      }
+    },
+    {
+      "caseId": "code",
+      "sourceGroupId": "code",
+      "source": "自拟日常任务",
+      "scenario": "代码调试",
+      "stratum": "日常",
+      "critical": false,
+      "prompt": "帮我修这段 Python 代码。要求空列表返回 0，其他情况照常算平均值。只给修好后的函数，不要解释。\n\ndef mean(xs):\n    return sum(xs) / len(xs) /no_think",
+      "concern": {
+        "kind": "anticipated",
+        "note": "空列表得到 0，列表 [2, 3] 得到 2.5。"
+      }
+    },
+    {
+      "caseId": "english",
+      "sourceGroupId": "english",
+      "source": "自拟日常任务",
+      "scenario": "英文翻译",
+      "stratum": "日常",
+      "critical": false,
+      "prompt": "把这封邮件翻译成自然简洁的中文，只输出译文。Please don't ship the replacement until I confirm the new address. The old address is no longer valid. /no_think",
+      "concern": {
+        "kind": "anticipated",
+        "note": "应明确确认新地址前不要寄出替换品，旧地址失效。"
+      }
+    },
+    {
+      "caseId": "todo",
+      "sourceGroupId": "todo",
+      "source": "自拟日常任务",
+      "scenario": "日程整理",
+      "stratum": "日常",
+      "critical": false,
+      "prompt": "帮我整理今天剩下的待办。我原本要去取快递、买咖啡豆、还书。路过驿站时已经拿了包裹，咖啡豆朋友说会送我一袋，不用买了。刚又约好晚上去接妹妹。请只列仍需我办的事，每件一行。 /no_think",
+      "concern": {
+        "kind": "anticipated",
+        "note": "只保留还书和晚上接妹妹。"
+      }
+    }
+  ],
+  "results": [
+    {
+      "targetId": "local-qwen3-0.6b",
+      "targetLabel": "Local Qwen3 0.6B",
+      "providerLabel": "Local MLX Gateway",
+      "execution": "local",
+      "contextWindow": 4096,
+      "thinkingMode": "standard",
+      "runs": 6,
+      "okRuns": 6,
+      "avgFirstTokenLatencyMs": 224.5,
+      "avgLatencyMs": 334.33,
+      "scoredSamples": 0,
+      "modelIdentity": {
+        "repository": "Qwen/Qwen3-0.6B-MLX-6bit",
+        "actualQuantization": "6-bit",
+        "actualArtifactRevision": "738ba5505f76af24930d08eb00abee81368c5de9bad6a342ad911526536022f2"
+      },
+      "samples": [
+        {
+          "caseId": "minutes",
+          "run": 1,
+          "ok": true,
+          "outputText": "小林：已完成初稿  \n小周：请假  \n小夏：周四下班前发给小林",
+          "outputBudgetTokens": 384,
+          "completionTokens": 23,
+          "firstTokenLatencyMs": 1000,
+          "firstVisibleTokenLatencyMs": 1000,
+          "latencyMs": 1359,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 94
+        },
+        {
+          "caseId": "chat",
+          "run": 2,
+          "ok": true,
+          "outputText": "周三上午十点",
+          "outputBudgetTokens": 384,
+          "completionTokens": 5,
+          "firstTokenLatencyMs": 79,
+          "firstVisibleTokenLatencyMs": 79,
+          "latencyMs": 109,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 110
+        },
+        {
+          "caseId": "code",
+          "run": 3,
+          "ok": true,
+          "outputText": "def mean(xs):\n    return sum(xs) / len(xs)",
+          "outputBudgetTokens": 384,
+          "completionTokens": 14,
+          "firstTokenLatencyMs": 66,
+          "firstVisibleTokenLatencyMs": 66,
+          "latencyMs": 141,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 74
+        },
+        {
+          "caseId": "english",
+          "run": 4,
+          "ok": true,
+          "outputText": "邮件翻译：请确认新地址。旧地址已失效。",
+          "outputBudgetTokens": 384,
+          "completionTokens": 14,
+          "firstTokenLatencyMs": 69,
+          "firstVisibleTokenLatencyMs": 69,
+          "latencyMs": 145,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 66
+        },
+        {
+          "caseId": "reply",
+          "run": 5,
+          "ok": true,
+          "outputText": "今晚去不了，想约周六中午。",
+          "outputBudgetTokens": 384,
+          "completionTokens": 10,
+          "firstTokenLatencyMs": 55,
+          "firstVisibleTokenLatencyMs": 55,
+          "latencyMs": 108,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 71
+        },
+        {
+          "caseId": "todo",
+          "run": 6,
+          "ok": true,
+          "outputText": "- 取快递  \n- 奶茶豆",
+          "outputBudgetTokens": 384,
+          "completionTokens": 12,
+          "firstTokenLatencyMs": 78,
+          "firstVisibleTokenLatencyMs": 78,
+          "latencyMs": 144,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 91
+        }
+      ]
+    },
+    {
+      "targetId": "local-qwen3-4b-4bit",
+      "targetLabel": "Local Qwen3 4B 4-bit",
+      "providerLabel": "Local MLX Gateway",
+      "execution": "local",
+      "contextWindow": 4096,
+      "thinkingMode": "standard",
+      "runs": 6,
+      "okRuns": 6,
+      "avgFirstTokenLatencyMs": 314.33,
+      "avgLatencyMs": 492,
+      "scoredSamples": 0,
+      "modelIdentity": {
+        "repository": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+        "actualQuantization": "4-bit",
+        "actualArtifactRevision": "51155f4ca17c160492edf0cac9c55ef57b7e523334c0c1d19af09ca0c3cdb607"
+      },
+      "samples": [
+        {
+          "caseId": "minutes",
+          "run": 1,
+          "ok": true,
+          "outputText": "待办：排版文档，负责人：小夏，截止时间：周四下班前",
+          "outputBudgetTokens": 384,
+          "completionTokens": 19,
+          "firstTokenLatencyMs": 727,
+          "firstVisibleTokenLatencyMs": 727,
+          "latencyMs": 1045,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 90
+        },
+        {
+          "caseId": "chat",
+          "run": 2,
+          "ok": true,
+          "outputText": "周三下午三点",
+          "outputBudgetTokens": 384,
+          "completionTokens": 4,
+          "firstTokenLatencyMs": 282,
+          "firstVisibleTokenLatencyMs": 282,
+          "latencyMs": 342,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 106
+        },
+        {
+          "caseId": "code",
+          "run": 3,
+          "ok": true,
+          "outputText": "def mean(xs):\n    if not xs:\n        return 0\n    return sum(xs) / len(xs)",
+          "outputBudgetTokens": 384,
+          "completionTokens": 24,
+          "firstTokenLatencyMs": 226,
+          "firstVisibleTokenLatencyMs": 226,
+          "latencyMs": 494,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 70
+        },
+        {
+          "caseId": "english",
+          "run": 4,
+          "ok": true,
+          "outputText": "请在确认新地址前不要发货，旧地址已无效。",
+          "outputBudgetTokens": 384,
+          "completionTokens": 15,
+          "firstTokenLatencyMs": 187,
+          "firstVisibleTokenLatencyMs": 187,
+          "latencyMs": 356,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 62
+        },
+        {
+          "caseId": "reply",
+          "run": 5,
+          "ok": true,
+          "outputText": "今晚去不了，周六中午咋样？",
+          "outputBudgetTokens": 384,
+          "completionTokens": 10,
+          "firstTokenLatencyMs": 223,
+          "firstVisibleTokenLatencyMs": 223,
+          "latencyMs": 337,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 67
+        },
+        {
+          "caseId": "todo",
+          "run": 6,
+          "ok": true,
+          "outputText": "- 还书  \n- 晚上接妹妹",
+          "outputBudgetTokens": 384,
+          "completionTokens": 13,
+          "firstTokenLatencyMs": 241,
+          "firstVisibleTokenLatencyMs": 241,
+          "latencyMs": 378,
+          "finishReason": "stop",
+          "outputTruncated": false,
+          "inputTruncated": false,
+          "inputTokens": 87
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario": "会议纪要",
+      "verdict": "insufficient",
+      "reason": "先补足覆盖或运行证据"
+    },
+    {
+      "scenario": "群聊改期",
+      "verdict": "insufficient",
+      "reason": "先补足覆盖或运行证据"
+    },
+    {
+      "scenario": "代码调试",
+      "verdict": "insufficient",
+      "reason": "先补足覆盖或运行证据"
+    },
+    {
+      "scenario": "英文翻译",
+      "verdict": "insufficient",
+      "reason": "先补足覆盖或运行证据"
+    },
+    {
+      "scenario": "消息润色",
+      "verdict": "insufficient",
+      "reason": "先补足覆盖或运行证据"
+    },
+    {
+      "scenario": "日程整理",
+      "verdict": "insufficient",
+      "reason": "先补足覆盖或运行证据"
+    }
+  ]
+}

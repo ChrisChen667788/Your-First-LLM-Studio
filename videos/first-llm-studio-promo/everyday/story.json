@@ -1,0 +1,36 @@
+{
+  "title": "默认用哪一个？ / Your Daily Model",
+  "fps": 30,
+  "duration": 36,
+  "chapters": [
+    {
+      "start": 0,
+      "title": "Make it the default?"
+    },
+    {
+      "start": 4.8,
+      "title": "Same six tasks"
+    },
+    {
+      "start": 9.6,
+      "title": "An empty list"
+    },
+    {
+      "start": 14.4,
+      "title": "The meeting moved"
+    },
+    {
+      "start": 19.2,
+      "title": "Waiting and deciding"
+    },
+    {
+      "start": 26.4,
+      "title": "Keep the tricky case"
+    },
+    {
+      "start": 31.2,
+      "title": "First LLM Studio"
+    }
+  ],
+  "report": "docs/product-film-everyday.md"
+}
