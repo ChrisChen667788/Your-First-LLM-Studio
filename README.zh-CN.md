@@ -1,6 +1,6 @@
 # First LLM Studio
 
-[English + 简体中文 README](./README.md) · [MIT + NO CLAUDE（MITNC-1.0）](./LICENSE) · [授权范围](./LICENSE-SCOPE.md)
+[English + 简体中文 README](./README.md)
 
 **新出的模型，值得换掉你 Mac 上现在用的那个吗？拿你常做的事比一轮。**
 

@@ -1,6 +1,6 @@
 # First LLM Studio
 
-[English](#english) | [简体中文](#简体中文) | [MIT + NO CLAUDE (MITNC-1.0)](./LICENSE) | [License scope / 授权范围](./LICENSE-SCOPE.md)
+[English](#english) | [简体中文](#简体中文)
 
 **Is the new model a better fit for your Mac? Compare it with the one you use every day.**
 

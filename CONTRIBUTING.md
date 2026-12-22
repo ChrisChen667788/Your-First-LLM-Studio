@@ -84,9 +84,3 @@ If you hit a bug, include:
 - relevant logs or screenshots if available
 
 For benchmark regressions, use the per-run **Issue summary** export in `/benchmarks` so the issue includes the run profile, target metrics, and classified failures.
-
-## License / 许可
-
-New contributions must be available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Identify third-party material and preserve its existing notices. See [license scope](LICENSE-SCOPE.md) for earlier contributions.
-
-新贡献的内容须能按 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 授权。请标明第三方内容并保留原始许可声明。此前贡献的授权见[许可范围](LICENSE-SCOPE.md)。

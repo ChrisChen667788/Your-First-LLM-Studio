@@ -55,7 +55,7 @@ api.create_repo(
     visibility="public",
     repo_type="model",
     chinese_name="First LLM Studio｜本地优先 LLM 工作台",
-    license="LicenseRef-MITNC-1.0",
+    license="MIT",
     exist_ok=True,
     create_default_config=False,
 )
