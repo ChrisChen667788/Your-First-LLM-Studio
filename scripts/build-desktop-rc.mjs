@@ -125,6 +125,9 @@ function writeAppBundle(serverRoot) {
   const runtimeDir = path.join(resourcesDir, "runtime");
   mkdirSync(macosDir, { recursive: true });
   cpSync(serverRoot, appDir, { recursive: true, dereference: true });
+  for (const name of ["LICENSE", "LICENSE-SCOPE.md"]) {
+    cpSync(path.join(root, name), path.join(appDir, name));
+  }
   const sourceNodeModules = path.join(serverRoot, "node_modules");
   const bundledNodeModules = path.join(appDir, "node_modules");
   if (existsSync(sourceNodeModules) && lstatSync(sourceNodeModules).isSymbolicLink()) {
