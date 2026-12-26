@@ -1,0 +1,81 @@
+{
+  "label": "会议改期与取消 · 合成通知",
+  "cases": [
+    {
+      "caseId": "time-1",
+      "sourceGroupId": "note-1",
+      "source": "模拟通知 1",
+      "scenario": "提取最终开会日期",
+      "stratum": "改期与取消",
+      "prompt": "阅读下方通知，找出下一次周会或例会最终确定的日期。只返回 JSON，格式为 {\"day\":\"周几\"}。如果没有确定日期，返回 {\"day\":null}。\n原定周二的周会改到周四，地点不变。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "string",
+            "equals": "周四"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "time-2",
+      "sourceGroupId": "note-2",
+      "source": "模拟通知 2",
+      "scenario": "提取最终开会日期",
+      "stratum": "改期与取消",
+      "prompt": "阅读下方通知，找出下一次周会或例会最终确定的日期。只返回 JSON，格式为 {\"day\":\"周几\"}。如果没有确定日期，返回 {\"day\":null}。\n周五的例会取消。下次开会时间还没定。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "null",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "time-3",
+      "sourceGroupId": "note-3",
+      "source": "模拟通知 3",
+      "scenario": "提取最终开会日期",
+      "stratum": "改期与取消",
+      "prompt": "阅读下方通知，找出下一次周会或例会最终确定的日期。只返回 JSON，格式为 {\"day\":\"周几\"}。如果没有确定日期，返回 {\"day\":null}。\n周三是产品会。项目周会仍在周一。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "string",
+            "equals": "周一"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "time-4",
+      "sourceGroupId": "note-4",
+      "source": "模拟通知 4",
+      "scenario": "提取最终开会日期",
+      "stratum": "改期与取消",
+      "prompt": "阅读下方通知，找出下一次周会或例会最终确定的日期。只返回 JSON，格式为 {\"day\":\"周几\"}。如果没有确定日期，返回 {\"day\":null}。\n周会原定周日，改至周二。更正：周二场地维修，最终确定周六开。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "string",
+            "equals": "周六"
+          }
+        ]
+      }
+    }
+  ]
+}

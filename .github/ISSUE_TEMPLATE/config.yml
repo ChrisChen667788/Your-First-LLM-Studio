@@ -1,5 +1,14 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security report
+  - name: Setup and model selection help / 安装与选型问答
+    url: https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/q-a
+    about: Ask how to connect a model or interpret a result. 咨询模型接入或结果解读。
+  - name: Trying a different model again? / 第二次换模
+    url: https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19
+    about: Tell us what you reused or why you stopped. 说说你复用了什么，或在哪一步放弃。请勿贴原题和回答。
+  - name: Discuss an idea / 讨论想法
+    url: https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/ideas
+    about: Explore a use case before requesting a specific change. 先和其他用户讨论使用场景。
+  - name: Security report / 安全问题
     url: https://github.com/ChrisChen667788/Your-First-LLM-Studio/security/policy
-    about: Read the security policy and contact the maintainer privately. Do not post vulnerability details in an issue.
+    about: Contact the maintainer privately. 请按安全指引私下联系维护者，勿公开漏洞细节。

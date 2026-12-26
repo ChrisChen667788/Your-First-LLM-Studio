@@ -2,6 +2,8 @@
 
 [Open issues](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues?q=is%3Aissue+is%3Aopen) · [Contribution guide](../CONTRIBUTING.md) · [中文快速上手](./chinese-contributor-quickstart.md)
 
+[Try four tasks](../examples/model-switch/README.md) · [Community tests / 社区复测](./community-testing.md) · [Setup help](https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/q-a)
+
 ## Where help matters
 
 - **Test a device.** Follow the [device guide](./device-feedback.md) and [share a result or setup failure](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19). Include the system, runtime, model, quantization and context limit. Say where inference ran.

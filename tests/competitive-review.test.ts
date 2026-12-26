@@ -362,13 +362,14 @@ test("effective routing differs from future pricing and host-specific model cont
   assert.match(claims("qwen-agent"), /429.*singleAttempt.*opt-in/);
 });
 
-test("review links resolve locally and README variants preserve the no-star-chart decision", () => {
-  for (const file of ["README.md", "README.zh-CN.md", "modelscope/README.md",
+test("dated review links resolve from the documentation hub and roadmaps", () => {
+  for (const file of ["docs/README.md",
     "docs/competitive-landscape.md", "docs/development-roadmap.md", "docs/next-10-release-train.md"]) {
     const content = readFileSync(file, "utf8");
     assert.ok(content.includes("competitive-review-2026-12-02.md"), file);
     const links = Array.from(content.matchAll(/\]\((\.{1,2}\/[^)#]+)/gu), match => path.resolve(path.dirname(file), match[1]));
-    assert.ok(links.includes(path.resolve("docs", reportName)), file);
+    const mirrorLink = "https://www.modelscope.cn/models/haozi667788/First-LLM-Studio/file/view/master/docs/" + reportName;
+    assert.ok(links.includes(path.resolve("docs", reportName)) || content.includes("](" + mirrorLink + ")"), file);
     assert.doesNotMatch(content, /api\.star-history\.com|star-history\.com\/svg/iu);
   }
   for (const report of ["docs/competitive-review-2026-09-14.md", "docs/competitive-review-2026-09-30.md", "docs/competitive-review-2026-10-12.md", "docs/competitive-review-2026-10-26.md", "docs/competitive-review-2026-11-16.md", "docs/competitive-review-2026-11-23.md", "docs/competitive-review-2026-12-02.md", "docs/competitive-review-2026-12-14.md", path.join("docs", reportName)]) {

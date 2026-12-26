@@ -2,6 +2,8 @@
 
 想帮忙验证设备兼容性，可以直接看[跨设备复测步骤](./device-feedback.md)。安装失败也欢迎在 [#19](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) 反馈。提交代码前请看[贡献规则](../CONTRIBUTING.md)。
 
+第一次贡献可以从[四题示例](../examples/model-switch/README.md)开始。对照参考答案找出一条可以改进的规则，或在[问答区](https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/q-a)说明安装卡在哪一步。想参与多语或跨设备验证，请看[社区复测计划](./community-testing.md)。
+
 ## 1. 准备环境
 
 在仓库根目录运行以下命令。使用 Node.js 22.x，最低 22.13。查看离线示例无需下载模型或配置密钥。
@@ -88,3 +90,10 @@ npm run video:release -- --flow agent-workbench
 5. Benchmark 回归使用 `/benchmarks` 每条历史记录的 **Issue summary** 导出。
 
 报告问题时写明复现步骤、预期和实际行为、系统、运行时、模型与上下文。公开前检查日志和截图，去掉私题、原答、用户目录和凭据。请勿上传私有复跑包。安全问题请按[安全说明](../SECURITY.md)私下报告。
+
+
+## 提交前的专项检查
+
+- 浏览器用例及其数据文件也要运行 `./node_modules/.bin/tsc --noEmit`，与 GitHub CI 使用同一配置。
+- 首页、题包、发布说明和平台卡片按[页面检查步骤](./github-repository-setup-checklist.md#publishing-the-project-pages)核对。改动判分规则时说明旧报告是否能用原答重判，有哪些题需要重新调用。
+- 仅分享自拟示例或脱敏摘要。保留完整原答、运行日志和本机路径，避免把它们提交到代码平台。

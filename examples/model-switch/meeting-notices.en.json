@@ -1,0 +1,81 @@
+{
+  "label": "Rescheduled and canceled meetings · Fictional notices",
+  "cases": [
+    {
+      "caseId": "time-1",
+      "sourceGroupId": "note-1",
+      "source": "Fictional notice 1",
+      "scenario": "Find the confirmed meeting day",
+      "stratum": "Schedule changes and cancellations",
+      "prompt": "Read the notice and identify the confirmed day of the next weekly or regular meeting. Return only JSON, in the form {\"day\":\"<weekday>\"} with the full weekday name in English. If no day is confirmed, return {\"day\":null}.\nThe weekly meeting has moved from Tuesday to Thursday. The location is unchanged.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "string",
+            "equals": "Thursday"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "time-2",
+      "sourceGroupId": "note-2",
+      "source": "Fictional notice 2",
+      "scenario": "Find the confirmed meeting day",
+      "stratum": "Schedule changes and cancellations",
+      "prompt": "Read the notice and identify the confirmed day of the next weekly or regular meeting. Return only JSON, in the form {\"day\":\"<weekday>\"} with the full weekday name in English. If no day is confirmed, return {\"day\":null}.\nFriday’s regular meeting is canceled. We haven’t set a new date yet.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "null",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "time-3",
+      "sourceGroupId": "note-3",
+      "source": "Fictional notice 3",
+      "scenario": "Find the confirmed meeting day",
+      "stratum": "Schedule changes and cancellations",
+      "prompt": "Read the notice and identify the confirmed day of the next weekly or regular meeting. Return only JSON, in the form {\"day\":\"<weekday>\"} with the full weekday name in English. If no day is confirmed, return {\"day\":null}.\nWednesday is for the product meeting. The weekly project meeting is still on Monday.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "string",
+            "equals": "Monday"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "time-4",
+      "sourceGroupId": "note-4",
+      "source": "Fictional notice 4",
+      "scenario": "Find the confirmed meeting day",
+      "stratum": "Schedule changes and cancellations",
+      "prompt": "Read the notice and identify the confirmed day of the next weekly or regular meeting. Return only JSON, in the form {\"day\":\"<weekday>\"} with the full weekday name in English. If no day is confirmed, return {\"day\":null}.\nWe moved the weekly meeting from Sunday to Tuesday. Update: the venue is closed for repairs on Tuesday, so the meeting is now confirmed for Saturday.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "day",
+            "type": "string",
+            "equals": "Saturday"
+          }
+        ]
+      }
+    }
+  ]
+}

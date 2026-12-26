@@ -1,250 +1,82 @@
-# First LLM Studio
-
-[English](#english) · [简体中文](#简体中文) · [模型与 API / Support matrix](../docs/benchmark-lane-comparison.md)
-
-**Which local model is worth the wait?** Compare the same tasks on your device, read the answers and keep past failures for your next model switch.
-
-**哪款本地模型值得换？** 用自己的任务在本机跑一轮，逐题核对答案和等待时间。把踩过的坑留下，下次换模型时再测。
-
-![Release](https://img.shields.io/github/v/release/ChrisChen667788/Your-First-LLM-Studio?label=release)
-![License](https://img.shields.io/github/license/ChrisChen667788/Your-First-LLM-Studio)
-![Node 22](https://img.shields.io/badge/Node-22.13%2B%20%2822.x%29-0f172a)
-![MLX on Apple Silicon](https://img.shields.io/badge/MLX-Apple%20Silicon-06b6d4)
-
-<p align="center">
-  <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4">
-    <img src="../docs/assets/product-tour/everyday/first-llm-studio.gif" alt="First LLM Studio · Two local models tackle a Python bug and a rescheduled meeting" width="800">
-  </a>
-</p>
-
-**[Your Daily Model / 默认用哪一个？ · Watch the film · 36s / 观看中文配音版](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4)** · [UI replay / 实机回放](../docs/assets/product-tour/everyday/review.gif) · [Results & captions / 六题结果与字幕](../docs/product-film-everyday.md)
-
-The new model fixed a Python bug. Both models got the meeting day wrong. Would you change your default?
-
-新模型修好了代码里的报错，却和旧模型一样，把改到周四的周会记成了周三。你会把它设成默认吗？
-
-[GitHub](https://github.com/ChrisChen667788/Your-First-LLM-Studio) · [MLX setup / MLX 安装](https://github.com/ChrisChen667788/Your-First-LLM-Studio#quick-start)
-
-# English
-
-## Try a model on your own tasks
-
-Start with a meeting change, an invoice or a bug you fixed last week. Include a failure you never want to see again. Mark must-pass cases before you run, then check which answer changed, how long it took and whether you have enough fresh examples to switch.
-
-**What we learned on one Mac**　Qwen3.5 4B returned a field that 0.8B missed, at an extra 2.737 seconds on that request. Both models confused two rooms when the requested code was missing. Four variations of one record gave us just one source. We kept the failure for another test. [See the original answers](../docs/local-evaluation-2026-12-26.md)
-
-## What’s new on main
-
-- **Run the same tasks again.** Reuse the last comparison, carry forward failures and see which results came from fresh tasks. Estimate the calls needed to fill gaps.
-- **Check what changed.** Compare the original answers, time to first text and total wait. Retest a different context limit on the same input.
-- **Verify a LoRA adapter.** Compare the base model, the adapter and the model after unloading. Check field values separately from JSON formatting.
-
-[Release notes](../CHANGELOG.md) · [10 local screenshots](../docs/local-evaluation-2026-12-26.md) · [Test your hardware](../docs/device-feedback.md) · [Share feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19)
-
-Source baseline `1.5.1` · [Public release v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac preview v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
-
-## Quick Start
-
-With Node 22.13 or later in the 22.x line, run these commands from the repository root. You can try the offline example without model weights or a cloud account.
-
-```bash
-npm ci
-npm run doctor:local
-npm run dev:local
-```
-
-Open [Evaluate an upgrade](http://127.0.0.1:3011/benchmarks/upgrade). Connect an existing local service or start the MLX gateway. Select two configurations and tasks, check where the requests go and review the budget. Choose **Save comparison plan**, then **Try one pilot task** (two extra calls). A single visible model is enough to check the connection. A comparison needs a second configuration.
-
-Paste a task, import JSON or open **Find public tests**. The local catalog covers Belebele and MMMLU. Search in your language, choose a second language for matched questions, then select **Download** for each file and **Use installed tests**. Downloads and source checks contact Hugging Face. Public results stay separate from fresh private tasks.
-
-## Local models and APIs
-
-**Two built-in MLX presets, plus models discovered at runtime.** The available list depends on what you install, serve and verify. [Full workflow matrix, API settings and limits](../docs/benchmark-lane-comparison.md)
-
-| What you have | How to use it |
-| --- | --- |
-| Apple Silicon and MLX | Qwen3.5 0.8B and 4B in 4-bit are presets. First use may download weights. The gateway also scans Hugging Face caches, LM Studio model folders, extra directories and mounted adapters. On one Mac the gateway also loaded Gemma 4 E4B IT QAT 4-bit and answered two short questions. Check each build on your device. |
-| Ollama or LM Studio | Connect a loopback service such as `http://127.0.0.1:11434/v1` or `http://127.0.0.1:1234/v1`. Use eligible text models for Compare and evaluations. Both have local checks. Prefer native discovery to filter embedding models. Check for a complete answer before a batch. |
-| A GGUF model or another server | Load the model in its own runtime. Try llama.cpp, LocalAI, vLLM or SGLang in compatible mode if the server exposes `/v1/models` and streaming `/v1/chat/completions` on loopback without a service key. Verify the specific server and model. |
-| A provider account | 8 presets across 7 providers. OpenAI Codex and GPT, Claude, DeepSeek, MiniMax, Kimi, GLM and Qwen. Configure the endpoint, key and exact model ID for each account you use. |
-
-**Which workflow?** Upgrade evaluations use local configurations only. Compare and general benchmarks can also use remote presets. Chat supports official Anthropic Messages. Remote benchmark and connection-check paths require Chat Completions. Claude ships with a placeholder URL. The legacy Kimi defaults are blocked in chat. Custom local services are text-only evaluation targets. Training uses eligible MLX bases.
-
-**Larger models**　Check memory, the actual context and a short answer first. A 20B–35B MoE model may need far more memory than its active parameter count suggests. No cross-device recommendation follows from one Mac.
-
-## Product Surfaces
-
-| Goal | Workspace |
-| --- | --- |
-| Decide whether to switch | `/benchmarks/upgrade` · Reuse the last task pack, review changed answers, save failures and test fresh material. |
-| Explore a model | `/models` · Review installation and fit. `/compare` · Read answers side by side. `/agent` · Try chat and supported tools. |
-| Measure performance | `/benchmarks` · Review scored runs. `/benchmarks/device-check` · Check correct answers within a deadline. Direct launch is opt-in and uses a fixed Ollama recipe. [CLI for other load settings](../scripts/local-device-check.mjs) |
-| Check an adapter | `/fine-tune` · Train or inspect an MLX adapter. Rerun a completed Studio job with its original files to compare the base, mounted and unloaded states. |
-| Trace a result | `/retrieval` · Check sources. `/experiments` · Find earlier runs. `/admin` · Inspect service health and configuration. |
-
-## Screenshots
-
-**Would you wait 2.737 seconds longer for a complete answer?**
-
-Both models found the right sentence. Only 4B returned both required fields. The next record exposed a mistake they shared. Qwen3.5 0.8B vs 4B on one M1 Max, 32 GiB.
-
-[![Side-by-side JSON answers on the same record](../docs/assets/local-evaluation-2026-12-26/answers-en.png)](../docs/local-evaluation-2026-12-26.md)
-
-[See all 10 captures, test conditions and follow-up checks](../docs/local-evaluation-2026-12-26.md) · 2026-12-26
-
-<details>
-<summary>Archived training run · 2026-07-01</summary>
-
-## Real Fine-tune / LoRA Evidence
-
-This archived Qwen3 4B LoRA training run was recorded on 2026-07-01.
-
-- Base model: `mlx-community/Qwen3-4B-Instruct-2507-4bit`
-- Dataset: First LLM Studio starter 960, split into train/valid/test `816/96/48`
-- Training: 816 steps, eval/save every 100 steps
-- Peak memory: 3.316 GB
-- Last recorded throughput: 247.4 tokens/s
-- Best checkpoint: step 800, `eval_loss=0.066`
-- Evidence: manifest, metrics CSV, report, chart JSON/SVG/PNG, checkpoint events, selected best checkpoint, and full archive path
-
-![Qwen3 4B LoRA release evidence](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png)
-
-Vector chart: [`fine-tune-qwen4b-lora-chart.svg`](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.svg). Full evidence directory: [`docs/release-evidence/finetune-qwen4b-lora-2026-07-01`](../docs/release-evidence/finetune-qwen4b-lora-2026-07-01).
-
-</details>
-
-## Configuration and privacy
-
-Local inference can stay on your machine. Model and dataset downloads contact the source. Remote providers can receive prompts, retrieved excerpts and tool results. Connection checks may use paid tokens. Check where a local proxy sends data before using private tasks.
-
-For provider settings, copy only the entries you need from [`.env.example`](../.env.example) to `.env.local` and restart. Keep credentials and private exports out of Git. [Security policy](../SECURITY.md)
-
-## Contributing
-
-[Contributor guide](../CONTRIBUTING.md) · [Device and repeat-use feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) · [ModelScope](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio)
-
-<details>
-<summary>Technical references and release scope</summary>
-
-Dated reviews of upstream changes　[2026-12-21](../docs/competitive-review-2026-12-21.md) · [2026-12-14](../docs/competitive-review-2026-12-14.md) · [2026-12-02](../docs/competitive-review-2026-12-02.md)
-
-[W07–W14 changes and measurements](../docs/continuation-w07-w14-2026-12-26.md) · [Roadmap](../docs/development-roadmap.md) · [Device testing](../docs/device-feedback.md)
-
-[Provider response plan](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API, cancellation and URL checks](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)
-
-Distribution `HOLD` · Production `BLOCKED`. The source is available for local testing. Full workflows on other Macs, Windows and Linux still need independent reproduction.
-
-</details>
-
+---
+license: MIT
+language:
+  - zh
+  - en
+  - ja
+  - ko
+tasks:
+  - llm-evaluation
+tags:
+  - local-llm
+  - model-comparison
+  - multilingual-evaluation
+  - regression-testing
+  - ollama
+  - mlx
 ---
 
-# 简体中文
+# First LLM Studio
 
-## 用自己的任务试模型
+用自己的任务比较本地模型、量化和 LoRA，逐题查看正确性、等待时间和旧错复测结果。这里提供评测工作台源码，仓库不含模型权重。模型在你选择的推理服务上运行。
 
-选几件上周做过的事，比如从群聊里找改期通知、核对退款金额、修一处代码报错。放入一道旧模型答错过的题，提前标好哪些题必须通过。跑完看哪一题改变了结果、慢了多久、新材料够不够支持换模。
+[四道示例题](../examples/model-switch/README.md) · [实测与截图](../docs/model-switch-walkthrough.md) · [版本与下载](../CHANGELOG.md) · [文档导航](../docs/README.md) · [English](#english)
 
-**一次实测**　Qwen3.5 4B 补齐了 0.8B 漏掉的字段，这一题多等了 2.737 秒。删去目标编号后，两边都认错了房间。同一份材料改写四次，仍然只有一个来源。先留住这个错例，再找新材料复测。[看原答与判分](../docs/local-evaluation-2026-12-26.md)
+## 哪些题改变了选择
 
-## 最近更新 · 主分支源码
+同一台 M1 Max，Qwen3.5 0.8B 和 4B 各答四条中文会议通知，每条三轮。两个模型都答对了 6/12，也都在相同的两题上连续出错。没有独立留出材料，报告给出**证据不足**。再跑一遍同样的题可以检查稳定性，判断是否换模还需要新材料。
 
-- **换模型时沿用上次题单。** 旧错例、新私题和公开题分开看。缺少新材料时，先算出补测需要多少次调用。
-- **查清哪道题改变了结果。** 并排看原答、首字和整题等待。只调上下文窗口时，逐题核对模型实际读到了什么。
-- **验证 LoRA 的收益。** 对照基座、挂载和卸载后的回答，区分格式错误和业务值错误。
+![另一轮单题复测，周会改期题没有修好](../docs/assets/model-switch/history-replay-zh-CN-light.png)
 
-[重要更新与版本选择](../CHANGELOG.md) · [10 张实机截图](../docs/local-evaluation-2026-12-26.md) · [在自己的设备上复测](../docs/device-feedback.md) · [反馈与贡献者署名](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19)
-
-源码基线 `1.5.1` · [正式发布 v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac 预览版 v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
-
+<a id="quick-start"></a>
 ## 快速开始
 
-在仓库根目录使用 Node 22.13 及以上的 22.x 版本。没有模型或云端账号也能先看离线示例。
+准备 Git 和 Node.js 22.x（最低 22.13）。请从 ModelScope 克隆整个仓库，保留源码目录结构。首次安装依赖需要网络或本地缓存。
 
-```bash
+```sh
+git clone --depth 1 --branch master https://www.modelscope.cn/haozi667788/First-LLM-Studio.git
+cd First-LLM-Studio
 npm ci
 npm run doctor:local
 npm run dev:local
 ```
 
-打开[换模评测](http://127.0.0.1:3011/benchmarks/upgrade)，选择「连接本机推理服务」，或使用 MLX 网关。选好两份配置和题目，核对接收地址与调用预算。点「保存评测方案」，再点「先试跑一题」（额外 2 次调用）。只有一个可见模型时可检查连接，配对比较还需第二份配置。
+1. 启动后先看[离线示例](http://127.0.0.1:3011/benchmarks/upgrade?example=1)，无需下载模型或填写密钥。
+2. 在[换模评测](http://127.0.0.1:3011/benchmarks/upgrade)连接本机服务，选择两个配置。从本机导入[中文 JSON 题包](../examples/model-switch/meeting-notices.zh-CN.json)，检查调用次数，再保存方案并开始评测。
+3. 想试其他语言，在公开题库查找 Belebele 或 MMMLU，逐份下载所需文件，核对样本和学科分布后选用。下载会访问题库源站，私题可以单独保存在本机。
 
-可以粘贴私题、导入 JSON，也可以点「查找公开题库」，按语言搜索 Belebele 和 MMMLU。选择另一种语言可做同题对照。逐份点击「下载」，再点「选用本地题库」。搜索在本机完成，下载和核对来源会访问 Hugging Face。公开题与新的私人留出题分开计分。
+![桌面预览从已安装的日语 MMMLU 抽取十题，覆盖十门学科](../docs/assets/model-switch/real-zh-CN.png)
 
 ## 本地模型与 API
 
-**内置两个 MLX 预设，实际可选模型由本机动态发现。** 同一个模型也可因量化、运行时和挂载的 LoRA 不同而成为多份配置。[完整支持矩阵、环境变量和接入限制](../docs/benchmark-lane-comparison.md)
+| 已有环境 | 可用路径 |
+|---|---|
+| Ollama、LM Studio | 从换模评测连接本机服务。先检查目录，再用一题验证可见回答。 |
+| Apple Silicon | 可启用 MLX 网关，加载兼容权重或适配器。首次使用预设可能下载模型。 |
+| 已有云端账号 | 7 家服务商、8 个预设。OpenAI Codex 和 GPT、Claude、DeepSeek、MiniMax、Kimi、GLM、Qwen。 |
 
-| 你已有的环境 | 怎么接入 |
-| --- | --- |
-| Apple Silicon 与 MLX | 内置 Qwen3.5 0.8B、4B 两份 4-bit 预设，首次加载可能下载权重。网关还会扫描 Hugging Face 缓存、LM Studio 模型目录、额外目录及已挂载的适配器。一台 Mac 上还成功加载了 Gemma 4 E4B IT QAT 4-bit，答对两道短题。其他版本需单独验证。 |
-| Ollama 或 LM Studio | 在换模页连接本机服务。常用地址分别为 `http://127.0.0.1:11434/v1` 和 `http://127.0.0.1:1234/v1`。可选符合条件的文本模型做并排对比和评测。两者均有本机实测。优先用原生目录过滤嵌入模型，再用短题确认输出完整。 |
-| GGUF 或其他推理服务 | 用对应运行时加载。llama.cpp、LocalAI、vLLM、SGLang 等若在本机回环地址提供无需服务密钥的 `/v1/models` 和流式 `/v1/chat/completions`，可尝试兼容模式，按实际服务和模型验证。 |
-| 已有云端账号 | 7 家服务商、8 个预设。OpenAI Codex 和 GPT、Claude、DeepSeek、MiniMax、Kimi、GLM、Qwen。按账号配置地址、密钥和实际模型 ID。 |
-
-**不同入口的能力有区别。** 换模评测只接受本地配置。并排对比和常规评测可选远端。聊天可用原生 Anthropic Messages，远端常规评测和连接检查要求 Chat Completions。Claude 默认地址为占位符，Kimi 旧默认型号在聊天时会被拦截。自管服务只用于文本对比和评测，训练需选兼容的 MLX 基座。
-
-**大模型与 MoE**　先确认内存、实际上下文和短题能否完整答完。20B–35B MoE 需要考虑驻留权重和缓存，不能只看激活参数。单台 Mac 的成绩不代表其他设备。
-
-## 产品入口
-
-| 要做的事 | 从哪里开始 |
-| --- | --- |
-| 决定要不要换 | `/benchmarks/upgrade` 沿用上次题单，查看哪些答案变了，保存错例，再补新题。 |
-| 尝试新模型 | `/models` 检查安装与硬件适配，`/compare` 并排看原答，`/agent` 体验对话与支持的工具。 |
-| 测质量和速度 | `/benchmarks` 查看判分，`/benchmarks/device-check` 看限时内答对几题。网页直接开测需手动启用，使用固定 Ollama 配方，其他负载设置见 [CLI](../scripts/local-device-check.mjs)。 |
-| 验证微调收益 | `/fine-tune` 训练或检查 MLX LoRA。保留已完成作业的原始文件，可复测基座、挂载和卸载后的答复。 |
-| 查结果来源 | `/retrieval` 核对引用，`/experiments` 回看运行记录，`/admin` 查看服务状态和配置。 |
-
-## 截图
-
-**多等 2.737 秒，换来一个完整答案，值得吗？**
-
-同一份交接记录，两个模型都找到了原句，只有 4B 返回了要求的两个字段。下一题里，两边都把器材室当成了档案室。实测设备为 M1 Max 32 GiB，模型为 Qwen3.5 0.8B 和 4B。
-
-[![同一条交接记录的原答、字段差异和等待时间](../docs/assets/local-evaluation-2026-12-26/case-3-zh.png)](../docs/local-evaluation-2026-12-26.md)
-
-[查看 10 张实机截图、测试条件和复测步骤](../docs/local-evaluation-2026-12-26.md) · 2026-12-26
+换模只选本地目标。私题使用前请核对服务是否向外转发。云端对话与常规评测可能发送内容并计费。[接入指南与实测限制](../docs/benchmark-lane-comparison.md)
 
 <details>
-<summary>历史训练记录 · 2026-07-01</summary>
+<summary>36 秒中文演示与字幕</summary>
 
-## 真实 Fine-tune / LoRA 证据
+<a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4"><img width="800" src="../docs/assets/product-tour/everyday/first-llm-studio.gif" alt="Python 修复和会议改期的两次比较"></a>
 
-2026-07-01 本地 Qwen3 4B LoRA 训练记录，供核对当时的配方与检查点。
-
-- 基座模型：`mlx-community/Qwen3-4B-Instruct-2507-4bit`
-- 数据集：First LLM Studio starter 960，训练/验证/测试 `816/96/48`
-- 训练：816 steps，eval/save every 100 steps
-- 峰值内存：3.316 GB
-- 该次训练末次吞吐：247.4 tokens/s
-- 最佳 checkpoint：step 800，`eval_loss=0.066`
-- 证据：manifest、metrics CSV、report、chart JSON/SVG/PNG、checkpoint events、selected best checkpoint 和 full archive path
-
-![Qwen3 4B LoRA 发布证据](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png)
-
-矢量图：[`fine-tune-qwen4b-lora-chart.svg`](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.svg)。完整证据目录：[`docs/release-evidence/finetune-qwen4b-lora-2026-07-01`](../docs/release-evidence/finetune-qwen4b-lora-2026-07-01)。
+[查看字幕和结果](../docs/product-film-everyday.md)
 
 </details>
 
-## 配置与隐私
+## English
 
-本地推理可以留在本机。下载模型或题库会访问来源站点。远端请求可能带上提示词、检索片段和工具结果，连接检查也可能计费。使用私题前请确认本机服务是否向外转发。
+First LLM Studio helps you decide whether to switch local models. Clone the source above and run the three npm commands with Node 22.13+ in the 22.x series. Explore the [offline example](http://127.0.0.1:3011/benchmarks/upgrade?example=1) or import the [English worksheet](../examples/model-switch/meeting-notices.en.json). Check failed tasks again when the next model arrives. This repository ships software without model weights.
 
-按需从 [`.env.example`](../.env.example) 复制所需配置到 `.env.local`，重启后生效。请勿提交密钥或含私题的导出文件。[安全政策](../SECURITY.md)
+## Local models and APIs
 
-## 参与项目
+| What you have | Where to start |
+|---|---|
+| Ollama, LM Studio or MLX | Connect a local service or start the Apple Silicon gateway. Upgrade comparisons use local targets. Check the server's forwarding policy. |
+| A provider account | 8 presets across 7 providers. OpenAI Codex and GPT, Claude, DeepSeek, MiniMax, Kimi, GLM and Qwen. Remote features may send data and incur charges. |
 
-[贡献者快速上手](../docs/chinese-contributor-quickstart.md) · [设备实测与换模反馈](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) · [ModelScope](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio)
+[Runtime matrix](../docs/benchmark-lane-comparison.md) · [Device feedback / 设备复测](../docs/device-feedback.md) · [Privacy / 隐私](../SECURITY.md) · [GitHub Releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases)
 
-<details>
-<summary>技术核对与发行范围</summary>
-
-竞品和上游变化的历史快照　[2026-12-21](../docs/competitive-review-2026-12-21.md) · [2026-12-14](../docs/competitive-review-2026-12-14.md) · [2026-12-02](../docs/competitive-review-2026-12-02.md)
-
-[W07–W14 开发与实测](../docs/continuation-w07-w14-2026-12-26.md) · [开发路线](../docs/development-roadmap.md) · [设备复测](../docs/device-feedback.md)
-
-[Provider response plan](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API, cancellation and URL checks](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)
-
-分发状态 `HOLD`，生产状态 `BLOCKED`。当前源码可供本地验证。Windows、Linux 和其他 Mac 的完整工作流仍待独立复现。
-
-</details>
+这里的 `master` 保留 ModelScope 站内文档与下载地址，`main` 对应上游源码。旧版 Mac 预览包不含最新的换模功能。设备复测与第二次换模体验欢迎在本平台反馈区或 [GitHub #19](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) 分享，请去掉原题、原答、密钥和个人路径。

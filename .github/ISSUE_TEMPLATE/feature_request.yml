@@ -1,0 +1,52 @@
+name: Feature request / 选型与产品建议
+description: Propose a specific change to a task or model decision. 描述一个希望改进的操作或选型判断。
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For setup help, try [Q&A](https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/q-a). To share a run, use the [device check](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml).
+        安装和使用问题请到[问答区](https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/q-a)，提交复现记录请用[设备自测表](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml)。
+  - type: dropdown
+    id: task
+    attributes:
+      label: Which task would this improve? / 想改进哪一步？
+      options:
+        - Connect a model or get started / 首次使用与连接模型
+        - Choose a model, quantization or LoRA / 选择模型、量化或 LoRA
+        - Find, translate or import tasks / 查找、翻译或导入题目
+        - Review a score or a blind comparison / 核对成绩或盲评
+        - Retest a past failure or reproduce a run / 复测旧错或复现实验
+        - Understand latency or resource use / 了解延迟与资源占用
+        - Improve accessibility, language or navigation / 辅助功能、语言或导航
+        - Something else / 其他
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to decide or do? / 你在做什么判断或操作？
+      description: Where do you get stuck today? A short example is enough. 用一个例子说明目前卡在哪一步。
+      placeholder: |
+        I try a new quantization every month and keep rebuilding the same task list.
+        我每个月会尝试新的量化版本，每次都要重新整理相同的题目。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How would you know it helped? / 怎样判断改进有效？
+      description: Describe the result you need. A design or code proposal is optional. 写出希望看到的结果即可，无需设计或代码。
+      placeholder: |
+        I can identify which saved tasks changed my decision without reopening each report.
+        我能直接找出影响选择的旧题，无需逐份打开历史报告。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting / 发布前核对
+      options:
+        - label: I removed private prompts, responses, keys, addresses, file paths and logs. 已移除私有题目、原答、密钥、地址、文件路径和日志。
+          required: true

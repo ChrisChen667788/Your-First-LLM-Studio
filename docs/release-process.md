@@ -2,6 +2,8 @@
 
 读者打开首页时，先回答「这次更新会改变我选模型的决定吗？」。维护者在准备正式发布时，再回答「我的旧数据还能用吗？应该安装哪一个文件？」。
 
+[版本选择表](../CHANGELOG.md#downloads) · [发布存档](./releases/README.md) · [页面及镜像检查](./github-repository-setup-checklist.md)
+
 ## 版本号
 
 - 项目沿用 [SemVer](https://semver.org/lang/zh-CN/)。公开约定包括已记录的 API、命令行选项和可导入的评测格式。无法兼容地变更这些约定时升主版本，兼容地新增功能升次版本，向后兼容的错误修复升修订号。
@@ -23,8 +25,21 @@
 ## 发布前核对
 
 1. 从未发布条目选出本次变化，检查破坏性修改、用户需要采取的行动、旧档和回退。用 `./scripts/prepare-release.sh` 生成草稿，已有同版本记录会保留。脚本不读取个人答卷，不打标签，也不上传。
-2. 运行 `npm run validate:release-truth`、`npm run typecheck:changed`、`npm run lint`、`npm test` 和 `npm run build`。用生产构建运行 `npm run smoke:ci-routes` 和对应截图检查。按改动复核 Agent、Compare、Fine-tune、Models、Benchmarks、Retrieval、Experiments 和 Admin。检查检索权限、实验保留策略和运行时切换等受影响的流程。
+2. 运行 `npm run validate:release-truth`、`./node_modules/.bin/tsc --noEmit`、`npm run typecheck:changed`、`npm run lint`、`npm test` 和 `npm run build`。用生产构建运行 `npm run smoke:ci-routes` 和对应截图检查。按改动复核 Agent、Compare、Fine-tune、Models、Benchmarks、Retrieval、Experiments 和 Admin。检查检索权限、实验保留策略和运行时切换等受影响的流程。
 3. 评测变化须复核同一条失败样本在页面、导出文件和自动检查中的结果。性能变化注明设备、模型、量化、运行时、负载和基准。区分协议测试、开发机实测、用户自测与独立复现。仅发布已检查的公开数据。对远端、第三方服务或其他设备未验证的部分写明限制。
 4. 更新日志和下载说明，去掉所有占位文案。确认版本、产物、校验和及分发状态后，再按授权创建发布提交与标签。发布后检查 GitHub 与各镜像的默认分支、下载链接、图片及文件摘要。签名和外部验收仍以 [release-state.json](../release-state.json) 为准。
 
 [历次说明](./releases/) · [早期发布节奏](./v0.2.x-cadence.md) · [v0.3 设计记录](./v0.3.0-preread.md)
+
+## 与判分有关的变更
+
+| 变更范围 | 发布说明必须回答 | 用户应保留什么 |
+|---|---|---|
+| 展示、筛选、历史读取 | 原始分数和分母是否变了，重开报告能否核对？ | 原报告及应用提交号 |
+| 判分器或规则 | 哪些题受影响？原答可否重判？已有汇总是否需要重算？ | 原答、旧规则与新版判分配置 |
+| 请求派发、模型或采样 | 哪些题必须重新调用？预算和失败恢复有何变化？ | 冻结题单、模型修订、运行设置和环境 |
+| 导入导出、桌面包 | 是否向后兼容？如何回滚？下载附件是否与验收的文件一致？ | 原始导出副本、平台、完整校验值 |
+
+自动生成说明由 [GitHub 分类](../.github/release.yml) 汇集已合并 PR。没有标签的 PR 会落入其他改动。整理时先说明是否有判分或兼容性影响，合并同类修复，在末尾附贡献者及完整比较链接。直接提交的变化还要核对 Git 历史。检查安装包时对最终下载字节计算 SHA-256。候选文件若重打包，按新制品复验。版本号相同不能代替校验。
+
+**For release editors.** Record the source revision, runtime and scoring rules separately. Tell users when they can reopen an existing report, when to rescore saved answers and when new inference is necessary. Verify the final download and its hash before naming a package. Preserve the original notes, dates and assets when adding navigation to older releases.

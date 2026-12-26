@@ -23,12 +23,12 @@ test("five provider response milestones are contiguous source controls, not publ
   }
 });
 
-test("current product documents point to the same dated provider response plan and evidence", () => {
+test("the documentation hub and roadmaps point to the same dated provider response plan and evidence", () => {
   const plan = "v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md";
   const evidence = "v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md";
   assert.ok(existsSync(`docs/${plan}`));
   assert.ok(existsSync(`docs/release-evidence/${evidence}`));
-  for (const file of ["README.md", "README.zh-CN.md", "modelscope/README.md", "docs/development-roadmap.md", "docs/next-10-release-train.md"]) {
+  for (const file of ["docs/README.md", "docs/development-roadmap.md", "docs/next-10-release-train.md"]) {
     const source = readFileSync(file, "utf8");
     assert.ok(source.includes(plan), file); assert.ok(source.includes(evidence), file);
     assert.match(source, /HOLD/); assert.match(source, /BLOCKED/);

@@ -1,0 +1,14 @@
+# Release archive / 发布存档
+
+[Choose a version / 选版本](../../CHANGELOG.md#downloads) · [Public releases / 公开发布](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [Release policy / 发布规则](../release-process.md)
+
+This directory includes source milestones and historical drafts. The GitHub release page identifies the actual published files. 目录里同时保存源码里程碑、候选说明和历史草稿。下载前请核对对应发布页上的附件和平台。
+
+| Record | Scope / 适用范围 |
+|---|---|
+| [1.5.1](./v1.5.1_2026-08-10.md) | Source milestone. 同一基线下的更新请记录 Git 提交号。 |
+| [v1.1.0-rc.2](./v1.1.0-rc.2_2026-07-16.md) · [rc.1](./v1.1.0-rc.1_2026-07-16.md) | Apple Silicon previews. 早期桌面包，使用前核对签名和功能范围。 |
+| [v0.4.0](./v0.4.0_2026-06-12.md) | Published source. 常用操作迁入前台，管理页集中配置和监控。 |
+| [v0.3.0](./v0.3.0_2026-04-11.md) | Earlier public release. 产品更名与并排对比工作区。 |
+
+For the current model comparison, follow the [source instructions](../../README.md#quick-start) and [sample tasks](../../examples/model-switch/README.md). 当前换模体验以源码和可复测样例为准。

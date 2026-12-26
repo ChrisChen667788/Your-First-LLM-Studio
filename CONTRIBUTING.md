@@ -4,6 +4,15 @@
 
 To help without changing code, [try a device check](./docs/device-feedback.md) or [share a setup problem](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19). If you used Studio again to choose a model, tell us which saved tasks you kept and what changed your decision. Leave out the prompts and answers.
 
+## Pick a starting point
+
+| To help with | Start here | What to include |
+|---|---|---|
+| A bad or missing answer | [Example pack](./examples/model-switch/README.md) · [Bug report](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=bug_report.yml) | The smallest invented input that reproduces the problem and the expected result |
+| A language or device | [Community tests](./docs/community-testing.md) | OS family, runtime, model revision, what you could verify and where you stopped |
+| A page or release | [Docs](./docs/README.md) · [Version policy](./docs/release-process.md) | The affected audience, whether to rerun and a working example |
+| A usage question | [Q&A](https://github.com/ChrisChen667788/Your-First-LLM-Studio/discussions/categories/q-a) | What you wanted to do and which step needs clarification |
+
 ## First run
 
 Use Node.js 22.13 or newer in the 22.x series. From the repository root, run these commands.
@@ -71,6 +80,10 @@ node --import tsx --test tests/upgrade-history-answers.test.ts
 ./node_modules/.bin/tsc --noEmit
 ```
 
+CI runs `tsc --noEmit` at the repository root. Run that command for browser tests and their fixtures too. The source-only typecheck and the browser test runner check different things.
+
+For documentation, try the [page and example checks](./docs/github-repository-setup-checklist.md#publishing-the-project-pages). If you change a rule, describe whether existing reports need a new inference run or only a review of saved answers.
+
 With the web app running, check routes in a second terminal.
 
 ```bash
@@ -84,6 +97,6 @@ If you hit a bug, include:
 - what you expected
 - what happened instead
 - whether the issue was local, remote, or benchmark-specific
-- relevant logs or screenshots if available
+- a minimal synthetic example or a cropped, sanitized screenshot if helpful
 
 For benchmark regressions, review the per-run **Issue summary** in `/benchmarks`. Remove private data, tokens, paths and endpoint details before sharing. Keep private replay archives local. See [SECURITY.md](./SECURITY.md) for vulnerability reports.

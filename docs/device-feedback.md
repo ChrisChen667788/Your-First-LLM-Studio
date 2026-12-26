@@ -4,6 +4,8 @@
 
 **[提交复测或改进建议](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml)**。也可在你所在代码平台的项目反馈区直接贴下方格式。反馈会公开，发送前请自行检查隐私。
 
+**只想复测一条旧错？** 可以跳过负载测试，使用[四条会议通知](../examples/model-switch/README.md)。反馈时区分首次尝试、实际换模和应邀演练。[复测与署名](./community-testing.md)
+
 ## 选一条最适合你的路径
 
 - Apple Silicon 用户可试不同代际 MacBook Air / Pro、Mac mini、Mac Studio、不同统一内存、供电与外置盘。可以只测命令行，也可以测试完整工作台。

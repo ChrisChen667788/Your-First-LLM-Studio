@@ -1,0 +1,68 @@
+name: Bug report / 问题与回归
+description: Report a failure, a regression or an unexpected verdict. 报告操作失败、升级回归或判定异常。
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Use a made-up example. For sensitive reports, follow the [security policy](https://github.com/ChrisChen667788/Your-First-LLM-Studio/security/policy).
+        此处公开，请用虚构示例。安全问题请按[安全指引](https://github.com/ChrisChen667788/Your-First-LLM-Studio/security/policy)私下反馈。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong? / 遇到了什么问题？
+      options:
+        - Something that worked before broke after an update / 升级后原有功能失效
+        - A score or model recommendation looks wrong / 成绩或选型建议异常
+        - Installation, startup or connection failed / 安装、启动或连接失败
+        - A run failed, stalled or lost progress / 运行失败、卡住或进度丢失
+        - The interface or a translation is wrong / 界面、操作或翻译有误
+        - Something else / 其他
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened? / 预期和实际结果
+      description: For a scoring problem, give counts and the rule used. 判分异常请写判分规则和题数。
+      placeholder: |
+        I expected one independent source. The report counted three repeats as three sources.
+        同一材料重复三轮，应计一个独立来源，报告却显示三个。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it? / 如何复现？
+      description: Start with the page or command and end at the first failure. 写出入口、操作和首次失败的位置。
+      placeholder: |
+        1. Open the offline example / 打开离线示例
+        2. Change a filter / 改变筛选条件
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version and setup / 版本与环境
+      description: Include a commit or build if known. For regressions, add the last working version. 写明系统和版本，回归问题请补充上次正常的版本。
+      placeholder: macOS, Node 22, Ollama, source commit or desktop build / 源码提交或桌面构建号
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: What ran? / 运行方式
+      options:
+        - No inference, including setup failures / 未推理，含安装失败
+        - Offline example or saved answers / 离线示例或历史回放
+        - New inference on my device / 本机新生成
+        - New inference on another device or service / 其他设备或服务新生成
+        - Simulated responses / 模拟响应
+        - Unsure / 不确定
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting / 发布前核对
+      options:
+        - label: I removed private prompts, responses, keys, addresses, file paths and logs. 已移除私有题目、原答、密钥、地址、文件路径和日志。
+          required: true

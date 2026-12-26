@@ -4,10 +4,12 @@
   "allow_remote": true,
   "model": {
     "name": "First LLM Studio",
-    "description": "Compare local models on your own tasks with MLX, Ollama or LM Studio. 用自己的任务逐题对比本地模型，复测旧错，核对等待时间与 MLX LoRA 收益。",
+    "description": "用自己的任务比较本地模型，复测旧错，核对正确性和等待时间。Local evaluation software for Ollama, LM Studio and MLX. Model weights are not included.",
     "language": [
+      "zh",
       "en",
-      "zh"
+      "ja",
+      "ko"
     ],
     "license": "MIT"
   }

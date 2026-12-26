@@ -1,0 +1,18 @@
+# Groups merged pull requests for GitHub's generated notes.
+# Direct commits and upgrade instructions still need an editorial pass.
+changelog:
+  categories:
+    - title: Fixes and regressions / 修复与回归
+      labels: [bug]
+    - title: Model comparisons and evaluation / 模型对比与评测
+      labels: [benchmark]
+    - title: Local runtimes and agents / 本地运行时与智能体
+      labels: [runtime, agent]
+    - title: Product improvements / 产品改进
+      labels: [enhancement]
+    - title: Guides and examples / 指南与示例
+      labels: [documentation]
+    - title: Build and verification / 构建与验证
+      labels: [ci]
+    - title: Other changes / 其他改动
+      labels: ["*"]

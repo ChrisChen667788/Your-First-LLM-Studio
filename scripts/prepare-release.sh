@@ -39,6 +39,10 @@ cat > "$RELEASE_FILE" <<EOF_NOTE
 <!-- Draft only. Replace prompts, verify the final commit and remove unused sections before publishing. -->
 [用一句话说明谁值得升级、为何升级。注明源码、候选包或正式版，以及适用平台。]
 
+## 是否需要重新评测 / Do I need to rerun?
+
+[哪些旧报告受影响？选择重开、用原答重判或重新调用。写明判分器、题单版本、调用预算及无需重测的情况。]
+
 ## 重要变化 / Highlights
 
 - **[主要功能]** [入口、能解决的问题和可见结果。]
@@ -55,5 +59,8 @@ cat > "$RELEASE_FILE" <<EOF_NOTE
 
 - 草稿基线 \`${GIT_SHA}\`。发布前核对最终提交、测试结果和可下载文件。
 - [仅列可公开的实测条件和结果。说明仍未验证的设备，附已脱敏的复测步骤或截图。]
+- [发行包名、架构、SHA-256、签名和公证状态。仅发源码时注明没有安装包。]
+
+[贡献者及完整变更链接。发布前移除占位文字，核对前一个公开标签与当前提交。]
 EOF_NOTE
 echo "Created draft: $RELEASE_FILE"

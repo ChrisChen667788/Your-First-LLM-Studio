@@ -1,0 +1,43 @@
+# First LLM Studio · Documentation / 文档导航
+
+[Start locally / 本地启动](../README.md#quick-start) · [中文首页](../README.zh-CN.md) · [Choose a version / 版本选择](../CHANGELOG.md#downloads)
+
+## Start with a decision / 从手头的问题开始
+
+| Question | Open first | Then try |
+|---|---|---|
+| Will the new model fix my old mistake? 新模型能修好旧错吗？ | [Four tasks and an answer key / 四题样例](../examples/model-switch/README.md) | [Retest and repeat runs / 跨次复测](./model-switch-walkthrough.md) |
+| Can I use my existing model? 已有模型怎么接？ | [Local servers, MLX and APIs / 支持矩阵](./benchmark-lane-comparison.md) | [Ollama, LM Studio and MLX on one Mac / 本机记录](./local-evaluation-2026-12-26.md) |
+| Is the answer worth the wait? 等多久才值得？ | [Replay a deadline / 时限试算](./model-switch-walkthrough.md#deadline) | [Device test and feedback / 设备复测](./device-feedback.md) |
+| Can I compare two languages? 如何做同题对照？ | [Preview a sample / 预览抽样](./model-switch-walkthrough.md#sampling) | [Source matching and recovery / 题单恢复](./continuation-w06-2026-12-20.md) |
+| Did the adapter improve the answer? 微调对内容有帮助吗？ | [LoRA and sample review / 逐题分析](./decision-report-2026-12-13.md) | [Training data presets / 数据格式](./fine-tune-dataset-presets.md) |
+
+**First visit?** Try the [offline comparison](http://127.0.0.1:3011/benchmarks/upgrade?example=1) after starting the app. **Already have a report?** Open [the evaluation workspace](http://127.0.0.1:3011/benchmarks/upgrade) to revisit a series. Keep private answers and exported history on your own machine.
+
+**第一次使用**可在启动后查看离线示例。**已经测过一次**可从评测历史继续。分享结果时请只提供脱敏摘要，保留完整原答和本地归档。
+
+## Participate / 参与项目
+
+[Contributing](../CONTRIBUTING.md) · [中文贡献指南](./chinese-contributor-quickstart.md) · [Interface review / 界面验收](./interface-acceptance.md) · [Security / 安全反馈](../SECURITY.md)
+
+[Media kit / 演示素材](./media-kit.md) · [Community tests / 社区复测计划](./community-testing.md) · [Contributor credits / 贡献者](../CONTRIBUTORS.md)
+
+## Changes and maintenance / 更新和维护
+
+- [Highlights / 重要变化](../CHANGELOG.md) · [Release policy / 发布流程](./release-process.md) · [Release records / 版本存档](./releases/README.md)
+- [Roadmap / 开发路线](./development-roadmap.md) · [R01–R30](./continuation-30-2026-12-27.md) · [R31–R80](./continuation-50-r31-r80-2026-12-27.md)
+- [Repository checklist / 仓库管理](./github-repository-setup-checklist.md) · [Source and distribution status / 发行状态](../release-state.json)
+
+<details>
+<summary>Research and engineering archives / 调研与研发存档</summary>
+
+Project numbers in these documents describe historical work. Consult the [release table](../CHANGELOG.md#downloads) before choosing a build. 研发批次号只用于追踪工作，下载前请核对发布表。
+
+- [Upstream reviews / 上游复盘](./competitive-landscape.md) · [2026-12-21](./competitive-review-2026-12-21.md) · [2026-12-14](./competitive-review-2026-12-14.md) · [2026-12-02](./competitive-review-2026-12-02.md)
+- [Earlier roadmap / 早期计划](./next-10-release-train.md) · [W07–W14](./continuation-w07-w14-2026-12-26.md)
+- [Provider response plan / 供应商响应](./v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks / 验证](./release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API compatibility and cancellation / 兼容性与取消](./release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)
+- [Historical MLX training / 历史训练](./release-evidence/finetune-qwen4b-lora-2026-07-01/README.md) · [MATH-500](./release-evidence/v1.6.4-official-evaluators-2026-08-10.md) · [August screenshots / 历史实机截图](./release-evidence/v3.1.4-high-resolution-live-machine-capture-2026-08-30.md)
+
+Distribution `HOLD` · Production `BLOCKED`. See the [current status](../release-state.json) for outstanding checks.
+
+</details>

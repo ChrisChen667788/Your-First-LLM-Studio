@@ -289,7 +289,7 @@ test("five contiguous source milestones preserve public release and local eviden
     assert.ok(entry.acceptance.some(line => line.includes("HOLD") && line.includes("BLOCKED")));
     for (const file of [...entry.scope, ...entry.evidence]) assert.ok(existsSync(file), file);
   }
-  for (const file of ["README.md", "README.zh-CN.md", "modelscope/README.md", "docs/development-roadmap.md", "docs/next-10-release-train.md"]) {
+  for (const file of ["docs/README.md", "docs/development-roadmap.md", "docs/next-10-release-train.md"]) {
     assert.ok(readFileSync(file, "utf8").includes("v6.6.5-v6.6.9-compat-safety-2026-11-02.md"), file);
   }
 });

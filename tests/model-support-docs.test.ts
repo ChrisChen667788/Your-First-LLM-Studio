@@ -32,7 +32,11 @@ test("each public overview links the setup guide and covers every configured rem
   for (const file of ["README.md", "README.zh-CN.md", "modelscope/README.md"]) {
     const text = readFileSync(file, "utf8");
     const sections = text.split(/^## (?:Local models and APIs|本地模型与 API)$/m).slice(1);
-    assert.equal(sections.length, file === "README.zh-CN.md" ? 1 : 2, file);
+    // ModelScope renders the bilingual card at the root of its default branch.
+    const card = file === "modelscope/README.md" || (file === "README.md" && text.startsWith("---\nlicense: MIT"));
+    assert.equal(sections.length, card ? 2 : 1, file);
+    if (card || file === "README.md") assert.match(text, /^## Local models and APIs$/m);
+    if (card || file === "README.zh-CN.md") assert.match(text, /^## 本地模型与 API$/m);
     for (const section of sections) {
       const support = section.split(/^## /m)[0];
       assert.ok(support.includes("/" + guidePath + ")"), file + " needs a setup link");

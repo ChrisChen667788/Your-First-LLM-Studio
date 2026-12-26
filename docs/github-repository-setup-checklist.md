@@ -54,3 +54,22 @@ npm run validate:product-promo
 ```
 
 Record the command results in the release evidence document. Repository settings that cannot be verified from source should remain unchecked until confirmed in GitHub.
+
+## Publishing the project pages
+
+- [ ] Start with the [source](../README.md), [Chinese page](../README.zh-CN.md) and [ModelScope card](../modelscope/README.md). Check the first sentence, working sample, model support limits and version choice on all three. The ModelScope introduction goes before navigation so the platform can index useful text.
+- [ ] Keep the GitHub homepage pointed at the [documentation index](./README.md). Use the [media kit](./media-kit.md) and [community testing plan](./community-testing.md) for demonstrations.
+- [ ] Check the release page for actual assets and confirm the candidate and public channels separately. Inspect generated categories in [release.yml](../.github/release.yml). Avoid promoting a local build through a new label.
+- [ ] Run the page checks below and use an empty output directory to preview ModelScope. Review the manifest, especially raw downloads and the setup commands. The renderer generates files locally and does not upload anything.
+
+```sh
+node --import tsx --test tests/community-pages.test.ts tests/modelscope-docs.test.ts tests/model-support-docs.test.ts tests/model-switch-example.test.ts
+node scripts/render-modelscope-docs.mjs --out output/modelscope-pages \
+  --include docs/README.md --include CHANGELOG.md --include docs/releases/README.md \
+  --include docs/model-switch-walkthrough.md --include examples/model-switch/README.md \
+  --include docs/media-kit.md --include docs/community-testing.md \
+  --include docs/benchmark-lane-comparison.md --include docs/device-feedback.md
+```
+
+- [ ] Compare each remote tip to the last verified revision before syncing. Preserve the existing history of each branch. ModelScope `main` mirrors the GitHub source tree. On `master` apply only the reviewed ModelScope overlay to the same source. Check the actual raw JSON sample, rendered card, screenshots and film after upload.
+- [ ] For pull mirrors, compare branch and tag references with the source after the sync has run. Record a delay separately. Do not treat a successful upstream push as confirmation that another service has pulled it.
