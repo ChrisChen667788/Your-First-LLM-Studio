@@ -1,16 +1,30 @@
-# Agent Lab Development Roadmap
+# First LLM Studio · Development roadmap / 开发路线
+
+## 2026-12-26 · 换模复测与独立验证 / Retesting a model choice
+
+[W07–W14 开发与验收](./continuation-w07-w14-2026-12-26.md) · [实机截图 / Local walkthrough](./local-evaluation-2026-12-26.md) · [设备复测 / Device checks](./device-feedback.md) · [版本选择 / Release notes](../CHANGELOG.md)
+
+W07–W14 的 16 个开发里程碑共包含 50 项改动，合并验证了一个本地网页候选。现在可以在中断后核对未完成的请求，沿用旧题单复测，逐题比较原答、等待时间和 LoRA 卸载后的结果。实测来自同一台 Mac，桌面预览包和正式发行状态未变。
+
+下一步优先了解用户再次换模型时是否沿用旧错例。至少确认 5 次真实换模机会后再报告复用比例。其他设备上的安装与恢复、多语种人工评阅、大尺寸 MoE 和同基座量化对照仍待独立验证。
+
+W07–W14 brought 50 changes across 16 milestones into one local web candidate. The [walkthrough](./local-evaluation-2026-12-26.md) shows how to review a saved answer, a context change and a LoRA replay. The results cover one Mac. Next we need independent device checks and at least five confirmed opportunities to reuse a comparison before reporting a reuse rate.
+
+## Earlier plans and checkpoints / 历次计划与验证
+
+Dates below refer to the state at each review. 下文保留各次复核时的计划和结论。
 
 ## 2026-12-21 · 断线后能否接着测 / Resuming a comparison
 
-[18 项复查与验证](./competitive-review-2026-12-21.md) · [当前排期](./iteration-plan-after-50-2026-12-18.md) · [W06 实施记录](./continuation-w06-2026-12-20.md)
+[18 项复查与验证](./competitive-review-2026-12-21.md) · [当时排期](./iteration-plan-after-50-2026-12-18.md) · [W06 实施记录](./continuation-w06-2026-12-20.md)
 
 W06 已在同一台 Mac 的两个数据目录间恢复公开题序。两侧的缓存状态和实际采样参数仍待核，不能据此证明异机等价。[LM Studio](https://lmstudio.ai/changelog/lmstudio) 可按模型自动选采样参数，[DeepSeek](https://api-docs.deepseek.com/updates/) 的同名接口也能更换底层修订。续测前要区分计划配置和实际观测，不把未知值判为一致。
 
-W07 remains next: reattach to the original run after a disconnect, reconcile unknown requests before retry and verify a new volume before switching. [LocalAI background work](https://github.com/mudler/LocalAI/releases/tag/v5.3.0) can outlive its request. Neither a lost response nor a successful local replay proves an external job stopped.
+The W07 plan covered reconnecting to the original run, reconciling unknown requests before retry and verifying a new volume before switching. [LocalAI background work](https://github.com/mudler/LocalAI/releases/tag/v5.3.0) can outlive its request. Neither a lost response nor a successful local replay proves an external job stopped.
 
 ## 2026-12-18 · 再次换模与异机复测 / Second model choice and reproducibility
 
-[最新 13 周与 30 个版本](./iteration-plan-after-50-2026-12-18.md) · [50 项历史交付](./implementation-50-2026-12-18.md) · [工程台账](../features/experiments/release-train.ts)
+[13 周与 30 个版本原计划](./iteration-plan-after-50-2026-12-18.md) · [50 项历史交付](./implementation-50-2026-12-18.md) · [工程台账](../features/experiments/release-train.ts)
 
 优先验证主动复用、独立首装和异机可比性，再验证开放任务、量化、上下文与 LoRA。W02–W14 共 28 项拟议增量。开发日期从 2026-12-21 到 2027-03-21。9 个按需版本与 4 项外部验收单列，不承诺到期发行。
 

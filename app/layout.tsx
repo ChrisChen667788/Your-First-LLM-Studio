@@ -5,6 +5,8 @@ import "@/app/studio.css";
 import { AppNav } from "@/components/layout/AppNav";
 import { LocaleProvider } from "@/components/layout/LocaleProvider";
 
+const shareImage = "https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/public/oss-cover.png";
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://github.com/ChrisChen667788/Your-First-LLM-Studio"),
   title: {
@@ -17,14 +19,14 @@ export const metadata: Metadata = {
     title: "First LLM Studio",
     description:
       "Compare local models, quantization and LoRA on your own tasks. Inspect each answer and retest past failures.",
-    images: ["/oss-cover.png"]
+    images: [shareImage]
   },
   twitter: {
     card: "summary_large_image",
     title: "First LLM Studio",
     description:
       "Compare local models, quantization and LoRA on your own tasks. Inspect each answer and retest past failures.",
-    images: ["/oss-cover.png"]
+    images: [shareImage]
   }
 };
 

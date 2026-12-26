@@ -1,10 +1,35 @@
-# Open Source Backlog
+# Contribute to First LLM Studio
 
-This file is the contributor-friendly backlog for the public repository. It focuses on issues that are:
+[Open issues](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues?q=is%3Aissue+is%3Aopen) · [Contribution guide](../CONTRIBUTING.md) · [中文快速上手](./chinese-contributor-quickstart.md)
 
-- easy to understand from code and UI context
-- scoped small enough for outside contributors
-- useful for benchmark ops, runtime UX, or onboarding
+## Where help matters
+
+- **Test a device.** Follow the [device guide](./device-feedback.md) and [share a result or setup failure](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19). Include the system, runtime, model, quantization and context limit. Say where inference ran.
+- **Try a second comparison.** Did you reuse saved failures when you actually changed models? Tell us what you kept, skipped or had to rebuild. The [local walkthrough](./local-evaluation-2026-12-26.md) shows how to inspect a result.
+- **Check a task in your language.** If the supplied rubric misses a valid answer, share a short invented example with the expected outcome.
+
+Keep private samples and archives local. Check screenshots and logs for personal data before posting. [Project credits](../CONTRIBUTORS.md) are opt-in.
+
+## Closed issues and original proposals
+
+The issues below were closed when checked on 2026-12-26. The original scopes, file suggestions and labels are preserved for context. Check the live issue list before starting work.
+
+- [#1 Add context recommendation helper text beside benchmark target badges](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/1)
+- [#2 Expose last recovery action more consistently across runtime cards](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/2)
+- [#3 Add line-level file evidence snippets for repo-grounded answers](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/3)
+- [#4 Add screenshot smoke checks to GitHub Actions CI](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/4)
+- [#6 Add copy-friendly launch kit sections for social and release snippets](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/6)
+- [#7 Add benchmark issue-summary export preset for triage workflows](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/7)
+- [#8 Add a public docs route for launch notes and release notes](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/8)
+- [#9 Create a repeatable demo capture pipeline for release assets](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/9)
+- [#10 Add a Chinese contributor quickstart for local setup and release checks](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/10)
+- [#11 Publish a demo GIF workflow for README and release pages](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/11)
+- [#12 Add GitHub repo setup checklist for social preview and pinned repo copy](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/12)
+- [#13 Add a comparison matrix for local and remote benchmark lanes](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/13)
+- [#14 Add a public roadmap section for benchmark and runtime milestones](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/14)
+
+<details>
+<summary>Original task descriptions</summary>
 
 ## Good first issue
 
@@ -13,7 +38,7 @@ This file is the contributor-friendly backlog for the public repository. It focu
 - Area: benchmark UI
 - Labels: `good first issue`, `enhancement`, `benchmark`
 - Why it matters:
-  - We now validate `32K` runs broadly, but the UI still expects contributors to infer which target defaults are “recommended” versus simply “allowed”.
+  - A recorded `32K` run covers one configuration. Contributors need to distinguish recommended settings from allowed limits.
 - Likely files:
   - `components/admin/AdminDashboard.tsx`
 - Expected outcome:
@@ -107,20 +132,4 @@ When opening public issues, keep them:
 - explicit about verification steps
 - honest about whether the change is docs-only, runtime, benchmark, or CI
 
-## Live GitHub issues
-
-Current public issue queue:
-
-- [#1 Add context recommendation helper text beside benchmark target badges](https://github.com/ChrisChen667788/local-agent-lab/issues/1)
-- [#2 Expose last recovery action more consistently across runtime cards](https://github.com/ChrisChen667788/local-agent-lab/issues/2)
-- [#3 Add line-level file evidence snippets for repo-grounded answers](https://github.com/ChrisChen667788/local-agent-lab/issues/3)
-- [#4 Add screenshot smoke checks to GitHub Actions CI](https://github.com/ChrisChen667788/local-agent-lab/issues/4)
-- [#6 Add copy-friendly launch kit sections for social and release snippets](https://github.com/ChrisChen667788/local-agent-lab/issues/6)
-- [#7 Add benchmark issue-summary export preset for triage workflows](https://github.com/ChrisChen667788/local-agent-lab/issues/7)
-- [#8 Add a public docs route for launch notes and release notes](https://github.com/ChrisChen667788/local-agent-lab/issues/8)
-- [#9 Create a repeatable demo capture pipeline for release assets](https://github.com/ChrisChen667788/local-agent-lab/issues/9)
-- [#10 Add a Chinese contributor quickstart for local setup and release checks](https://github.com/ChrisChen667788/local-agent-lab/issues/10)
-- [#11 Publish a demo GIF workflow for README and release pages](https://github.com/ChrisChen667788/local-agent-lab/issues/11)
-- [#12 Add GitHub repo setup checklist for social preview and pinned repo copy](https://github.com/ChrisChen667788/local-agent-lab/issues/12)
-- [#13 Add a comparison matrix for local and remote benchmark lanes](https://github.com/ChrisChen667788/local-agent-lab/issues/13)
-- [#14 Add a public roadmap section for benchmark and runtime milestones](https://github.com/ChrisChen667788/local-agent-lab/issues/14)
+</details>

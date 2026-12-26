@@ -1,10 +1,15 @@
 # First LLM Studio
 
-> English | [简体中文](#简体中文)
+[English](#english) · [简体中文](#简体中文) · [模型与 API / Support matrix](../docs/benchmark-lane-comparison.md)
 
-**Is the new model a better fit for your Mac? Compare it with the one you use every day.**
+**Which local model is worth the wait?** Compare the same tasks on your device, read the answers and keep past failures for your next model switch.
 
-**新出的模型，值得换掉你 Mac 上现在用的那个吗？拿你常做的事比一轮。**
+**哪款本地模型值得换？** 用自己的任务在本机跑一轮，逐题核对答案和等待时间。把踩过的坑留下，下次换模型时再测。
+
+![Release](https://img.shields.io/github/v/release/ChrisChen667788/Your-First-LLM-Studio?label=release)
+![License](https://img.shields.io/github/license/ChrisChen667788/Your-First-LLM-Studio)
+![Node 22](https://img.shields.io/badge/Node-22.13%2B%20%2822.x%29-0f172a)
+![MLX on Apple Silicon](https://img.shields.io/badge/MLX-Apple%20Silicon-06b6d4)
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4">
@@ -18,23 +23,15 @@ The new model fixed a Python bug. Both models got the meeting day wrong. Would y
 
 新模型修好了代码里的报错，却和旧模型一样，把改到周四的周会记成了周三。你会把它设成默认吗？
 
----
+[GitHub](https://github.com/ChrisChen667788/Your-First-LLM-Studio) · [MLX setup / MLX 安装](https://github.com/ChrisChen667788/Your-First-LLM-Studio#quick-start)
 
-A local-first LLM studio for Apple Silicon that brings MLX local runtimes, remote API comparison, Agent sessions, Compare Lab, Fine-tune/LoRA, Benchmark, model discovery, Retrieval, Experiments, replay, trace review, runtime recovery, and telemetry into one workspace.
+# English
 
 ## Try a model on your own tasks
 
-A smaller model might be the one you keep for quick conversations. For meeting notes, you might gladly wait longer for a model that gets every amount and date right. Try a new model size, quantization, or LoRA adapter against a baseline you know. Decide what would earn it a place on *your* machine before you see the answers.
+Start with a meeting change, an invoice or a bug you fixed last week. Include a failure you never want to see again. Mark must-pass cases before you run, then check which answer changed, how long it took and whether you have enough fresh examples to switch.
 
-| What matters to you? | What you can try today |
-| --- | --- |
-| Will it fit my Mac and my usual workload? | In **Models** (`/models`), check hardware-fit hints for a candidate. Then try a document of the length you actually use. A fit estimate is a starting point. |
-| Will I prefer its answers? | In **Compare** (`/compare`), give your baseline and a configured candidate the same prompt and settings. For daily chat, judge tone, brevity, and how long you are willing to wait. For extraction, check the values against the source. If “30,000 yuan” comes back as “3 yuan”, that error alone may decide it. |
-| Does the result hold across tasks? | In **Benchmarks** (`/benchmarks`), choose built-in evaluation tasks or reuse a prompt set of your own. Repeat runs and review task scores where a scorer exists, completion failures, latency, and throughput. For style, give each answer your own rating for clarity or brevity. |
-
-Start with five prompts from the past week. Include one your current model got wrong. Keep the runtime, prompt, and output limit fixed when testing one change, and note anything else that differs. You may end up keeping different models for chat and document work. [Benchmark task coverage](../docs/benchmark-dimension-coverage.md)
-
-In **Benchmarks → Compare an upgrade** (`/benchmarks/upgrade`), import your tasks, set a call budget and mark must-pass cases. Save a failure to test again next time.
+**What we learned on one Mac**　Qwen3.5 4B returned a field that 0.8B missed, at an extra 2.737 seconds on that request. Both models confused two rooms when the requested code was missing. Four variations of one record gave us just one source. We kept the failure for another test. [See the original answers](../docs/local-evaluation-2026-12-26.md)
 
 ## What’s new on main
 
@@ -46,84 +43,44 @@ In **Benchmarks → Compare an upgrade** (`/benchmarks/upgrade`), import your ta
 
 Source baseline `1.5.1` · [Public release v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac preview v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
 
+## Quick Start
+
+With Node 22.13 or later in the 22.x line, run these commands from the repository root. You can try the offline example without model weights or a cloud account.
+
+```bash
+npm ci
+npm run doctor:local
+npm run dev:local
+```
+
+Open [Evaluate an upgrade](http://127.0.0.1:3011/benchmarks/upgrade). Connect an existing local service or start the MLX gateway. Select two configurations and tasks, check where the requests go and review the budget. Choose **Save comparison plan**, then **Try one pilot task** (two extra calls). A single visible model is enough to check the connection. A comparison needs a second configuration.
+
+Paste a task, import JSON or open **Find public tests**. The local catalog covers Belebele and MMMLU. Search in your language, choose a second language for matched questions, then select **Download** for each file and **Use installed tests**. Downloads and source checks contact Hugging Face. Public results stay separate from fresh private tasks.
+
+## Local models and APIs
+
+**Two built-in MLX presets, plus models discovered at runtime.** The available list depends on what you install, serve and verify. [Full workflow matrix, API settings and limits](../docs/benchmark-lane-comparison.md)
+
+| What you have | How to use it |
+| --- | --- |
+| Apple Silicon and MLX | Qwen3.5 0.8B and 4B in 4-bit are presets. First use may download weights. The gateway also scans Hugging Face caches, LM Studio model folders, extra directories and mounted adapters. On one Mac the gateway also loaded Gemma 4 E4B IT QAT 4-bit and answered two short questions. Check each build on your device. |
+| Ollama or LM Studio | Connect a loopback service such as `http://127.0.0.1:11434/v1` or `http://127.0.0.1:1234/v1`. Use eligible text models for Compare and evaluations. Ollama has local run evidence. LM Studio has protocol tests. |
+| A GGUF model or another server | Load the model in its own runtime. Try llama.cpp, LocalAI, vLLM or SGLang in compatible mode if the server exposes `/v1/models` and streaming `/v1/chat/completions` on loopback without a service key. Verify the specific server and model. |
+| A provider account | 8 presets across 7 providers. OpenAI Codex and GPT, Claude, DeepSeek, MiniMax, Kimi, GLM and Qwen. Configure the endpoint, key and exact model ID for each account you use. |
+
+**Which workflow?** Upgrade evaluations use local configurations only. Compare and general benchmarks can also use remote presets. Chat supports official Anthropic Messages. Remote benchmark and connection-check paths require Chat Completions. Claude ships with a placeholder URL. The legacy Kimi defaults are blocked in chat. Custom local services are text-only evaluation targets. Training uses eligible MLX bases.
+
+**Larger models**　Check memory, the actual context and a short answer first. A 20B–35B MoE model may need far more memory than its active parameter count suggests. No cross-device recommendation follows from one Mac.
+
 ## Product Surfaces
 
-| Surface | Core workflow |
+| Goal | Workspace |
 | --- | --- |
-| Agent | Tool-enabled sessions, target catalog, runtime rail, replay, trace review, and embedded Compare entry. |
-| Compare | Prompt composer, lane preview, recipe persistence, review drawer, and benchmark handoff. |
-| Fine-tune | Datasets, recipes, training, evaluation, adapter proof loops, export, reports, artifacts, and LoRA chart evidence. |
-| Models | Community/local model discovery, install verification, hardware fit, runtime profiles, request logs, and idle-unload state. |
-| Benchmarks | Run controls, progress, baselines, reports, release evidence, fatal-target skip handling, and regression review. |
-| Retrieval | Local knowledge import, chunk inspection, permission-aware retrieval, citations, and grounded query validation. |
-| Experiments | Unified session/run timeline, artifact lineage, cross-links, navigation, filters, and retention. |
-| Admin | Monitoring/configuration mirror for runtime, queues, provider health, compatibility usage, guardrails, and audit timelines. |
-
-## Use Cases and Value
-
-| For | Work to finish | Value hypothesis to test |
-| --- | --- | --- |
-| Apple Silicon local-AI builders | Choose a feasible local model and compare configured remote targets with runtime context. | Fewer manual handoffs between model manager, shell, and comparison notes. |
-| Agent and tooling teams | Inspect sessions, target/tool state, replay, and comparison handoff. | Faster isolation of model, provider, tool, and runtime causes. |
-| Fine-tune practitioners | Trace dataset, recipe, job, checkpoint, report, and adapter relationships. | Less manual artifact reconciliation. |
-| Evaluation/platform engineers | Review pinned protocols, scorer replay, baselines, lineage, and release gates. | More reviewable model decisions. |
-
-No measured customer ROI, saved hours, or production outcome is claimed. [Full bilingual positioning and pilot measures](../docs/product-tour-and-positioning-2026-10-06.md).
-
-## Competitive Position
-
-First-party product and model review dated 2026-08-31. **Core** means a primary first-party workflow; **integrated** means available but not the product's deepest specialization; **ecosystem** means normally assembled through adjacent clients or plugins. Vendor benchmark claims are not First LLM Studio evidence.
-
-| Product | Strongest position | Runtime / Model Hub | Agent / RAG | Fine-tune | Evaluation / evidence |
-| --- | --- | --- | --- | --- | --- |
-| **First LLM Studio** | Evidence-driven local model lifecycle | **Core**, MLX/hardware-aware | **Core**, tools + Compare + ACL/citations | **Core**, recipe/checkpoint/adapter lifecycle | **Core**, Benchmark + lineage + release gates |
-| [LM Studio](https://lmstudio.ai/docs/developer/core/server) | Desktop discovery and local serving | **Core** | Integrated via API/tools/MCP | Not primary | Runtime inspection |
-| [Ollama](https://docs.ollama.com/api/introduction) | Simple model runtime and packaging | **Core** | Ecosystem; native tool calling | Not primary | Ecosystem |
-| [Open WebUI](https://docs.openwebui.com/features/) | Self-hosted team AI workspace | Integrated | **Core**, hybrid RAG/tools/MCP | Not primary | Integrated arena/A-B/ELO/OTel |
-| [Jan](https://www.jan.ai/docs/desktop/api-server) | Open-source desktop assistant | **Core** | Integrated agents/projects/MCP | Not primary | Server logs |
-| [AnythingLLM](https://docs.anythingllm.com/) | Workspace RAG and agent automation | Integrated | **Core**, flows/skills/jobs | Not primary | Flow/run inspection |
-| [Dify](https://docs.dify.ai/en/develop-plugin/getting-started/choose-plugin-type) | Visual AI application delivery | Integrated | **Core**, workflow/Agent/knowledge/plugins | Not primary | Application/run inspection |
-| [LLaMA-Factory](https://github.com/hiyouga/LlamaFactory) | Efficient training breadth | Training/inference tooling | Task-focused | **Core**, broad LoRA/QLoRA | **Core** training monitors |
-| [ModelScope SWIFT](https://swift.readthedocs.io/en/v3.7/Instruction/Evaluation.html) | China model training and multimodal evaluation breadth | Multi-backend | Task-focused | **Core**, training/multimodal methods | **Core**, EvalScope/OpenCompass/VLMEvalKit |
-| [LocalAI](https://localai.io/) | Modular private AI runtime | **Core**, broad backends/hardware | **Core**, agents/MCP/RAG | Integrated | Runtime/control-plane ops |
-
-**2026-12-21 · [18-source review](../docs/competitive-review-2026-12-21.md)** ([Dec 14](../docs/competitive-review-2026-12-14.md) · [Dec 2](../docs/competitive-review-2026-12-02.md)). The same model name can give you a different comparison. Since Dec 15, [Gemini Argon](https://aistudio.google.com/docs/models/gemini-4-argon) routes to Carbon for existing projects and is unavailable to new ones. [DeepSeek](https://api-docs.deepseek.com/updates/) changed the revision behind `deepseek-flash`. Check the served version before reusing scores; these are vendor notices, not local compatibility results.
-
-[Provider response plan](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API, cancellation and URL checks](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md). Distribution `HOLD`; production `BLOCKED`.
-
-**2026-12-21 · [18 项中英对照复查](../docs/competitive-review-2026-12-21.md)**（[12 月 14 日](../docs/competitive-review-2026-12-14.md) · [12 月 2 日](../docs/competitive-review-2026-12-02.md)）。模型名相同，实际版本也可能不同。12 月 15 日起，既有项目请求 [Gemini Argon](https://aistudio.google.com/docs/models/gemini-4-argon) 会转到 Carbon，新项目不能调用 Argon。[DeepSeek](https://api-docs.deepseek.com/updates/) 也更新了 `deepseek-flash` 背后的版本。复用旧成绩前请核对实际版本；这些是厂商公告，不代表本机已通过兼容性验证。
-
-[响应生命周期方案](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [响应验证](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API、取消与 URL 安全验证](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)。分发 `HOLD`，生产 `BLOCKED`。
-
-Keep a failing example, run it against the next candidate and compare the original answers side by side.
-
-## Real Fine-tune / LoRA Evidence
-
-The v0.4.2 public baseline preserves the real local Qwen3 4B LoRA run introduced in v0.4.1:
-
-- Base model: `mlx-community/Qwen3-4B-Instruct-2507-4bit`
-- Dataset: First LLM Studio starter 960, split into train/valid/test `816/96/48`
-- Training: 816 steps, eval/save every 100 steps
-- Peak memory: 3.316 GB
-- Latest throughput: 247.4 tokens/s
-- Best checkpoint: step 800, `eval_loss=0.066`
-- Evidence: manifest, metrics CSV, report, chart JSON/SVG/PNG, checkpoint events, selected best checkpoint, and full archive path
-
-![Qwen3 4B LoRA release evidence](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png)
-
-Vector chart: [`fine-tune-qwen4b-lora-chart.svg`](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.svg). Full evidence directory: [`docs/release-evidence/finetune-qwen4b-lora-2026-07-01`](../docs/release-evidence/finetune-qwen4b-lora-2026-07-01).
-
-## Archived Local-run Evidence (2026-08-30)
-
-The 2026-08-30 archive preserves evidence from the local application running at that time:
-
-- Runtime Fabric: real MLX, Ollama, and llama.cpp passed 3/3 backends, 6/6 contracts, and 42/42 normalized operations.
-- Local Server: Ollama 0.31.1 + Qwen3 0.6B passed 15/15 slices with 169 ms average latency.
-- Benchmark smoke: Local Qwen3 0.6B completed 3/3 runs at 234.02 tokens/s.
-- MATH-500: 500/500 outputs scored and 500/500 evaluator decisions replayed; local accuracy was 32%.
-- Fine-tune: the real Qwen3 4B LoRA archive preserves 816 steps and the best checkpoint at step 800.
-
-Metrics, digests, dimensions, and evidence boundaries: [`v3.1.4-high-resolution-live-machine-capture-2026-08-30.md`](../docs/release-evidence/v3.1.4-high-resolution-live-machine-capture-2026-08-30.md). Production promotion remains `HOLD` or `BLOCKED` where independent evidence is absent.
+| Decide whether to switch | `/benchmarks/upgrade` · Reuse the last task pack, review changed answers, save failures and test fresh material. |
+| Explore a model | `/models` · Review installation and fit. `/compare` · Read answers side by side. `/agent` · Try chat and supported tools. |
+| Measure performance | `/benchmarks` · Review scored runs. `/benchmarks/device-check` · Check correct answers within a deadline. Direct launch is opt-in and uses a fixed Ollama recipe. [CLI for other load settings](../scripts/local-device-check.mjs) |
+| Check an adapter | `/fine-tune` · Train or inspect an MLX adapter. Rerun a completed Studio job with its original files to compare the base, mounted and unloaded states. |
+| Trace a result | `/retrieval` · Check sources. `/experiments` · Find earlier runs. `/admin` · Inspect service health and configuration. |
 
 ## Screenshots
 
@@ -136,29 +93,48 @@ Both models found the right sentence. Only 4B returned both required fields. The
 [See all 10 captures, test conditions and follow-up checks](../docs/local-evaluation-2026-12-26.md) · 2026-12-26
 
 <details>
-<summary>Local load check</summary>
+<summary>Archived training run · 2026-07-01</summary>
 
-![本机 96 次短收据请求，按在途数与固定到达率分别统计](../docs/assets/local-check-2026-12-13/device-check.png)
+## Real Fine-tune / LoRA Evidence
 
-[Local load checks and sample reports](../docs/development-updates-2026-12-13-followup.md)
+This archived Qwen3 4B LoRA training run was recorded on 2026-07-01.
+
+- Base model: `mlx-community/Qwen3-4B-Instruct-2507-4bit`
+- Dataset: First LLM Studio starter 960, split into train/valid/test `816/96/48`
+- Training: 816 steps, eval/save every 100 steps
+- Peak memory: 3.316 GB
+- Last recorded throughput: 247.4 tokens/s
+- Best checkpoint: step 800, `eval_loss=0.066`
+- Evidence: manifest, metrics CSV, report, chart JSON/SVG/PNG, checkpoint events, selected best checkpoint, and full archive path
+
+![Qwen3 4B LoRA release evidence](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png)
+
+Vector chart: [`fine-tune-qwen4b-lora-chart.svg`](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.svg). Full evidence directory: [`docs/release-evidence/finetune-qwen4b-lora-2026-07-01`](../docs/release-evidence/finetune-qwen4b-lora-2026-07-01).
 
 </details>
 
-The 2026-10-06 gallery is a `1920 x 1200` capture of the standalone UI with isolated data and machine paths redacted. It shows controls and empty/starter states, not new completed runs. [Manifest and boundaries](../docs/assets/product-tour/2026-10-06/manifest.json).
+## Configuration and privacy
 
-![Current isolated Agent workbench](../docs/assets/product-tour/2026-10-06/agent.png)
-![Current isolated Compare Studio](../docs/assets/product-tour/2026-10-06/compare.png)
-![Current isolated Fine-tune Studio](../docs/assets/product-tour/2026-10-06/fine-tune.png)
-![Current isolated Benchmark Studio](../docs/assets/product-tour/2026-10-06/benchmarks.png)
+Local inference can stay on your machine. Model and dataset downloads contact the source. Remote providers can receive prompts, retrieved excerpts and tool results. Connection checks may use paid tokens. Check where a local proxy sends data before using private tasks.
 
-[Models](../docs/assets/product-tour/2026-10-06/models.png) · [Retrieval](../docs/assets/product-tour/2026-10-06/retrieval.png) · [Experiments](../docs/assets/product-tour/2026-10-06/experiments.png) · [Admin](../docs/assets/product-tour/2026-10-06/admin.png).
+For provider settings, copy only the entries you need from [`.env.example`](../.env.example) to `.env.local` and restart. Keep credentials and private exports out of Git. [Security policy](../SECURITY.md)
 
-**Archived local evidence, not new 2026-10-06 results:** [Qwen3 4B LoRA chart](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png) · [MATH-500 run](../docs/assets/screenshots/math500-reproducibility-performance.png) · [Runtime Fabric](../docs/assets/screenshots/runtime-fabric-live-performance.png) · [Local Server](../docs/assets/screenshots/local-server-live-acceptance.png). [2026-08-30 capture record](../docs/release-evidence/v3.1.4-high-resolution-live-machine-capture-2026-08-30.md).
+## Contributing
 
-## Repository
+[Contributor guide](../CONTRIBUTING.md) · [Device and repeat-use feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) · [ModelScope](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio)
 
-- GitHub: [https://github.com/ChrisChen667788/Your-First-LLM-Studio](https://github.com/ChrisChen667788/Your-First-LLM-Studio)
-- [ModelScope](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio)
+<details>
+<summary>Technical references and release scope</summary>
+
+Dated reviews of upstream changes　[2026-12-21](../docs/competitive-review-2026-12-21.md) · [2026-12-14](../docs/competitive-review-2026-12-14.md) · [2026-12-02](../docs/competitive-review-2026-12-02.md)
+
+[W07–W14 changes and measurements](../docs/continuation-w07-w14-2026-12-26.md) · [Roadmap](../docs/development-roadmap.md) · [Device testing](../docs/device-feedback.md)
+
+[Provider response plan](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API, cancellation and URL checks](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)
+
+Distribution `HOLD` · Production `BLOCKED`. The source is available for local testing. Full workflows on other Macs, Windows and Linux still need independent reproduction.
+
+</details>
 
 ---
 
@@ -166,17 +142,9 @@ The 2026-10-06 gallery is a `1920 x 1200` capture of the standalone UI with isol
 
 ## 用自己的任务试模型
 
-日常聊天，你可能愿意常驻一个回答简短、起答快的小模型。整理会议纪要时，慢几秒也没关系，金额和日期必须抄对。尝试不同尺寸、量化版本或 LoRA 适配器时，先选一个熟悉的配置作为基线，再定好愿意替换它的条件。
+选几件上周做过的事，比如从群聊里找改期通知、核对退款金额、修一处代码报错。放入一道旧模型答错过的题，提前标好哪些题必须通过。跑完看哪一题改变了结果、慢了多久、新材料够不够支持换模。
 
-| 你关心什么 | 现在可以怎么测 |
-| --- | --- |
-| 我的 Mac 带得动日常任务吗？ | 在 **Models**（`/models`）查看候选模型的硬件适配提示，再用一份平时会处理的长文实际跑一遍。适配估算只是起点。 |
-| 它的回答合我的习惯吗？ | 在 **Compare**（`/compare`）让基线和已配置的候选用相同设置回答同一道题。聊天时看多久开始回答、语气和篇幅是否合意；抽取任务则对照原文核对字段。如果把「3 万元」写成「3 元」，仅这一条就足以影响选择。 |
-| 多跑几题，优势还在吗？ | 在 **Benchmarks**（`/benchmarks`）选择内置评测题，或复用自己的提示词集，设置重复次数。有判分器的任务看得分，运行表现看失败、延迟与吞吐；文风、简洁程度可以读完原回答后自己打分。 |
-
-可以从上周真问过的五道题开始，其中放一道旧模型答错过的。想单独看量化的影响，就固定运行时、提示词和输出上限，记下其他有变化的条件。测完以后，聊天和读文档各留一个模型，也是有用的结论。[评测维度与题集](../docs/benchmark-dimension-coverage.md)
-
-到 **评测 → 比较一次升级**（`/benchmarks/upgrade`）导入自己的任务，设好调用预算和必过题。把这次答错的题留下来，下次换模型时一起复测。
+**一次实测**　Qwen3.5 4B 补齐了 0.8B 漏掉的字段，这一题多等了 2.737 秒。删去目标编号后，两边都认错了房间。同一份材料改写四次，仍然只有一个来源。先留住这个错例，再找新材料复测。[看原答与判分](../docs/local-evaluation-2026-12-26.md)
 
 ## 最近更新 · 主分支源码
 
@@ -188,80 +156,44 @@ The 2026-10-06 gallery is a `1920 x 1200` capture of the standalone UI with isol
 
 源码基线 `1.5.1` · [正式发布 v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac 预览版 v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
 
-First LLM Studio 是面向 Apple Silicon 的本地优先 LLM 工作台，把 MLX 本地运行时、远端 API 对比、Agent 会话、Compare Lab、Fine-tune/LoRA、Benchmark、模型发现、Retrieval、Experiments、replay、trace review、runtime recovery 和模型遥测统一到一个界面里。
+## 快速开始
+
+在仓库根目录使用 Node 22.13 及以上的 22.x 版本。没有模型或云端账号也能先看离线示例。
+
+```bash
+npm ci
+npm run doctor:local
+npm run dev:local
+```
+
+打开[换模评测](http://127.0.0.1:3011/benchmarks/upgrade)，选择「连接本机推理服务」，或使用 MLX 网关。选好两份配置和题目，核对接收地址与调用预算。点「保存评测方案」，再点「先试跑一题」（额外 2 次调用）。只有一个可见模型时可检查连接，配对比较还需第二份配置。
+
+可以粘贴私题、导入 JSON，也可以点「查找公开题库」，按语言搜索 Belebele 和 MMMLU。选择另一种语言可做同题对照。逐份点击「下载」，再点「选用本地题库」。搜索在本机完成，下载和核对来源会访问 Hugging Face。公开题与新的私人留出题分开计分。
+
+## 本地模型与 API
+
+**内置两个 MLX 预设，实际可选模型由本机动态发现。** 同一个模型也可因量化、运行时和挂载的 LoRA 不同而成为多份配置。[完整支持矩阵、环境变量和接入限制](../docs/benchmark-lane-comparison.md)
+
+| 你已有的环境 | 怎么接入 |
+| --- | --- |
+| Apple Silicon 与 MLX | 内置 Qwen3.5 0.8B、4B 两份 4-bit 预设，首次加载可能下载权重。网关还会扫描 Hugging Face 缓存、LM Studio 模型目录、额外目录及已挂载的适配器。一台 Mac 上还成功加载了 Gemma 4 E4B IT QAT 4-bit，答对两道短题。其他版本需单独验证。 |
+| Ollama 或 LM Studio | 在换模页连接本机服务。常用地址分别为 `http://127.0.0.1:11434/v1` 和 `http://127.0.0.1:1234/v1`。可选符合条件的文本模型做并排对比和评测。Ollama 有本机实测，LM Studio 已做协议测试。 |
+| GGUF 或其他推理服务 | 用对应运行时加载。llama.cpp、LocalAI、vLLM、SGLang 等若在本机回环地址提供无需服务密钥的 `/v1/models` 和流式 `/v1/chat/completions`，可尝试兼容模式，按实际服务和模型验证。 |
+| 已有云端账号 | 7 家服务商、8 个预设。OpenAI Codex 和 GPT、Claude、DeepSeek、MiniMax、Kimi、GLM、Qwen。按账号配置地址、密钥和实际模型 ID。 |
+
+**不同入口的能力有区别。** 换模评测只接受本地配置。并排对比和常规评测可选远端。聊天可用原生 Anthropic Messages，远端常规评测和连接检查要求 Chat Completions。Claude 默认地址为占位符，Kimi 旧默认型号在聊天时会被拦截。自管服务只用于文本对比和评测，训练需选兼容的 MLX 基座。
+
+**大模型与 MoE**　先确认内存、实际上下文和短题能否完整答完。20B–35B MoE 需要考虑驻留权重和缓存，不能只看激活参数。单台 Mac 的成绩不代表其他设备。
 
 ## 产品入口
 
-| 模块 | 核心工作流 |
+| 要做的事 | 从哪里开始 |
 | --- | --- |
-| Agent | 工具会话、target catalog、runtime rail、replay、trace review 和内嵌 Compare。 |
-| Compare | Prompt 编排、lane preview、recipe 持久化、review drawer 和 benchmark handoff。 |
-| Fine-tune | 数据集、配方、训练、评估、adapter proof loop、导出、报告、artifacts 和 LoRA 图表证据。 |
-| Models | 社区/本地模型发现、安装验证、硬件适配、runtime profile、请求日志和 idle-unload 状态。 |
-| Benchmarks | 运行控制、进度、baseline、报告、发布证据、不可用目标跳过和回归审阅。 |
-| Retrieval | 本地知识导入、chunk 检查、权限过滤、引用和 grounded query 验证。 |
-| Experiments | 统一 Session/Run 时间线、artifact lineage、跨功能链接、导航、筛选和 retention。 |
-| Admin | Runtime、队列、provider health、compatibility usage、guardrails 和 audit timeline 的监控/配置镜像。 |
-
-## 应用场景与价值
-
-| 面向谁 | 要完成的工作 | 待试点验证的潜在价值 |
-| --- | --- | --- |
-| Apple Silicon 本地 AI 开发者 | 选择可运行的本地模型，结合运行时上下文对比已配置的远端目标。 | 减少模型管理器、命令行和笔记之间的手工切换。 |
-| Agent / 工具链团队 | 检查会话、目标/工具状态、回放与对比交接。 | 更快区分模型、Provider、工具和运行时原因。 |
-| 微调实践者 | 追踪数据集、配方、作业、checkpoint、报告与 adapter。 | 减少手工核对产物。 |
-| 评测 / 平台工程师 | 审阅固定协议、判分器重放、baseline、来路和发布门槛。 | 让模型决策更可复查。 |
-
-不宣称已测得的客户 ROI、节省工时或生产成果。[完整中英定位与试点度量](../docs/product-tour-and-positioning-2026-10-06.md)。
-
-## 竞品定位对比
-
-本表基于 2026-08-31 可查的官方产品与模型文档。**核心**表示原生主流程，**已集成**表示具备但并非最深专长，**生态**表示通常由相邻客户端或插件组装。厂商自报 benchmark 不直接算作本项目证据。
-
-| 产品 | 最强定位 | Runtime / Model Hub | Agent / RAG | Fine-tune | 评测 / 证据 |
-| --- | --- | --- | --- | --- | --- |
-| **First LLM Studio** | 证据驱动的本地模型全生命周期 | **核心**，MLX/硬件感知 | **核心**，工具 + Compare + ACL/引用 | **核心**，recipe/checkpoint/adapter lifecycle | **核心**，Benchmark + lineage + release gates |
-| [LM Studio](https://lmstudio.ai/docs/developer/core/server) | 桌面模型发现和本地服务 | **核心** | 通过 API/工具/MCP 集成 | 非主线 | Runtime 检查 |
-| [Ollama](https://docs.ollama.com/api/introduction) | 简洁模型运行时与打包 | **核心** | 生态；原生 tool calling | 非主线 | 生态提供 |
-| [Open WebUI](https://docs.openwebui.com/features/) | 自托管团队 AI 工作区 | 已集成 | **核心**，混合 RAG/工具/MCP | 非主线 | Arena/A-B/ELO/OTel |
-| [Jan](https://www.jan.ai/docs/desktop/api-server) | 开源桌面助手 | **核心** | Agent/Project/MCP | 非主线 | Server 日志 |
-| [AnythingLLM](https://docs.anythingllm.com/) | Workspace RAG 与 Agent 自动化 | 已集成 | **核心**，Flow/Skill/定时任务 | 非主线 | Flow/Run 检查 |
-| [Dify](https://docs.dify.ai/en/develop-plugin/getting-started/choose-plugin-type) | 可视化 AI 应用交付 | 已集成 | **核心**，Workflow/Agent/Knowledge/Plugin | 非主线 | 应用与运行检查 |
-| [LLaMA-Factory](https://github.com/hiyouga/LlamaFactory) | 高效训练广度 | 训练/推理工具 | 面向任务 | **核心**，广泛 LoRA/QLoRA | **核心**，训练监控 |
-| [ModelScope SWIFT](https://swift.readthedocs.io/en/v3.7/Instruction/Evaluation.html) | 国内模型训练与多模态评测广度 | 多后端 | 面向任务 | **核心**，训练/多模态方法 | **核心**，EvalScope/OpenCompass/VLMEvalKit |
-| [LocalAI](https://localai.io/) | 模块化私有 AI runtime | **核心**，广后端/硬件 | **核心**，Agent/MCP/RAG | 已集成 | Runtime/控制面运维 |
-
-各模型的可用范围、预览状态、弃用日期和账号限制见[官方资料复查表](../docs/competitive-review-2026-12-21.md)。目录收录不代表本机已配置、付费或通过实测。
-
-把这次答错的样本留下来，下次换模型时重新测试，并排查看两次原答。
-
-## 真实 Fine-tune / LoRA 证据
-
-v0.4.2 公开基线继续保留 v0.4.1 引入的真实本地 Qwen3 4B LoRA 训练：
-
-- 基座模型：`mlx-community/Qwen3-4B-Instruct-2507-4bit`
-- 数据集：First LLM Studio starter 960，训练/验证/测试 `816/96/48`
-- 训练：816 steps，eval/save every 100 steps
-- 峰值内存：3.316 GB
-- 最新吞吐：247.4 tokens/s
-- 最佳 checkpoint：step 800，`eval_loss=0.066`
-- 证据：manifest、metrics CSV、report、chart JSON/SVG/PNG、checkpoint events、selected best checkpoint 和 full archive path
-
-![Qwen3 4B LoRA 发布证据](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png)
-
-矢量图：[`fine-tune-qwen4b-lora-chart.svg`](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.svg)。完整证据目录：[`docs/release-evidence/finetune-qwen4b-lora-2026-07-01`](../docs/release-evidence/finetune-qwen4b-lora-2026-07-01)。
-
-## 历史本地运行证据（2026-08-30）
-
-2026-08-30 的归档保留了当时运行应用生成的高清本地材料：
-
-- Runtime Fabric：真实 MLX、Ollama、llama.cpp 3/3 后端通过，contract 6/6，标准化操作 42/42。
-- Local Server：Ollama 0.31.1 + Qwen3 0.6B 通过 15/15 项，平均延迟 169 ms。
-- Benchmark smoke：Local Qwen3 0.6B 完成 3/3 次运行，吞吐 234.02 tokens/s。
-- MATH-500：完整 500 题全部判分，判分决定 500/500 重放一致，本地准确率 32%。
-- Fine-tune：真实 Qwen3 4B LoRA 归档保留 816 steps 和 step 800 最佳 checkpoint。
-
-完整指标、摘要、尺寸与证据边界见：[`v3.1.4-high-resolution-live-machine-capture-2026-08-30.md`](../docs/release-evidence/v3.1.4-high-resolution-live-machine-capture-2026-08-30.md)。缺少独立外部证据的生产晋级继续保持 `HOLD` 或 `BLOCKED`。
+| 决定要不要换 | `/benchmarks/upgrade` 沿用上次题单，查看哪些答案变了，保存错例，再补新题。 |
+| 尝试新模型 | `/models` 检查安装与硬件适配，`/compare` 并排看原答，`/agent` 体验对话与支持的工具。 |
+| 测质量和速度 | `/benchmarks` 查看判分，`/benchmarks/device-check` 看限时内答对几题。网页直接开测需手动启用，使用固定 Ollama 配方，其他负载设置见 [CLI](../scripts/local-device-check.mjs)。 |
+| 验证微调收益 | `/fine-tune` 训练或检查 MLX LoRA。保留已完成作业的原始文件，可复测基座、挂载和卸载后的答复。 |
+| 查结果来源 | `/retrieval` 核对引用，`/experiments` 回看运行记录，`/admin` 查看服务状态和配置。 |
 
 ## 截图
 
@@ -273,18 +205,46 @@ v0.4.2 公开基线继续保留 v0.4.1 引入的真实本地 Qwen3 4B LoRA 训�
 
 [查看 10 张实机截图、测试条件和复测步骤](../docs/local-evaluation-2026-12-26.md) · 2026-12-26
 
-2026-10-06 界面导览从使用隔离数据的独立构建抓取，尺寸为 `1920 x 1200`，UI 文本中的本机路径已脱敏。画面展示控制项与空白/入门状态，不代表新完成的运行。[清单与边界](../docs/assets/product-tour/2026-10-06/manifest.json)。
+<details>
+<summary>历史训练记录 · 2026-07-01</summary>
 
-![当前隔离环境的 Agent 工作台](../docs/assets/product-tour/2026-10-06/agent.png)
-![当前隔离环境的 Compare Studio](../docs/assets/product-tour/2026-10-06/compare.png)
-![当前隔离环境的 Fine-tune Studio](../docs/assets/product-tour/2026-10-06/fine-tune.png)
-![当前隔离环境的 Benchmark Studio](../docs/assets/product-tour/2026-10-06/benchmarks.png)
+## 真实 Fine-tune / LoRA 证据
 
-[模型](../docs/assets/product-tour/2026-10-06/models.png) · [检索](../docs/assets/product-tour/2026-10-06/retrieval.png) · [实验](../docs/assets/product-tour/2026-10-06/experiments.png) · [后台](../docs/assets/product-tour/2026-10-06/admin.png)。
+2026-07-01 本地 Qwen3 4B LoRA 训练记录，供核对当时的配方与检查点。
 
-**历史本地证据，不是 2026-10-06 新结果：** [Qwen3 4B LoRA 曲线](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png) · [MATH-500 运行](../docs/assets/screenshots/math500-reproducibility-performance.png) · [Runtime Fabric](../docs/assets/screenshots/runtime-fabric-live-performance.png) · [Local Server](../docs/assets/screenshots/local-server-live-acceptance.png)。[2026-08-30 抓图记录](../docs/release-evidence/v3.1.4-high-resolution-live-machine-capture-2026-08-30.md)。
+- 基座模型：`mlx-community/Qwen3-4B-Instruct-2507-4bit`
+- 数据集：First LLM Studio starter 960，训练/验证/测试 `816/96/48`
+- 训练：816 steps，eval/save every 100 steps
+- 峰值内存：3.316 GB
+- 该次训练末次吞吐：247.4 tokens/s
+- 最佳 checkpoint：step 800，`eval_loss=0.066`
+- 证据：manifest、metrics CSV、report、chart JSON/SVG/PNG、checkpoint events、selected best checkpoint 和 full archive path
 
-## 仓库地址
+![Qwen3 4B LoRA 发布证据](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.png)
 
-- GitHub: [https://github.com/ChrisChen667788/Your-First-LLM-Studio](https://github.com/ChrisChen667788/Your-First-LLM-Studio)
-- [ModelScope](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio)
+矢量图：[`fine-tune-qwen4b-lora-chart.svg`](../docs/assets/screenshots/fine-tune-qwen4b-lora-chart.svg)。完整证据目录：[`docs/release-evidence/finetune-qwen4b-lora-2026-07-01`](../docs/release-evidence/finetune-qwen4b-lora-2026-07-01)。
+
+</details>
+
+## 配置与隐私
+
+本地推理可以留在本机。下载模型或题库会访问来源站点。远端请求可能带上提示词、检索片段和工具结果，连接检查也可能计费。使用私题前请确认本机服务是否向外转发。
+
+按需从 [`.env.example`](../.env.example) 复制所需配置到 `.env.local`，重启后生效。请勿提交密钥或含私题的导出文件。[安全政策](../SECURITY.md)
+
+## 参与项目
+
+[贡献者快速上手](../docs/chinese-contributor-quickstart.md) · [设备实测与换模反馈](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) · [ModelScope](https://www.modelscope.cn/models/haozi667788/First-LLM-Studio)
+
+<details>
+<summary>技术核对与发行范围</summary>
+
+竞品和上游变化的历史快照　[2026-12-21](../docs/competitive-review-2026-12-21.md) · [2026-12-14](../docs/competitive-review-2026-12-14.md) · [2026-12-02](../docs/competitive-review-2026-12-02.md)
+
+[W07–W14 开发与实测](../docs/continuation-w07-w14-2026-12-26.md) · [开发路线](../docs/development-roadmap.md) · [设备复测](../docs/device-feedback.md)
+
+[Provider response plan](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API, cancellation and URL checks](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)
+
+分发状态 `HOLD`，生产状态 `BLOCKED`。当前源码可供本地验证。Windows、Linux 和其他 Mac 的完整工作流仍待独立复现。
+
+</details>

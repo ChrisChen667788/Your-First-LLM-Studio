@@ -110,8 +110,8 @@ export function UserManagedEndpointControl({ isEnglish, picker = false }: { isEn
       </summary>
       <p className="mt-2 text-xs leading-5 text-slate-400">
         {isEnglish
-          ? "Start Ollama, LM Studio or a compatible local server. It controls model loading and context length."
-          : "先启动 Ollama、LM Studio 或兼容服务。模型加载和上下文长度由服务端管理。"}
+          ? "Start Ollama, LM Studio or a compatible server on this device. Check that a short prompt returns a complete answer before running a batch. The server controls loading and context length."
+          : "先在本机启动 Ollama、LM Studio 或兼容服务。批量评测前，用一道短题确认能收到完整回答。模型加载和上下文长度由服务端管理。"}
       </p>
       {picker && <div className="mt-2 flex flex-wrap gap-2">
         {([["Ollama", "11434"], ["LM Studio", "1234"]] as const).map(([name, port]) => {

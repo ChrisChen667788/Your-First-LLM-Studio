@@ -22,40 +22,40 @@
   <circle cx="1452" cy="742" r="214" fill="#D1FAE5" fill-opacity="0.66"/>
   <circle cx="1374" cy="158" r="92" fill="#FDE68A" fill-opacity="0.46"/>
   <rect x="120" y="126" width="520" height="56" rx="28" fill="white" fill-opacity="0.82"/>
-  <text x="152" y="162" fill="#53627B" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="3.2">OPEN SOURCE · LOCAL-FIRST AGENT OPS</text>
+  <text x="152" y="162" fill="#53627B" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="3.2">OPEN SOURCE · LOCAL LLM TESTS</text>
 
   <rect x="120" y="212" width="614" height="520" rx="40" fill="url(#panel)"/>
   <text x="164" y="286" fill="#93C5FD" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="3.4">FIRST LLM STUDIO</text>
-  <text x="164" y="392" fill="white" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="80" font-weight="720" letter-spacing="-3.2">Operate models</text>
-  <text x="164" y="478" fill="white" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="80" font-weight="720" letter-spacing="-3.2">with clarity.</text>
-  <text x="164" y="584" fill="#D9E6FF" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="25" font-weight="560">Run MLX local runtimes, compare 32K lanes,</text>
-  <text x="164" y="620" fill="#D9E6FF" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="25" font-weight="560">and review replay, trace, and recovery.</text>
+  <text x="164" y="392" fill="white" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="80" font-weight="720" letter-spacing="-3.2">Is it worth</text>
+  <text x="164" y="478" fill="white" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="80" font-weight="720" letter-spacing="-3.2">switching?</text>
+  <text x="164" y="584" fill="#D9E6FF" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="25" font-weight="560">Run both models on your own tasks.</text>
+  <text x="164" y="620" fill="#D9E6FF" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="25" font-weight="560">See which answers changed and why.</text>
   <g transform="translate(164 664)">
     <rect width="372" height="46" rx="23" fill="url(#accent)"/>
-    <text x="22" y="30" fill="white" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="700">MLX · Benchmarks · Replay · Recovery</text>
+    <text x="22" y="30" fill="white" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="700">Models · Quantization · MLX LoRA</text>
   </g>
 
   <g filter="url(#shadow)">
     <rect x="842" y="176" width="596" height="602" rx="38" fill="white" fill-opacity="0.88"/>
   </g>
   <g transform="translate(894 230)">
-    <text x="0" y="0" fill="#0F172A" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="19" font-weight="700" letter-spacing="2.6">OPERATING LANES</text>
+    <text x="0" y="0" fill="#0F172A" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="19" font-weight="700" letter-spacing="2.6">BEFORE YOU SWITCH</text>
     <g transform="translate(0 56)">
       <rect width="488" height="162" rx="28" fill="#0F172A"/>
-      <text x="30" y="42" fill="#67E8F9" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2.8">BENCHMARK</text>
-      <text x="30" y="86" fill="white" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-1.2">Aligned 32K compare lanes</text>
-      <text x="30" y="124" fill="#CBD5E1" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="560">Keep context, scoring, and profiles fair across runtimes.</text>
+      <text x="30" y="42" fill="#67E8F9" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2.8">ANSWERS</text>
+      <text x="30" y="86" fill="white" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-1.2">Check the exact wording</text>
+      <text x="30" y="124" fill="#CBD5E1" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="560">Read both replies to the same prompt.</text>
     </g>
     <g transform="translate(0 244)">
       <rect width="488" height="162" rx="28" fill="#F8FAFC" stroke="#D6E1F0" stroke-width="2"/>
-      <text x="30" y="42" fill="#1E40AF" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2.8">RUNTIME</text>
-      <text x="30" y="86" fill="#0F172A" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-1.2">Prewarm and recover calmly</text>
-      <text x="30" y="124" fill="#475569" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="560">Make long local runs stable without breaking operator flow.</text>
+      <text x="30" y="42" fill="#1E40AF" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2.8">LATENCY</text>
+      <text x="30" y="86" fill="#0F172A" font-family="SF Pro Display, Inter, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-1.2">How long did you wait?</text>
+      <text x="30" y="124" fill="#475569" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="18" font-weight="560">Compare time to first text and completion.</text>
     </g>
     <g transform="translate(0 432)">
       <rect width="488" height="110" rx="24" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2"/>
-      <text x="28" y="38" fill="#047857" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2.6">REVIEW</text>
-      <text x="28" y="74" fill="#065F46" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="21" font-weight="600">Patch replay, trace review, and runtime history</text>
+      <text x="28" y="38" fill="#047857" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2.6">RETEST</text>
+      <text x="28" y="74" fill="#065F46" font-family="SF Pro Text, Inter, Arial, sans-serif" font-size="21" font-weight="600">Save failures for the next model.</text>
     </g>
   </g>
 </svg>

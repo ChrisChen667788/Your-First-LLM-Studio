@@ -555,56 +555,64 @@ export function getLocalizedStarterPrompts(locale: AppLocale) {
 export function getLocalizedTargetDescription(locale: AppLocale, targetId: string, fallback: string) {
   const map: Record<AppLocale, Record<string, string>> = {
     "zh-CN": {
-      "local-qwen35-0.8b-4bit": "本机 4-bit 模型，可用于短问答和摘要。",
-      "local-qwen35-4b-4bit": "本机 4-bit 模型，可用于代码阅读和工具调用。",
-      "openai-codex": "通过远端接口运行 Codex 编码任务。",
-      "openai-gpt54": "通过配置的远端接口调用 GPT。实际版本取决于接口设置。",
-      "deepseek-api": "通过 DeepSeek 接口调用。请求前检查账号可用的模型。",
-      "anthropic-claude": "通过兼容 OpenAI 接口的网关调用 Claude。",
-      "minimax-m3": "MiniMax M3 Token Plan，支持图片、视频和工具调用。",
-      "kimi-api": "通过 Moonshot 接口调用 Kimi。",
-      "glm-api": "通过兼容 OpenAI 的接口调用 GLM。",
-      "qwen-api": "通过阿里云百炼接口调用远端 Qwen。"
+      "local-qwen35-0.8b-4bit": "本地 MLX 预设，适合短问答和摘要。测试前请确认网关已列出该模型。",
+      "local-qwen35-4b-4bit": "本地 MLX 预设，可用自己的代码或文档问题与当前模型做同题比较。",
+      "openai-codex": "远端编程模型。请确认所选型号支持 Chat Completions 接口。",
+      "openai-gpt54": "通过远端接口调用 GPT。比较前请核对实际配置的型号。",
+      "deepseek-api": "对话使用 Chat Completions 接口。联网搜索单独使用 Responses 接口。",
+      "anthropic-claude": "请先替换占位地址。官方对话使用 Messages 接口，连接测试需兼容 Chat Completions 的网关。",
+      "minimax-m3": "文本对话可选自适应思考。当前评测仅支持文本输入。",
+      "kimi-api": "Studio 已停用对话的两个默认型号。请为标准和思考模式分别设置账号可用的型号。",
+      "glm-api": "通过远端接口调用 GLM。请按订阅方案核对接口地址和型号。",
+      "qwen-api": "通过阿里云百炼调用远端 Qwen。与本地模型比较前请先将样本脱敏。"
     },
     "zh-TW": {
-      "local-qwen35-0.8b-4bit": "輕量本地配置，適合日常辦公狀態下的倉庫問答、摘要與低壓力 Agent 流程。",
-      "local-qwen35-4b-4bit": "預設本地 4B 主力配置，適合更好的程式碼理解、檔案感知推理與正式直答評測。",
-      "openai-codex": "遠端 Codex 類編碼目標，適合高品質編碼與複雜工具鏈任務。",
-      "anthropic-claude": "透過 Claude 相容的 OpenAI-compatible 閘道接入的目標，適合穩定工具呼叫。",
-      "minimax-m3": "MiniMax M3 Token Plan 目標，支援長上下文、工具呼叫及原生圖片與影片輸入。",
-      "kimi-api": "Moonshot OpenAI-compatible 目標，適合和本地 Qwen 做比較。",
-      "glm-api": "GLM OpenAI-compatible 編碼目標，可作為成本更低的遠端後端。",
-      "qwen-api": "DashScope OpenAI-compatible 目標，在不占用本機記憶體的前提下保留 Qwen 語義。"
+      "local-qwen35-0.8b-4bit": "本機 MLX 預設，適合簡短問答與摘要。測試前請確認閘道已列出此模型。",
+      "local-qwen35-4b-4bit": "本機 MLX 預設，可用自己的程式碼或文件問題與目前的模型做同題比較。",
+      "openai-codex": "遠端程式設計模型。請確認所選型號支援 Chat Completions 介面。",
+      "openai-gpt54": "透過遠端介面呼叫 GPT。比較前請核對實際設定的型號。",
+      "deepseek-api": "對話使用 Chat Completions 介面。網路搜尋另用 Responses 介面。",
+      "anthropic-claude": "請先替換預留網址。官方對話使用 Messages 介面，連線測試需使用相容 Chat Completions 的閘道。",
+      "minimax-m3": "文字對話可選用自適應思考。目前評測僅支援文字輸入。",
+      "kimi-api": "Studio 已停用對話的兩個預設型號。請為標準和思考模式分別設定帳號可用的型號。",
+      "glm-api": "透過遠端介面呼叫 GLM。請依訂閱方案核對端點網址與型號。",
+      "qwen-api": "透過阿里雲百煉呼叫遠端 Qwen。與本機模型比較前，請先移除樣本中的敏感資訊。"
     },
     en: {
-      "local-qwen35-0.8b-4bit": "Light local profile for repo Q&A, summaries, and low-pressure agent flows during a normal workday.",
-      "local-qwen35-4b-4bit": "Default local 4B profile for stronger code understanding, file-aware reasoning, and cleaner direct-answer benchmarking.",
-      "openai-codex": "Remote Codex-style coding target for higher quality code tasks and deeper tool loops.",
-      "anthropic-claude": "Claude routed through a compatible OpenAI-style gateway for stable tool calling.",
-      "minimax-m3": "MiniMax M3 Token Plan target for long context, tool use, and native image or video input.",
-      "kimi-api": "Moonshot OpenAI-compatible target for comparison against local Qwen.",
-      "glm-api": "GLM OpenAI-compatible coding target as a lower-cost remote back-end.",
-      "qwen-api": "DashScope OpenAI-compatible target that preserves Qwen semantics without local memory pressure."
+      "local-qwen35-0.8b-4bit": "Local MLX preset for short questions and summaries. Check that the gateway lists the model before testing.",
+      "local-qwen35-4b-4bit": "Local MLX preset for code and document questions. Compare both models on the same tasks from your own work.",
+      "openai-codex": "Remote coding preset. Check that the selected model supports Chat Completions.",
+      "openai-gpt54": "Remote GPT chat. Check the configured model ID before comparing answers.",
+      "deepseek-api": "Chat uses Chat Completions. Hosted search uses a separate Responses request.",
+      "anthropic-claude": "Replace the placeholder URL. Official chat uses Messages. The connection test requires a Chat Completions gateway.",
+      "minimax-m3": "Text chat with optional adaptive thinking. Benchmarks currently accept text only.",
+      "kimi-api": "Studio blocks both default models in chat. Set a supported model ID for each mode.",
+      "glm-api": "Remote GLM chat. Match the endpoint and model ID to your subscription.",
+      "qwen-api": "Remote Qwen chat through DashScope. Use a redacted sample for comparisons with local models."
     },
     ko: {
-      "local-qwen35-0.8b-4bit": "가벼운 로컬 프로필로, 일반 업무 중에도 저장소 질의응답과 요약, 저부하 Agent 흐름에 적합합니다.",
-      "local-qwen35-4b-4bit": "코드 이해, 파일 인식 추론, 정답형 벤치마크에 더 적합한 기본 로컬 4B 프로필입니다.",
-      "openai-codex": "더 강한 코딩 품질과 복잡한 도구 루프에 적합한 원격 Codex 계열 대상입니다.",
-      "anthropic-claude": "호환 가능한 OpenAI-style 게이트웨이를 통한 Claude 대상이며 도구 호출 안정성이 높습니다.",
-      "minimax-m3": "긴 컨텍스트와 도구 호출, 네이티브 이미지 및 비디오 입력을 지원하는 MiniMax M3 Token Plan 대상입니다.",
-      "kimi-api": "로컬 Qwen과 비교하기 좋은 Moonshot OpenAI-compatible 대상입니다.",
-      "glm-api": "비용 효율을 노릴 수 있는 GLM OpenAI-compatible 원격 코딩 대상입니다.",
-      "qwen-api": "로컬 메모리 부담 없이 Qwen 의미 체계를 유지하는 DashScope OpenAI-compatible 대상입니다."
+      "local-qwen35-0.8b-4bit": "짧은 질문과 요약을 위한 로컬 MLX 설정입니다. 테스트 전에 게이트웨이 목록에서 모델을 확인하세요.",
+      "local-qwen35-4b-4bit": "코드와 문서에 관한 질문을 로컬 MLX에서 실행합니다. 같은 질문으로 현재 모델과 비교해 보세요.",
+      "openai-codex": "원격 코딩 모델입니다. 선택한 모델이 Chat Completions를 지원하는지 확인하세요.",
+      "openai-gpt54": "원격 GPT 채팅입니다. 답변을 비교하기 전에 설정한 모델 ID를 확인하세요.",
+      "deepseek-api": "채팅은 Chat Completions를 사용하고 웹 검색은 별도로 Responses를 사용합니다.",
+      "anthropic-claude": "예시 URL을 교체하세요. 공식 채팅은 Messages를 사용하며 연결 테스트에는 Chat Completions 호환 게이트웨이가 필요합니다.",
+      "minimax-m3": "텍스트 채팅에서 적응형 사고를 선택할 수 있습니다. 현재 평가는 텍스트 입력만 지원합니다.",
+      "kimi-api": "Studio는 두 기본 모델의 채팅을 차단합니다. 각 모드에 계정에서 사용 가능한 모델 ID를 설정하세요.",
+      "glm-api": "원격 GLM 채팅입니다. 구독 요금제에 맞는 엔드포인트와 모델 ID를 확인하세요.",
+      "qwen-api": "DashScope를 통한 원격 Qwen 채팅입니다. 로컬 모델과 비교하기 전에 샘플에서 민감한 정보를 제거하세요."
     },
     ja: {
-      "local-qwen35-0.8b-4bit": "軽量なローカル構成で、通常の作業中でもリポジトリ Q&A や要約、低負荷の Agent フローに向いています。",
-      "local-qwen35-4b-4bit": "コード理解、ファイル認識推論、正式ベンチマークの直答口径に向いた既定のローカル 4B 構成です。",
-      "openai-codex": "より高品質なコーディングと複雑なツールループに向いたリモート Codex 系ターゲットです。",
-      "anthropic-claude": "互換 OpenAI-style ゲートウェイ経由の Claude ターゲットで、ツール呼び出しが安定しています。",
-      "minimax-m3": "長いコンテキスト、ツール利用、ネイティブ画像・動画入力に対応する MiniMax M3 Token Plan ターゲットです。",
-      "kimi-api": "ローカル Qwen との比較に向いた Moonshot OpenAI-compatible ターゲットです。",
-      "glm-api": "コストを抑えやすい GLM OpenAI-compatible リモートコーディングターゲットです。",
-      "qwen-api": "ローカルメモリを圧迫せずに Qwen の意味特性を使える DashScope OpenAI-compatible ターゲットです。"
+      "local-qwen35-0.8b-4bit": "短い質問や要約向けのローカル MLX 設定です。テスト前にゲートウェイの一覧でモデルを確認してください。",
+      "local-qwen35-4b-4bit": "コードや文書に関する質問をローカル MLX で実行します。普段の作業と同じ質問で現在のモデルと比較できます。",
+      "openai-codex": "リモートのコーディング用モデルです。選択したモデルが Chat Completions に対応しているか確認してください。",
+      "openai-gpt54": "リモートの GPT チャットです。回答を比較する前に設定したモデル ID を確認してください。",
+      "deepseek-api": "チャットには Chat Completions を、ウェブ検索には別途 Responses を使用します。",
+      "anthropic-claude": "サンプル URL を変更してください。公式チャットは Messages を使用し、接続テストには Chat Completions 対応ゲートウェイが必要です。",
+      "minimax-m3": "テキストチャットでは適応型思考を選べます。現在の評価はテキスト入力のみ対応しています。",
+      "kimi-api": "Studio では既定の 2 モデルをチャットに使えません。各モードにアカウントで利用できるモデル ID を設定してください。",
+      "glm-api": "リモートの GLM チャットです。契約プランに対応するエンドポイントとモデル ID を確認してください。",
+      "qwen-api": "DashScope 経由のリモート Qwen チャットです。ローカルモデルとの比較には機密情報を除いたサンプルを使ってください。"
     }
   };
   return map[locale]?.[targetId] || fallback;

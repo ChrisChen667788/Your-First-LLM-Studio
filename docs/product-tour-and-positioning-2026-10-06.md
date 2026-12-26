@@ -1,8 +1,8 @@
 # Product Tour and Positioning / 产品展示与定位
 
-Reviewed 2026-10-06 against the local `v1.5.1` standalone build, the current source tree, [release state](../release-state.json), and the media manifests below. This is the current product-facing copy source; older launch-post packs are historical templates, not current release announcements.
+**2026-12-26 · 当前介绍 / Current overview**　[项目简介与配图 / Project copy](./open-source-launch-kit.md) · [模型与 API / Compatibility](./benchmark-lane-comparison.md) · [最新实机图集 / Local runs](./local-evaluation-2026-12-26.md) · [影片 / Film](./product-film-everyday.md)
 
-2026-10-06 复查了本地 `v1.5.1` 独立构建、当前源码、[发布状态](../release-state.json)和下方素材清单。本文是当前对外产品文案基准；早期发布帖包仅作历史模板，不应当成今日发布公告。
+**历史记录 / Archive**　下方保留 2026-10-06 独立构建的产品定位、界面和旧版影片。The sections below describe the October 6 standalone build and its original media.
 
 ## Positioning / 一句话定位
 
@@ -31,7 +31,7 @@ Reviewed 2026-10-06 against the local `v1.5.1` standalone build, the current sou
 
 These are workflow value hypotheses, **not measured customer ROI, saved hours, revenue, or production outcomes**. 以上是工作流价值假设，**不是已测得的客户 ROI、节省工时、收入或生产成果**。
 
-## Current Product Media / 当前产品素材
+## October 2026 media / 2026 年 10 月素材
 
 The [capture manifest](./assets/product-tour/2026-10-06/manifest.json) records route, dimensions, hashes, source HEAD and dirty-worktree status for eight `1920 x 1200` screenshots. They come from a local standalone build with fresh temporary data. The capture script replaced absolute machine paths in UI text before export; it did not edit model outputs or metrics. A screenshot proves the UI state pictured, not a completed workflow or external acceptance.
 

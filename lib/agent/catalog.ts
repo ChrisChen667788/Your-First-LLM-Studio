@@ -8,7 +8,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "local",
     description:
-      "Fast local profile for prompt iteration, repo Q&A, and low-pressure agent flows on your M1 Max.",
+      "Local MLX preset for short questions and summaries. Check that the gateway lists the model before testing.",
     modelEnv: "LOCAL_QWEN35_0_8B_4BIT_MODEL",
     modelDefault: "local-qwen35-0.8b-4bit",
     baseUrlEnv: "LOCAL_AGENT_BASE_URL",
@@ -16,21 +16,20 @@ export const agentTargets: AgentTarget[] = [
     supportsTools: true,
     recommendedContext: "4K-8K",
     recommendedContextWindow: 8192,
-    memoryProfile: "Lowest pressure. Best fit for your normal workday state.",
+    memoryProfile: "Start with a 4K context and check memory use on your device.",
     parameterScale: "0.8B",
     quantizationLabel: "4-bit",
     sourceKind: "configured",
     sourceLabel: "Configured gateway target",
     sourceRepoId: "mlx-community/Qwen3.5-0.8B-4bit",
     notes: [
-      "Use this when PyCharm, WeChat, Safari tabs, and background apps are still open.",
-      "Good for planning, summary, and small file reasoning.",
-      "Native tool loop is enabled in the Python gateway, so file inspection happens inside one local process."
+      "Use a short task from your own work as a baseline.",
+      "Save missed details as test cases and rerun them when you try another model."
     ],
     launchHints: [
-      "python3 -m venv .venv && source .venv/bin/activate",
-      "pip install mlx mlx-lm",
-      "python scripts/local_model_gateway_supervisor.py"
+      "python3.12 -m venv .venv",
+      ".venv/bin/python -m pip install mlx mlx-lm",
+      ".venv/bin/python scripts/local_model_gateway_supervisor.py"
     ]
   },
   {
@@ -40,7 +39,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "local",
     description:
-      "Primary local 4B profile for richer answers, stronger coding quality, and cleaner direct-answer benchmark behavior on Apple Silicon.",
+      "Local MLX preset for code review and document questions. Compare it with your current model on the same tasks.",
     modelEnv: "LOCAL_QWEN35_4B_4BIT_MODEL",
     modelDefault: "local-qwen35-4b-4bit",
     baseUrlEnv: "LOCAL_AGENT_BASE_URL",
@@ -48,20 +47,20 @@ export const agentTargets: AgentTarget[] = [
     supportsTools: true,
     recommendedContext: "8K-16K",
     recommendedContextWindow: 16384,
-    memoryProfile: "Primary 4B slot. Use it with a cleaner desktop session and avoid keeping multiple 4B models hot.",
+    memoryProfile: "Start at 8K. If memory pressure rises, shorten the context or unload unused models.",
     parameterScale: "4B",
     quantizationLabel: "4-bit",
     sourceKind: "configured",
     sourceLabel: "Configured gateway target",
     sourceRepoId: "mlx-community/Qwen3.5-4B-4bit",
     notes: [
-      "This target maps to mlx-community/Qwen3.5-4B-4bit in the Python gateway.",
-      "Standard mode now forces enable_thinking=false so formal benchmark runs stay in a direct-answer shape.",
-      "If memory pressure is already yellow or swap is high, fall back to 0.8B."
+      "Use the same private test cases and context length for both models.",
+      "Check which model answered each request before comparing quality or latency."
     ],
     launchHints: [
-      "export LOCAL_QWEN35_4B_4BIT_REPO=mlx-community/Qwen3.5-4B-4bit",
-      "python scripts/local_model_gateway_supervisor.py"
+      "python3.12 -m venv .venv",
+      ".venv/bin/python -m pip install mlx mlx-lm",
+      ".venv/bin/python scripts/local_model_gateway_supervisor.py"
     ]
   },
   {
@@ -71,7 +70,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "Remote coding target for Codex-like agent loops. This target stays pinned to the codex-oriented OpenAI model exposed by your gateway.",
+      "Remote coding preset. Check that your endpoint supports Chat Completions for the selected model.",
     modelEnv: "OPENAI_CODEX_MODEL",
     modelDefault: "gpt-5.3-codex",
     thinkingModelEnv: "OPENAI_CODEX_THINKING_MODEL",
@@ -81,10 +80,10 @@ export const agentTargets: AgentTarget[] = [
     apiKeyEnv: "OPENAI_API_KEY",
     supportsTools: true,
     recommendedContext: "Server-side",
-    memoryProfile: "Offloaded to API provider.",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Use this when you want codex-style coding behaviour from the OpenAI family.",
-      "Model id stays configurable in .env.local so you can swap to another OpenAI coding model later."
+      "Set OPENAI_CODEX_MODEL to a model your account can access.",
+      "Tool results can include workspace content. Use a non-sensitive example to test tool calls."
     ]
   },
   {
@@ -94,7 +93,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "Remote flagship OpenAI target for strongest general reasoning and agent responses through your configured OpenAI-compatible endpoint.",
+      "Remote GPT preset for general tasks. Check the configured model ID before comparing answers.",
     modelEnv: "OPENAI_GPT54_MODEL",
     modelDefault: "gpt-5.5",
     thinkingModelEnv: "OPENAI_GPT54_THINKING_MODEL",
@@ -104,10 +103,10 @@ export const agentTargets: AgentTarget[] = [
     apiKeyEnv: "OPENAI_API_KEY",
     supportsTools: true,
     recommendedContext: "Server-side",
-    memoryProfile: "Offloaded to API provider.",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Use this when you want the strongest OpenAI general-purpose model currently configured for this target.",
-      "Model id stays configurable in .env.local so you can move to a newer flagship later."
+      "Set OPENAI_GPT54_MODEL and OPENAI_GPT54_THINKING_MODEL separately in .env.local.",
+      "Use a redacted example when comparing a remote answer with a local one."
     ]
   },
   {
@@ -117,7 +116,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "Claude target backed by an OpenAI-compatible endpoint. This path is often easier to keep aligned with the shared tool loop than a separate vendor-specific SDK.",
+      "Replace the placeholder URL. Claude chat uses Messages at the official API and Chat Completions at compatible gateways.",
     modelEnv: "ANTHROPIC_MODEL",
     modelDefault: "claude-opus-4-7",
     thinkingModelEnv: "ANTHROPIC_THINKING_MODEL",
@@ -127,11 +126,11 @@ export const agentTargets: AgentTarget[] = [
     apiKeyEnv: "ANTHROPIC_API_KEY",
     supportsTools: true,
     recommendedContext: "Server-side",
-    memoryProfile: "Offloaded to API provider.",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Configure this target with your own Claude-compatible endpoint before use.",
-      "This target is pinned to the strongest Claude variant currently configured in your environment.",
-      "For some compatible gateways, OpenAI-style chat completions is more reliable than a separate Messages API when tools are enabled."
+      "Set ANTHROPIC_BASE_URL to https://api.anthropic.com for native Messages or to an OpenAI-compatible gateway.",
+      "Choose model IDs available to your account for each mode.",
+      "The connection test and remote benchmarks require Chat Completions."
     ]
   },
   {
@@ -141,7 +140,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "DeepSeek V4 flagship target wired through the official OpenAI-compatible endpoint. The runtime probes the account model catalog before inference; fallback requires an explicitly configured compatible model.",
+      "DeepSeek chat uses Chat Completions. Hosted search uses a separate Responses request.",
     modelEnv: "DEEPSEEK_MODEL",
     modelDefault: "deepseek-v4-pro",
     thinkingModelEnv: "DEEPSEEK_THINKING_MODEL",
@@ -150,13 +149,12 @@ export const agentTargets: AgentTarget[] = [
     baseUrlDefault: "https://api.deepseek.com/v1",
     apiKeyEnv: "DEEPSEEK_API_KEY",
     supportsTools: true,
-    recommendedContext: "128K server-side",
-    memoryProfile: "Offloaded to DeepSeek.",
+    recommendedContext: "Server-side",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Pinned to the account-advertised DeepSeek V4 Pro model, with V4 Flash retained as an automatic downgrade.",
-      "The /models capability probe is cached briefly and runs before paid inference.",
-      "Tool calling stays on the same OpenAI-compatible route, so compare / benchmark / connection check can reuse the shared provider stack.",
-      "Thinking mode now prefers the chat + thinking path, which matches DeepSeek's current tool-calling examples and keeps structured-output workloads more stable."
+      "Thinking mode uses the model set in DEEPSEEK_MODEL.",
+      "A different fallback model must be explicitly configured and listed by the account.",
+      "Turn off workspace tools and local retrieval before using hosted search."
     ]
   },
   {
@@ -166,7 +164,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "MiniMax M3 Token Plan target for long-context reasoning, agent tool use, and native image or video input through the official OpenAI-compatible endpoint.",
+      "MiniMax text chat with optional adaptive thinking. Benchmarks currently accept text only.",
     modelEnv: "MINIMAX_MODEL",
     modelDefault: "MiniMax-M3",
     thinkingModelEnv: "MINIMAX_THINKING_MODEL",
@@ -175,12 +173,11 @@ export const agentTargets: AgentTarget[] = [
     baseUrlDefault: "https://api.minimaxi.com/v1",
     apiKeyEnv: "MINIMAX_API_KEY",
     supportsTools: true,
-    recommendedContext: "512K guaranteed / up to 1M",
-    memoryProfile: "Offloaded to MiniMax Token Plan / API.",
+    recommendedContext: "Server-side",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Pinned to the official MiniMax-M3 model id for both standard and adaptive-thinking requests.",
-      "M3 officially accepts native text, image, and video input; capability-gated image and video benchmark dispatch is tracked as the next adapter slice.",
-      "The shared provider adapter uses MiniMax's max_completion_tokens and reasoning_split request contract."
+      "Check model availability and context limits for your account.",
+      "Test tool calls separately from plain text replies."
     ]
   },
   {
@@ -190,7 +187,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "OpenAI-compatible Moonshot target. Good fit once you want to compare Kimi against local Qwen profiles.",
+      "Studio blocks both default Kimi models in chat. Configure supported model IDs for your account first.",
     modelEnv: "KIMI_MODEL",
     modelDefault: "kimi-k2.5",
     thinkingModelEnv: "KIMI_THINKING_MODEL",
@@ -200,11 +197,10 @@ export const agentTargets: AgentTarget[] = [
     apiKeyEnv: "KIMI_API_KEY",
     supportsTools: true,
     recommendedContext: "Server-side",
-    memoryProfile: "Offloaded to API provider.",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Kept OpenAI-compatible on purpose, so the same tool loop can be reused.",
-      "Defaulted to Moonshot's current strongest general / thinking pair for this target.",
-      "You can override the default model id in .env.local."
+      "Set KIMI_MODEL and KIMI_THINKING_MODEL in .env.local.",
+      "Some models require an exact match in the current account catalog. Studio keeps your selection when checking access."
     ]
   },
   {
@@ -214,7 +210,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "GLM coding target via its OpenAI-compatible endpoint. Useful if you later want a cheaper coding back-end.",
+      "Remote GLM chat. Match the endpoint and model ID to your subscription.",
     modelEnv: "GLM_MODEL",
     modelDefault: "glm-5",
     thinkingModelEnv: "GLM_THINKING_MODEL",
@@ -224,11 +220,10 @@ export const agentTargets: AgentTarget[] = [
     apiKeyEnv: "GLM_API_KEY",
     supportsTools: true,
     recommendedContext: "Server-side",
-    memoryProfile: "Offloaded to API provider.",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "You can switch this to the coding endpoint later without changing the front-end.",
-      "Defaulted to Zhipu's current flagship GLM generation.",
-      "Model naming differs by vendor plan, so keep it env-driven."
+      "Verify GLM_BASE_URL and GLM_MODEL together before testing.",
+      "The connection test sends a short chat request that may incur charges."
     ]
   },
   {
@@ -238,7 +233,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "DashScope OpenAI-compatible target for Qwen hosted inference. Keeps the same agent shell while moving inference off-device.",
+      "Remote Qwen chat through DashScope. Use a redacted sample for comparisons with local models.",
     modelEnv: "DASHSCOPE_MODEL",
     modelDefault: "qwen3-max",
     thinkingModelEnv: "DASHSCOPE_THINKING_MODEL",
@@ -248,11 +243,10 @@ export const agentTargets: AgentTarget[] = [
     apiKeyEnv: "DASHSCOPE_API_KEY",
     supportsTools: true,
     recommendedContext: "Server-side",
-    memoryProfile: "Offloaded to API provider.",
+    memoryProfile: "The API provider runs the model.",
     notes: [
-      "Useful when you want Qwen semantics but do not want local memory pressure.",
-      "Defaulted to DashScope's strongest Qwen max tier, with preview thinking mode wired separately.",
-      "Compatible-mode keeps migration cost low."
+      "Check DASHSCOPE_MODEL and DASHSCOPE_THINKING_MODEL separately.",
+      "When retrieval is enabled, matching local document excerpts may be sent to the endpoint."
     ]
   }
 ];

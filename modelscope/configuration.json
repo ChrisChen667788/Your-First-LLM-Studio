@@ -4,7 +4,7 @@
   "allow_remote": true,
   "model": {
     "name": "First LLM Studio",
-    "description": "First LLM Studio: local-first LLM workbench for Apple Silicon + MLX. 本地优先 LLM 工作台，覆盖 Agent、对比、微调、评测与运行时遥测。",
+    "description": "Compare local models on your own tasks with MLX, Ollama or LM Studio. 用自己的任务逐题对比本地模型，复测旧错，核对等待时间与 MLX LoRA 收益。",
     "language": [
       "en",
       "zh"

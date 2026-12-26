@@ -1,5 +1,62 @@
 # First LLM Studio Launch Copy Kit
 
+## Short post / 短帖
+
+On my M1 Max, Qwen3.5 4B took 2.737 seconds longer on one task and returned a field 0.8B missed. Then both copied the wrong room’s code. I saved that failure in First LLM Studio for the next model I try.
+
+[See both answers and the test setup](./local-evaluation-2026-12-26.md)
+
+在我的 M1 Max 上，这一题多等 2.737 秒，Qwen3.5 4B 补齐了 0.8B 漏掉的字段。换一道题，两个模型都抄错了房间编号。我用 First LLM Studio 留下这道错题，下次试新模型就先测它。
+
+[看原答和实测设置](./local-evaluation-2026-12-26.md)
+
+## GitHub discussion / 社区讨论
+
+### Which failure would keep you from switching models?
+
+I tried two Qwen3.5 MLX 4-bit models on one M1 Max with 32 GiB of memory. The task was to extract a room code and quote the source line as JSON. On the third case, 0.8B returned the quote alone in 657 ms. The 4B model returned both fields in 3,394 ms.
+
+Then I removed the requested code. Both models used another room’s code when they should have returned nulls. I kept my current default. The four variations all came from one synthetic record, so my next check needs fresh records.
+
+What would you save for your next comparison? If you’ve actually tried another model since your first run, tell us whether you reopened the saved cases and which answer changed your decision. Please leave out private prompts and raw logs.
+
+### 哪道错题会让你放弃换模？
+
+我用一台 32 GiB 的 M1 Max，比了两份 Qwen3.5 MLX 4-bit 模型。任务是从交接记录里提取房间编号和对应原句，按 JSON 返回。第 3 题，0.8B 用了 657 毫秒，只返回原句。4B 用了 3,394 毫秒，两个字段都给了。
+
+接着我删掉目标房间的编号。两个字段都该填 `null`，两边却都用了另一间房的编号。我先保留当前模型。四道题都改自同一份合成记录，下一轮还得换几份新材料。
+
+你会留下哪道错题？如果你后来真的试了另一款模型，欢迎说说有没有重新打开上次的题单，哪条答案改变了你的决定。请勿粘贴私有题目或原始日志。
+
+[Share feedback / 反馈与贡献者署名](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) · [Independent rerun / 独立复测](./device-feedback.md)
+
+## Attachments / 建议配图
+
+1. [Original answer](./assets/local-evaluation-2026-12-26/answers-en.png) · [逐题原答](./assets/local-evaluation-2026-12-26/case-3-zh.png)
+2. [Both fail when the code is missing / 两边都选错了房间](./assets/local-evaluation-2026-12-26/case-4-zh.png)
+3. [What to retest / 下一轮补测什么](./assets/local-evaluation-2026-12-26/decision-zh.png)
+4. [First text and completion time / 首字与整题耗时](./assets/local-evaluation-2026-12-26/timing-en.png)
+
+## Replies / 常见追问
+
+**Can I try my existing model?** With Ollama, LM Studio or another compatible service on this machine, connect its loopback endpoint for text comparison. Use Apple Silicon and a compatible MLX base for the built-in LoRA workflow. [Check model access](./benchmark-lane-comparison.md).
+
+**能用已经装好的模型吗？** 本机已有 Ollama、LM Studio 或其他兼容服务，可以通过回环地址接入文本对比。内置 LoRA 流程需要 Apple Silicon 和兼容的 MLX 基座。[查看接入说明](./benchmark-lane-comparison.md)。
+
+**Did the adapter help?** The [separate LoRA check](./local-evaluation-2026-12-26.md) found one strict pass in nine attempts both before and after mounting. Three seeds per task covered just three held-out tasks. An independent rerun would help test that result.
+
+**这次 LoRA 有收益吗？** 在[另一组 LoRA 实测](./local-evaluation-2026-12-26.md)里，挂载前后严格通过数均为 1/9。三道留出题各跑三个种子，尚需其他人按同一配方复现。
+
+## Archive / 历史归档
+
+<details>
+<summary>v0.3.0 campaigns and replies / v0.3.0 旧版发布帖与回复模板</summary>
+
+Original copy follows. Release claims, links and image order reflect that campaign only.
+
+下方保留当时的原稿。版本、网址和配图次序均已过时，请勿直接发布。
+
+````text
 > Archived 2026-10-06: this pack contains `v0.3.0` launch copy and historical URLs. It is not the current final post set. Use [Product Tour and Positioning](./product-tour-and-positioning-2026-10-06.md), the current [README](../README.md), and [`release-state.json`](../release-state.json) before drafting a new announcement. Do not imply that a source milestone is a new public release or that production gates have passed.
 
 This file preserves the original `v0.3.0` launch copy for historical context.
@@ -306,3 +363,6 @@ Because the project currently leans hard into MLX local runtimes. That focus mak
 ### “What should I look at first?”
 
 Start with the Agent workbench, then Compare Lab, then the `/admin` benchmark and runtime telemetry surfaces.
+````
+
+</details>

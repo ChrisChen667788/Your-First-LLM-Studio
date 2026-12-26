@@ -1,46 +1,45 @@
-# 中文贡献者快速上手
+# First LLM Studio 中文贡献指南
 
-这份指南覆盖从拉取代码到提交一个可验证 PR 的最短路径。英文规则仍以根目录的 `CONTRIBUTING.md` 为准。
+想帮忙验证设备兼容性，可以直接看[跨设备复测步骤](./device-feedback.md)。安装失败也欢迎在 [#19](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19) 反馈。提交代码前请看[贡献规则](../CONTRIBUTING.md)。
 
 ## 1. 准备环境
 
-- macOS 或 Linux
-- Node.js 22
-- npm 10+
-- 可选：Apple Silicon + Python 3.12，用于 MLX 本地模型运行
-- 可选：Ollama，用于统一 runtime bridge 验证
+在仓库根目录运行以下命令。使用 Node.js 22.x，最低 22.13。查看离线示例无需下载模型或配置密钥。
 
 ```bash
-nvm install 22
-nvm use 22
-npm install
-cp .env.example .env.local
+npm ci
+npm run doctor:local
 ```
 
-不要把 `.env.local`、API key、私有 endpoint 或个人模型路径提交进仓库。
+已有 `.env.local` 请保留。需要额外配置时，从 `.env.example` 复制所需字段。不要把本地配置、密钥、私有地址或模型路径提交进仓库。
 
 ## 2. 启动前端
 
 ```bash
-npm run dev
+npm run dev:local
 ```
 
-默认地址是 `http://localhost:3011`。常用产品路由：
+打开[离线示例](http://127.0.0.1:3011/benchmarks/upgrade?example=1)，先读两份原答，再看判分理由。要运行自己的题目，请在「换模评测」点「连接本机推理服务」，参考[运行环境与适用范围](./benchmark-lane-comparison.md)。
 
 | 路由 | 主要职责 |
 | --- | --- |
-| `/agent` | 聊天、工具调用、本地/远端 runtime 与 session evidence |
-| `/compare` | 多模型 lane 对比、recipe 与复现 |
-| `/fine-tune` | 数据、LoRA recipe、训练、checkpoint、报告与导出 |
-| `/models` | Model Hub、安装、校验、存储与 runtime handoff |
-| `/benchmarks` | 评测运行、历史、baseline 与 issue summary |
-| `/retrieval` | 文档、知识库、权限过滤、citation evidence |
-| `/experiments` | 跨功能 artifact timeline 与 release evidence |
+| `/benchmarks/upgrade` | 导入题单、比较原答、复测旧错例 |
+| `/benchmarks/device-check` | 核对并发、首字等待、超时和按时答对率 |
+| `/benchmarks/upgrade/portable` | 恢复归档、核对原始记录 |
+| `/agent` | 对话、工具调用与会话回放 |
+| `/compare` | 并排查看多个模型的回答，保存对比设置 |
+| `/fine-tune` | 管理数据、训练 LoRA、复测与导出适配器 |
+| `/models` | 安装和校验模型 |
+| `/benchmarks` | 运行评测、查看历史、基线和问题摘要 |
+| `/retrieval` | 导入文档、检查权限与引用 |
+| `/experiments` | 查看运行时间线、产物和关联记录 |
 | `/workflows` | 工作流编辑、断点与执行状态 |
-| `/release` | release train、promotion gate 与外部阻塞项 |
-| `/admin` | 运维 read model、兼容层证据与诊断入口 |
+| `/release` | 版本计划、发布条件与待验证项 |
+| `/admin` | 监控、配置与诊断 |
 
-## 3. 可选本地模型网关
+## 3. 可选的 MLX 网关
+
+在 Apple Silicon Mac 上另开终端，使用 Python 3.12。
 
 ```bash
 python3.12 -m venv .venv
@@ -49,13 +48,14 @@ pip install -U pip mlx mlx-lm
 python scripts/local_model_gateway_supervisor.py
 ```
 
-本地 runtime 没有启动时，页面必须显示 unavailable 或 recovery evidence，不能伪造健康状态。
+本机服务尚未启动时，页面应提示不可用并说明如何恢复。
 
 ## 4. 开发与验证
 
-提交前至少运行：
+先运行与改动相关的测试。例如，第一条命令只验证历史答卷。运行路由检查时请保持前端运行。
 
 ```bash
+node --import tsx --test tests/upgrade-history-answers.test.ts
 npm run typecheck:changed
 npm run smoke:routes
 ```
@@ -73,7 +73,7 @@ npm run validate:screenshots
 npm run video:release -- --flow agent-workbench
 ```
 
-Benchmark 行为变化需要附一条真实 run 说明。远端 provider、云 KMS、签名或生产 HA 没有真实凭据时，证据必须保留为 blocked 或 evidence-needed。
+改变评测行为时，请附一条真实运行记录。远端服务、云端密钥管理、签名和高可用能力只能按已核实的范围说明。
 
 ## 5. 提交 PR
 
@@ -83,4 +83,4 @@ Benchmark 行为变化需要附一条真实 run 说明。远端 provider、云 K
 4. UI 变化附高清截图；动态交互变化附 MP4 回执。
 5. Benchmark 回归使用 `/benchmarks` 每条历史记录的 **Issue summary** 导出。
 
-Bug issue 建议包含：预期行为、实际行为、本地或远端 lane、模型与上下文、日志或截图，以及可复现步骤。
+报告问题时写明复现步骤、预期和实际行为、系统、运行时、模型与上下文。公开前检查日志和截图，去掉私题、原答、用户目录和凭据。请勿上传私有复跑包。安全问题请按[安全说明](../SECURITY.md)私下报告。

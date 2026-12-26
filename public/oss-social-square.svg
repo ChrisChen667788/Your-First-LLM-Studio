@@ -20,16 +20,16 @@
 <rect width="1200" height="1200" rx="56" fill="url(#bg)"/>
 <circle cx="258" cy="220" r="190" fill="url(#orb1)"/>
 <rect x="120" y="94" width="438" height="58" rx="29" fill="rgba(255,255,255,0.74)"/>
-<text x="156" y="132" fill="#53627B" font-size="20" font-weight="700" letter-spacing="0.13em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">OPEN SOURCE · AGENT OPS</text>
-<text x="120" y="292" fill="#0F172A" font-size="70" font-weight="720" letter-spacing="-0.055em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Operate models</text>
-<text x="120" y="370" fill="#0F172A" font-size="70" font-weight="720" letter-spacing="-0.055em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">with clarity.</text>
-<text x="120" y="724" fill="#4A5B74" font-size="28" font-weight="560" letter-spacing="-0.03em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">MLX runtimes, 32K compare,</text>
-<text x="120" y="764" fill="#4A5B74" font-size="28" font-weight="560" letter-spacing="-0.03em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">replay, trace, and recovery.</text>
+<text x="156" y="132" fill="#53627B" font-size="20" font-weight="700" letter-spacing="0.13em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">FIRST LLM STUDIO</text>
+<text x="120" y="292" fill="#0F172A" font-size="70" font-weight="720" letter-spacing="-0.055em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Is that new model</text>
+<text x="120" y="370" fill="#0F172A" font-size="70" font-weight="720" letter-spacing="-0.055em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">worth the switch?</text>
+<text x="120" y="724" fill="#4A5B74" font-size="28" font-weight="560" letter-spacing="-0.03em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Read both answers.</text>
+<text x="120" y="764" fill="#4A5B74" font-size="28" font-weight="560" letter-spacing="-0.03em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Compare the wait.</text>
 <rect x="120" y="968" width="438" height="62" rx="31" fill="url(#strip)"/>
-<text x="158" y="1009" fill="#F8FAFC" font-size="26" font-weight="700" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Replay · Trace · Recovery</text>
+<text x="158" y="1009" fill="#F8FAFC" font-size="26" font-weight="700" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Compare · Review · Retest</text>
 <g filter="url(#shadow)"><rect x="540" y="500" width="480" height="300" rx="38" fill="#111A2B"/></g>
-<text x="590" y="566" fill="#6FE6FF" font-size="22" font-weight="700" letter-spacing="0.13em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">WHY IT MATTERS</text>
-<text x="590" y="628" fill="#F8FAFC" font-size="42" font-weight="720" letter-spacing="-0.045em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Aligned local and</text>
-<text x="590" y="676" fill="#F8FAFC" font-size="42" font-weight="720" letter-spacing="-0.045em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">remote lanes.</text>
-<text x="590" y="734" fill="#C8D2E3" font-size="22" font-weight="600" letter-spacing="-0.03em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Qwen3 · Qwen3.5 · GPT-5.4 · Claude</text>
+<text x="590" y="566" fill="#6FE6FF" font-size="22" font-weight="700" letter-spacing="0.13em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">NEXT TIME</text>
+<text x="590" y="628" fill="#F8FAFC" font-size="42" font-weight="720" letter-spacing="-0.045em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Will it make the</text>
+<text x="590" y="676" fill="#F8FAFC" font-size="42" font-weight="720" letter-spacing="-0.045em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">same mistake?</text>
+<text x="590" y="734" fill="#C8D2E3" font-size="22" font-weight="600" letter-spacing="-0.03em" font-family="SF Pro Display, Inter, Segoe UI, sans-serif">Rerun the cases you saved.</text>
 </svg>

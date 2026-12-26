@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
-const usage = `Local LLM Lab · 本地端点自测 / loopback benchmark (Node 22)
+const usage = `First LLM Studio · 本地端点自测 / loopback benchmark (Node 22)
 node scripts/local-device-check.mjs --model qwen3.5:0.8b --out summary.json
 node scripts/local-device-check.mjs --api openai --base http://127.0.0.1:1234/v1 --model MODEL_ID
   --levels 1,2,4     从 1 开始逐档增加到 2 或 4。前一档达标且压力正常才升档

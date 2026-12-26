@@ -107,6 +107,7 @@ export function deviceLauncher(run = check, pressure = readPressure) {
         "--deadline-ms",
         "5000",
       ]);
+      if (!cfg) return reply({}, 503);
       const result = await run(
         { ...cfg, requireLocalGuard: true },
         AbortSignal.any([request.signal, stop.signal]),

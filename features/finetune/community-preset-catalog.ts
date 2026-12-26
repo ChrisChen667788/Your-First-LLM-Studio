@@ -25,8 +25,8 @@ export const COMMUNITY_DATASET_PRESETS: CommunityDatasetPreset[] = [
       zh: "当 8 行 smoke 数据太小、外部社区数据又还要转换时，作为默认长轮次新手路径。",
     },
     source: "Bundled",
-    sourceUrl: "https://github.com/ChrisChen667788/local-agent-lab",
-    docsUrl: "https://github.com/ChrisChen667788/local-agent-lab",
+    sourceUrl: "https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/data/fine-tune/first-llm-studio-starter-960.jsonl",
+    docsUrl: "https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/fine-tune-dataset-presets.md",
     localPath: "data/fine-tune/first-llm-studio-starter-960.jsonl",
     format: "instruction-jsonl",
     upstreamQuery:
@@ -64,8 +64,8 @@ export const COMMUNITY_DATASET_PRESETS: CommunityDatasetPreset[] = [
       zh: "适合用 0.8B 或 4B 本地模型练习 LoRA，样本量足够支撑数百步训练。",
     },
     source: "Bundled",
-    sourceUrl: "https://github.com/ChrisChen667788/local-agent-lab",
-    docsUrl: "https://github.com/ChrisChen667788/local-agent-lab",
+    sourceUrl: "https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/data/fine-tune/first-llm-studio-starter-384.jsonl",
+    docsUrl: "https://github.com/ChrisChen667788/Your-First-LLM-Studio/blob/main/docs/fine-tune-dataset-presets.md",
     localPath: "data/fine-tune/first-llm-studio-starter-384.jsonl",
     format: "instruction-jsonl",
     upstreamQuery:

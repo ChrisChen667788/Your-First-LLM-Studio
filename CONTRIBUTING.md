@@ -1,28 +1,24 @@
-# Contributing
+# Contributing to First LLM Studio
 
-[跨设备复测与改进建议 / Device checks](./docs/device-feedback.md) · [共同贡献者 / Project credits](./CONTRIBUTORS.md)
+[中文快速上手](./docs/chinese-contributor-quickstart.md) · [Open issues](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues) · [Project credits](./CONTRIBUTORS.md)
 
+To help without changing code, [try a device check](./docs/device-feedback.md) or [share a setup problem](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19). If you used Studio again to choose a model, tell us which saved tasks you kept and what changed your decision. Leave out the prompts and answers.
 
-Thanks for taking a look at Local Agent Lab.
+## First run
 
-Chinese quickstart: [`docs/chinese-contributor-quickstart.md`](./docs/chinese-contributor-quickstart.md)
-
-## Development setup
-
-```bash
-nvm install 22
-nvm use 22
-npm install
-cp .env.example .env.local
-```
-
-Start the UI:
+Use Node.js 22.13 or newer in the 22.x series. From the repository root, run these commands.
 
 ```bash
-npm run dev
+npm ci
+npm run doctor:local
+npm run dev:local
 ```
 
-Optional local model gateway:
+Open the [offline example](http://127.0.0.1:3011/benchmarks/upgrade?example=1) to inspect saved answers without installing weights or configuring a provider. For a live run, [choose a runtime](./docs/benchmark-lane-comparison.md) and select **Connect a local inference service** on the [upgrade page](http://127.0.0.1:3011/benchmarks/upgrade). Keep any existing `.env.local`. Copy only the settings you need from `.env.example`.
+
+### Optional MLX gateway on Apple Silicon
+
+Use a separate terminal and Python 3.12.
 
 ```bash
 python3.12 -m venv .venv
@@ -60,18 +56,19 @@ integrate the scan before your push steps, forwarding the original ref list on s
 The project hook already calls Git LFS after a passing scan. Preserve that handoff exactly once.
 If the scanner or Node is unavailable, the hook stops the push.
 
-## Code style
+## Verification
 
-- TypeScript + Next.js app code should pass:
+For TypeScript changes, run the relevant tests and the type check. For example, the following test covers saved answers without calling a model.
 
 ```bash
+node --import tsx --test tests/upgrade-history-answers.test.ts
 ./node_modules/.bin/tsc --noEmit
 ```
 
-- Smoke checks:
+With the web app running, check routes in a second terminal.
 
 ```bash
-./scripts/smoke-test.sh
+npm run smoke:routes
 ```
 
 ## Reporting issues
@@ -83,4 +80,4 @@ If you hit a bug, include:
 - whether the issue was local, remote, or benchmark-specific
 - relevant logs or screenshots if available
 
-For benchmark regressions, use the per-run **Issue summary** export in `/benchmarks` so the issue includes the run profile, target metrics, and classified failures.
+For benchmark regressions, review the per-run **Issue summary** in `/benchmarks`. Remove private data, tokens, paths and endpoint details before sharing. Keep private replay archives local. See [SECURITY.md](./SECURITY.md) for vulnerability reports.
