@@ -1,3 +1,4 @@
+import { countJsonMembers } from "@/lib/agent/benchmark-personal-json";
 import type { AgentBenchmarkSample } from "@/lib/agent/types";
 import type { UpgradePack } from "./upgrade-planner";
 
@@ -70,7 +71,7 @@ export function citationPack(paragraphs: number): UpgradePack {
 
 export function citationDiagnosis(sample: AgentBenchmarkSample | undefined, requested: number | undefined) {
   const e = sample?.runtimeEvidence;
-  if (!sample || sample.skipped) return "缺少本次答卷";
+  if (!sample || sample.skipped || sample.dispatched === false || sample.dispatchUnknown) return "缺少本次答卷";
   if (!sample.ok) return "推理未完成";
   if (e?.inputTruncated || (e?.submittedInputTokens && e.inputTokens && e.inputTokens < e.submittedInputTokens))
     return "输入被截短";
@@ -140,6 +141,7 @@ export function citationOutcome(
     Array.isArray(parsed) ||
     !("answer" in parsed && "quote" in parsed) ||
     Object.keys(parsed).length !== 2 ||
+    countJsonMembers(fenced?.[1] ?? text) !== 2 ||
     [parsed.answer, parsed.quote].some((x) => x !== null && typeof x !== "string")
   )
     return "format";

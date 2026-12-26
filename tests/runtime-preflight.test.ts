@@ -7,7 +7,7 @@ import type { UpgradePlan } from "@/features/benchmark/upgrade-planner";
 import type { UpgradeDetail, UpgradeSettings } from "@/features/benchmark/upgrade-session";
 import type { AgentTarget } from "@/lib/agent/types";
 
-import { upgradeReportFixture } from "./fixtures/upgrade-report";
+import { upgradeReportFixture, scoreFrozenFixture } from "./fixtures/upgrade-report";
 import { buildUpgradePairs, buildUpgradeReport, defaultUpgradePolicy } from "@/features/benchmark/upgrade-report";
 import { reportInput } from "@/features/benchmark/upgrade-session";
 import { rebuildUpgradePlan } from "@/features/benchmark/upgrade-planner";
@@ -86,6 +86,7 @@ function measured(): UpgradeDetail {
   log.runId = "evaluation";
   log.personalCaseSnapshot![0].jsonRule = { version: 1, exactKeys: true,
     fields: [{ key: "n", type: "number", equals: 42 }, { key: "codes", type: "array", equals: [1, 2] }] };
+  scoreFrozenFixture(fixture, '{"n":42,"codes":[1,2]}');
   const selected = rebuildUpgradePlan({ input: {
     baselineId: fixture.baselineId, candidateId: fixture.candidateId, mode: "quick", subset: "all",
     seed: "first", rounds: 1, holdoutPercent: 100, budget: { kind: "calls", calls: 2 },

@@ -1,0 +1,227 @@
+/* A check belongs to one saved connection. Size it against the panel, not the window. */
+.model-probe.analysis-pane {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding-block: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.model-probe > summary.analysis-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  justify-content: normal;
+  gap: 8px;
+  min-height: 44px;
+  padding-block: 7px;
+  padding-inline-end: 4px;
+  list-style: none;
+}
+.model-probe > summary::-webkit-details-marker {
+  display: none;
+}
+.model-probe > summary > svg {
+  grid-column: 3;
+  color: var(--quiet);
+  transition: transform var(--travel);
+}
+.model-probe:not([open]) > summary > svg {
+  transform: rotate(-90deg);
+}
+.model-probe > summary:hover > :is(.analysis-title, svg) {
+  color: var(--blue);
+}
+.model-probe .probe-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-bottom: 14px;
+  font-size: 13px;
+  color: var(--body);
+}
+.model-probe .probe-prompt {
+  display: flex;
+  align-items: center;
+  gap: 5px 14px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 9px 12px;
+  background: var(--soft);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+.model-probe .probe-prompt code,
+.model-probe .probe-identifier {
+  font: 12px/1.55 var(--mono);
+  white-space: normal;
+}
+.model-probe .probe-prompt span,
+.model-probe .probe-identifier {
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.probe-options {
+  display: grid;
+  gap: 2px;
+}
+.model-probe .probe-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 30px;
+  padding-block: 5px;
+  cursor: pointer;
+}
+.model-probe .probe-option input[type="checkbox"] {
+  flex: none;
+  margin: 2px 0 0;
+  height: 16px;
+  width: 16px;
+}
+.model-probe .probe-option:has(input:enabled):hover {
+  color: var(--blue);
+}
+.model-probe .probe-option:has(input:disabled) {
+  color: var(--quiet);
+  cursor: default;
+}
+.model-probe .probe-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.model-probe .probe-controls label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-weight: 550;
+}
+.model-probe .probe-controls select {
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.model-probe .probe-controls button {
+  min-height: 40px;
+  gap: 6px;
+  font-size: 13px;
+  padding: 8px 14px;
+}
+.model-probe .probe-identifier {
+  word-break: break-all;
+}
+/* Keep the polite live region mounted before its first announcement. */
+.model-probe .probe-feedback:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.model-probe .probe-feedback p {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  background: var(--tint);
+  color: var(--blue);
+}
+.model-probe .probe-feedback p svg {
+  flex: none;
+  margin-top: 2px;
+}
+.model-probe .probe-feedback[data-tone="good"] p {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.model-probe .probe-feedback[data-tone="warn"] p {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.model-probe .probe-feedback[data-tone="bad"] p {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+.model-probe .probe-feedback dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 12px;
+}
+.model-probe .probe-feedback dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-inline: 12px;
+}
+.model-probe .probe-feedback dl > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.model-probe .probe-feedback dt {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.model-probe .probe-feedback dd {
+  margin: auto 0 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 450px) {
+  .model-probe .probe-controls,
+  .model-probe .probe-feedback dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-probe .probe-feedback dl {
+    margin-top: 6px;
+  }
+  .model-probe .probe-feedback dl > div {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .model-probe .probe-feedback dl > div + div {
+    border-inline-start: none;
+    border-top: 1px solid var(--hairline);
+  }
+  .model-probe .probe-feedback dd {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .model-probe .probe-controls :is(button, select) {
+    min-height: 44px;
+  }
+}
+@container (max-width: 265px) {
+  .model-probe > summary.analysis-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .model-probe > summary > svg {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .model-probe > summary .analysis-badge {
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+@media (pointer: coarse) {
+  .model-probe .probe-option {
+    min-height: 44px;
+    padding-block: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-probe > summary > svg {
+    transition: none;
+  }
+}

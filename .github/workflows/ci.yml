@@ -94,6 +94,14 @@ jobs:
       - name: Route smoke
         run: npm run smoke:ci-routes
 
+      - name: Check assessment panels
+        env:
+          BENCHMARK_BROWSER_BASE_URL: http://127.0.0.1:3011
+          ANALYSIS_UI_SCREENSHOTS: output/analysis-ui
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm run test:analysis-ui
+
       - name: Collect route smoke logs
         if: always()
         run: |
@@ -108,6 +116,7 @@ jobs:
           path: |
             output/ci-route-smoke.json
             output/ci-next-server.log
+            output/analysis-ui/*.png
           if-no-files-found: warn
 
       - name: Stop production server

@@ -28,6 +28,12 @@ pip install mlx mlx-lm
 python scripts/local_model_gateway_supervisor.py
 ```
 
+## Interface changes
+
+Review the complete user task with the [interface checklist](./docs/interface-acceptance.md) before merging a visible change. Keep before and after captures on the same data, locale, theme and viewport. Use synthetic examples in shared screenshots. Note any checks that need another device or a human reviewer.
+
+With Studio running on port 3011, install Chromium once with `npx playwright install chromium`. Run `npm run test:analysis-ui`. Set `BENCHMARK_BROWSER_BASE_URL` for another local port. Add a keyboard path and a failure or empty state for any new panel. Reuse `checkAnalysisPanel` on fixture data only.
+
 ## Pull request guidelines
 
 - Keep changes focused.

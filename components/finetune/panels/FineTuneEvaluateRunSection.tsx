@@ -1,5 +1,8 @@
 "use client";
 
+import { useTrainingText } from "@/features/finetune/use-training-text";
+import { StudioIcon } from "@/components/layout/StudioIcon";
+
 import type { Dispatch, SetStateAction } from "react";
 import type {
   AgentFineTuneAdapterArtifact,
@@ -31,9 +34,9 @@ type FineTuneEvaluateRunSectionProps = {
 export function FineTuneEvaluateRunSection(
   props: FineTuneEvaluateRunSectionProps,
 ) {
+  const t = useTrainingText();
   const {
     text,
-    isEnglish,
     summary,
     evaluateForm,
     setEvaluateForm,
@@ -48,7 +51,7 @@ export function FineTuneEvaluateRunSection(
     copyValue,
   } = props;
   return (
-    <div className="mt-4 grid gap-3 xl:grid-cols-[0.9fr_0.9fr_1.15fr]">
+    <div className="tune-operation mt-4 grid gap-3 xl:grid-cols-[0.9fr_0.9fr_1.15fr]">
       <div className="rounded-3xl border border-cyan-300/15 bg-cyan-400/[0.055] p-4">
         <p className="text-sm font-semibold text-white">
           {text.evaluateConsoleTitle}
@@ -59,9 +62,7 @@ export function FineTuneEvaluateRunSection(
         <FieldShell
           label={text.evalDataset}
           helper={
-            isEnglish
-              ? "Use a validation or held-out dataset; saved datasets are available immediately."
-              : "建议选择验证集或留出集；已保存数据集会直接出现在这里。"
+            t("建议选择验证集或留出集；已保存数据集会直接出现在这里。", "Use a validation or held-out dataset; saved datasets are available immediately.", "建議選擇驗證集或留出集；已儲存資料集會直接出現在這裡。", "저장한 데이터 중 검증용 또는 학습에 쓰지 않은 데이터를 선택하세요.", "保存済みデータから検証用または未使用のデータを選んでください。")
           }
           className="mt-4"
         >
@@ -106,6 +107,7 @@ export function FineTuneEvaluateRunSection(
             ))}
           </select>
           <input
+            aria-label={t("手动输入检查点路径", "Enter checkpoint path", "手動輸入檢查點路徑", "체크포인트 경로 직접 입력", "チェックポイントのパスを手入力")}
             value={evaluateForm.checkpointPath}
             onChange={(event) =>
               setEvaluateForm((current) => ({
@@ -113,7 +115,7 @@ export function FineTuneEvaluateRunSection(
                 checkpointPath: event.target.value,
               }))
             }
-            placeholder={text.evalCheckpoint}
+            placeholder={t("或输入检查点路径", "Or enter a checkpoint path", "或輸入檢查點路徑", "또는 체크포인트 경로 입력", "またはチェックポイントのパスを入力")}
             className="mt-2 w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-xs text-white outline-none focus:border-cyan-400/40"
           />
         </FieldShell>
@@ -150,20 +152,12 @@ export function FineTuneEvaluateRunSection(
               label={field.label}
               helper={
                 field.key === "maxSamples"
-                  ? isEnglish
-                    ? "Caps evaluation rows so local smoke runs stay short."
-                    : "限制评估样本数，避免本地冒烟跑太久。"
+                  ? t("限制评估样本数，避免本地冒烟跑太久。", "Caps evaluation rows so local smoke runs stay short.", "限制評估樣本數，避免本機冒煙跑太久。", "빠른 테스트에는 샘플 수를 제한하세요.", "短時間のテストではサンプル数を制限します。")
                   : field.key === "maxNewTokens"
-                    ? isEnglish
-                      ? "Caps generated answer length for each sample."
-                      : "限制每条样本的最大生成长度。"
+                    ? t("限制每条样本的最大生成长度。", "Caps generated answer length for each sample.", "限制每條樣本的最大生成長度。", "샘플당 생성 길이 한도입니다.", "サンプルごとの生成上限です。")
                     : field.key === "temperature"
-                      ? isEnglish
-                        ? "Lower values reduce sampling noise during evaluation."
-                        : "较低温度可减少评估时的采样噪声。"
-                      : isEnglish
-                        ? "Controls nucleus sampling; keep stable for repeatable evals."
-                        : "控制 nucleus sampling；评估时建议保持稳定。"
+                      ? t("较低温度可减少评估时的采样噪声。", "Lower values reduce sampling noise during evaluation.", "較低溫度可減少評估時的採樣噪聲。", "온도가 낮으면 평가 결과의 편차가 줄어듭니다.", "低い温度で評価時のばらつきを抑えます。")
+                      : t("核采样阈值，评估时建议保持不变。", "Controls nucleus sampling; keep stable for repeatable evals.", "核採樣閾值，評估時建議保持不變。", "누적 확률 기준입니다. 평가 중에는 고정하세요.", "核サンプリングのしきい値です。評価中は固定してください。")
               }
             >
               <input
@@ -210,6 +204,7 @@ export function FineTuneEvaluateRunSection(
             ).map((metric) => (
               <button
                 key={metric}
+                aria-pressed={evaluateForm.metrics.includes(metric)}
                 type="button"
                 onClick={() => toggleEvaluateMetric(metric)}
                 className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition ${
@@ -218,7 +213,7 @@ export function FineTuneEvaluateRunSection(
                     : "border-white/10 bg-white/[0.04] text-slate-400 hover:bg-white/[0.08]"
                 }`}
               >
-                {metric}
+                <StudioIcon name={evaluateForm.metrics.includes(metric)?"check":"plus"} size={14}/> {metric}
               </button>
             ))}
           </div>
@@ -277,7 +272,7 @@ export function FineTuneEvaluateRunSection(
             {text.copyCommand}
           </button>
         </div>
-        <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
+        <pre tabIndex={0} className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
           {evaluateCommandPreview}
         </pre>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -294,7 +289,7 @@ export function FineTuneEvaluateRunSection(
             {text.copyYaml}
           </button>
         </div>
-        <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
+        <pre tabIndex={0} className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
           {evaluateYamlPreview}
         </pre>
       </div>

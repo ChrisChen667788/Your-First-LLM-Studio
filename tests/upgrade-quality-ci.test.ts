@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 
-import { upgradeReportFixture } from "./fixtures/upgrade-report";
+import { upgradeReportFixture, scoreFrozenFixture } from "./fixtures/upgrade-report";
 import type { UpgradeSession } from "@/features/benchmark/upgrade-session";
 import { upgradeAccounting, requestAccounting, callState } from "@/features/benchmark/upgrade-accounting";
 import { estimateUpgradePerformance } from "@/features/benchmark/upgrade-performance";
@@ -58,6 +58,7 @@ function fixture(count = 10, rounds = 3, scope: "pack" | "confirmation" = "confi
   log.id = "log-" + randomUUID();
   for (const item of log.results[0].samples) item.passed = false;
   prepare?.(input);
+  scoreFrozenFixture(input);
   const selected = cases.map((item, index) => ({
     ...log.personalCaseSnapshot![index], ...item, critical: false, partition: "holdout" as const,
   }));

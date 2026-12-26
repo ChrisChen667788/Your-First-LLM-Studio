@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type RouteSmokeEvidence = {
@@ -50,7 +52,6 @@ type RouteSmokeEvidence = {
 };
 
 export function RouteSmokeEvidencePanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [evidence, setEvidence] = useState<RouteSmokeEvidence | null>(null);
   const [error, setError] = useState("");
 
@@ -78,17 +79,17 @@ export function RouteSmokeEvidencePanel({ locale }: { locale: string }) {
     <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-emerald-300">ROUTE SMOKE TREND</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-emerald-300">{diagnosticText(locale, "captionRouteCheckTrendUpper")} </p>
           <h3 className="mt-2 text-lg font-semibold text-white">
-            {en ? "Cross-surface regression history" : "跨界面回归历史"}
+            {diagnosticText(locale, "crossSurfaceRegressionHistory")}
           </h3>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            {en ? "UI routes, canonical API contracts, and compatibility headers stay visible as one release signal." : "UI 路由、canonical API contract 与兼容 header 统一形成发布信号。"}
+            {diagnosticText(locale, "uiRoutesCanonicalApiContracts")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => void load()} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 hover:bg-white/10">
-            {en ? "Refresh" : "刷新"}
+            {diagnosticText(locale, "refresh")}
           </button>
           <a href="/api/experiments/route-smoke-evidence/export?format=json" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200">JSON</a>
           <a href="/api/experiments/route-smoke-evidence/export?format=md" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200">Markdown</a>
@@ -99,11 +100,11 @@ export function RouteSmokeEvidencePanel({ locale }: { locale: string }) {
         <>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
             {[
-              [en ? "Current" : "当前", evidence.ok ? "PASS" : "FAIL"],
-              [en ? "Checks" : "检查项", `${evidence.totals.passCount}/${evidence.totals.checkCount}`],
-              [en ? "History" : "历史", `${evidence.history.passCount}/${evidence.history.reportCount}`],
-              [en ? "Pass streak" : "连续通过", String(evidence.history.consecutivePassCount)],
-              [en ? "Integrity" : "完整性", evidence.integrity.status],
+              [diagnosticText(locale, "current"), evidence.ok ? "PASS" : "FAIL"],
+              [diagnosticText(locale, "checks"), `${evidence.totals.passCount}/${evidence.totals.checkCount}`],
+              [diagnosticText(locale, "history"), `${evidence.history.passCount}/${evidence.history.reportCount}`],
+              [diagnosticText(locale, "passStreak"), String(evidence.history.consecutivePassCount)],
+              [diagnosticText(locale, "integrity"), evidence.integrity.status],
             ].map(([label, value]) => (
               <div key={label} className="rounded-2xl border border-white/10 bg-black/20 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{label}</p>
@@ -111,7 +112,7 @@ export function RouteSmokeEvidencePanel({ locale }: { locale: string }) {
               </div>
             ))}
           </div>
-          <div className="mt-4 flex h-16 items-end gap-1 rounded-2xl border border-white/10 bg-black/20 px-3 py-2" aria-label={en ? "Route smoke history" : "路由回归历史"}>
+          <div className="mt-4 flex h-16 items-end gap-1 rounded-2xl border border-white/10 bg-black/20 px-3 py-2" aria-label={diagnosticText(locale, "routeSmokeHistory")}>
             {[...evidence.history.reports].reverse().map((report) => {
               const passPct = report.checkCount > 0
                 ? Math.max(10, Math.round(((report.checkCount - report.failureCount) / report.checkCount) * 100))
@@ -126,16 +127,16 @@ export function RouteSmokeEvidencePanel({ locale }: { locale: string }) {
           <div className="mt-3 grid gap-2 md:grid-cols-3 text-[11px] text-slate-400">
             <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">UI {evidence.totals.uiRoutePassCount}/{evidence.totals.uiRouteCount}</p>
             <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">API {evidence.totals.apiContractPassCount}/{evidence.totals.apiContractCount}</p>
-            <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">Compatibility {evidence.totals.compatibilityHeaderPassCount}/{evidence.totals.compatibilityHeaderCount}</p>
+            <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">{diagnosticText(locale, "captionCompatibility")} {evidence.totals.compatibilityHeaderPassCount}/{evidence.totals.compatibilityHeaderCount}</p>
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
-            <span>{evidence.history.verifiedCount}/{evidence.history.reportCount} history verified</span>
-            <span>{evidence.history.invalidCount} invalid</span>
-            <span>{evidence.history.missingIntegrityCount} legacy missing</span>
+            <span>{evidence.history.verifiedCount}/{evidence.history.reportCount} {diagnosticText(locale, "captionHistoryVerified")} </span>
+            <span>{evidence.history.invalidCount} {diagnosticText(locale, "captionInvalid")} </span>
+            <span>{evidence.history.missingIntegrityCount} {diagnosticText(locale, "captionLegacyMissing")} </span>
           </div>
           {evidence.failures.length ? (
             <div className="mt-3 rounded-2xl border border-rose-300/20 bg-rose-400/10 p-3">
-              <p className="text-xs font-semibold text-rose-100">{en ? "Current failures" : "当前失败项"}</p>
+              <p className="text-xs font-semibold text-rose-100">{diagnosticText(locale, "currentFailures")}</p>
               <div className="mt-2 grid gap-2">
                 {evidence.failures.map((failure) => (
                   <div key={`${failure.kind}:${failure.label}`} className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-rose-100">
@@ -149,7 +150,7 @@ export function RouteSmokeEvidencePanel({ locale }: { locale: string }) {
           {evidence.blockers.length ? <p className="mt-3 text-xs text-amber-200">{evidence.blockers[0]}</p> : null}
         </>
       ) : null}
-      {error ? <p className="mt-3 text-xs text-rose-200">{error}</p> : null}
+      {error ? <DiagnosticFailure locale={locale} message={error} /> : null}
     </section>
   );
 }

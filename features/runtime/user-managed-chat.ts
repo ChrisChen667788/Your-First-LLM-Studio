@@ -11,11 +11,17 @@ export async function runUserManagedChat(input: {
   messages: TextMessage[];
   maxTokens: number;
   signal?: AbortSignal;
+  // An explicit connection check also verifies compatible models without artifact pins.
+  beforeProbe?: () => void;
+  directOllamaProbe?: boolean;
 }) {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
   const startedAt = Date.now();
-  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal);
+  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal, !!input.beforeProbe);
+  input.beforeProbe?.();
+  input.signal?.throwIfAborted();
+  const catalogMs = Date.now() - startedAt;
   const stream = evaluationStream(startedAt);
   const runtimeEvidence: BenchmarkRuntimeEvidence = {};
   function observe<K extends keyof BenchmarkRuntimeEvidence>(key: K, value: BenchmarkRuntimeEvidence[K]) {
@@ -30,6 +36,7 @@ export async function runUserManagedChat(input: {
     signal: input.signal,
     body: JSON.stringify({
       model: input.target.resolvedModel, messages: input.messages, max_tokens: input.maxTokens,
+      ...(input.beforeProbe && input.directOllamaProbe && { reasoning_effort: "none" }),
       stream: true, stream_options: { include_usage: true },
     }),
   }, {
@@ -70,5 +77,5 @@ export async function runUserManagedChat(input: {
       runtimeEvidence.actualQuantization.toUpperCase() !== input.target.quantizationLabel.toUpperCase()))
     throw new ProviderResponseError("The response differs from the selected model revision or quantization. Refresh the service.", "shape");
   runtimeEvidence.streamSource = streamSource;
-  return { ...reply, runtimeEvidence, nativeDecodeTps };
+  return { ...reply, runtimeEvidence, nativeDecodeTps, catalogMs };
 }

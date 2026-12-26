@@ -1,0 +1,396 @@
+/* Node editor. Use the same tone for a node's icon on the canvas and in the inspector. */
+#workflow-graph-studio {
+  --flow-purple: color-mix(in srgb, var(--blue) 62%, #ad40e3);
+  --flow-input: var(--good);
+}
+#workflow-graph-studio :is(.flow-toolbar, .flow-settings, #workflow-canvas, .flow-palette) {
+  border-radius: var(--radius-panel);
+}
+#workflow-graph-studio .flow-toolbar {
+  padding: 12px 14px;
+  background-color: var(--paper);
+}
+#workflow-graph-studio .flow-toolbar > div:last-child button:first-child:enabled {
+  background: var(--action);
+  color: white;
+  border-color: transparent;
+}
+#workflow-graph-studio .flow-toolbar > div:last-child button:first-child:enabled:hover {
+  background: color-mix(in srgb, var(--action) 86%, black);
+}
+#workflow-graph-studio .flow-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  gap: 8px;
+  margin-inline: 4px;
+}
+.flow-hint > svg {
+  flex: none;
+}
+#workflow-graph-studio .flow-toolbar span:not(.studio-picker) {
+  border-radius: var(--radius-small);
+}
+#workflow-graph-studio .flow-settings > p:first-child {
+  display: flex;
+  gap: 8px;
+}
+#workflow-graph-studio .flow-settings > p:first-child svg,
+.flow-palette button svg {
+  color: var(--blue);
+}
+#workflow-graph-studio .flow-palette button:enabled:hover {
+  border-color: var(--select-line);
+  background: var(--tint);
+}
+#workflow-graph-studio .flow-palette button {
+  background: var(--paper);
+}
+#workflow-canvas .flow-controls {
+  gap: 8px;
+}
+#workflow-canvas .flow-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#workflow-canvas .flow-controls button:enabled:hover {
+  color: var(--blue);
+  background-color: var(--tint);
+}
+#workflow-graph-studio .flow-controls .flow-locate {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+#workflow-graph-studio .flow-controls .flow-locate .flow-frame {
+  border-radius: var(--radius-control);
+  margin: 0;
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--body);
+}
+#workflow-canvas .flow-controls select {
+  min-width: 0;
+}
+#workflow-canvas .flow-controls button[disabled] {
+  opacity: 0.48;
+}
+#workflow-canvas [data-workflow-canvas] {
+  background-color: color-mix(in srgb, var(--rail) 78%, var(--paper));
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--quiet) 22%, transparent) 0.85px,
+    transparent 1px
+  );
+  background-attachment: local;
+  background-size: 16px 16px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control) transparent;
+  box-shadow: inset 0 2px 5px #14295505;
+  scroll-behavior: auto;
+}
+#workflow-canvas [data-can-pan="true"] {
+  cursor: grab;
+}
+#workflow-canvas [data-panning="true"] {
+  cursor: grabbing;
+  user-select: none;
+}
+#workflow-canvas .flow-plane {
+  margin-inline: auto;
+}
+#workflow-canvas .flow-edge {
+  color: color-mix(in srgb, var(--quiet) 74%, var(--paper));
+  transition: color var(--travel);
+}
+#workflow-canvas .flow-edge[data-linked="true"] {
+  color: var(--blue);
+}
+#workflow-canvas [data-workflow-canvas] button[data-node-kind] {
+  border-color: color-mix(in srgb, var(--node-color) 24%, var(--line));
+  box-shadow:
+    0 3px 5px #10254809,
+    0 1px 2px #1023480a;
+  overflow: hidden;
+  padding: 0;
+  user-select: none;
+  cursor: pointer;
+  background: var(--paper);
+  transition:
+    border-color var(--travel),
+    box-shadow var(--travel);
+}
+#workflow-canvas [data-workflow-canvas] button[data-node-kind][aria-pressed="true"] {
+  border-color: var(--blue);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--blue) 15%, transparent),
+    0 5px 12px #16244513;
+}
+#workflow-canvas [data-workflow-canvas] button[data-node-kind]:hover {
+  border-color: var(--blue);
+}
+#workflow-canvas [data-workflow-canvas] button[data-editable="true"] {
+  cursor: grab;
+  touch-action: none;
+}
+#workflow-canvas [data-workflow-canvas] button[data-moving="true"] {
+  cursor: grabbing;
+  z-index: 2;
+  box-shadow: 0 10px 24px #14245033;
+  border-color: var(--blue);
+}
+#workflow-canvas [data-workflow-canvas] button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+#workflow-canvas button[data-node-kind="input"],
+.flow-node-emblem[data-kind="input"] {
+  --node-color: var(--flow-input);
+}
+#workflow-canvas button[data-node-kind="guard"],
+.flow-node-emblem[data-kind="guard"],
+.flow-node-emblem[data-kind="evaluator"] {
+  --node-color: var(--flow-purple);
+}
+.flow-node-emblem:is([data-kind="tool"], [data-kind="approval"]) {
+  --node-color: var(--warning);
+}
+.flow-node-emblem:is([data-kind="retrieval"], [data-kind="output"]) {
+  --node-color: var(--good);
+}
+#workflow-canvas button[data-node-kind] > span:first-child {
+  gap: 7px;
+  width: 100%;
+  padding: 6px 10px;
+  background: linear-gradient(
+    108deg,
+    color-mix(in srgb, var(--node-color) 11%, var(--paper)),
+    color-mix(in srgb, var(--node-color) 4%, var(--paper))
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--node-color) 13%, var(--paper));
+}
+#workflow-canvas button[data-node-kind] > span:first-child .node-kind {
+  background: none;
+  padding: 0;
+  line-height: 18px;
+  font-size: 12px;
+  color: var(--node-color);
+}
+#workflow-canvas button[data-node-kind] .node-label {
+  margin: 0 10px;
+  font-size: 13.5px;
+  line-height: 16px;
+}
+#workflow-canvas .flow-policy {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  padding: 0 10px 8px;
+  color: var(--quiet);
+}
+#workflow-canvas [data-state="idle"] {
+  display: none;
+}
+#workflow-canvas [data-state="breakpoint"] {
+  background: var(--bad);
+  border-radius: 2px;
+  box-shadow: none;
+}
+#workflow-canvas .flow-tips {
+  margin-top: 10px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+#workflow-canvas .flow-tips summary {
+  min-height: 28px;
+  width: max-content;
+  padding: 3px;
+}
+#workflow-canvas .flow-tips dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 8px 18px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+}
+.flow-tips dl div,
+.flow-facts div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+#workflow-canvas .flow-tips kbd {
+  font: 12px/1.5 var(--mono);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 4px;
+  color: var(--body);
+}
+#workflow-canvas .flow-tips p {
+  padding: 6px 4px 10px;
+}
+#workflow-canvas .flow-inspector {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding: 11px 0 0;
+}
+.flow-inspector > div[role="status"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#workflow-canvas .flow-condition {
+  font-size: 12px;
+  color: var(--quiet);
+}
+#workflow-canvas .flow-stats {
+  margin-top: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.flow-readonly-node {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.flow-node-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.flow-node-title > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.flow-node-title strong {
+  font-size: 15px;
+  color: var(--ink);
+  display: block;
+  line-height: 1.4;
+}
+.flow-node-title code {
+  font: 12px/1.4 var(--mono);
+  color: var(--quiet);
+}
+.flow-node-emblem {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--radius-inset);
+  background: color-mix(in srgb, var(--node-color, var(--blue)) 10%, var(--paper));
+  color: var(--node-color, var(--blue));
+}
+.flow-facts {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  padding: 12px;
+}
+.flow-facts dt,
+.flow-routes span,
+.flow-routes small {
+  color: var(--quiet);
+}
+.flow-facts dd {
+  text-align: right;
+  font-weight: 540;
+  color: var(--body);
+}
+#workflow-graph-studio .flow-routes {
+  display: grid;
+  gap: 6px;
+}
+#workflow-graph-studio .flow-routes button {
+  display: grid;
+  grid-template-columns: 16px auto 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  text-align: left;
+  padding: 8px;
+  color: var(--body);
+  min-height: 38px;
+}
+#workflow-graph-studio .flow-routes button:hover {
+  background-color: var(--tint);
+  border-color: var(--select-line);
+}
+.flow-routes button svg {
+  color: var(--blue);
+}
+.flow-routes strong {
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.flow-routes small {
+  font-size: 12px;
+  grid-column: 3;
+  overflow-wrap: anywhere;
+}
+#workflow-graph-studio .flow-readonly-node summary {
+  font-size: 13px;
+  padding: 5px 0;
+}
+#workflow-graph-studio .flow-readonly-node pre {
+  font: 12px/1.55 var(--mono);
+  color: var(--ink);
+  background: var(--soft);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#workflow-graph-studio button.flow-breakpoint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 1px solid var(--control);
+}
+#workflow-graph-studio .flow-settings > details {
+  margin-top: 15px;
+  padding-top: 12px;
+}
+@media (max-width: 650px), (pointer: coarse) {
+  #workflow-graph-studio .flow-controls button,
+  #workflow-graph-studio .flow-routes button,
+  #workflow-canvas .flow-pager button,
+  #workflow-graph-studio button.flow-breakpoint,
+  #workflow-graph-studio .flow-controls .flow-locate .flow-frame {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  #workflow-graph-studio .flow-controls .flow-locate {
+    width: 100%;
+  }
+}
+@media (forced-colors: active) {
+  #workflow-canvas [data-workflow-canvas] button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+  #workflow-canvas .flow-edge[data-linked="true"] {
+    stroke-dasharray: 5 2;
+  }
+}
+#workflow-graph-studio .flow-status {
+  border-radius: var(--radius-small);
+  border-width: 0;
+  line-height: 1.4;
+  padding: 5px 9px;
+}

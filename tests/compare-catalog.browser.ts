@@ -10,7 +10,7 @@ test("Compare keeps an external pinned model through a catalog error and require
   const context = await browser.newContext({ locale: "zh-CN" });
   const page = await context.newPage();
   const local = agentTargets.find(target => target.execution === "local")!;
-  const user = { ...local, id: "user-endpoint-regression", label: "测试端点 · Q5", runtimeOwnership: "user-managed" };
+  const user = { ...local, id: "user-endpoint-regression", label: "测试端点 · Q5 · " + "long-model-".repeat(8), runtimeOwnership: "user-managed" };
   let mode: "error" | "available" | "removed" = "error";
   await context.route("**/api/agent/targets?scope=evaluation", route => route.fulfill({
     status: mode === "error" ? 503 : 200,
@@ -28,6 +28,9 @@ test("Compare keeps an external pinned model through a catalog error and require
   await retry.click();
   await page.waitForFunction(id => Array.from(document.querySelectorAll("select")).some(s => !s.disabled && s.value === id), user.id);
   assert.equal(await selector.inputValue(),user.id);
+  await page.setViewportSize({ width: 320, height: 740 });
+  assert.ok(await selector.evaluate((el) => el.getBoundingClientRect().height >= 44));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   const second = await context.newPage();
   await second.goto(base+"/robots.txt");
   mode="removed";
@@ -35,6 +38,14 @@ test("Compare keeps an external pinned model through a catalog error and require
   await page.getByRole("alert").filter({hasText:/固定模型不可用|unavailable/}).waitFor();
   assert.equal(await selector.inputValue(),user.id);
   assert.ok(await page.locator("fieldset:disabled").count());
+  assert.equal(await page.locator(".cc-setup .cc-matrix").isVisible(),false);
+  const recovery = page.locator(".pin-recovery");
+  await recovery.getByRole("button").click();
+  await recovery.getByRole("status").filter({hasText:/未找到|unavailable/}).waitFor();
+  assert.equal(await selector.inputValue(),user.id);
+  assert.equal(await recovery.getByRole("link").getAttribute("href"),"/models");
   await selector.selectOption(local.id);
+  await recovery.waitFor({state:"hidden"});
+  await page.locator(".cc-setup .cc-matrix").waitFor();
   await page.waitForFunction(() => !document.querySelector("fieldset:disabled"));
 });

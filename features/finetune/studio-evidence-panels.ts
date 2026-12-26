@@ -25,7 +25,7 @@ import {
 import { useFineTuneAdapterOrchestrationActions } from "./adapter-orchestration-actions";
 import { useFineTuneEvidenceComposerProps } from "./studio-composer-adapters";
 import {
-  formatFineTuneDateTime as formatDateTime,
+  formatFineTuneDateTime,
   formatFineTuneNumber as formatNumber,
   formatFineTuneSampleCount as formatSampleCount,
   formatFineTuneSignedDurationMs as formatSignedDurationMs,
@@ -33,7 +33,6 @@ import {
   formatFineTuneSignedNumber as formatSignedNumber,
   getFineTuneJobProgressPercent as getJobProgressPercent,
   getFineTuneJobStatusMeta as getJobStatusMeta,
-  getFineTuneRunDeltaConclusionLabel as getRunDeltaConclusionLabel,
 } from "@/features/finetune/studio-formatters";
 
 export function useFineTuneStudioEvidencePanels({
@@ -81,6 +80,7 @@ export function useFineTuneStudioEvidencePanels({
     collapsedJobGroups,
     setCollapsedJobGroups,
   } = surfaceState;
+  const formatDateTime = useCallback((value?: string) => formatFineTuneDateTime(value, locale), [locale]);
   const { getDatasetWatchDraft, setDatasetWatchDrafts } = setup;
   const { buildDatasetCandidateImportPlan, formatQualityScore } = support;
   const { postAction, runSecondaryAction } = submit;
@@ -178,7 +178,6 @@ export function useFineTuneStudioEvidencePanels({
     getJobProgressPercent,
     getJobStatusMeta,
     getJobSourceUrl,
-    getRunDeltaConclusionLabel,
     setCollapsedJobGroups,
     jobActions: runJobActions,
   });

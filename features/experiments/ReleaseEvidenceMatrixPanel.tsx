@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ReleaseEvidenceMatrixResponse,
@@ -36,42 +38,35 @@ function compactLines(values: string[], fallback: string) {
 }
 
 export function ReleaseEvidenceMatrixPanel({ locale }: ReleaseEvidenceMatrixPanelProps) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<ReleaseEvidenceMatrixResponse | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   const text = useMemo(
     () => ({
-      eyebrow: en ? "Evidence matrix" : "证据矩阵",
-      title: en ? "Release evidence and roadmap tracker" : "发布证据与路线图追踪",
-      subtitle: en
-        ? "A live view of completed, active, blocked, and planned releases, scored from current contracts, artifacts, route evidence, and blockers."
-        : "基于当前 contracts、产物、路由证据和阻塞项，实时展示已完成、进行中、阻塞和计划版本。",
-      refresh: en ? "Refresh" : "刷新",
-      loading: en ? "Loading..." : "加载中...",
-      shipped: en ? "Shipped" : "已落地",
-      evidence: en ? "Evidence" : "证据",
-      blockers: en ? "Blockers" : "阻塞",
-      next: en ? "Next" : "下一步",
-      noBlockers: en ? "No blockers in this slice." : "该切片暂无阻塞项。",
-      noEvidence: en ? "Evidence will be linked as this slice lands." : "证据会随该切片落地后挂接。",
-      noShipped: en ? "Not started in code yet." : "代码侧尚未启动。",
-      average: en ? "Average" : "平均",
+      eyebrow: diagnosticText(locale, "evidenceMatrix"),
+      title: diagnosticText(locale, "releaseEvidenceAndRoadmapTracker"),
+      subtitle: diagnosticText(locale, "aLiveViewOfCompleted"),
+      refresh: diagnosticText(locale, "refresh"),
+      loading: diagnosticText(locale, "loadingLabel"),
+      shipped: diagnosticText(locale, "shipped"),
+      evidence: diagnosticText(locale, "evidence"),
+      blockers: diagnosticText(locale, "blockers"),
+      next: diagnosticText(locale, "next"),
+      noBlockers: diagnosticText(locale, "noBlockersInThisSlice"),
+      noEvidence: diagnosticText(locale, "evidenceWillBeLinkedAs"),
+      noShipped: diagnosticText(locale, "notStartedInCodeYet"),
+      average: diagnosticText(locale, "average"),
     }),
-    [en],
+    [locale],
   );
 
   const statusLabel = useCallback(
     (status: ReleaseEvidenceMatrixStatus) => {
-      if (en) return status.replace("-", " ");
-      if (status === "complete") return "完成";
-      if (status === "in-progress") return "推进中";
-      if (status === "evidence-needed") return "待补证据";
-      if (status === "blocked") return "阻塞";
-      return "计划中";
+      return diagnosticText(locale, status === "in-progress" ? "active" :
+        status === "evidence-needed" ? "evidenceNeeded" : status === "complete" || status === "blocked" ? status : "planned");
     },
-    [en],
+    [locale],
   );
 
   const loadMatrix = useCallback(async () => {
@@ -129,28 +124,21 @@ export function ReleaseEvidenceMatrixPanel({ locale }: ReleaseEvidenceMatrixPane
       </div>
 
       {error ? (
-        <p className="mt-4 rounded-2xl border border-rose-300/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
 
       {totals ? (
         <div className="mt-4 grid gap-2 text-center text-xs text-slate-300 sm:grid-cols-5">
           <span className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-2">
-            {totals.completeCount} complete
-          </span>
+            {totals.completeCount} {diagnosticText(locale, "captionComplete")} </span>
           <span className="rounded-2xl border border-cyan-300/20 bg-cyan-400/10 px-3 py-2">
-            {totals.inProgressCount} active
-          </span>
+            {totals.inProgressCount} {diagnosticText(locale, "captionActive")} </span>
           <span className="rounded-2xl border border-amber-300/20 bg-amber-300/10 px-3 py-2">
-            {totals.evidenceNeededCount} evidence
-          </span>
+            {totals.evidenceNeededCount} {diagnosticText(locale, "captionEvidence")} </span>
           <span className="rounded-2xl border border-rose-300/20 bg-rose-400/10 px-3 py-2">
-            {totals.blockedCount} blocked
-          </span>
+            {totals.blockedCount} {diagnosticText(locale, "captionBlocked")} </span>
           <span className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
-            {totals.plannedCount} planned
-          </span>
+            {totals.plannedCount} {diagnosticText(locale, "captionPlanned")} </span>
         </div>
       ) : null}
 

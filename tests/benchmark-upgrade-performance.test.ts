@@ -60,7 +60,7 @@ test("managed prewarm can wait or cancel after 125 seconds and reports an explic
   });
   const { prewarmTarget } = await import("@/features/benchmark/run-local-prewarm");
   const { registerBenchmarkRunController, abortBenchmarkRun, clearBenchmarkRunController } = await import("@/lib/agent/benchmark-run-control");
-  for (const outcome of ["ready", "cancelled", "oom"] as const) {
+  for (const outcome of ["ready", "cancelled", "oom", "missing-runtime"] as const) {
     await t.test(outcome, async sub => {
       const targetId = "local-qwen35-0.8b-4bit";
       let clock = Date.now();
@@ -71,7 +71,12 @@ test("managed prewarm can wait or cancel after 125 seconds and reports an explic
       sub.mock.method(Date, "now", () => clock);
       sub.mock.method(globalThis, "fetch", async (url: string) => {
         const route = new URL(url).pathname;
-        if (route === "/v1/models/prewarm") { posts++; return Response.json({ ok: true }); }
+        if (route === "/v1/models/prewarm") {
+          posts++;
+          return outcome === "missing-runtime"
+            ? Response.json({ detail: "mlx_lm is required. Install it with pip." }, {status:500})
+            : Response.json({ ok: true });
+        }
         assert.equal(route, "/health");
         if (posts === 0) return Response.json({status: "ok", loaded_alias: null});
         healthChecks++;
@@ -84,7 +89,7 @@ test("managed prewarm can wait or cancel after 125 seconds and reports an explic
           {status: "ok", loaded_alias: targetId, loaded_metrics: {load_ms: 125000}});
       });
       if (outcome === "ready") assert.equal(await prewarmTarget(targetId, id), 125000);
-      else await assert.rejects(prewarmTarget(targetId, id), outcome === "cancelled" ? /stopped/i : /out of memory/i);
+      else await assert.rejects(prewarmTarget(targetId, id), outcome === "cancelled" ? /stopped/i : outcome === "missing-runtime" ? /mlx_lm.*Python/ : /out of memory/i);
       assert.equal(posts, 1);
     });
   }

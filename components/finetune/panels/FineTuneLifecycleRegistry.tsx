@@ -1,5 +1,9 @@
 "use client";
 
+import styles from "./Reports.module.css";
+import { metricLabel, exportFormat, proofSummary } from "@/features/finetune/report-copy";
+import { trainingStatus } from "@/features/finetune/training-status";
+import { useTrainingText } from "@/features/finetune/use-training-text";
 import { useMemo, useState } from "react";
 import type {
   AgentFineTuneAdapterExportPlan,
@@ -23,6 +27,7 @@ export function FineTuneLifecycleRegistry({
   text: Record<string, string>;
   formatDateTime: (value?: string) => string;
 }) {
+  const t = useTrainingText();
   const [lifecycleStatusFilter, setLifecycleStatusFilter] =
     useState<LifecycleStatusFilter>("all");
   const [lifecycleDiffFilter, setLifecycleDiffFilter] =
@@ -123,321 +128,137 @@ export function FineTuneLifecycleRegistry({
         : value.toFixed(4).replace(/\.?0+$/, "")
       : "--";
 
+  const selected = selectedLifecycleVariant;
+  const best = selected?.bestCheckpoint;
+  const diffLabel = (id: LifecycleDiffFilter) => lifecycleDiffOptions.find((item) => item.id === id)?.label ?? "—";
+  const filtered = lifecycleStatusFilter !== "all" || lifecycleDiffFilter !== "all" || lifecycleExportFilter !== "all";
+  if (!lifecycle?.variants.length) return <p className={styles.empty}>{text.adapterEmptyHint}</p>;
+
   return (
-    <div className="mt-3 rounded-2xl border border-cyan-300/15 bg-cyan-300/[0.055] p-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-200">
-            {text.lifecycleRegistry}
-          </p>
-          <p className="mt-2 text-xs leading-5 text-slate-400">
-            {text.lifecycleRegistryHint}
-          </p>
-          <p className="mt-2 truncate text-[11px] text-slate-500">
-            {lifecycle?.registryPath || "--"}
-          </p>
-        </div>
-        <div className="grid min-w-[260px] grid-cols-2 gap-2 text-xs text-slate-300 sm:grid-cols-3">
-          {[
-            {
-              label: text.lifecycleVariants,
-              value: lifecycle?.totals.variants || 0,
-            },
-            {
-              label: text.lifecycleDiffs,
-              value: lifecycle?.totals.variantDiffs || 0,
-            },
-            {
-              label: text.lifecycleExportPlans,
-              value: lifecycle?.totals.exportPlans || 0,
-            },
-            {
-              label: text.lifecycleRollbackProofs,
-              value: lifecycle?.totals.rollbackProofs || 0,
-            },
-            {
-              label: text.lifecycleActions,
-              value: lifecycle?.totals.lifecycleActions || 0,
-            },
-          ].map((item) => (
-            <span
-              key={item.label}
-              className="rounded-2xl border border-white/10 bg-black/20 px-3 py-2"
-            >
-              <span className="block text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                {item.label}
-              </span>
-              <span className="mt-1 block text-lg font-semibold text-white">
-                {item.value}
-              </span>
-            </span>
+    <div className={styles.history}>
+      <p>{text.lifecycleRegistryHint}</p>
+      {lifecycle.registryPath && <p className={styles.path} dir="auto">{lifecycle.registryPath}</p>}
+      <dl className={styles.metrics}>
+        {[
+          [text.lifecycleVariants, lifecycle.totals.variants],
+          [text.lifecycleDiffs, lifecycle.totals.variantDiffs],
+          [text.lifecycleExportPlans, lifecycle.totals.exportPlans],
+          [text.lifecycleRollbackProofs, lifecycle.totals.rollbackProofs],
+          [text.lifecycleActions, lifecycle.totals.lifecycleActions],
+        ].map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>
+        ))}
+      </dl>
+      {lifecycle.rollbackProofs.length > 0 && (
+        <details className={styles.disclosure}>
+          <summary>{text.lifecycleRollbackProofs} · {lifecycle.rollbackProofs.length}</summary>
+          {lifecycle.rollbackProofs.map((proof) => (
+            <p key={proof.id}>
+              <bdi>{proof.adapterName}</bdi> · {trainingStatus(t, proof.status)} · {proofSummary(t, proof.summary)}
+            </p>
           ))}
-        </div>
+        </details>
+      )}
+      <div className={styles.filters}>
+        <label>
+          {t("运行状态", "Status", "執行狀態", "실행 상태", "実行状態")}
+          <select value={lifecycleStatusFilter} onChange={(e) => setLifecycleStatusFilter(e.target.value as LifecycleStatusFilter)}>
+            {lifecycleStatusOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label>
+          {text.lifecycleDiffConclusion}
+          <select value={lifecycleDiffFilter} onChange={(e) => setLifecycleDiffFilter(e.target.value as LifecycleDiffFilter)}>
+            {lifecycleDiffOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label>
+          {text.lifecycleExportFormats}
+          <select value={lifecycleExportFilter} onChange={(e) => setLifecycleExportFilter(e.target.value as LifecycleExportFilter)}>
+            <option value="all">{text.lifecycleExportAll}</option>
+            {lifecycleExportFormatOptions.map((format) => (
+              <option key={format} value={format}>{exportFormat(t, format)}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="mw-action" disabled={!filtered} onClick={() => {
+          setLifecycleStatusFilter("all");
+          setLifecycleDiffFilter("all");
+          setLifecycleExportFilter("all");
+        }}>
+          {t("清除筛选", "Clear filters", "清除篩選", "필터 초기화", "絞り込みを解除")}
+        </button>
       </div>
-      {lifecycle?.rollbackProofs.length ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {lifecycle.rollbackProofs.slice(0, 3).map((proof) => (
-            <span
-              key={proof.id}
-              className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-50"
-              title={proof.summary}
-            >
-              {proof.adapterName} · {proof.status}
+      <div className={styles.registry}>
+        <div>
+          <header className={styles.header}>
+            <h3>{text.lifecycleVariantList}</h3>
+            <span role="status" aria-atomic="true">
+              {filteredLifecycleVariants.length} / {lifecycle.variants.length}
             </span>
-          ))}
+          </header>
+          {selected ? (
+            <div className={styles.variants}>
+              {filteredLifecycleVariants.map((variant) => (
+                <button
+                  key={variant.id}
+                  type="button"
+                  aria-pressed={variant.id === selected.id}
+                  onClick={() => setSelectedLifecycleVariantId(variant.id)}
+                >
+                  <strong dir="auto">{variant.adapterName}</strong>
+                  <span>
+                    {trainingStatus(t, variant.status)}
+                    {variant.attachedTargetId && " · " + text.lifecycleStatusAttached}
+                    {" · "}{diffLabel(variant.diff.conclusion)}
+                    {" · "}{text.lifecycleExportPlans} {lifecycleExportPlansByAdapterId.get(variant.adapterId)?.length ?? 0}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : <p>{text.lifecycleNoVariants}</p>}
         </div>
-      ) : null}
-      {lifecycle ? (
-        <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/70 p-3">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-100">
-                  {text.lifecycleVariantList}
-                </p>
-                <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-slate-400">
-                  {filteredLifecycleVariants.length} /{" "}
-                  {lifecycle.variants.length}
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {lifecycleStatusOptions.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => setLifecycleStatusFilter(option.id)}
-                    className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] transition ${
-                      lifecycleStatusFilter === option.id
-                        ? "border-cyan-300/50 bg-cyan-300/15 text-cyan-50"
-                        : "border-white/10 bg-white/[0.035] text-slate-400 hover:bg-white/[0.07]"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {lifecycleDiffOptions.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => setLifecycleDiffFilter(option.id)}
-                    className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] transition ${
-                      lifecycleDiffFilter === option.id
-                        ? "border-emerald-300/50 bg-emerald-300/15 text-emerald-50"
-                        : "border-white/10 bg-white/[0.035] text-slate-400 hover:bg-white/[0.07]"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {[
-                  {
-                    id: "all" as LifecycleExportFilter,
-                    label: text.lifecycleExportAll,
-                  },
-                  ...lifecycleExportFormatOptions.map((format) => ({
-                    id: format,
-                    label: format,
-                  })),
-                ].map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => setLifecycleExportFilter(option.id)}
-                    className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] transition ${
-                      lifecycleExportFilter === option.id
-                        ? "border-violet-300/50 bg-violet-300/15 text-violet-50"
-                        : "border-white/10 bg-white/[0.035] text-slate-400 hover:bg-white/[0.07]"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-3 grid gap-2 lg:grid-cols-2">
-                {filteredLifecycleVariants.length ? (
-                  filteredLifecycleVariants.slice(0, 8).map((variant) => {
-                    const variantPlans =
-                      lifecycleExportPlansByAdapterId.get(variant.adapterId) ||
-                      [];
-                    const isSelected =
-                      selectedLifecycleVariant?.id === variant.id;
-                    return (
-                      <button
-                        key={variant.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedLifecycleVariantId(variant.id)
-                        }
-                        className={`min-w-0 rounded-2xl border px-3 py-2 text-left transition ${
-                          isSelected
-                            ? "border-cyan-300/45 bg-cyan-300/[0.09]"
-                            : "border-white/10 bg-white/[0.035] hover:bg-white/[0.07]"
-                        }`}
-                      >
-                        <span className="block truncate text-xs font-semibold text-white">
-                          {variant.adapterName}
-                        </span>
-                        <span className="mt-1 flex flex-wrap gap-1.5 text-[10px] uppercase tracking-[0.14em] text-slate-500">
-                          <span>{variant.status}</span>
-                          {variant.attachedTargetId ? (
-                            <span className="text-cyan-200">
-                              {text.lifecycleStatusAttached}
-                            </span>
-                          ) : null}
-                          <span>{variant.diff.conclusion}</span>
-                          <span>
-                            {variantPlans.length} {text.lifecycleExportPlans}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })
-                ) : (
-                  <p className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-3 text-xs text-slate-500">
-                    {text.lifecycleNoVariants}
+        {selected && (
+          <section aria-label={text.lifecycleVariantDetail}>
+            <header className={styles.header}>
+              <h3>{text.lifecycleVariantDetail} <span dir="auto">{selected.adapterName}</span></h3>
+              <span className={styles.meta}>{text.lifecycleUpdatedAt} · {formatDateTime(selected.updatedAt)}</span>
+            </header>
+            <p className={styles.path} dir="auto">{selected.adapterId}</p>
+            <dl className={styles.metrics}>
+              {[
+                [text.lifecycleDiffConclusion, diffLabel(selected.diff.conclusion)],
+                [text.lifecycleCheckpointDelta, formatLifecycleDelta(selected.diff.checkpointDelta)],
+                [text.lifecycleMetricDelta, formatLifecycleDelta(selected.diff.bestMetricDelta)],
+                [text.lifecycleExportDelta, formatLifecycleDelta(selected.diff.exportDelta)],
+              ].map(([label, value]) => (
+                <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+            <dl className={styles.properties}>
+              <dt>{text.lifecycleVariantGroup}</dt><dd><bdi>{selected.variantGroup}</bdi></dd>
+              <dt>{text.lifecycleBaseTarget}</dt><dd><bdi>{selected.baseTargetLabel || selected.baseTargetId || "—"}</bdi></dd>
+              <dt>{text.lifecycleBestCheckpoint}</dt>
+              <dd>
+                {best ? metricLabel(t, best.metric) + " @ " + best.step +
+                  (typeof best.value === "number" ? " · " + Number(best.value.toFixed(4)) : "") : "—"}
+              </dd>
+              <dt>{text.lifecycleAttachedTarget}</dt><dd><bdi>{selected.attachedTargetId || "—"}</bdi></dd>
+              <dt>{text.lifecycleExportFormats}</dt>
+              <dd>
+                {selectedLifecycleExportPlans.length ? selectedLifecycleExportPlans.map((plan) => (
+                  <p key={plan.id}>
+                    {exportFormat(t, plan.exportFormat)} · {plan.quantization === "none"
+                      ? t("未量化", "Unquantized", "未量化", "양자화 안 함", "量子化なし")
+                      : plan.quantization.toUpperCase()} · {trainingStatus(t, plan.status)}
                   </p>
-                )}
-              </div>
-            </div>
-            <div className="min-w-0 rounded-2xl border border-white/10 bg-black/25 p-3 xl:w-[360px]">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
-                {text.lifecycleVariantDetail}
-              </p>
-              {selectedLifecycleVariant ? (
-                <div className="mt-3 space-y-3 text-xs text-slate-300">
-                  <div>
-                    <p className="truncate text-sm font-semibold text-white">
-                      {selectedLifecycleVariant.adapterName}
-                    </p>
-                    <p className="mt-1 break-all text-[11px] text-slate-500">
-                      {selectedLifecycleVariant.adapterId}
-                    </p>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <span className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
-                      <span className="block text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                        {text.lifecycleDiffConclusion}
-                      </span>
-                      <span className="mt-1 block font-semibold text-cyan-100">
-                        {selectedLifecycleVariant.diff.conclusion}
-                      </span>
-                    </span>
-                    <span className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
-                      <span className="block text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                        {text.lifecycleUpdatedAt}
-                      </span>
-                      <span className="mt-1 block font-semibold text-slate-100">
-                        {formatDateTime(selectedLifecycleVariant.updatedAt)}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <span className="rounded-2xl border border-emerald-300/15 bg-emerald-300/[0.06] px-3 py-2">
-                      <span className="block text-[10px] uppercase tracking-[0.16em] text-emerald-100/70">
-                        {text.lifecycleCheckpointDelta}
-                      </span>
-                      <span className="mt-1 block font-semibold text-emerald-50">
-                        {formatLifecycleDelta(
-                          selectedLifecycleVariant.diff.checkpointDelta,
-                        )}
-                      </span>
-                    </span>
-                    <span className="rounded-2xl border border-amber-300/15 bg-amber-300/[0.06] px-3 py-2">
-                      <span className="block text-[10px] uppercase tracking-[0.16em] text-amber-100/70">
-                        {text.lifecycleMetricDelta}
-                      </span>
-                      <span className="mt-1 block font-semibold text-amber-50">
-                        {formatLifecycleDelta(
-                          selectedLifecycleVariant.diff.bestMetricDelta,
-                        )}
-                      </span>
-                    </span>
-                    <span className="rounded-2xl border border-violet-300/15 bg-violet-300/[0.06] px-3 py-2">
-                      <span className="block text-[10px] uppercase tracking-[0.16em] text-violet-100/70">
-                        {text.lifecycleExportDelta}
-                      </span>
-                      <span className="mt-1 block font-semibold text-violet-50">
-                        {formatLifecycleDelta(
-                          selectedLifecycleVariant.diff.exportDelta,
-                        )}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="space-y-1 rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2 text-[11px] leading-5 text-slate-400">
-                    <p>
-                      {text.lifecycleVariantGroup}:{" "}
-                      <span className="break-all text-slate-200">
-                        {selectedLifecycleVariant.variantGroup}
-                      </span>
-                    </p>
-                    <p>
-                      {text.lifecycleBaseTarget}:{" "}
-                      <span className="text-slate-200">
-                        {selectedLifecycleVariant.baseTargetLabel ||
-                          selectedLifecycleVariant.baseTargetId ||
-                          "--"}
-                      </span>
-                    </p>
-                    <p>
-                      {text.lifecycleBestCheckpoint}:{" "}
-                      <span className="text-slate-200">
-                        {selectedLifecycleVariant.bestCheckpoint
-                          ? `${selectedLifecycleVariant.bestCheckpoint.metric} @ ${selectedLifecycleVariant.bestCheckpoint.step}${
-                              typeof selectedLifecycleVariant.bestCheckpoint
-                                .value === "number"
-                                ? ` · ${selectedLifecycleVariant.bestCheckpoint.value.toFixed(4).replace(/\.?0+$/, "")}`
-                                : ""
-                            }`
-                          : "--"}
-                      </span>
-                    </p>
-                    <p>
-                      {text.lifecycleAttachedTarget}:{" "}
-                      <span className="text-slate-200">
-                        {selectedLifecycleVariant.attachedTargetId || "--"}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2 text-[11px] leading-5 text-slate-400">
-                    <p className="font-semibold text-slate-200">
-                      {text.lifecycleExportFormats}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {selectedLifecycleExportPlans.length ? (
-                        selectedLifecycleExportPlans.map((plan) => (
-                          <span
-                            key={plan.id}
-                            className="rounded-full border border-white/10 bg-slate-950/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300"
-                          >
-                            {plan.exportFormat} · {plan.quantization} ·{" "}
-                            {plan.status}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-slate-500">--</span>
-                      )}
-                    </div>
-                    <p className="mt-2">
-                      {text.lifecycleRollbackProofCount}:{" "}
-                      <span className="text-slate-200">
-                        {selectedLifecycleRollbackProofs.length}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <p className="mt-3 text-xs text-slate-500">
-                  {text.lifecycleNoVariants}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : null}
+                )) : "—"}
+              </dd>
+              <dt>{text.lifecycleRollbackProofCount}</dt><dd>{selectedLifecycleRollbackProofs.length}</dd>
+            </dl>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

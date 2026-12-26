@@ -1,5 +1,9 @@
 "use client";
 
+import { DiagnosticNotice } from "./DiagnosticNotice";
+import { diagnosticLabel } from "./diagnostic-labels";
+
+import { interfaceText } from "@/components/layout/workspace-routes";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/components/layout/LocaleProvider";
 
@@ -80,7 +84,8 @@ function statusClass(status: "pass" | "hold" | "evidence-needed") {
 
 export function RuntimeFabricEvidencePanel() {
   const { locale } = useLocale();
-  const isEnglish = locale.startsWith("en");
+  const ui = interfaceText(locale);
+  const state = diagnosticLabel(locale);
   const [acceptance, setAcceptance] =
     useState<AcceptanceResponse | null>(null);
   const [promotion, setPromotion] = useState<PromotionResponse | null>(null);
@@ -149,9 +154,7 @@ export function RuntimeFabricEvidencePanel() {
       await load();
       if (payload.receipt?.status === "hold") {
         setError(
-          isEnglish
-            ? "The run completed with held backends. Review the normalized errors below."
-            : "验收已完成，但仍有后端处于 HOLD，请查看标准化错误。",
+          ui("部分后端未通过检查。请核对错误详情。", "Some backends did not pass. Review the error details.", "部分後端未通過檢查。請核對錯誤詳情。", "일부 백엔드가 통과하지 못했습니다. 오류를 확인하세요.", "未通過のバックエンドがあります。エラーを確認してください。"),
         );
       }
     } catch (caught) {
@@ -176,28 +179,24 @@ export function RuntimeFabricEvidencePanel() {
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-sky-300">
-            RUNTIME FABRIC · v1.2.1
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-sky-300">
+            {ui("运行时", "Runtime", "執行環境", "실행 환경", "実行環境")}
           </p>
           <h2 className="mt-2 text-lg font-semibold text-white">
-            {isEnglish
-              ? "One contract across MLX, Ollama, llama.cpp, and remote runtimes"
-              : "统一 MLX、Ollama、llama.cpp 与远端 runtime 合同"}
+            {ui("推理后端兼容性", "Inference backend compatibility", "推理後端兼容性", "추론 백엔드 호환성", "推論バックエンドの互換性")}
           </h2>
           <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-400">
-            {isEnglish
-              ? "Real local inference proves the shared health, discovery, chat, streaming, usage, and failure shape. LocalAI, vLLM, and SGLang use the same adapter port and fail before execution when endpoint or hardware requirements are missing."
-              : "真实本地推理验证统一健康、发现、聊天、流式、计量和失败形状；LocalAI、vLLM、SGLang 复用同一适配端口，并在端点或硬件条件不满足时于执行前拒绝。"}
+            {ui("检查服务状态、模型发现、对话、流式响应、计量和失败处理。端点或硬件不符合要求时将跳过对应后端。", "Check service health, model discovery, chat, streaming, metering and errors. Backends with unsupported endpoints or hardware are skipped.", "檢查服務狀態、模型發現、對話、流式回應、計量和失敗處理。端點或硬體不符合要求時將跳過對應後端。", "서비스 상태, 모델 검색, 대화, 스트리밍, 사용량과 오류를 확인합니다. 엔드포인트나 하드웨어가 맞지 않으면 해당 백엔드를 건너뜁니다.", "状態、モデル検出、会話、ストリーミング、計測、エラーを確認します。接続先やハードウェアが非対応の場合は対象外です。")}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={`border px-2.5 py-1 text-xs font-semibold uppercase ${statusClass(localStatus)}`}
           >
-            LOCAL {loading ? "checking" : localStatus}
+            {ui("本机","Local","本機","로컬","ローカル")} · {state(loading ? "checking" : localStatus)}
           </span>
           <span className={`border px-2.5 py-1 text-xs font-semibold uppercase ${statusClass("hold")}`}>
-            PROD {promotion?.productionStatus || "hold"}
+            {ui("发布","Release","發布","출시","リリース")} · {state(promotion?.productionStatus || "hold")}
           </span>
           <button
             type="button"
@@ -206,12 +205,8 @@ export function RuntimeFabricEvidencePanel() {
             className="h-8 border border-sky-300/20 bg-sky-300/10 px-3 text-xs font-semibold text-sky-100 transition hover:bg-sky-300/15 disabled:opacity-50"
           >
             {running
-              ? isEnglish
-                ? "Running fabric..."
-                : "正在验证..."
-              : isEnglish
-                ? "Run fabric"
-                : "运行 Fabric"}
+              ? ui("正在检查…", "Checking…", "正在檢查…", "확인 중…", "確認中…")
+              : ui("检查后端", "Check backends", "檢查後端", "백엔드 확인", "バックエンドを確認")}
           </button>
           <button
             type="button"
@@ -219,31 +214,27 @@ export function RuntimeFabricEvidencePanel() {
             disabled={loading || running}
             className="h-8 border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
           >
-            {isEnglish ? "Refresh" : "刷新"}
+            {ui("刷新", "Refresh", "重新整理", "새로고침", "更新")}
           </button>
         </div>
       </div>
 
-      {error ? (
-        <p className="mt-4 border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
-          {error}
-        </p>
-      ) : null}
+      {error && <DiagnosticNotice detail={error} />}
 
       {receipt ? (
         <>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
             {[
-              ["Host", `${receipt.host.platformKey} · ${receipt.host.accelerator}`],
-              ["Memory", `${receipt.host.memoryGb} GB`],
-              ["Real backends", `${receipt.totals.passingBackends}/${receipt.totals.realBackends}`],
-              ["Adapter contracts", `${receipt.adapterContract.conformant}/${receipt.adapterContract.implemented}`],
-              ["Operations", `${receipt.adapterContract.normalizedOperationChecks}/${receipt.adapterContract.operationChecks}`],
-              ["Avg latency", `${receipt.totals.averageLatencyMs} ms`],
+              [ui("主机", "Host", "主機", "호스트", "ホスト"), `${receipt.host.platformKey} · ${receipt.host.accelerator}`],
+              [ui("内存", "Memory", "記憶體", "메모리", "メモリ"), `${receipt.host.memoryGb} GB`],
+              [ui("实测后端", "Real backends", "實測後端", "실측 백엔드", "実測バックエンド"), `${receipt.totals.passingBackends}/${receipt.totals.realBackends}`],
+              [ui("适配器协议", "Adapter contracts", "介面協定", "어댑터 규약", "アダプター仕様"), `${receipt.adapterContract.conformant}/${receipt.adapterContract.implemented}`],
+              [ui("操作", "Operations", "操作", "작업", "操作"), `${receipt.adapterContract.normalizedOperationChecks}/${receipt.adapterContract.operationChecks}`],
+              [ui("平均延迟", "Avg latency", "平均延遲", "평균 지연", "平均遅延"), `${receipt.totals.averageLatencyMs} ms`],
             ].map(([label, value]) => (
               <div
                 key={label}
-                className="border border-white/10 bg-white/[0.025] px-3 py-3"
+                className="min-w-0 rounded-lg border border-white/10 bg-white/[0.025] px-3 py-3"
               >
                 <p className="text-[10px] uppercase text-slate-500">{label}</p>
                 <p className="mt-1 text-sm font-semibold text-slate-100">
@@ -279,24 +270,24 @@ export function RuntimeFabricEvidencePanel() {
                         : "text-[10px] font-semibold text-amber-200"
                     }
                   >
-                    {backend.status.toUpperCase()}
+                    {state(backend.status)}
                   </span>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
                   <div>
-                    <p className="text-slate-500">CHAT</p>
+                    <p className="text-slate-500">{ui("对话", "CHAT", "對話", "대화", "会話")}</p>
                     <p className="mt-1 text-slate-200">
                       {backend.metrics.chatLatencyMs} ms
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500">STREAM</p>
+                    <p className="text-slate-500">{ui("流式", "STREAM", "串流", "스트리밍", "ストリーム")}</p>
                     <p className="mt-1 text-slate-200">
                       {backend.metrics.streamChunks} chunks
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500">TOKENS</p>
+                    <p className="text-slate-500">{ui("令牌", "TOKENS", "權杖", "토큰", "トークン")}</p>
                     <p className="mt-1 text-slate-200">
                       {backend.metrics.promptTokens +
                         backend.metrics.completionTokens}
@@ -346,25 +337,21 @@ export function RuntimeFabricEvidencePanel() {
                     profile.compatible ? "text-emerald-300" : "text-amber-200"
                   }`}
                 >
-                  {profile.compatible ? "host fit" : "host blocked"}
+                  {profile.compatible ? ui("兼容","Compatible","相容","호환","対応") : ui("不兼容","Not compatible","不相容","호환 안 됨","非対応")}
                 </span>
               </div>
             ))}
           </div>
 
           <p className="mt-3 break-all text-[10px] text-slate-600">
-            SHA-256 evidence · {receipt.evidenceDigest}
+            SHA-256 · {receipt.evidenceDigest}
           </p>
         </>
       ) : (
         <p className="mt-4 text-sm text-slate-500">
           {loading
-            ? isEnglish
-              ? "Reading Runtime Fabric evidence..."
-              : "正在读取 Runtime Fabric 证据..."
-            : isEnglish
-              ? "No Runtime Fabric receipt has been captured."
-              : "尚未生成 Runtime Fabric receipt。"}
+            ? ui("正在读取后端记录…", "Loading backend records…", "正在讀取後端記錄…", "백엔드 기록 로드 중…", "バックエンド記録を読み込み中…")
+            : ui("尚无后端检查记录。", "No backend checks recorded.", "尚無後端檢查記錄。", "백엔드 확인 기록이 없습니다.", "バックエンドの確認記録はありません。")}
         </p>
       )}
     </section>

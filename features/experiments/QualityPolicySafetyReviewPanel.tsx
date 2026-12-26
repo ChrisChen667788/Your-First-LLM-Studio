@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticRecords, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Payload = {
@@ -16,7 +18,6 @@ type Payload = {
 };
 
 export function QualityPolicySafetyReviewPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -56,17 +57,12 @@ export function QualityPolicySafetyReviewPanel({ locale }: { locale: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase text-amber-300">
-            V1.11.4 QUALITY POLICY AND SAFETY REVIEW
-          </p>
+            {diagnosticText(locale, "captionQualityAndSafetyUpper")} </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en
-              ? "Risk-tier policy, safety guardrails, and expiring review boundaries"
-              : "风险等级策略、安全护栏与到期审查边界"}
+            {diagnosticText(locale, "riskTierPolicySafetyGuardrails")}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "Local rehearsal proves policy mechanics with aggregate fixtures. It does not replace repository enforcement, human labels, or a live red-team review."
-              : "本地演练仅以聚合 fixture 验证策略机制，不能替代仓库强制检查、人工标注或真实红队审查。"}
+            {diagnosticText(locale, "localRehearsalProvesPolicyMechanics")}
           </p>
         </div>
         <button
@@ -76,26 +72,20 @@ export function QualityPolicySafetyReviewPanel({ locale }: { locale: string }) {
           className="border border-amber-300/30 bg-amber-400/10 px-4 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50"
         >
           {pending
-            ? en
-              ? "Running..."
-              : "演练中..."
-            : en
-              ? "Run policy rehearsal"
-              : "运行策略演练"}
+            ? diagnosticText(locale, "running")
+            : diagnosticText(locale, "runPolicyRehearsal")}
         </button>
       </div>
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Stat label="LOCAL" value={payload?.localStatus || "hold"} />
-        <Stat label="QUALITY CI" value={payload?.summary.qualityCiReceiptId ? "bound" : "missing"} />
-        <Stat label="ARTIFACT" value={payload?.summary.artifactBindingReceiptId ? "bound" : "missing"} />
-        <Stat label="CHECKS" value={payload ? `${passed}/${total}` : "--"} />
+        <Stat label={diagnosticValue(locale, "LOCAL")} value={diagnosticValue(locale, payload?.localStatus || "hold")} />
+        <Stat label={diagnosticValue(locale, "QUALITY CI")} value={diagnosticValue(locale, payload?.summary.qualityCiReceiptId ? "bound" : "missing")} />
+        <Stat label={diagnosticValue(locale, "ARTIFACT")} value={diagnosticValue(locale, payload?.summary.artifactBindingReceiptId ? "bound" : "missing")} />
+        <Stat label={diagnosticValue(locale, "CHECKS")} value={payload ? `${passed}/${total}` : "--"} />
       </div>
-      <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      <DiagnosticRecords locale={locale}><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {Object.entries(payload?.checks || {}).map(([label, value]) => (
           <div
             key={label}
@@ -111,10 +101,10 @@ export function QualityPolicySafetyReviewPanel({ locale }: { locale: string }) {
             </p>
           </div>
         ))}
-      </div>
+      </div></DiagnosticRecords>
       {payload?.blockers.slice(0, 2).map((blocker) => (
         <p key={blocker} className="mt-3 text-xs leading-5 text-amber-200">
-          HOLD · {blocker}
+          {diagnosticText(locale, "captionOnHoldUpper")} {blocker}
         </p>
       ))}
     </section>

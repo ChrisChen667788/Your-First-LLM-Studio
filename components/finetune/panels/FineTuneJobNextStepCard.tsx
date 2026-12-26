@@ -29,7 +29,7 @@ export function FineTuneJobNextStepCard({
   onExportMarkdownReport,
 }: FineTuneJobNextStepCardProps) {
   return (
-    <div className="mt-3 rounded-2xl border border-cyan-300/15 bg-cyan-300/[0.055] px-3 py-3 text-[11px] leading-5 text-cyan-50/80">
+    <div className="tune-next mt-3 rounded-2xl border border-cyan-300/15 bg-cyan-300/[0.055] px-3 py-3 text-[11px] leading-5 text-cyan-50/80">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-50/55">
@@ -37,9 +37,9 @@ export function FineTuneJobNextStepCard({
           </p>
           <p className="mt-1 max-w-3xl text-cyan-50/80">{jobNextStepCopy}</p>
         </div>
-        {job.status === "completed" ? (
+        {job.status === "completed" && adapter ? (
           <span className="rounded-full border border-cyan-200/15 bg-cyan-200/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-50">
-            {adapter?.adapterName || text.jobAdapterPending}
+            {adapter.adapterName}
           </span>
         ) : null}
       </div>

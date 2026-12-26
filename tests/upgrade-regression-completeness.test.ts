@@ -17,6 +17,8 @@ test("regression collection refuses incomplete inputs and outputs even when the 
     "max_output_tokens",
     "input",
     "skip",
+    "unknown-dispatch",
+    "not-sent",
     "old",
     "stop",
   ].entries()) {
@@ -25,6 +27,8 @@ test("regression collection refuses incomplete inputs and outputs even when the 
     const group = log.results[0];
     const sample = group.samples[0];
     if (reason === "skip") sample.skipped = true;
+    else if (reason === "unknown-dispatch") sample.dispatchUnknown = true;
+    else if (reason === "not-sent") sample.dispatched = false;
     else if (reason === "input") sample.runtimeEvidence!.inputTruncated = true;
     else if (reason === "old") {
       sample.outputTruncated = undefined;
@@ -42,4 +46,13 @@ test("regression collection refuses incomplete inputs and outputs even when the 
     if (reason === "stop") assert.ok(collect().active);
     else assert.throws(collect, /完整原答/, reason);
   }
+  const { storeRegression, readRegressions } = await import("@/features/benchmark/upgrade-regression-store");
+  const example = upgradeReportFixture(1).log.personalCaseSnapshot![0];
+  const raw = { ...example, stratum: "sample", critical: true };
+  const receipt = { origin: "benchmark" as const, runId: "one", targetId: "A", round: 1, output: "{}", reason: "missing" };
+  const ordinary = storeRegression(raw, receipt);
+  const probe = storeRegression({ ...raw, contextProbe: "verbatim-v1" }, receipt);
+  assert.notEqual(ordinary.id, probe.id);
+  assert.equal(storeRegression(raw, receipt).id, ordinary.id);
+  assert.equal(readRegressions().find(entry => entry.id === probe.id)?.item.contextProbe, "verbatim-v1");
 });

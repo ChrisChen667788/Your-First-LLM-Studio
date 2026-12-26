@@ -15,6 +15,7 @@ export function useEvaluationTargets({ observedOnly = false }: { observedOnly?: 
   const [targets, setTargets] = useState<AgentTarget[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(true);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((current) => current + 1), []);
   useEffect(() => {
@@ -28,6 +29,7 @@ export function useEvaluationTargets({ observedOnly = false }: { observedOnly?: 
   }, [refresh]);
   useEffect(() => {
     const controller = new AbortController();
+    setRefreshing(true);
     async function load() {
       try {
         const response = await fetch("/api/agent/targets?scope=evaluation" + (observedOnly ? "&observed=1" : ""), { cache: "no-store", signal: controller.signal });
@@ -45,10 +47,12 @@ export function useEvaluationTargets({ observedOnly = false }: { observedOnly?: 
           if (observedOnly) setTargets([]);
           setError(cause instanceof Error ? cause.message : "Could not read model targets.");
         }
+      } finally {
+        if (!controller.signal.aborted) setRefreshing(false);
       }
     }
     void load();
     return () => controller.abort();
   }, [revision, observedOnly]);
-  return { targets, loaded, error, refresh };
+  return { targets, loaded, error, refresh, refreshing };
 }

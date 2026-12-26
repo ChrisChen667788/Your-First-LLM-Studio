@@ -1,0 +1,519 @@
+/* Split positions are measured in the workspace, independent of the navigation rail. */
+.desk .ws-split[data-split] {
+  display: grid;
+  column-gap: 0;
+  grid-template-columns: var(--ws-columns);
+}
+.desk .ws-split[data-folded] > :is(.cc-drawer, .cc-matrix, aside:not(.flow-palette)),
+.desk .ws-split[data-palette-folded] > .flow-palette,
+.desk .ws-handle[hidden] {
+  display: none;
+}
+.desk .ws-split:not([data-split]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workbench:has(.kb-grid[data-folded]) .kb-jump {
+  display: inline-flex;
+}
+.desk .ws-settings input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.desk .ws-split[data-split] > * {
+  min-width: 0;
+  order: 0;
+}
+
+.desk .ws-split[data-split] > .flow-palette > .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.desk .ws-split[data-split] > :is(.flow-palette, .flow-settings) {
+  position: sticky;
+  top: calc(var(--toolbar) + 12px);
+  max-height: calc(100dvh - var(--toolbar) - 28px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding-block: 12px;
+}
+@media (max-height: 530px) {
+  .desk .ws-split[data-split] > :is(.flow-palette, .flow-settings) {
+    position: static;
+    max-height: none;
+  }
+}
+.desk .ws-split .ws-rail[hidden],
+.desk .ws-split .ws-settings:not([open]) {
+  display: none;
+}
+.desk .ws-rail {
+  position: relative;
+  align-self: stretch;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+}
+.desk .ws-rail[data-folded] {
+  cursor: default;
+  touch-action: pan-y;
+}
+.ws-handle {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+}
+.ws-handle::before,
+.ws-handle::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  transition: background var(--travel);
+}
+.ws-handle::before {
+  inset: 3px 11px;
+}
+.ws-handle::after {
+  top: max(88px, min(47%, 32vh));
+  left: 10px;
+  width: 4px;
+  height: 32px;
+  background: color-mix(in srgb, var(--quiet) 48%, var(--line));
+}
+.ws-tools {
+  position: sticky;
+  top: calc(var(--toolbar) + 14px);
+  padding-top: 3px;
+  pointer-events: none;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.desk .ws-tools button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: var(--page);
+  color: var(--quiet);
+  border-radius: var(--radius-small);
+  pointer-events: auto;
+  transition:
+    background-color var(--travel),
+    color var(--travel);
+}
+.desk .ws-rail:not([data-folded]) .ws-grip button {
+  min-height: 36px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.desk .ws-rail[data-folded] .ws-tools {
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  margin-inline: 3px;
+  width: 34px;
+  padding: 0;
+  gap: 0;
+  overflow: clip;
+}
+.desk .ws-rail[data-folded] .ws-tools button {
+  border-radius: var(--radius-small);
+  width: 32px;
+  background: transparent;
+}
+.desk .ws-rail[data-folded] .ws-tools .ws-fold {
+  padding-block: 9px 12px;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 540;
+  color: var(--body);
+}
+.desk .ws-rail[data-folded] .ws-fold span {
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  letter-spacing: 0.035em;
+}
+.desk .ws-rail .ws-tools button:is(:enabled:hover, :focus-visible),
+.desk .ws-rail[data-moving="true"] .ws-grip button {
+  background: var(--selected);
+  color: var(--blue);
+}
+.ws-rail:is(:hover, :focus-within) .ws-handle::before {
+  background: var(--select-line);
+}
+.ws-rail[data-moving="true"] .ws-handle::before,
+.ws-rail:is(:hover, :focus-within, [data-moving="true"]) .ws-handle::after {
+  background: var(--blue);
+}
+.ws-rail .ws-handle:focus-visible,
+.desk .ws-rail .ws-tools button:focus-visible {
+  outline-offset: -3px !important;
+}
+/* Draw over the sticky tools without stealing pointer events from the grip. */
+.ws-rail:has(> .ws-handle:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: 1;
+  pointer-events: none;
+  border: 2px solid var(--blue);
+  border-radius: calc(var(--radius-control) - 1px);
+}
+.ws-rail .ws-tools > span {
+  position: absolute;
+  z-index: 3;
+  top: 78px;
+  color: var(--paper);
+  background: var(--ink);
+  padding: 5px 9px;
+  border-radius: var(--radius-small);
+  font: 12px/1.4 var(--mono);
+  width: max-content;
+}
+html:has(.ws-rail[data-moving="true"]) * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+.desk .ws-settings {
+  margin: auto;
+  padding: 0;
+  width: min(428px, calc(100% - 32px));
+  overscroll-behavior: contain;
+  max-height: calc(100dvh - 32px);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-feature);
+  box-shadow: 0 24px 60px #09173133;
+}
+.ws-settings::backdrop {
+  background: #0a162e55;
+  backdrop-filter: blur(3px);
+}
+.desk .ws-settings form {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+.desk .ws-settings :is(.ws-heading, .ws-heading h2, .ws-actions, .ws-size > div, .ws-position, button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.desk .ws-settings .ws-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: normal;
+  font-weight: 640;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.desk .ws-settings .ws-heading h2 svg {
+  color: var(--blue);
+}
+.desk .ws-settings :is(.ws-position, .ws-size) {
+  font-size: 13px;
+  color: var(--body);
+  font-weight: 540;
+}
+.desk .ws-settings button {
+  padding: 8px 12px;
+  color: var(--body);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 540;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  justify-content: center;
+  min-height: 36px;
+}
+.desk .ws-settings .ws-heading button {
+  padding: 6px;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+}
+.desk .ws-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.desk .ws-settings .ws-presets button {
+  flex-direction: column;
+  text-align: center;
+  padding: 12px 6px 9px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.desk .ws-presets svg {
+  max-width: 100%;
+}
+.desk .ws-sides {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--rail);
+}
+.desk .ws-settings .ws-sides button {
+  padding: 3px 10px;
+  min-height: 28px;
+  border-radius: var(--radius-small);
+  border-color: transparent;
+}
+.ws-sides button:last-child svg {
+  transform: scaleX(-1);
+}
+.desk .ws-settings .ws-sides button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--field-shadow);
+}
+.desk .ws-settings .ws-sides button[aria-pressed="true"] svg {
+  color: var(--blue);
+}
+.desk .ws-settings button:enabled:hover {
+  color: var(--blue);
+  background: var(--tint);
+}
+.desk .ws-settings button[aria-pressed="true"] {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--selected);
+  box-shadow: var(--ring-inset);
+}
+.desk .ws-settings .ws-dimensions {
+  display: grid;
+  gap: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.desk .ws-settings .ws-size label {
+  flex: 1;
+  color: var(--body);
+  font: inherit;
+  margin: 0;
+}
+.desk .ws-settings .ws-size b {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+.desk .ws-settings .ws-visibility {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  color: var(--blue);
+}
+.desk .ws-settings input[type="range"] {
+  height: 24px;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  cursor: ew-resize;
+  appearance: auto;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.desk .ws-settings small {
+  color: var(--quiet);
+  font-size: 12px;
+  margin-top: -6px;
+}
+.desk .ws-settings .ws-actions {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.desk .ws-settings .ws-actions [type="submit"] {
+  background: var(--action);
+  color: white;
+  border-color: transparent;
+  min-width: 80px;
+}
+.desk .ws-settings .ws-actions [type="submit"]:enabled:hover {
+  background: color-mix(in srgb, var(--action) 90%, black);
+}
+@media (forced-colors: active) {
+  .ws-handle::after {
+    border: 1px solid ButtonText;
+  }
+  .ws-rail:has(> .ws-handle:focus-visible)::after {
+    border-color: Highlight;
+  }
+  .desk .ws-settings button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+}
+/* Match interface font fallback to script, while retaining platform glyph metrics. */
+html:lang(zh-TW) .desk {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
+    sans-serif;
+}
+html:lang(ko) .desk {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR",
+    sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+html:lang(ja) .desk {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+  line-break: strict;
+}
+html:is(:lang(ja), :lang(zh), :lang(ko)) .desk :is(button, summary, h1, h2, h3) {
+  text-wrap: pretty;
+}
+.desk :is(kbd, pre, code, samp, .ws-tools > span) {
+  font-family: var(--mono);
+  word-break: normal;
+}
+.desk :where(.cc-write textarea, .cc-disclosure textarea, #kb-question) {
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
+}
+.desk .ws-split :where(p, summary, h2, h3, .flow-facts dd, .cc-model-info) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desk .ws-split :where(textarea, input) {
+  font-variant-ligatures: none;
+}
+@media (min-resolution: 2dppx) {
+  .ws-split .ws-handle::before {
+    inset-inline: 11.5px;
+  }
+  .desk .ws-split .ws-settings {
+    box-shadow:
+      0 20px 64px #0717342b,
+      0 1px 5px #07173419;
+  }
+}
+@media (forced-colors: none) {
+  .desk .ws-settings input[type="range"] {
+    appearance: none;
+    background: linear-gradient(to right, var(--blue) var(--progress), var(--line) var(--progress)) center /
+      100% 4px no-repeat;
+    border-radius: var(--radius-small);
+  }
+  .desk .ws-settings input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    background: var(--paper);
+    box-shadow: 0 1px 3px #0d243d30;
+    border: 2px solid var(--blue);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+  }
+  .desk .ws-settings input[type="range"]::-moz-range-thumb {
+    background: var(--paper);
+    border: 2px solid var(--blue);
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+  }
+}
+
+/* A new desktop profile may have no local model yet. Preserve the pin until the user acts. */
+/* The picker above is the sole actionable model list while a pin is missing.
+   Keep the task mounted and visible, without an inaccessible disabled scroll area. */
+.desk .pin-recovery ~ fieldset:disabled .cc-setup .cc-split {
+  grid-template-columns: minmax(0, 1fr);
+}
+.desk .pin-recovery ~ fieldset:disabled .cc-setup :is(.ws-rail, .cc-matrix) {
+  display: none;
+}
+.desk .pin-recovery {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--body);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 14px 18px;
+  border-radius: var(--radius-panel);
+  margin-bottom: 14px;
+}
+.pin-recovery > svg {
+  color: var(--warning);
+  margin-top: 2px;
+  flex: none;
+}
+.pin-recovery > div:first-of-type {
+  flex: 1 1 330px;
+  min-width: min(190px, 100%);
+  overflow-wrap: anywhere;
+}
+.desk .pin-recovery strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.desk .pin-recovery p,
+.pin-recovery [role="status"] {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--quiet);
+  margin-top: 4px;
+}
+.pin-recovery bdi {
+  display: inline-block;
+  max-width: 100%;
+  font: 12px var(--mono);
+  margin-inline-end: 8px;
+}
+.pin-recovery .pin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+.desk .pin-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--blue);
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 550;
+}
+.desk .pin-actions button {
+  background: var(--selected);
+  border: 1px solid var(--select-line);
+}
+.desk .pin-actions :is(button:enabled, a):hover {
+  background: var(--tint);
+  box-shadow: var(--ring-inset);
+}
+@media (max-width: 600px) {
+  .desk .pin-actions :is(button, a) {
+    min-height: 44px;
+  }
+  .desk .pin-recovery {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    padding: 12px;
+  }
+  .desk .pin-recovery > div:first-of-type {
+    min-width: 0;
+  }
+  .pin-recovery .pin-actions {
+    grid-column: 1 / -1;
+    gap: 4px;
+  }
+}

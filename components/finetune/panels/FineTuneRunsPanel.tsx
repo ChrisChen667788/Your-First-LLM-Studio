@@ -1,10 +1,10 @@
 "use client";
 
+import styles from "./Reports.module.css";
 import type {
   AgentFineTuneAdapterArtifact,
   AgentFineTuneJob,
   AgentFineTuneReportExport,
-  AgentFineTuneRunComparisonSummary,
 } from "@/lib/agent/types";
 import type {
   TrainingChartHoverState,
@@ -35,10 +35,6 @@ type FineTuneJobStatusMeta = {
   bar: string;
 };
 
-type FineTuneRunDeltaConclusion = NonNullable<
-  NonNullable<AgentFineTuneRunComparisonSummary["deltaToPrevious"]>
->["conclusion"];
-
 type FineTuneRunsPanelProps = {
   jobs: AgentFineTuneJob[];
   jobGroups: FineTuneJobGroup[];
@@ -61,10 +57,6 @@ type FineTuneRunsPanelProps = {
   getJobProgressPercent: (job: AgentFineTuneJob) => number;
   getJobStatusMeta: (job: AgentFineTuneJob) => FineTuneJobStatusMeta;
   getJobSourceUrl: (job: AgentFineTuneJob) => string | undefined;
-  getRunDeltaConclusionLabel: (
-    value: FineTuneRunDeltaConclusion | undefined,
-    isEnglish: boolean,
-  ) => string;
   setChartRangeForJob: (
     jobId: string,
     range: TrainingChartRangePreset,
@@ -77,7 +69,7 @@ type FineTuneRunsPanelProps = {
     jobId: string,
     mode: TrainingChartSmoothingMode,
   ) => void;
-  toggleOverlayJobForJob: (jobId: string, overlayJobId: string) => void;
+  toggleOverlayJobForJob: (jobId: string, overlayJobId: string, defaults: string[]) => void;
   onToggleJobGroup: (groupKey: string) => void;
   jobActions: FineTuneRunJobActions;
   copyValue: (value: string, message?: string) => void | Promise<void>;
@@ -108,7 +100,6 @@ export function FineTuneRunsPanel({
   getJobProgressPercent,
   getJobStatusMeta,
   getJobSourceUrl,
-  getRunDeltaConclusionLabel,
   setChartRangeForJob,
   setChartHoverForJob,
   setChartSmoothingForJob,
@@ -121,7 +112,7 @@ export function FineTuneRunsPanel({
   runAdapterBenchmarkHandoff,
 }: FineTuneRunsPanelProps) {
   return (
-    <div className="rounded-[24px] border border-white/10 bg-white/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+    <div className="tune-jobs">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-semibold text-white">{text.jobs}</p>
         <span className="text-xs text-slate-500">{jobs.length}</span>
@@ -135,7 +126,7 @@ export function FineTuneRunsPanel({
             return (
               <section
                 key={group.key}
-                className="rounded-[24px] border border-white/10 bg-black/15 p-3"
+                className="tune-job-group"
               >
                 <FineTuneJobGroupHeader
                   groupKey={group.key}
@@ -175,7 +166,8 @@ export function FineTuneRunsPanel({
                       return (
                         <div
                           key={job.id}
-                          className="rounded-[22px] border border-white/10 bg-slate-950/70 px-4 py-4 text-xs leading-6 text-slate-300"
+                          data-tune-status={job.status}
+                          className={styles.job}
                         >
                           <FineTuneJobRunOverview
                             job={job}
@@ -188,6 +180,8 @@ export function FineTuneRunsPanel({
                             formatNumber={formatNumber}
                           />
 
+                          <FineTuneWorkerLogCard job={job} text={text} />
+
                           <FineTuneTrainingCurveCard
                             job={job}
                             jobs={jobs}
@@ -198,7 +192,7 @@ export function FineTuneRunsPanel({
                               chartSmoothingByJobId[job.id] || "raw"
                             }
                             selectedOverlayJobIds={
-                              selectedOverlayJobIdsByJobId[job.id] || []
+                              selectedOverlayJobIdsByJobId[job.id]
                             }
                             hoverPoint={chartHoverByJobId[job.id] || null}
                             formatNumber={formatNumber}
@@ -208,19 +202,13 @@ export function FineTuneRunsPanel({
                             onSmoothingModeChange={(mode) =>
                               setChartSmoothingForJob(job.id, mode)
                             }
-                            onToggleOverlayJob={(overlayJobId) =>
-                              toggleOverlayJobForJob(job.id, overlayJobId)
+                            onToggleOverlayJob={(overlayJobId, defaults) =>
+                              toggleOverlayJobForJob(job.id, overlayJobId, defaults)
                             }
                             onHoverPointChange={(point) =>
                               setChartHoverForJob(job.id, point)
                             }
                           />
-
-                          {job.latestMessage ? (
-                            <p className="mt-3 rounded-2xl border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-200">
-                              {job.latestMessage}
-                            </p>
-                          ) : null}
 
                           <FineTuneJobNextStepCard
                             job={job}
@@ -291,19 +279,14 @@ export function FineTuneRunsPanel({
                             job={job}
                             latestReport={latestReport}
                             text={text}
-                            isEnglish={isEnglish}
                             actionPending={actionPending}
                             copyValue={copyValue}
                             onOpenReports={jobActions.openJobReports}
-                            getRunDeltaConclusionLabel={
-                              getRunDeltaConclusionLabel
-                            }
                             formatSignedNumber={formatSignedNumber}
                             formatSignedDurationMs={formatSignedDurationMs}
                             formatSignedInteger={formatSignedInteger}
                           />
 
-                          <FineTuneWorkerLogCard job={job} text={text} />
                         </div>
                       );
                     })}

@@ -1,6 +1,9 @@
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { ConversationIcon } from "@/components/agent/ConversationControls";
 import type { ComponentProps } from "react";
 import type { AgentWorkbenchMode } from "@/lib/agent/types";
 import { RuntimeStatusRail } from "./runtime-status-rail";
+import { AgentConversationActions } from "./agent-composer-form";
 import { AgentWorkbenchHeader } from "./workbench-header";
 import { AgentWorkbenchModeContent, type AgentWorkbenchModeContentProps } from "./workbench-mode-content";
 import { AgentWorkbenchPromptStrip } from "./workbench-prompt-strip";
@@ -24,24 +27,48 @@ export function AgentWorkbenchMain({
   modeContentProps,
   runtimeRailProps,
 }: AgentWorkbenchMainProps) {
+  const ui = useInterfaceText();
+  const { composerProps, transcriptProps } = modeContentProps;
+  const previousTurn = transcriptProps.turns.at(-1);
   return (
-    <div className="min-w-0 overflow-hidden rounded-[28px] border border-white/10 bg-slate-950/75 shadow-[0_30px_80px_rgba(2,6,23,0.55)] backdrop-blur">
-      <AgentWorkbenchHeader {...headerProps} />
-      <AgentWorkbenchStatusBand {...statusBandProps} />
-      <AgentActionTrustRecoveryPanel />
-      <div
-        className={`grid gap-0 ${
-          mode === "compare"
-            ? "2xl:grid-cols-[minmax(0,1fr)_400px]"
-            : "xl:grid-cols-[minmax(0,1.4fr)_420px] 2xl:grid-cols-[minmax(0,1.62fr)_500px]"
-        }`}
-      >
-        <div className="border-b border-white/10 xl:border-b-0 xl:border-r xl:border-white/10">
-          <AgentWorkbenchPromptStrip {...promptStripProps} />
-          <AgentWorkbenchModeContent {...modeContentProps} />
-        </div>
+    <div className="cc-card cc-stack cc-main">
+      <AgentWorkbenchHeader
+        {...headerProps}
+        actions={
+          composerProps.turnsLength ? (
+            <AgentConversationActions
+              dictionary={composerProps.dictionary}
+              onStartNewSession={composerProps.onStartNewSession}
+              onExportTurns={composerProps.onExportTurns}
+            />
+          ) : undefined
+        }
+        previousTargetLabel={
+          previousTurn?.targetId !== headerProps.target.id ? previousTurn?.targetLabel : undefined
+        }
+      />
+      {mode === "chat" && !transcriptProps.turns.length && (
+        <AgentWorkbenchPromptStrip {...promptStripProps} draft={composerProps.input} />
+      )}
+      <AgentWorkbenchModeContent {...modeContentProps} />
+      <details className="cc-disclosure cc-diagnostics">
+        <summary>
+          <ConversationIcon name="device" />
+          {ui("服务与工具检查", "Service and tool diagnostics", "服務與工具檢查", "서비스 및 도구 진단", "サービスとツールの診断")}
+          <span>
+            {statusBandProps.contextWindowLabel} · {headerProps.target.providerLabel}
+          </span>
+        </summary>
+        <AgentWorkbenchStatusBand {...statusBandProps} />
+        <p className="px-5 py-2">
+          <small>
+            {composerProps.dictionary.common.endpoint} {headerProps.target.baseUrlEnv} ·{" "}
+            {composerProps.dictionary.common.model} {headerProps.target.modelEnv}
+          </small>
+        </p>
+        <AgentActionTrustRecoveryPanel />
         <RuntimeStatusRail {...runtimeRailProps} />
-      </div>
+      </details>
     </div>
   );
 }

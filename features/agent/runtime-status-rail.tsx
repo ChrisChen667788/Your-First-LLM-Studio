@@ -1,6 +1,8 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { useState, type ReactNode } from "react";
+import { ConversationIcon } from "@/components/agent/ConversationControls";
 import type { getDictionary } from "@/lib/i18n";
 import type {
   AgentConnectionCheckResponse,
@@ -181,6 +183,7 @@ export function RuntimeStatusRail({
   onPrewarm,
   onRuntimeAction,
 }: RuntimeStatusRailProps) {
+  const ui = useInterfaceText();
   const runtimeActionBusy = Boolean(runtimeActionPending);
 
   return (
@@ -193,8 +196,8 @@ export function RuntimeStatusRail({
     >
       <div className="border-b border-white/10 px-5 py-3.5">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="text-base font-semibold text-white">
-            {locale.startsWith("en") ? "Service status" : "服务状态"}
+          <h3 className="cc-service-title"><ConversationIcon name="monitor" />
+            {ui("服务状态", "Service status", "服務狀態", "서비스 상태", "サービスの状態")}
           </h3>
           <button
             type="button"
@@ -203,12 +206,8 @@ export function RuntimeStatusRail({
             aria-expanded={!runtimeRailCollapsed}
           >
             {runtimeRailCollapsed
-              ? locale.startsWith("en")
-                ? "Show"
-                : "展开"
-              : locale.startsWith("en")
-                ? "Hide"
-                : "收起"}
+              ? ui("展开", "Show", "展開", "펼치기", "展開")
+              : ui("收起", "Hide", "收起", "접기", "折りたたむ")}
           </button>
         </div>
       </div>
@@ -222,9 +221,7 @@ export function RuntimeStatusRail({
               <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
                 {selectedTarget.execution === "local"
                   ? dictionary.agent.localRuntime
-                  : locale.startsWith("en")
-                    ? "Remote target"
-                    : "远端服务"}
+                  : ui("远端服务", "Remote target", "遠端服務", "원격 서비스", "リモートサービス")}
               </p>
               <p className="mt-1.5 text-sm leading-6 text-slate-200">
                 {selectedTarget.execution === "local"
@@ -246,9 +243,7 @@ export function RuntimeStatusRail({
             >
               {selectedTarget.execution === "local"
                 ? runtimePhase.label
-                : locale.startsWith("en")
-                  ? "Remote"
-                  : "远端"}
+                : ui("远端", "Remote", "遠端", "원격", "リモート")}
             </span>
           </div>
 
@@ -396,7 +391,7 @@ export function RuntimeStatusRail({
               {typeof runtimeStatus.estimatedPeakMemoryMb === "number" &&
               typeof runtimeStatus.systemTotalMemoryMb === "number" ? (
                 <p className="mt-1">
-                  {locale.startsWith("en") ? "Estimated peak" : "预估峰值"}{" "}
+                  {ui("预估峰值", "Estimated peak", "預估峰值", "예상 최대 사용량", "推定ピーク")}{" "}
                   {Math.round(runtimeStatus.estimatedPeakMemoryMb / 1024)} GB /{" "}
                   {Math.round(runtimeStatus.systemTotalMemoryMb / 1024)} GB
                 </p>
@@ -485,9 +480,7 @@ export function RuntimeStatusRail({
           <RailDetailsSection
             title={dictionary.agent.localRuntime}
             subtitle={
-              locale.startsWith("en")
-                ? "Expand for process ids, runtime stage, switch history, load errors, and the current log excerpt."
-                : "进程、模型切换记录和最近日志。"
+              ui("进程、模型切换记录和最近日志。", "Expand for process ids, runtime stage, switch history, load errors, and the current log excerpt.", "進程、模型切換記錄和最近記錄。", "프로세스, 모델 전환 기록 및 최근 로그", "プロセス、モデルの切替履歴、最近のログ")
             }
             badge={runtimePhase.label}
           >
@@ -495,7 +488,7 @@ export function RuntimeStatusRail({
               <div className="space-y-3 text-sm text-slate-200">
                 <div>
                   <p className="text-slate-500">
-                    {locale.startsWith("en") ? "Runtime stage" : "运行阶段"}
+                    {ui("运行阶段", "Runtime stage", "執行階段", "실행 단계", "実行段階")}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {runtimeStageItems.map((step) => (
@@ -538,7 +531,7 @@ export function RuntimeStatusRail({
                   {runtimeStatus.pythonRuntime ? (
                     <div className="sm:col-span-2">
                       <p className="text-slate-500">
-                        {locale.startsWith("en") ? "Python runtime" : "Python 运行时"}
+                        {ui("Python 运行时", "Python runtime", "Python 執行時", "Python 런타임", "Python ランタイム")}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-white">
                         <span className="break-all font-mono">
@@ -676,9 +669,7 @@ export function RuntimeStatusRail({
             <RailDetailsSection
               title={dictionary.agent.promptFrame}
               subtitle={
-                locale.startsWith("en")
-                  ? "Only expand when you need to adjust the compare prompt frame from the side."
-                  : "更改下次对比使用的系统提示词。"
+                ui("更改下次对比使用的系统提示词。", "Only expand when you need to adjust the compare prompt frame from the side.", "更改下次對比使用的系統提示詞。", "다음 비교에 사용할 시스템 프롬프트를 변경합니다.", "次の比較で使うシステムプロンプトを変更します。")
               }
             >
               <textarea
@@ -692,9 +683,7 @@ export function RuntimeStatusRail({
             <RailDetailsSection
               title={dictionary.agent.launchHints}
               subtitle={
-                locale.startsWith("en")
-                  ? "Deployment and fallback hints stay tucked away until you need operational context."
-                  : "查看启动命令和备用配置。"
+                ui("查看启动命令和备用配置。", "Deployment and fallback hints stay tucked away until you need operational context.", "檢視啓動命令和備用設定。", "시작 명령과 대체 설정을 확인합니다.", "起動コマンドと代替設定を確認します。")
               }
               badge={
                 selectedTarget.execution === "local"
@@ -719,18 +708,14 @@ export function RuntimeStatusRail({
             <RailDetailsSection
               title={dictionary.agent.providerSelfCheck}
               subtitle={
-                locale.startsWith("en")
-                  ? "Run connection checks and inspect stage-by-stage latency without keeping the whole report visible."
-                  : "查看连接结果和各阶段耗时。"
+                ui("查看连接结果和各阶段耗时。", "Run connection checks and inspect stage-by-stage latency without keeping the whole report visible.", "檢視連線結果和各階段耗時。", "연결 결과와 단계별 소요 시간을 확인합니다.", "接続結果と各段階の所要時間を確認します。")
               }
               badge={
                 connectionCheck
                   ? connectionCheck.ok
                     ? dictionary.common.ok
                     : dictionary.common.failed
-                  : locale.startsWith("en")
-                    ? "Idle"
-                    : "未运行"
+                  : ui("未运行", "Idle", "未執行", "실행 안 함", "停止中")
               }
             >
               <AgentProviderSelfCheckPanel

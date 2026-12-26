@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { publicShards, type PublicShard } from "./public-catalog";
-import { publicTask, questions } from "./public-adapter";
+import { publicTask, selectedQuestions } from "./public-adapter";
 import { readPublicRecipe, type PublicRecipe } from "./public-recipe";
 import { parseUpgradePack, type UpgradePoolCase } from "./upgrade-planner";
 import { withPublicFiles } from "./public-store";
@@ -29,8 +29,7 @@ async function resolve(files: PublicShard[], items: PublicRecipe["items"]) {
     const answer = new Map<string, string>();
     for (const ref of refs) {
       const requested = new Set(items.filter(([i]) => files[i].id === ref.shard.id).map(([, k]) => k));
-      for await (const q of questions(ref)) {
-        if (!requested.has(q.key)) continue;
+      for await (const q of selectedQuestions(ref, [...requested])) {
         if (
           !q.question.trim() ||
           q.choices.some((c) => !c.trim()) ||

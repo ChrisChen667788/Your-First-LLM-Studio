@@ -1,9 +1,10 @@
 import type { AgentFineTuneJob } from "@/lib/agent/types";
 
-export function formatFineTuneDateTime(value?: string) {
+export function formatFineTuneDateTime(value?: string, locale?: string) {
   if (!value) return "--";
   try {
-    return new Date(value).toLocaleString();
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toLocaleString(locale) : "—";
   } catch {
     return value;
   }
@@ -30,26 +31,6 @@ export function formatFineTuneSignedInteger(value?: number | null) {
 export function formatFineTuneSignedDurationMs(value?: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "--";
   return `${value >= 0 ? "+" : ""}${Math.round(value / 1000)}s`;
-}
-
-export function getFineTuneRunDeltaConclusionLabel(
-  conclusion: string | undefined,
-  isEnglish: boolean,
-) {
-  switch (conclusion) {
-    case "improved":
-      return isEnglish ? "Improved" : "整体改善";
-    case "regressed":
-      return isEnglish ? "Regressed" : "整体回退";
-    case "mixed":
-      return isEnglish ? "Mixed" : "有升有降";
-    case "stable":
-      return isEnglish ? "Stable" : "基本稳定";
-    case "insufficient-data":
-      return isEnglish ? "Insufficient data" : "数据不足";
-    default:
-      return "--";
-  }
 }
 
 export function formatFineTuneSampleCount(value?: number | null) {

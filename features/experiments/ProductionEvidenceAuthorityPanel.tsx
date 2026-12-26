@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Payload = {
@@ -17,7 +19,6 @@ type Payload = {
 };
 
 export function ProductionEvidenceAuthorityPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -49,29 +50,22 @@ export function ProductionEvidenceAuthorityPanel({ locale }: { locale: string })
     <section className="border border-violet-300/30 bg-slate-950/70 p-4">
       <div>
         <p className="text-xs font-semibold uppercase text-violet-300">
-          V2.0.1 PRODUCTION EVIDENCE AUTHORITY
-        </p>
+          {diagnosticText(locale, "captionProductionCredentialsUpper")} </p>
         <h2 className="mt-2 text-xl font-semibold text-white">
-          {en
-            ? "Verify independently signed evidence; never self-authorize GA"
-            : "校验独立签名凭证，但绝不自行授权 GA"}
+          {diagnosticText(locale, "verifyIndependentlySignedEvidenceNever")}
         </h2>
         <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-          {en
-            ? "The verifier reads a release-authority bundle from configured paths, checks its detached signature and pinned trust anchor, and leaves final production authorization outside this application."
-            : "验证器只从受控路径读取发布权威提供的凭证包，校验分离签名与固定信任锚；最终生产授权始终在应用之外。"}
+          {diagnosticText(locale, "theVerifierReadsARelease")}
         </p>
       </div>
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Stat label="EVIDENCE" value={payload?.evidenceStatus || "missing"} />
-        <Stat label="AUTHORIZATION" value={payload?.authorizationStatus || "not-authorized"} />
-        <Stat label="PRODUCTION" value={payload?.productionStatus || "blocked"} />
-        <Stat label="CHECKS" value={payload ? `${passed}/${total}` : "--"} />
+        <Stat label={diagnosticValue(locale, "EVIDENCE")} value={diagnosticValue(locale, payload?.evidenceStatus || "missing")} />
+        <Stat label={diagnosticValue(locale, "AUTHORIZATION")} value={diagnosticValue(locale, payload?.authorizationStatus || "not-authorized")} />
+        <Stat label={diagnosticValue(locale, "PRODUCTION")} value={diagnosticValue(locale, payload?.productionStatus || "blocked")} />
+        <Stat label={diagnosticValue(locale, "CHECKS")} value={payload ? `${passed}/${total}` : "--"} />
       </div>
       <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {(payload?.summary.requiredReceiptTypes || []).map((type) => {
@@ -93,7 +87,7 @@ export function ProductionEvidenceAuthorityPanel({ locale }: { locale: string })
       </div>
       {payload?.blockers.slice(0, 3).map((blocker) => (
         <p key={blocker} className="mt-3 text-xs leading-5 text-violet-100">
-          HOLD · {blocker}
+          {diagnosticText(locale, "captionOnHoldUpper")} {blocker}
         </p>
       ))}
     </section>

@@ -1,4 +1,5 @@
 "use client";
+import { useLocale, useInterfaceText } from "@/components/layout/LocaleProvider";
 import { LanguageFields } from "./LanguageReview";
 import { UserManagedEndpointControl } from "./UserManagedEndpointControl";
 import { notifyEvaluationTargetsChanged } from "./use-evaluation-targets";
@@ -27,6 +28,7 @@ import { choiceDescription } from "./personal-decision";
 import { WorksheetRevision } from "./WorksheetRevision";
 import { fullRevision, revisionSummary } from "./worksheet-revision";
 import { isPrivateReturnTask } from "./return-material";
+import { PreviousSample } from "./RetestCoverage";
 import { UpgradeFirstRun } from "./UpgradeFirstRun";
 import { PublicPackPicker } from "./PublicPackPicker";
 import { UpgradePaste } from "./UpgradePaste";
@@ -41,17 +43,16 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
     </label>
   );
 }
-function presetName(label: string, english: boolean) {
-  if (!english) return label;
-  const names: Record<string, string> = {
-    "中文金额抽取 · 自拟示例": "Receipt totals · Chinese",
-    "给熟人回消息 · 自拟示例": "Personal replies · Chinese",
-    "同材料位置对照 · 12 段 / 篇": "Matched locations · Chinese · 12 paragraphs",
-    "同材料位置对照 · 160 段 / 篇": "Matched locations · Chinese · 160 paragraphs",
-    "长文逐字引用 · 12 段 / 篇": "Exact quotes · Chinese · 12 paragraphs",
-    "长文逐字引用 · 160 段 / 篇": "Exact quotes · Chinese · 160 paragraphs",
+function presetName(label: string, ui: ReturnType<typeof useInterfaceText>) {
+  const names: Record<string, () => string> = {
+    "中文金额抽取 · 自拟示例": () => ui(label, "Receipt totals · Chinese", "中文金額擷取 · 自擬範例", "영수증 금액 추출 · 중국어", "領収金額の抽出 · 中国語"),
+    "给熟人回消息 · 自拟示例": () => ui(label, "Personal replies · Chinese", "回覆熟人訊息 · 自擬範例", "지인에게 답장 · 중국어", "知人への返信 · 中国語"),
+    "同材料位置对照 · 12 段 / 篇": () => ui(label, "Matched locations · Chinese · 12 paragraphs", "同材料位置對照 · 12 段 / 篇", "위치 비교 · 중국어 · 12단락", "位置の比較 · 中国語 · 12段落"),
+    "同材料位置对照 · 160 段 / 篇": () => ui(label, "Matched locations · Chinese · 160 paragraphs", "同材料位置對照 · 160 段 / 篇", "위치 비교 · 중국어 · 160단락", "位置の比較 · 中国語 · 160段落"),
+    "长文逐字引用 · 12 段 / 篇": () => ui(label, "Exact quotes · Chinese · 12 paragraphs", "長文逐字引用 · 12 段 / 篇", "원문 인용 · 중국어 · 12단락", "原文引用 · 中国語 · 12段落"),
+    "长文逐字引用 · 160 段 / 篇": () => ui(label, "Exact quotes · Chinese · 160 paragraphs", "長文逐字引用 · 160 段 / 篇", "원문 인용 · 중국어 · 160단락", "原文引用 · 中国語 · 160段落"),
   };
-  return names[label] ?? label;
+  return Object.hasOwn(names, label) ? names[label]() : label;
 }
 
 function downloadExample() {
@@ -90,7 +91,8 @@ export function UpgradePlanner({
   onChange: (plan: UpgradePlan | null, variants: Record<string,string>, destinations: Record<string,string>) => void;
   isEnglish?: boolean;
 }) {
-  const t = (zh: string, en: string) => (isEnglish ? en : zh);
+  const ui = useInterfaceText();
+  const { locale } = useLocale();
   const local = useMemo(() => targets.filter((x) => x.execution === "local"), [targets]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [baseline, setBaseline] = useState(draft?.baselineId ?? "");
@@ -305,7 +307,7 @@ export function UpgradePlanner({
     setFileError("");
     setReading(true);
     try {
-      if (typeof file !== "string" && file.size > MAX_PACK_BYTES) throw new Error(t("文件超过 1 MiB。", "File exceeds 1 MiB."));
+      if (typeof file !== "string" && file.size > MAX_PACK_BYTES) throw new Error(ui("文件超过 1 MiB。", "File exceeds 1 MiB.", "檔案超過 1 MiB。", "파일이 1 MiB를 초과합니다.", "ファイルが1 MiBを超えています。"));
       const parsed = readPersonalImport(typeof file === "string" ? file : await file.text(), mode, isEnglish, singleSource);
       // Labels, case IDs and order can change without making a worksheet independent.
       const material = parsed.cases.map(row=>JSON.stringify([row.sourceGroupId,row.prompt])).sort();
@@ -336,61 +338,66 @@ export function UpgradePlanner({
     local.some(target => target.id === baseline) && local.some(target => target.id === candidate);
   return (
     <>
-    {!draft && <UpgradeFirstRun isEnglish={isEnglish} localCount={catalogLoaded === false ? undefined : local.length} refreshKey={refreshKey} showExample={showExample} onReplay={prompt=>void importFile(JSON.stringify({label:"离线示例复测",cases:[{
+    {!draft && <UpgradeFirstRun locale={locale} isEnglish={isEnglish} localCount={catalogLoaded === false ? undefined : local.length} refreshKey={refreshKey} showExample={showExample} onReplay={prompt=>void importFile(JSON.stringify({label:"离线示例复测",cases:[{
       caseId:"replay",source:"离线示例",sourceGroupId:"offline-v1",scenario:"日常任务",prompt,previousRun:{holdout:false},
     }]}))} />}
     <section onChangeCapture={e=>{
       if (!(e.target as HTMLElement).closest("[data-public-picker]")) selectionVersion.current++;
-    }} id="upgrade-plan" aria-label={t("选题方案", "Question plan")} className="plan-panel space-y-4">
-      <h2 className="step-title"><span>1</span>{t("选择模型", "Choose models")}</h2>
+    }} id="upgrade-plan" aria-label={ui("选题方案", "Question plan", "選題方案", "문제 선택 계획", "出題計画")} className="plan-panel up-plan space-y-4">
+      <div className="up-toolbar">
+        <h2 className="step-title"><span>1</span>{ui("选择模型", "Choose models", "選擇模型", "모델 선택", "モデルを選択")}</h2>
+        <a className="up-advance" href="#upgrade-tasks">
+          {canSwap ? ui("核对任务", "Review tasks", "核對任務", "문제 확인", "課題を確認") : ui("先准备任务", "Prepare tasks first", "先準備任務", "먼저 문제 준비", "先に課題を準備")} ↓
+        </a>
+      </div>
       {conflict && manualCandidate === undefined && <p role="status" className="text-sm text-amber-100">
-        {t("带入的候选与基线相同，请手动选择两份不同配置。", "The suggested candidate matches the baseline. Choose two different configurations.")}
+        {ui("带入的候选与基线相同，请手动选择两份不同配置。", "The suggested candidate matches the baseline. Choose two different configurations.", "帶入的候選與基線相同，請手動選擇兩份不同設定。", "후보와 기준이 같습니다. 서로 다른 두 구성을 선택하세요.", "候補が基準と同じです。異なる2つの設定を選択してください。")}
       </p>}
       {draft && <div className="space-y-1 break-words text-sm">
         <p className="break-all text-slate-300"><bdi>{scope.projectId}</bdi> / <bdi>{scope.lineageId}</bdi></p>
-        <p>{t("上次选择", "Previous decision")} · <bdi>{choiceDescription(draft.choice, draft.prior.identities[0].requestedModel, draft.prior.identities[1].requestedModel, isEnglish)}</bdi></p>
-        {!draft.baselineId && <p className="text-amber-100">{t("请手动选择这次的当前模型。", "Select your baseline for this comparison.")}</p>}
+        <p>{ui("上次选择", "Previous decision", "上次選擇", "이전 선택", "前回の選択")} · <bdi>{choiceDescription(draft.choice, draft.prior.identities[0].requestedModel, draft.prior.identities[1].requestedModel, isEnglish, locale)}</bdi></p>
+        {!draft.baselineId && <p className="text-amber-100">{ui("请手动选择这次的当前模型。", "Select your baseline for this comparison.", "請手動選擇這次的當前模型。", "현재 모델을 직접 선택하세요.", "現在のモデルを手動で選択してください。")}</p>}
         {baseline && catalogLoaded && !local.some(r => r.id === baseline) &&
-          <p role="alert" className="text-amber-100">{t("原模型已不可用。请恢复本地服务或手动选择当前模型。", "The previous model is unavailable. Restore the service or choose a baseline.")}</p>}
-        {changed && <p role="alert" className="text-amber-100">{t("同名模型的配置已变化，保存后请重新核对。", "The configuration changed under the same model name. Check the saved baseline before running.")}</p>}
+          <p role="alert" className="text-amber-100">{ui("原模型已不可用。请恢复本地服务或手动选择当前模型。", "The previous model is unavailable. Restore the service or choose a baseline.", "原模型已不可用。請復原本地服務或手動選擇當前模型。", "이전 모델을 사용할 수 없습니다. 로컬 서비스를 복구하거나 현재 모델을 선택하세요.", "以前のモデルが利用できません。ローカルサービスを復旧するか、現在のモデルを手動で選択してください。")}</p>}
+        {changed && <p role="alert" className="text-amber-100">{ui("同名模型的配置已变化，保存后请重新核对。", "The configuration changed under the same model name. Check the saved baseline before running.", "同名模型的設定已變化，儲存後請重新核對。", "동일한 이름의 모델 구성이 변경되었습니다. 저장 후 다시 확인하세요.", "同名モデルの設定が変更されました。保存後に再確認してください。")}</p>}
       </div>}
       <UserManagedEndpointControl isEnglish={isEnglish} picker />
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="text-slate-400">{t("本机配置", "Local configurations")} · {local.length}</span>
+      <div className="up-configuration flex flex-wrap items-center gap-3 text-sm">
+        <span className="text-slate-400">{catalogLoaded === false ? ui("正在检查本机服务…", "Checking local servers…", "正在檢查本機服務…", "로컬 서비스 확인 중…", "ローカルサービスを確認中…") : <>{ui("本机配置", "Local configurations", "本機設定", "로컬 구성", "ローカル設定")} · {local.length}</>}</span>
         <button type="button" className="text-cyan-200 hover:underline" onClick={() => {
           setVerifiedTargets(null);
           setRefreshKey(key => key + 1);
           notifyEvaluationTargetsChanged();
-        }}>{t("重新检查本机", "Check again")}</button>
+        }}>{ui("重新检查本机", "Check again", "重新檢查本機", "다시 확인", "再確認")}</button>
         {canSwap && (
           <button type="button" className="text-cyan-200 hover:underline" onClick={() => {
             setBaseline(candidate);
             setCandidate(baseline);
-          }}>{t("交换当前与候选", "Swap baseline and candidate")}</button>
+          }}>{ui("交换当前与候选", "Swap baseline and candidate", "交換當前與候選", "현재 모델과 후보 교환", "現在のモデルと候補を入れ替え")}</button>
         )}
       </div>
-      {local.length < 2 && (
+      {catalogLoaded !== false && local.length < 2 && (
         <p role="status" className="text-sm text-slate-300">
           {local.length === 0
-            ? t("连接本机推理服务后即可选择模型。也可以先导入任务包。", "Connect a local service to choose models. You can import a task pack now.")
-            : t("还需要一份对照配置。在原服务中添加模型后刷新，或连接另一项服务。", "Add another model to the service and refresh, or connect a second service.")}
+            ? ui("连接本机推理服务后即可选择模型。也可以先导入任务包。", "Connect a local service to choose models. You can import a task pack now.", "連線本機推理服務後即可選擇模型。也可以先匯入任務包。", "로컬 추론 서비스를 연결하면 모델을 선택할 수 있습니다. 문제를 먼저 가져와도 됩니다.", "ローカル推論サービスに接続するとモデルを選べます。先に問題セットを読み込むこともできます。")
+            : ui("还需要一份对照配置。在原服务中添加模型后刷新，或连接另一项服务。", "Add another model to the service and refresh, or connect a second service.", "還需要一份對照設定。在原服務中添加模型後重新整理，或連線另一項服務。", "비교할 구성이 하나 더 필요합니다. 기존 서비스에 모델을 추가하고 새로고침하거나 다른 서비스를 연결하세요.", "比較用にもう1件の設定が必要です。現在のサービスにモデルを追加して更新するか、別のサービスに接続してください。")}
         </p>
       )}
       <div className={local.length || baseline || candidate ? "grid gap-3 sm:grid-cols-2" : "hidden"}>
         {(
           [
-            [t("当前模型", "Baseline model"), baseline, setBaseline, candidate, local.length === 0],
-            [t("候选模型", "Candidate model"), candidate, setCandidate, baseline, local.length < 2],
+            [ui("当前模型", "Baseline model", "當前模型", "현재 모델", "現在のモデル"), baseline, setBaseline, candidate, local.length === 0],
+            [ui("候选模型", "Candidate model", "候選模型", "후보 모델", "候補モデル"), candidate, setCandidate, baseline, local.length < 2],
           ] as const
         ).map(([label, id, update, otherId, disabled]) => (
           <Field key={label} title={label}>
-            <select className={fieldStyle} value={id} disabled={disabled && !id} onChange={(e) => update(e.target.value)}>
+            <select data-model-choice className={fieldStyle} value={id} disabled={disabled && !id} onChange={(e) => update(e.target.value)}>
               <option value="">{disabled && !id
-                ? t("等待可用配置", "Waiting for a configuration")
-                : t("选择本地配置", "Choose a local configuration")}</option>
+                ? ui("等待可用配置", "Waiting for a configuration", "等待可用設定", "사용 가능한 구성 대기 중", "利用可能な設定を待機中")
+                : ui("选择本地配置", "Choose a local configuration", "選擇本地設定", "로컬 구성 선택", "ローカル設定を選択")}</option>
               {id && !local.some((x) => x.id === id) && (
                 <option value={id} disabled>
-                  {id} · {t("当前不可用", "unavailable")}
+                  {id} · {ui("当前不可用", "unavailable", "當前不可用", "사용 불가", "利用不可")}
                 </option>
               )}
               {local.map((target) => (
@@ -402,55 +409,50 @@ export function UpgradePlanner({
           </Field>
         ))}
       </div>
-      <h2 className="step-title border-t border-white/10 pt-5"><span>2</span>{t("选择任务", "Choose tasks")}</h2>
+      <div className="up-toolbar border-t border-white/10 pt-5" id="upgrade-tasks" tabIndex={-1}>
+        <h2 className="step-title"><span>2</span>{ui("选择任务", "Choose tasks", "選擇任務", "문제 선택", "課題を選択")}</h2>
+        <div className="up-actions">
+          {pool && !editing && <span className="up-note">{ui(`题包共 ${pool.cases.length} 题`, `${pool.cases.length} tasks in pack`, `題組共 ${pool.cases.length} 題`, `총 ${pool.cases.length}문제`, `全${pool.cases.length}問`)}</span>}
+          {preview && <a className="up-advance" href="#upgrade-review">{ui("核对设置", "Review settings", "核對設定", "설정 확인", "設定を確認")} ↓</a>}
+        </div>
+      </div>
       {draft && pack ? <>
         <WorksheetRevision english={isEnglish} pack={Object.keys(changes).length ? pool ?? pack : pack} original={draft.pack} setEditing={setEditing}
           onChange={next => { setRevision(next); setChanges({}); }} />
         {summary && !editing && <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm" aria-live="polite">
-          <p>{t("题单变动", "Worksheet changes")} · {t("新增", "Added")} {summary.added.length} · {t("修改", "Edited")} {summary.changed.length} · {t("移除", "Removed")} {summary.removed.length}</p>
-          {full && <p>{t("本次旧错", "Failures to retest")} {full.failures} · {t("已停用", "Disabled")} {retired.length} · {t("上次计划", "Last plan")} {previouslyRun} {t("次调用", "calls")} · {t("本次全测", "All tasks")} {full.calls} {t("次调用", "calls")}</p>}
-          {plan && <p>{t("当前抽样", "Current sample")} {plan.totalCalls} {t("次调用", "calls")} ({delta > 0 ? "+" : ""}{delta}) · {t("共同私题", "Matching personal tasks")} {summary.common} · {t("新私题", "Unseen personal tasks")} {plan.selected.filter(r => !r.regressionId && isPrivateReturnTask(r) && !r.previousRun && !plan.input.reviewedSources?.includes(r.sourceGroupId)).length} · {t("公开题", "Public tasks")} {plan.selected.filter(r => r.choiceRule).length}</p>}
-          {plan && !summary.common && <p className="text-amber-100">{t("未选中可比的共同私题。仅沿用系列，无法核实两轮复用。", "No matching personal tasks selected. Only the series carries over.")}</p>}
-          {skipped && <p className="text-amber-100">{t("当前抽样未覆盖全部改动。可选择全测，或确认跳过以下题目。", "Some changes are outside this sample. Budget for all tasks or confirm the exclusions.")}</p>}
+          <p>{ui("题单变动", "Worksheet changes", "題單變動", "문제 목록 변경", "問題一覧の変更")} · {ui("新增", "Added", "新增", "추가", "追加")} {summary.added.length} · {ui("修改", "Edited", "修改", "수정", "変更")} {summary.changed.length} · {ui("移除", "Removed", "移除", "제거", "削除")} {summary.removed.length}</p>
+          {full && <p>{ui("本次旧错", "Failures to retest", "本次舊錯", "이전 오답", "過去の誤答")} {full.failures} · {ui("已停用", "Disabled", "已停用", "비활성화", "無効化済み")} {retired.length} · {ui("上次计划", "Last plan", "上次計劃", "이전 계획", "前回の計画")} {previouslyRun} {ui("次调用", "calls", "次呼叫", "회 호출", "回の呼び出し")} · {ui("本次全测", "All tasks", "本次全測", "이번 전체 평가", "今回の全問評価")} {full.calls} {ui("次调用", "calls", "次呼叫", "회 호출", "回の呼び出し")}</p>}
+          {plan && <p>{ui("当前抽样", "Current sample", "當前抽樣", "현재 샘플", "今回の抽出")} {plan.totalCalls} {ui("次调用", "calls", "次呼叫", "회 호출", "回の呼び出し")} ({delta > 0 ? "+" : ""}{delta}) · {ui("共同私题", "Matching personal tasks", "共同私題", "공통 개인 문제", "共通の個人課題")} {summary.common} · {ui("新私题", "Unseen personal tasks", "新私題", "새 개인 문제", "新しい個人課題")} {plan.selected.filter(r => !r.regressionId && isPrivateReturnTask(r) && !r.previousRun && !plan.input.reviewedSources?.includes(r.sourceGroupId)).length} · {ui("公开题", "Public tasks", "公開題", "공개 문제", "公開課題")} {plan.selected.filter(r => r.choiceRule).length}</p>}
+          {plan && <PreviousSample locale={locale} prior={draft.prior.plan} current={plan} />}
+          {plan && !summary.common && <p className="text-amber-100">{ui("未选中可比的共同私题。仅沿用系列，无法核实两轮复用。", "No matching personal tasks selected. Only the series carries over.", "未選中可比的共同私題。僅沿用系列，無法覈實兩輪復用。", "공통 개인 문제가 선택되지 않았습니다. 시리즈만 재사용하며 두 평가의 재사용 여부를 검증할 수 없습니다.", "比較可能な共通の個人課題が未選択です。シリーズのみ引き継ぎ、2回の再利用を検証できません。")}</p>}
+          {skipped && <p className="text-amber-100">{ui("当前抽样未覆盖全部改动。可选择全测，或确认跳过以下题目。", "Some changes are outside this sample. Budget for all tasks or confirm the exclusions.", "當前抽樣未覆蓋全部改動。可選擇全測，或確認跳過以下題目。", "일부 변경 사항이 샘플에서 제외됩니다. 전체 평가를 선택하거나 다음 문제를 건너뛸지 확인하세요.", "一部の変更が抽出対象外です。全問を評価するか、以下の課題をスキップするか確認してください。")}</p>}
           {skipped && <ul className="list-disc pl-5">{pack.cases.filter(r => summary.skipped.includes(r.caseId)).slice(0, 5).map(row =>
             <li key={row.caseId} className="break-words"><bdi>{row.prompt.slice(0, 100)}</bdi></li>)}</ul>}
           {skipped && <label className="block text-amber-100">
-            <input type="checkbox" checked={allowPartial === plan} onChange={e => setAllowPartial(e.target.checked ? plan : null)} /> {t("仍按当前抽样，跳过新增或修改的题目", "Keep this sample and skip new or edited tasks")} · {summary.skipped.length}
+            <input type="checkbox" checked={allowPartial === plan} onChange={e => setAllowPartial(e.target.checked ? plan : null)} /> {ui("仍按当前抽样，跳过新增或修改的题目", "Keep this sample and skip new or edited tasks", "仍按當前抽樣，跳過新增或修改的題目", "현재 샘플을 유지하고 추가 또는 수정된 문제 건너뛰기", "現在の抽出を維持し、新規・変更課題をスキップ")} · {summary.skipped.length}
           </label>}
-          {subset === "regression" && <p>{t("本次仅复测旧错，其他题保存在新题包中。", "Only failures will run. Other tasks remain in the saved worksheet.")}</p>}
+          {subset === "regression" && <p>{ui("本次仅复测旧错，其他题保存在新题包中。", "Only failures will run. Other tasks remain in the saved worksheet.", "本次僅復測舊錯，其他題儲存在新題包中。", "이전 오답만 다시 평가합니다. 나머지는 새 문제 묶음에 저장됩니다.", "今回は過去の誤答のみ再評価します。他の課題は新しいセットに保存されます。")}</p>}
           {full && (!plan || plan.totalCalls !== full.calls || subset === "regression") && <div className="flex flex-wrap gap-4 text-cyan-200">
             {!!full.failures && subset !== "regression" && <button type="button" className="underline" onClick={() => { setMode("stratified"); setSubset("regression"); }}>
-              {t("仅复测旧错", "Retest failures only")} · {full.failures * 2 * Number(rounds)} {t("次调用", "calls")}
+              {ui("仅复测旧错", "Retest failures only", "僅復測舊錯", "이전 오답만 재평가", "過去の誤答のみ再評価")} · {full.failures * 2 * Number(rounds)} {ui("次调用", "calls", "次呼叫", "회 호출", "回の呼び出し")}
             </button>}
             {full.count <= 256 && <button type="button" className="underline" onClick={() => {
               setMode("stratified"); setSubset("all"); setBudgetKind("calls"); setCalls(String(full.calls));
-            }}>{t("按全部题目设置预算", "Budget for all tasks")} · {full.calls} {t("次调用", "calls")}</button>}
+            }}>{ui("按全部题目设置预算", "Budget for all tasks", "按全部題目設定預算", "전체 문제 기준 예산 설정", "全問分の予算を設定")} · {full.calls} {ui("次调用", "calls", "次呼叫", "회 호출", "回の呼び出し")}</button>}
           </div>}
         </div>}
       </> : <>
-      <PublicPackPicker project={scope.projectId}
-        comparison={{targets:[baseline,candidate],settings,rounds:Number(rounds),budgetUnit:budgetKind,secondsPerCall:budgetKind==="minutes"?Number(seconds):null,budget:Number(budgetKind==="calls"?calls:minutes)}}
-        beginSelection={beginSelection} english={isEnglish} blocked={editing || reading} apply={(next,lineage,drawSeed)=>{
-        changePack("public");
-        setPublicChoice({pack:next,lineage});
-        setSeed(drawSeed);
-        setSubset("development");
-        setMode(next.cases.length>5?"stratified":"quick");
-        setBudgetKind("calls");
-        setRounds("1");
-        setCalls(String(next.cases.length*2));
-      }} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field title={t("任务包", "Task pack")}>
+      <div className="up-pack grid gap-3 sm:grid-cols-2">
+        <Field title={ui("任务包", "Task pack", "任務包", "문제 묶음", "問題セット")}>
           <select className={fieldStyle} value={packChoice} onChange={(e) => changePack(e.target.value)}>
             {upgradePlannerPresets.map((p, i) => (
               <option key={i} value={`preset-${i}`}>
-                {presetName(p.label, isEnglish)}
+                {presetName(p.label, ui)}
               </option>
             ))}
-            <optgroup label={t("多语种练习 · 每种 3 题", "Offline language demos · 3 tasks each")}>
+            <optgroup label={ui("多语种练习 · 每种 3 题", "Offline language demos · 3 tasks each", "多語種練習 · 每種 3 題", "다국어 연습 · 언어당 3문제", "多言語練習 · 各言語3問")}>
               {parallelDemoPacks.map(({id, language, pack}) => (
-                <option key={id} value={id} lang={language} dir="auto">{pack.label}</option>
+                <option key={id} value={id} lang={language} dir="auto">{pack.cases[0].scenario} · {ui("示例", "Demo", "範例", "예시", "例")}</option>
               ))}
             </optgroup>
             {savedPacks.map((p) => (
@@ -458,74 +460,88 @@ export function UpgradePlanner({
                 {p.label} · {p.id.slice(-8)}
               </option>
             ))}
-            {publicChoice && <option value="public">{publicChoice.pack.label} · {publicChoice.pack.cases.length} {t("题","tasks")}</option>}
-            {uploaded && <option value="file">{uploaded.label === "我的任务" && isEnglish ? "My tasks" : uploaded.label} · {uploaded.cases.length} {t("题", "cases")}</option>}
+            {publicChoice && <option value="public">{publicChoice.pack.label} · {publicChoice.pack.cases.length} {ui("题", "tasks", "題", "문제", "問")}</option>}
+            {uploaded && <option value="file">{uploaded.label === "我的任务" && isEnglish ? "My tasks" : uploaded.label} · {uploaded.cases.length} {ui("题", "cases", "題", "문제", "問")}</option>}
           </select>
         </Field>
         <LocalFilePicker
-          label={t("从本机导入 JSON 题包", "Import a local JSON pack")}
+          label={ui("从本机导入 JSON 题包", "Import a local JSON pack", "從本機匯入 JSON 題包", "로컬 JSON 문제 묶음 가져오기", "ローカルの JSON 問題セットを読み込む")}
           hint="≤ 1 MiB"
           className="w-full self-end"
           disabled={reading}
           onFiles={files => importFile(files[0])}
         />
       </div>
+      <div className="up-sources">
+        <UpgradePaste apply={importFile} editing={setEditing} />
+        <PublicPackPicker project={scope.projectId}
+          comparison={{targets:[baseline,candidate],settings,rounds:Number(rounds),budgetUnit:budgetKind,secondsPerCall:budgetKind==="minutes"?Number(seconds):null,budget:Number(budgetKind==="calls"?calls:minutes)}}
+          beginSelection={beginSelection} english={isEnglish} blocked={editing || reading} apply={(next,lineage,drawSeed)=>{
+          changePack("public");
+          setPublicChoice({pack:next,lineage});
+          setSeed(drawSeed);
+          setSubset("development");
+          setMode(next.cases.length>5?"stratified":"quick");
+          setBudgetKind("calls");
+          setRounds("1");
+          setCalls(String(next.cases.length*2));
+        }} />
+      </div>
+      <button type="button" className="text-xs text-cyan-300 underline" onClick={downloadExample}>
+        {ui("下载可编辑的 JSON 示例", "Download an editable JSON example", "下載可編輯的 JSON 示例", "편집 가능한 JSON 예제 다운로드", "編集用の JSON サンプルをダウンロード")}
+      </button>
       {pack?.cases.some(row=>row.choiceRule) && <div className="space-y-2 rounded-lg bg-cyan-400/5 p-3 text-sm text-slate-200">
-        <p>{t("公开选择题仅按生成的单个选项字母计分。结果供参考，换模建议还需要个人任务。","Public multiple-choice tasks use single-letter generation. Use personal tasks for a switch decision.")}</p>
+        <p>{ui("公开选择题仅按生成的单个选项字母计分。结果供参考，换模建议还需要个人任务。", "Public multiple-choice tasks use single-letter generation. Use personal tasks for a switch decision.", "公開選擇題僅按生成的單個選項字母計分。結果供參考，換模建議還需要個人任務。", "공개 객관식 문제는 생성된 단일 선택 문자만 채점합니다. 참고용이며 교체 권장에는 개인 문제가 필요합니다.", "公開選択問題は出力された1文字のみで採点します。参考用であり、切替の推奨には個人の課題が必要です。")}</p>
         <details>
-          <summary className="cursor-pointer text-cyan-200">{t("预览所选原题","Preview selected questions")} · {pack.cases.length}</summary>
+          <summary className="cursor-pointer text-cyan-200">{ui("预览所选原题", "Preview selected questions", "預覽所選原題", "선택한 원문 미리보기", "選択した原文をプレビュー")} · {pack.cases.length}</summary>
           {pack.cases.slice(0,4).map(c=><p key={c.caseId} className="mt-3 whitespace-pre-wrap break-words" lang={c.choiceRule?.locale} dir="auto">{c.prompt}</p>)}
-          {pack.cases.length>4&&<p>{t("仅预览前 4 题。","Showing the first 4 questions.")}</p>}
+          {pack.cases.length>4&&<p>{ui("仅预览前 4 题。", "Showing the first 4 questions.", "僅預覽前 4 題。", "처음 4문제만 표시합니다.", "最初の4問のみ表示します。")}</p>}
         </details>
-        {subset==="holdout" && <button type="button" className="underline" onClick={()=>setSubset("development")}>{t("仅公开题时请切换到开发题","Use development tasks for public tests")}</button>}
+        {subset==="holdout" && <button type="button" className="underline" onClick={()=>setSubset("development")}>{ui("仅公开题时请切换到开发题", "Use development tasks for public tests", "僅公開題時請切換到開發題", "공개 문제만 있으면 개발용으로 전환하세요", "公開課題のみの場合は開発用に切り替えてください")}</button>}
       </div>}
       {packChoice.startsWith("parallel-v1-") && pack && (
         <div className="space-y-1 rounded-lg border border-cyan-300/25 p-3 text-sm">
-          <strong>{t("多语种练习 · 已见材料", "Language demo · previously seen")}</strong>
-          <p>{t("三道自拟题的平行译文，仅用于检查格式和基本理解，不计入新留出。", "Three translated examples to check format and comprehension. Excluded from new holdouts.")}</p>
+          <strong>{ui("多语种练习 · 已见材料", "Language demo · previously seen", "多語種練習 · 已見材料", "다국어 연습 · 기존 자료", "多言語練習 · 既出資料")}</strong>
+          <p>{ui("三道自拟题的平行译文，仅用于检查格式和基本理解，不计入新留出。", "Three translated examples to check format and comprehension. Excluded from new holdouts.", "三道自擬題的平行譯文，僅用於檢查格式和基本理解，不計入新留出。", "직접 만든 문제 3개의 병렬 번역입니다. 형식과 기본 이해력 점검용이며 새 검증 자료에 포함되지 않습니다.", "独自の3問の対訳です。形式と基本的な理解の確認用で、新規検証用には含みません。")}</p>
           {subset === "holdout" && <button type="button" className="underline" onClick={() => setSubset("development")}>
-            {t("切换到开发题", "Use development tasks")}
+            {ui("切换到开发题", "Use development tasks", "切換到開發題", "개발용으로 전환", "開発用に切り替え")}
           </button>}
           <details>
-            <summary className="cursor-pointer">{t("查看练习题", "Preview tasks")}</summary>
+            <summary className="cursor-pointer">{ui("查看练习题", "Preview tasks", "檢視練習題", "연습 문제 보기", "練習問題を見る")}</summary>
             {pack.cases.map(row => <p key={row.caseId} dir="auto" className="mt-2">{row.prompt}</p>)}
           </details>
         </div>
       )}
-      <UpgradePaste isEnglish={isEnglish} apply={importFile} editing={setEditing} />
-      {editing && <p role="status">{t("请先导入或清空已粘贴的题目。", "Import or clear the pasted tasks to continue.")}</p>}
-      <button type="button" className="text-xs text-cyan-300 underline" onClick={downloadExample}>
-        {t("下载可编辑的 JSON 示例", "Download an editable JSON example")}
-      </button>
+      {editing && <p role="status">{ui("请先导入或清空已粘贴的题目。", "Import or clear the pasted tasks to continue.", "請先匯入或清空已貼上的題目。", "붙여넣은 문제를 먼저 가져오거나 지우세요.", "貼り付けた課題を先に読み込むか、削除してください。")}</p>}
       <details className="rounded-xl border border-cyan-400/20 p-3 text-sm">
         <summary className="cursor-pointer break-all text-cyan-100">
-          {t("复测范围", "Retest scope")} · {isEnglish && scope.projectId === "我的项目" ? "My project" : scope.projectId} / {series === null && packChoice.startsWith("preset-") && pack ? presetName(pack.label, isEnglish) : packChoice.startsWith("parallel-v1-") && series === null ? pack?.label : scope.lineageId} · {owned.filter(r=>r.active).length} {t("条已启用错例","active failures")}
+          {ui("复测范围", "Retest scope", "復測範圍", "재평가 범위", "再評価範囲")} · {scope.projectId === "我的项目" ? ui("我的项目", "My project", "我的專案", "내 프로젝트", "自分のプロジェクト") : scope.projectId} / {series === null && packChoice.startsWith("preset-") && pack ? presetName(pack.label, ui) : packChoice.startsWith("parallel-v1-") && series === null ? pack?.label : scope.lineageId} · {owned.filter(r=>r.active).length} {ui("条已启用错例", "active failures", "條已啓用錯例", "개 활성 오답", "件の有効な誤答")}
         </summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Field title={t("本地项目","Local project")}>
+          <Field title={ui("本地项目", "Local project", "本地項目", "로컬 프로젝트", "ローカルプロジェクト")}>
             <input className={fieldStyle} value={project} maxLength={256} onChange={e=>setProject(e.target.value)} />
           </Field>
-          <Field title={t("题包系列（沿用时保持不变）","Pack lineage (reuse this ID)")}>
+          <Field title={ui("题包系列（沿用时保持不变）", "Pack lineage (reuse this ID)", "題包系列（沿用時保持不變）", "문제 시리즈(재사용 시 유지)", "問題セットのシリーズ（再利用時は維持）")}>
             <input className={fieldStyle} value={lineageId} maxLength={256} onChange={e=>setSeries(e.target.value)} />
           </Field>
         </div>
-        <p className="mt-2 text-xs text-slate-300">{t("自动复测仅限同一项目、系列和场景。已测来源或题目即使更换系列，仍计入已见材料。", "Saved failures return within the same project, pack and scenario. Changing the pack ID does not reset previously tested sources or tasks.")}</p>
+        <p className="mt-2 text-xs text-slate-300">{ui("自动复测仅限同一项目、系列和场景。已测来源或题目即使更换系列，仍计入已见材料。", "Saved failures return within the same project, pack and scenario. Changing the pack ID does not reset previously tested sources or tasks.", "自動復測僅限同一項目、系列和場景。已測來源或題目即使更換系列，仍計入已見材料。", "같은 프로젝트, 시리즈, 시나리오만 자동 재평가합니다. 다른 시리즈에서도 기존 출처와 문제는 이미 본 자료로 처리합니다.", "自動再評価は同じプロジェクト、シリーズ、場面に限定されます。シリーズを変えても既出の出典や課題は既出のままです。")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {Array.from(new Map([...seen, ...(catalog ?? [])].flatMap(r => r.scope ? [[JSON.stringify(r.scope), r.scope] as const] : [])).entries())
             .filter(([, prior])=>!sameUpgradeScope(prior,scope))
             .map(([key,prior])=><button type="button" key={key} className="break-all rounded border border-white/20 px-2 text-xs"
               onClick={()=>{setProject(prior.projectId);setSeries(prior.lineageId);}}>
-              {t("沿用", "Reuse")} {prior.projectId} / {prior.lineageId}
+              {ui("沿用", "Reuse", "沿用", "재사용", "引き継ぎ")} {prior.projectId} / {prior.lineageId}
             </button>)}
         </div>
       </details>
       </>}
       {packChoice === "file" && pack && (
         <div className="rounded-lg border border-amber-400/30 p-3 text-sm text-amber-100">
-          {pack.cases.some(row=>row.previousRun) && <p>{t("原答卷中的材料只做复测，不再计入新留出。", "Previously tested material counts only toward retests.")}</p>}
+          {pack.cases.some(row=>row.previousRun) && <p>{ui("原答卷中的材料只做复测，不再计入新留出。", "Previously tested material counts only toward retests.", "原答卷中的材料只做復測，不再計入新留出。", "기존 답변 자료는 재평가에만 사용하며 새 검증 자료에는 포함하지 않습니다.", "元の回答に含まれた資料は再評価専用で、新規検証用には含みません。")}</p>}
           {pack.cases.some(row=>!row.previousRun) && <label>
-            <input type="checkbox" checked={fresh} onChange={e=>setFresh(e.target.checked)}/> {t("确认这份文件中的无标记材料此前未用于评测", "I confirm that unmarked material in this file has never been tested.")}
-            <span className="block text-xs">{t("未确认时按已见材料处理。同项目已记录的来源或题面不能通过勾选变为新留出。", "Unconfirmed material counts as seen. Sources or prompts already recorded in this project remain ineligible for a new holdout.")}</span>
+            <input type="checkbox" checked={fresh} onChange={e=>setFresh(e.target.checked)}/> {ui("确认这份文件中的无标记材料此前未用于评测", "I confirm that unmarked material in this file has never been tested.", "確認這份檔案中的無標記材料此前未用於評測", "이 파일에서 표시 없는 자료는 이전 평가에 사용하지 않았음을 확인합니다", "ファイル内の未分類資料が過去の評価で未使用であることを確認しました")}
+            <span className="block text-xs">{ui("未确认时按已见材料处理。同项目已记录的来源或题面不能通过勾选变为新留出。", "Unconfirmed material counts as seen. Sources or prompts already recorded in this project remain ineligible for a new holdout.", "未確認時按已見材料處理。同項目已記錄的來源或題面不能通過勾選變為新留出。", "미확인 자료는 기존 자료로 처리합니다. 같은 프로젝트의 기존 출처나 문제는 선택해도 새 검증 자료가 되지 않습니다.", "未確認の資料は既出扱いです。同じプロジェクトで記録済みの出典や課題は選択しても新規検証用になりません。")}</span>
           </label>}
         </div>
       )}
@@ -533,39 +549,39 @@ export function UpgradePlanner({
         <p role="alert" className="text-sm text-rose-200">
           {fileError}{" "}
           <button type="button" className="underline" onClick={() => setFileError("")}>
-            {t("继续使用当前题包", "Keep current pack")}
+            {ui("继续使用当前题包", "Keep current pack", "繼續使用當前題包", "현재 문제 묶음 계속 사용", "現在の問題セットを継続")}
           </button>
         </p>
       )}
       {packError && <p role="alert">{packError}</p>}
       <details className="setting-row">
-        <summary>{t("抽样与预算", "Sampling and budget")} <span>
-          {mode === "quick" ? t("快筛", "Quick screen") : t("分层", "Stratified")} · {rounds} {t("轮", rounds === "1" ? "round" : "rounds")} · {t("最多", "Up to")} {budgetKind === "calls" ? calls + t(" 次调用", " calls") : minutes + t(" 分钟", " min")}
+        <summary>{ui("抽样与预算", "Sampling and budget", "抽樣與預算", "샘플링 및 예산", "抽出と予算")} <span>
+          {mode === "quick" ? ui("快筛", "Quick screen", "快篩", "빠른 평가", "簡易チェック") : ui("分层", "Stratified", "分層", "층화", "層化")} · {rounds} {ui("轮", rounds === "1" ? "round" : "rounds", "輪", "회", "回")} · {ui("最多", "Up to", "最多", "최대", "最大")} {budgetKind === "calls" ? calls + ui(" 次调用", " calls", " 次呼叫", "회 호출", "回呼び出し") : minutes + ui(" 分钟", " min", " 分鐘", "분", "分")}
         </span></summary>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field title={t("取题方式", "Sampling method")}>
+        <Field title={ui("取题方式", "Sampling method", "取題方式", "추출 방법", "抽出方法")}>
           <select
             className={fieldStyle}
             value={mode}
             onChange={(e) => setMode(e.target.value as typeof mode)}
           >
-            <option value="quick">{t("快筛（最多 5 题）", "Quick screen (up to 5)")}</option>
-            <option value="stratified">{t("分层选题", "Stratified selection")}</option>
+            <option value="quick">{ui("快筛（最多 5 题）", "Quick screen (up to 5)", "快篩（最多 5 題）", "빠른 평가(최대 5문제)", "簡易チェック（最大5問）")}</option>
+            <option value="stratified">{ui("分层选题", "Stratified selection", "分層選題", "층화 추출", "層化抽出")}</option>
           </select>
         </Field>
-        <Field title={t("本次取题范围", "Selection pool")}>
+        <Field title={ui("本次取题范围", "Selection pool", "本次取題範圍", "이번 문제 범위", "今回の出題範囲")}>
           <select
             className={fieldStyle}
             value={subset}
             onChange={(e) => setSubset(e.target.value as typeof subset)}
           >
-            {draft && <option value="regression">{t("仅复测旧错", "Retest failures only")}</option>}
-            <option value="development">{t("仅开发集", "Development only")}</option>
-            <option value="holdout">{t("仅留出集", "Holdout only")}</option>
-            <option value="all">{t("全部（含留出）", "All, including holdout")}</option>
+            {draft && <option value="regression">{ui("仅复测旧错", "Retest failures only", "僅復測舊錯", "이전 오답만 재평가", "過去の誤答のみ再評価")}</option>}
+            <option value="development">{ui("仅开发集", "Development only", "僅開發集", "개발용만", "開発用のみ")}</option>
+            <option value="holdout">{ui("仅留出集", "Holdout only", "僅留出集", "검증용만", "検証用のみ")}</option>
+            <option value="all">{ui("全部（含留出）", "All, including holdout", "全部（含留出）", "전체(검증용 포함)", "すべて（検証用を含む）")}</option>
           </select>
         </Field>
-        <Field title={t("每份配置重复轮次", "Rounds per model")}>
+        <Field title={ui("每份配置重复轮次", "Rounds per model", "每份設定重復輪次", "구성별 반복 횟수", "設定ごとの繰り返し回数")}>
           <input
             className={fieldStyle}
             type="number"
@@ -575,7 +591,7 @@ export function UpgradePlanner({
             onChange={(e) => setRounds(e.target.value)}
           />
         </Field>
-        <Field title={t("按材料分组留出（%）", "Hold out source groups (%)")}>
+        <Field title={ui("按材料分组留出（%）", "Hold out source groups (%)", "按材料分組留出（%）", "자료 그룹별 검증 비율(%)", "資料グループ別の検証用割合（%）")}>
           <input
             className={fieldStyle}
             type="number"
@@ -585,7 +601,7 @@ export function UpgradePlanner({
             onChange={(e) => setHoldout(e.target.value)}
           />
         </Field>
-        <Field title={t("抽样种子", "Sampling seed")}>
+        <Field title={ui("抽样种子", "Sampling seed", "抽樣種子", "샘플링 시드", "抽出シード")}>
           <input
             className={fieldStyle}
             maxLength={100}
@@ -593,18 +609,18 @@ export function UpgradePlanner({
             onChange={(e) => setSeed(e.target.value)}
           />
         </Field>
-        <Field title={t("预算单位", "Budget by")}>
+        <Field title={ui("预算单位", "Budget by", "預算單位", "예산 단위", "予算の単位")}>
           <select
             className={fieldStyle}
             value={budgetKind}
             onChange={(e) => setBudgetKind(e.target.value as typeof budgetKind)}
           >
-            <option value="calls">{t("模型调用次数", "Model calls")}</option>
-            <option value="minutes">{t("预计运行时间", "Estimated minutes")}</option>
+            <option value="calls">{ui("模型调用次数", "Model calls", "模型呼叫次數", "모델 호출 횟수", "モデル呼び出し回数")}</option>
+            <option value="minutes">{ui("预计运行时间", "Estimated minutes", "預計執行時間", "예상 실행 시간", "実行時間の見積もり")}</option>
           </select>
         </Field>
         {budgetKind === "calls" ? (
-          <Field title={t("调用上限", "Call limit")}>
+          <Field title={ui("调用上限", "Call limit", "呼叫上限", "최대 호출 횟수", "呼び出し上限")}>
             <input
               className={fieldStyle}
               type="number"
@@ -616,7 +632,7 @@ export function UpgradePlanner({
           </Field>
         ) : (
           <>
-            <Field title={t("预算分钟数", "Time budget (minutes)")}>
+            <Field title={ui("预算分钟数", "Time budget (minutes)", "預算分鐘數", "예산(분)", "時間上限（分）")}>
               <input
                 className={fieldStyle}
                 type="number"
@@ -626,7 +642,7 @@ export function UpgradePlanner({
                 onChange={(e) => setMinutes(e.target.value)}
               />
             </Field>
-            <Field title={t("单模型每题预计秒数", "Estimated seconds per model answer")}>
+            <Field title={ui("单模型每题预计秒数", "Estimated seconds per model answer", "單模型每題預計秒數", "모델별 문제당 예상 시간(초)", "モデルごとの1問の推定秒数")}>
               <input
                 className={fieldStyle}
                 type="number"
@@ -641,10 +657,7 @@ export function UpgradePlanner({
       </div>
       {budgetKind === "minutes" && (
         <p className="text-xs text-slate-300">
-          {t(
-            "可按试跑结果调整估时。模型加载计入预算，到时不再开始新题。",
-            "Use a pilot to estimate seconds per answer. Cold loading uses wall time. Further samples stop starting at the deadline.",
-          )}
+          {ui("可按试跑结果调整估时。模型加载计入预算，到时不再开始新题。", "Use a pilot to estimate seconds per answer. Cold loading uses wall time. Further samples stop starting at the deadline.", "可按試跑結果調整估時。模型載入計入預算，到時不再開始新題。", "시험 결과를 바탕으로 예상 시간을 조정하세요. 모델 로딩도 포함하며 시간이 지나면 새 문제를 시작하지 않습니다.", "試行結果に応じて時間を調整できます。読み込み時間を含め、上限に達すると新しい課題は開始しません。")}
         </p>
       )}
       </details>
@@ -654,7 +667,7 @@ export function UpgradePlanner({
             event.preventDefault();
             setShowEditor(open => !open);
           }}>
-            {t("调整分层与关键题", "Edit strata and critical cases")} · {pack.cases.length} · {t("语言与评阅标准","Languages and rubrics")}
+            {ui("调整分层与关键题", "Edit strata and critical cases", "調整分層與關鍵題", "층화 및 필수 문제 조정", "層と必須課題を編集")} · {pack.cases.length} · {ui("语言与评阅标准", "Languages and rubrics", "語言與評閱標準", "언어 및 검토 기준", "言語と評価基準")}
           </summary>
           {showEditor && <div className="mt-2 max-h-80 space-y-2 overflow-auto">
             {pack.cases.map((row, i) => {
@@ -668,7 +681,7 @@ export function UpgradePlanner({
                     {i + 1}. {row.source} · {row.caseId}
                   </p>
                   <input
-                    aria-label={t("分层", "Stratum") + " " + row.caseId}
+                    aria-label={ui("分层", "Stratum", "分層", "층화", "層化") + " " + row.caseId}
                     className={fieldStyle}
                     maxLength={120}
                     value={edit?.stratum ?? row.stratum}
@@ -689,9 +702,9 @@ export function UpgradePlanner({
                         }));
                       }}
                     />{" "}
-                    {t("关键题", "Critical")}
+                    {ui("关键题", "Critical", "關鍵題", "필수 문제", "必須課題")}
                   </label>
-                  {!row.choiceRule && !row.contextProbe && !row.previousRun?.regressionId && <LanguageFields
+                  {!row.choiceRule && !row.contextProbe && !row.previousRun?.regressionId && <LanguageFields locale={locale}
                     task={{...row,...edit}} others={pool?.cases??pack.cases} en={isEnglish}
                     onChange={language=>setChanges(prev=>({...prev,[row.caseId]:{...prev[row.caseId],language}}))}
                   />}
@@ -701,7 +714,7 @@ export function UpgradePlanner({
           </div>}
         </details>
       )}
-      {editing && draft && <p role="status">{t("请先应用修改或取消编辑。", "Apply or cancel your edit before saving the plan.")}</p>}
+      {editing && draft && <p role="status">{ui("请先应用修改或取消编辑。", "Apply or cancel your edit before saving the plan.", "請先應用修改或取消編輯。", "변경 사항을 적용하거나 편집을 취소하세요.", "先に変更を適用するか編集をキャンセルしてください。")}</p>}
       {result.error && (
         <p role="alert" className="text-sm text-amber-200">
           {result.error}
@@ -709,35 +722,35 @@ export function UpgradePlanner({
       )}
       {catalogError && (
         <p role="alert">
-          {t("错例库读取失败。", "Could not load saved failures. ")}{catalogError} <button onClick={() => setReloadLibrary((x) => x + 1)}>{t("重试", "Retry")}</button>
+          {ui("错例库读取失败。", "Could not load saved failures. ", "錯例庫讀取失敗。", "오답 기록을 읽지 못했습니다.", "誤答集を読み込めません。")}{catalogError} <button onClick={() => setReloadLibrary((x) => x + 1)}>{ui("重试", "Retry", "重試", "다시 시도", "再試行")}</button>
         </p>
       )}
       {targets.length > 0 && !catalogError && verifiedTargets !== targets && (
-        <p role="status" className="text-sm text-cyan-100">{t("正在核对本机端点与错例库…", "Checking endpoints and saved failures…")}</p>
+        <p role="status" className="text-sm text-cyan-100">{ui("正在核对本机端点与错例库…", "Checking endpoints and saved failures…", "正在核對本機端點與錯例庫…", "로컬 엔드포인트 및 오답 기록 확인 중…", "接続先と誤答集を確認中…")}</p>
       )}
       {unassigned.length > 0 && <details className="rounded-lg border border-amber-300/25 p-3 text-sm">
-        <summary className="cursor-pointer text-amber-100">{t("待确认归属", "Unassigned")} · {unassigned.length} {t("条错例暂不自动复测", "failures excluded from automatic retests")}</summary>
+        <summary className="cursor-pointer text-amber-100">{ui("待确认归属", "Unassigned", "待確認歸屬", "분류 대기", "所属の確認待ち")} · {unassigned.length} {ui("条错例暂不自动复测", "failures excluded from automatic retests", "條錯例暫不自動復測", "개 오답은 자동 재평가에서 일시 제외", "件の誤答は自動再評価を一時停止中")}</summary>
         {unassigned.map(r=><div key={r.id} className="mt-3 space-y-1">
           <p className="break-words">{r.item.scenario} · {r.item.source} · {r.item.prompt}</p>
-          <RegressionOriginals isEnglish={isEnglish} id={r.id} />
+          <RegressionOriginals locale={locale} isEnglish={isEnglish} id={r.id} />
           <button type="button" disabled={!scope.projectId || !scope.lineageId} className="rounded border px-2" onClick={async()=>{
             try {
               const data = await regressionRequest({action:"assign", id:r.id,scope});
               setCatalog(data.regressions);
               setCatalogError("");
             } catch(e) {setCatalogError(String(e));}
-          }}>{t("确认归入", "Assign to")} {scope.projectId} / {scope.lineageId}</button>
+          }}>{ui("确认归入", "Assign to", "確認歸入", "분류 확인", "所属を確定")} {scope.projectId} / {scope.lineageId}</button>
         </div>)}
       </details>}
       {owned.length > 0 && (
         <details className="rounded border border-white/10 p-3 text-sm">
-          <summary>{t("本题包错例库（", "Saved failures (")}{owned.filter((r) => r.active).length}{t(" 条启用）", " active)")}</summary>
+          <summary>{ui("本题包错例库（", "Saved failures (", "本題包錯例庫（", "이 묶음의 오답(", "このセットの誤答集（")}{owned.filter((r) => r.active).length}{ui(" 条启用）", " active)", " 條啓用）", "개 활성)", "件有効）")}</summary>
           {owned.map((r) => (
             <div key={r.id} className="mt-2 flex items-center gap-2">
               <span>
                 {r.item.scenario} · {r.item.source} · {r.item.prompt.slice(0, 65)}
               </span>
-              <RegressionOriginals isEnglish={isEnglish} id={r.id} />
+              <RegressionOriginals locale={locale} isEnglish={isEnglish} id={r.id} />
               <button
                 className="rounded border px-2"
                 onClick={async () => {
@@ -750,7 +763,7 @@ export function UpgradePlanner({
                   }
                 }}
               >
-                {r.active ? t("停用复测", "Disable retest") : t("重新启用", "Enable retest")}
+                {r.active ? ui("停用复测", "Disable retest", "停用復測", "재평가 중지", "再評価を無効化") : ui("重新启用", "Enable retest", "重新啓用", "다시 활성화", "再有効化")}
               </button>
             </div>
           ))}
@@ -759,26 +772,23 @@ export function UpgradePlanner({
       {plan && (
         <div className="rounded-lg border border-white/15 p-3">
           <p aria-live="polite" className="text-sm font-semibold">
-            {plan.selected.length} {t("题", "cases")} × 2 {t("份配置", "models")} × {plan.rounds}{" "}
-            {t("轮", "rounds")} = {plan.totalCalls} {t("次调用", "calls")}
+            {plan.selected.length} {ui("题", "cases", "題", "문제", "問")} × 2 {ui("份配置", "models", "份設定", "개 구성", "件の設定")} × {plan.rounds}{" "}
+            {ui("轮", "rounds", "輪", "회", "回")} = {plan.totalCalls} {ui("次调用", "calls", "次呼叫", "회 호출", "回の呼び出し")}
           </p>
           <p className="mt-1 text-xs text-slate-300">
             {plan.selected.some((r) => r.regressionId) && (
-              <>{t("复测", "Retest")} {plan.selected.filter((r) => r.regressionId).length} {t("道旧错例", "saved failures")} · </>
+              <>{ui("复测", "Retest", "復測", "재평가", "再評価")} {plan.selected.filter((r) => r.regressionId).length} {ui("道旧错例", "saved failures", "道舊錯例", "개 이전 오답", "件の過去の誤答")} · </>
             )}
-            {t("已见", "Seen")} {plan.input.reviewedSources?.length ?? 0} {t("组", "groups")} · {t("本次新留出", "New holdout")} {new Set(plan.selected.filter(r=>r.partition==="holdout").map(r=>r.sourceGroupId)).size} {t("组", "groups")} ·{" "}
-            {t("选中来源组", "Selected source groups")} {plan.sourceCount} ·{" "}
-            {t("题库留出", "Held out in pack")}{" "}
+            {ui("已见", "Seen", "已見", "기존 자료", "既出")} {plan.input.reviewedSources?.length ?? 0} {ui("组", "groups", "組", "그룹", "グループ")} · {ui("本次新留出", "New holdout", "本次新留出", "새 검증용", "今回の新規検証用")} {new Set(plan.selected.filter(r=>r.partition==="holdout").map(r=>r.sourceGroupId)).size} {ui("组", "groups", "組", "그룹", "グループ")} ·{" "}
+            {ui("选中来源组", "Selected source groups", "選中來源組", "선택된 출처 그룹", "選択した出典グループ")} {plan.sourceCount} ·{" "}
+            {ui("题库留出", "Held out in pack", "題庫留出", "문제 은행 검증용", "問題集の検証用")}{" "}
             {plan.population.filter((r) => r.partition === "holdout").length}/{plan.population.length}
             {plan.input.budget.kind === "minutes" &&
-              ` · ${t("预计生成", "Est. generation")} ${Math.ceil(plan.input.budget.secondsPerCall * plan.totalCalls)} s`}
+              ` · ${ui("预计生成", "Est. generation", "預計生成", "예상 생성량", "生成見込み")} ${Math.ceil(plan.input.budget.secondsPerCall * plan.totalCalls)} s`}
           </p>
           {plan.selected.some((r) => r.sourceGroupId === UNASSIGNED_LEGACY_SOURCE_GROUP) && (
             <p className="mt-1 text-xs text-amber-200">
-              {t(
-                "旧题包的未知来源共用一组；可在新版题包中补充来源。",
-                "Unknown sources in this legacy pack share one group.",
-              )}
+              {ui("旧题包的未知来源共用一组；可在新版题包中补充来源。", "Unknown sources in this legacy pack share one group.", "舊題包的未知來源共用一組；可在新版題包中補充來源。", "이전 묶음에서 출처를 알 수 없는 문제는 하나로 묶습니다. 새 버전에서 출처를 추가하세요.", "古いセットの出典不明分はまとめて扱います。新しい版で出典を追加できます。")}
             </p>
           )}
           <details className="mt-2" open={showRows} onToggle={e=>setShowRows(e.currentTarget.open)}>
@@ -786,16 +796,16 @@ export function UpgradePlanner({
               event.preventDefault();
               setShowRows(open => !open);
             }}>
-              {t("查看本次题目与执行顺序", "Selected cases in execution order")}
+              {ui("查看本次题目与执行顺序", "Selected cases in execution order", "檢視本次題目與執行順序", "이번 문제와 실행 순서 보기", "今回の課題と実行順を表示")}
             </summary>
             {showRows && <ol className="mt-2 max-h-64 list-decimal space-y-2 overflow-auto pl-5 text-xs text-slate-300">
               {plan.selected.map((r) => (
                 <li key={r.caseId}>
                   <span className="break-words">
                     {r.source} · {r.scenario} / {r.stratum} ·{" "}
-                    {r.partition === "holdout" ? t("留出", "Holdout") : t("开发", "Development")}
-                    {r.regressionId && r.stratum !== "旧错例" && t(" · 旧错例", " · Saved failure")}
-                    {r.critical && t(" · 关键题", " · Critical")}
+                    {r.partition === "holdout" ? ui("留出", "Holdout", "留出", "검증용", "検証用") : ui("开发", "Development", "開發", "개발용", "開発用")}
+                    {r.regressionId && r.stratum !== "旧错例" && ui(" · 旧错例", " · Saved failure", " · 舊錯例", " · 이전 오답", " · 過去の誤答")}
+                    {r.critical && ui(" · 关键题", " · Critical", " · 關鍵題", " · 필수 문제", " · 必須課題")}
                   </span>
                   <span className="block break-words">
                     <span title={r.caseId}>{r.caseId.startsWith("regression-") && r.caseId.length > 25 ? r.caseId.slice(0,18)+"…" : r.caseId}</span>

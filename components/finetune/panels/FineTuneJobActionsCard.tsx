@@ -1,3 +1,4 @@
+import { StudioIcon } from "@/components/layout/StudioIcon";
 import type { AgentFineTuneJob } from "@/lib/agent/types";
 import { getFineTuneJobControls } from "@/features/finetune/job-control-state";
 
@@ -41,7 +42,7 @@ export function FineTuneJobActionsCard({
   const controls = getFineTuneJobControls(job, pending);
   return (
     <>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="tune-run-tools mt-3 flex flex-wrap gap-2">
         <button
           type="button"
           disabled={!canStart || !controls.canStart}
@@ -49,9 +50,7 @@ export function FineTuneJobActionsCard({
           onClick={() => onStartJob(job.id)}
           className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 transition enabled:hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <svg viewBox="0 0 12 12" aria-hidden="true" className="h-3 w-3 fill-current">
-            <path d="M3 1.8v8.4L9.8 6 3 1.8Z" />
-          </svg>
+          <StudioIcon name="play" size={15}/>
           {text.startJob}
         </button>
         <button
@@ -70,9 +69,7 @@ export function FineTuneJobActionsCard({
             onClick={() => onRerunJob(job.id)}
             className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 transition enabled:hover:bg-amber-300/15 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <svg viewBox="0 0 12 12" aria-hidden="true" className="h-3 w-3 fill-current">
-              <path d="M6 1.2a4.8 4.8 0 1 1-4.28 2.62l.97.52A3.7 3.7 0 1 0 6 2.3H4.55V1.2H6Zm-2.9.05v3.4H.4l2.7-3.4Z" />
-            </svg>
+            <StudioIcon name="refresh" size={15}/>
             {text.rerunJob}
           </button>
         ) : null}
@@ -84,12 +81,14 @@ export function FineTuneJobActionsCard({
         >
           {text.cancelJob}
         </button>
+      </div>
+      <div className="tune-run-tools">
         <button
           type="button"
           onClick={() => onOpenOutput(job.id)}
           className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:bg-white/10"
         >
-          {actionPending[`job-output:${job.id}`] ? text.loading : text.openDir}
+          <StudioIcon name="open" size={15}/>{actionPending[`job-output:${job.id}`] ? text.loading : text.openDir}
         </button>
         <button
           type="button"
@@ -105,7 +104,7 @@ export function FineTuneJobActionsCard({
           onClick={() => onCopyOutputDir(job.outputDir)}
           className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:bg-white/10"
         >
-          {text.copyPath}
+          <StudioIcon name="copy" size={15}/>{text.copyPath}
         </button>
         <button
           type="button"

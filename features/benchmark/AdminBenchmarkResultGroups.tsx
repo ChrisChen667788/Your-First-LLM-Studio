@@ -1,3 +1,6 @@
+"use client";
+
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import {
   formatBenchmarkMetric,
   hasSuccessfulBenchmarkMetrics,
@@ -26,8 +29,8 @@ function buildExecutionGroups(
   results: BenchmarkHistoryResult[],
   labels: { local: string; remote: string },
 ) {
-  const local = results.filter((result) => result.execution === "local");
-  const remote = results.filter((result) => result.execution !== "local");
+  const local = results.filter((result) => result.execution !== "remote");
+  const remote = results.filter((result) => result.execution === "remote");
   return [
     ...(local.length
       ? [{ execution: "local" as const, label: labels.local, rows: local }]
@@ -61,14 +64,15 @@ export function AdminBenchmarkResultGroups({
     passRate: string;
   };
 }) {
+  const t = useInterfaceText();
   return buildExecutionGroups(results, labels).map((group) => (
     <section key={`${entryId}:${group.execution}`} className="space-y-3">
       <div className="flex items-center justify-between gap-3 px-1">
-        <p className="text-[11px] uppercase tracking-[0.24em] text-slate-500">
+        <p className="text-xs font-medium text-slate-500">
           {group.label}
         </p>
         <span className="text-[11px] text-slate-500">
-          {group.rows.length} results
+          {t("结果", "Results", "結果", "결과", "結果")} · {group.rows.length}
         </span>
       </div>
       {group.rows.map((result) => {
@@ -79,29 +83,29 @@ export function AdminBenchmarkResultGroups({
             className="rounded-2xl border border-white/10 bg-black/20 p-4"
           >
             <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-              <div>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="text-base font-semibold text-slate-100">
                   {result.targetLabel}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-400">
-                  <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
+                  <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
                     {result.okRuns}/{result.runs}
                   </span>
                   {result.skippedRuns ? (
-                    <span className="rounded-full border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-amber-100">
-                      skipped {result.skippedRuns}
+                    <span className="rounded-lg border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-amber-100">
+                      {t("已跳过", "Skipped", "已跳過", "건너뜀", "スキップ済み")} {result.skippedRuns}
                     </span>
                   ) : null}
-                  <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
+                  <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
                     {result.providerProfile || fallbackProviderProfile || "default"}
                   </span>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
+                  <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
                     {result.thinkingMode || fallbackThinkingMode || "standard"}
                   </span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span>{labels.model}</span>
-                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-slate-200">
+                  <span className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-slate-200">
                     {result.resolvedModel}
                   </span>
                 </div>
@@ -129,8 +133,8 @@ export function AdminBenchmarkResultGroups({
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="uppercase tracking-[0.2em] text-slate-500">{label}</p>
-      <p className="mt-2 text-sm text-white">{value}</p>
+      <p className="text-slate-400">{label}</p>
+      <p className="mt-1 text-sm font-medium tabular-nums text-white">{value}</p>
     </div>
   );
 }

@@ -230,6 +230,21 @@ async function requestLocalBenchmarkPrewarm(options: {
   }
 }
 
+class MissingMlxRuntime extends Error {
+  constructor() {
+    super("网关无法加载 mlx_lm。请核对网关使用的 Python 环境，修复依赖后重新启动。");
+  }
+}
+
+function checkPrewarmFailure(detail?: string | null) {
+  if (!detail) return;
+  if (isBenchmarkOutOfMemory(detail)) throw new Error(detail);
+  // Only this request's reply can establish a missing dependency. Health
+  // snapshots can still contain a previous load error for a different model.
+  if (/mlx_lm is required\b|No module named ['"]mlx(?:_lm)?['"]/i.test(detail))
+    throw new MissingMlxRuntime();
+}
+
 async function waitForLocalBenchmarkPrewarm(options: {
   baseUrl: string;
   model: string;
@@ -252,8 +267,7 @@ async function waitForLocalBenchmarkPrewarm(options: {
 
     const health = await fetchLocalGatewayHealth(options.baseUrl, options.runId);
     if (options.runId) assertBenchmarkRunActive(options.runId);
-    const failure = options.prewarmFailure?.();
-    if (failure && isBenchmarkOutOfMemory(failure)) throw new Error(failure);
+    checkPrewarmFailure(options.prewarmFailure?.());
     const elapsedMs = Date.now() - options.startedAt;
 
     if (health?.loaded_alias === options.targetId && !health.loading_alias) {
@@ -363,6 +377,7 @@ async function waitForLocalBenchmarkPrewarm(options: {
             model: options.model,
             runId: options.runId,
           });
+          if (!kick.ok) checkPrewarmFailure(kick.detail);
           if (!kick.ok && kick.status === 409 && !loadingAlias && health.loaded_alias !== options.targetId) {
             await restartLocalBenchmarkGateway(options.baseUrl);
             setLocalBenchmarkPrewarmState(options.runId, {
@@ -437,6 +452,7 @@ async function waitForLocalBenchmarkPrewarm(options: {
             model: options.model,
             runId: options.runId,
           });
+          if (!kick.ok) checkPrewarmFailure(kick.detail);
           if (!kick.ok && kick.status === 409) {
             await restartLocalBenchmarkGateway(options.baseUrl);
             setLocalBenchmarkPrewarmState(options.runId, {
@@ -529,6 +545,10 @@ export async function prewarmTarget(targetId: string, runId?: string) {
         }
         errors.push(`attempt ${attempt} wait: ${waited.reason}`);
       } catch (error) {
+        if (error instanceof MissingMlxRuntime) {
+          setLocalBenchmarkPrewarmState(runId, null);
+          throw error;
+        }
         if (error instanceof BenchmarkControlError || (error instanceof Error && isBenchmarkOutOfMemory(error.message))) throw error;
         errors.push(
           `attempt ${attempt}: ${error instanceof Error ? error.message : "Unknown prewarm error."}`,

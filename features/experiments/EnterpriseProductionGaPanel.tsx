@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Payload = {
@@ -21,7 +23,6 @@ type Payload = {
 };
 
 export function EnterpriseProductionGaPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -59,17 +60,12 @@ export function EnterpriseProductionGaPanel({ locale }: { locale: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase text-rose-300">
-            V2.0.0 ENTERPRISE PRODUCTION GA
-          </p>
+            {diagnosticText(locale, "captionEnterpriseReleaseUpper")} </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en
-              ? "Independent production receipt reconciliation"
-              : "独立生产凭证的统一核对"}
+            {diagnosticText(locale, "independentProductionReceiptReconciliation")}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "This panel can capture a local reconciliation snapshot, but it is designed to stay BLOCKED until independently controlled identity, HA, billing, security, distribution, and organization receipts are verified."
-              : "该面板可保存本地核对快照，但在独立身份、HA、计费、安全、分发与组织凭证完成验证前，状态会保持 BLOCKED。"}
+            {diagnosticText(locale, "thisPanelCanCaptureA")}
           </p>
         </div>
         <button
@@ -79,25 +75,19 @@ export function EnterpriseProductionGaPanel({ locale }: { locale: string }) {
           className="border border-rose-300/30 bg-rose-400/10 px-4 py-2 text-sm font-semibold text-rose-100 disabled:opacity-50"
         >
           {pending
-            ? en
-              ? "Capturing..."
-              : "保存中..."
-            : en
-              ? "Capture local reconciliation"
-              : "保存本地核对快照"}
+            ? diagnosticText(locale, "capturing")
+            : diagnosticText(locale, "captureLocalReconciliation")}
         </button>
       </div>
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Stat label="LOCAL" value={payload?.localStatus || "hold"} />
-        <Stat label="EXTERNAL" value={payload?.externalStatus || "hold"} />
-        <Stat label="PRODUCTION" value={payload?.productionStatus || "blocked"} />
+        <Stat label={diagnosticValue(locale, "LOCAL")} value={diagnosticValue(locale, payload?.localStatus || "hold")} />
+        <Stat label={diagnosticValue(locale, "EXTERNAL")} value={diagnosticValue(locale, payload?.externalStatus || "hold")} />
+        <Stat label={diagnosticValue(locale, "PRODUCTION")} value={diagnosticValue(locale, payload?.productionStatus || "blocked")} />
         <Stat
-          label="LOCAL CHECKS"
+          label={diagnosticValue(locale, "LOCAL CHECKS")}
           value={payload ? `${payload.summary.localChecksPassed}/${payload.summary.localChecksTotal}` : "--"}
         />
       </div>
@@ -108,7 +98,7 @@ export function EnterpriseProductionGaPanel({ locale }: { locale: string }) {
       </div>
       {payload?.blockers.slice(0, 3).map((blocker) => (
         <p key={blocker} className="mt-3 text-xs leading-5 text-rose-200">
-          BLOCKED · {blocker}
+          {diagnosticText(locale, "captionBlockedUpperWithSeparator")} {blocker}
         </p>
       ))}
     </section>

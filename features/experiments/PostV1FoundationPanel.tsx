@@ -1,5 +1,6 @@
 "use client";
 
+import { versionText, VersionSource } from "./VersionPanelText";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type FoundationRound = {
@@ -33,22 +34,32 @@ function statusClass(status: FoundationRound["status"]) {
 }
 
 export function PostV1FoundationPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
+  const { tr, term } = versionText(locale);
   const [payload, setPayload] = useState<FoundationPayload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const text = useMemo(
     () => ({
-      eyebrow: en ? "Post-v1 foundations" : "POST-V1 基础切片",
-      title: en ? "Ten-version foundation evidence" : "后续十个版本的基础证据",
-      subtitle: en
-        ? "These cards prove that the first contract and service boundary exists. They do not mark the full release as complete."
-        : "这些卡片只证明首个 contract 与 service boundary 已落地，不代表对应大版本已经完成。",
-      refresh: en ? "Refresh" : "刷新",
-      loading: en ? "Loading..." : "加载中...",
-      blockers: en ? "Remaining" : "剩余项",
+      eyebrow: tr("v1 后续版本", "After v1", "v1 後續版本", "v1 이후 버전", "v1 以降"),
+      title: tr(
+        "后续十个版本的基础检查",
+        "Foundations for the next ten releases",
+        "後續十個版本的基礎檢查",
+        "후속 버전 10개의 기반 검증",
+        "後続 10 バージョンの基礎確認",
+      ),
+      subtitle: tr(
+        "这里只检查首批接口和服务边界，各版本仍需单独验收。",
+        "These checks cover the first interfaces and service boundaries. Each version still needs acceptance.",
+        "這裡只檢查首批接口和服務邊界，各版本仍需單獨驗收。",
+        "초기 인터페이스와 서비스 경계만 확인합니다. 각 버전은 별도 검증이 필요합니다.",
+        "初期のインターフェースとサービスの境界を確認します。各バージョンは個別に検証が必要です。",
+      ),
+      refresh: tr("刷新", "Refresh", "重新整理", "새로 고침", "更新"),
+      loading: tr("加载中…", "Loading…", "載入中…", "불러오는 중…", "読み込み中…"),
+      blockers: tr("待处理", "Outstanding", "待處理", "미해결 항목", "未対応"),
     }),
-    [en],
+    [tr],
   );
   const load = useCallback(async () => {
     setPending(true);
@@ -79,7 +90,8 @@ export function PostV1FoundationPanel({ locale }: { locale: string }) {
         <div className="flex flex-wrap items-center gap-2">
           {payload ? (
             <span className="rounded-full border border-cyan-300/20 bg-cyan-400/10 px-3 py-1.5 text-xs text-cyan-50">
-              {payload.totals.rounds} rounds · {payload.totals.averageCompletionPct}% foundation
+              {payload.totals.rounds} {term("rounds ·")} {payload.totals.averageCompletionPct}{" "}
+              {term("% foundation")}
             </span>
           ) : null}
           <button
@@ -92,35 +104,50 @@ export function PostV1FoundationPanel({ locale }: { locale: string }) {
         </div>
       </div>
       {error ? (
-        <p className="mt-4 rounded-xl border border-rose-300/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+        <VersionSource locale={locale} problem>
           {error}
-        </p>
+        </VersionSource>
       ) : null}
-      <div className="mt-4 grid gap-3 xl:grid-cols-2 2xl:grid-cols-5">
-        {payload?.rounds.map((round) => (
-          <article key={round.version} className="rounded-xl border border-white/10 bg-black/25 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-white">{round.version}</p>
-                <p className="mt-1 text-xs text-slate-400">{round.label}</p>
+      <details className="mt-3 min-w-0 border-t border-white/10 pt-2">
+        <summary className="cursor-pointer py-2 text-sm font-medium text-cyan-200">
+          {tr(
+            "检查明细与原始记录",
+            "Checks and source records",
+            "檢查明細與原始記錄",
+            "검사 세부 정보 및 원본 기록",
+            "検査の詳細と元の記録",
+          )}
+        </summary>
+        <div className="mt-4 grid gap-3 xl:grid-cols-2 2xl:grid-cols-5">
+          {payload?.rounds.map((round) => (
+            <article key={round.version} className="rounded-xl border border-white/10 bg-black/25 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-white">{round.version}</p>
+                  <p className="mt-1 text-xs text-slate-400">{round.label}</p>
+                </div>
+                <span
+                  className={`rounded-full border px-2 py-1 text-[10px] uppercase ${statusClass(round.status)}`}
+                >
+                  {term(String(round.status))}
+                </span>
               </div>
-              <span className={`rounded-full border px-2 py-1 text-[10px] uppercase ${statusClass(round.status)}`}>
-                {round.status}
-              </span>
-            </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-cyan-300" style={{ width: `${round.completionPct}%` }} />
-            </div>
-            <p className="mt-3 text-sm leading-6 text-slate-300">{round.summary}</p>
-            {round.blockers.length ? (
-              <div className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/10 px-3 py-2">
-                <p className="text-[10px] uppercase text-amber-200">{text.blockers}</p>
-                <p className="mt-1 text-xs leading-5 text-amber-50">{round.blockers[0]}</p>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full rounded-full bg-cyan-300" style={{ width: `${round.completionPct}%` }} />
               </div>
-            ) : null}
-          </article>
-        ))}
-      </div>
+              <VersionSource locale={locale}>{round.summary}</VersionSource>
+              {round.blockers.length ? (
+                <div className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/10 px-3 py-2">
+                  <p className="text-[10px] uppercase text-amber-200">{text.blockers}</p>
+                  <VersionSource locale={locale} blocker>
+                    {round.blockers[0]}
+                  </VersionSource>
+                </div>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      </details>
     </section>
   );
 }

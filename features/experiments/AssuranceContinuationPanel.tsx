@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticRecords, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText, type DiagnosticKey } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Version = {
@@ -28,39 +30,28 @@ type TrainDefinition = {
   id: "continuous" | "closure";
   endpoint: string;
   eyebrow: string;
-  titleEn: string;
-  titleZh: string;
-  descriptionEn: string;
-  descriptionZh: string;
+  title: DiagnosticKey;
+  description: DiagnosticKey;
 };
 
 const TRAINS: TrainDefinition[] = [
   {
     id: "continuous",
     endpoint: "/api/experiments/continuous-assurance-train",
-    eyebrow: "V2.2.0-V2.2.9 CONTINUOUS ASSURANCE",
-    titleEn: "Continuous compliance and customer trust",
-    titleZh: "持续合规与客户信任链",
-    descriptionEn:
-      "Privacy, model risk, vendors, regulatory mapping, transparency, accessibility, efficiency, remediation, and independent review remain signed external evidence.",
-    descriptionZh:
-      "隐私、模型风险、供应商、监管映射、透明度、无障碍、资源效率、整改与独立复核继续保持为外部签名证据。",
+    eyebrow: "V2.2.0-V2.2.9",
+    title: "trainContinuousComplianceAndCustomerTrust",
+    description: "trainContinuousComplianceAndCustomerTrustDetail",
   },
   {
     id: "closure",
     endpoint: "/api/experiments/assurance-closure-train",
-    eyebrow: "V2.3.0-V2.3.4 ASSURANCE CLOSURE",
-    titleEn: "Portable evidence and independent closure",
-    titleZh: "可移植证据与独立闭环",
-    descriptionEn:
-      "Evidence portability, trust-center publication, continuous monitoring, audit remediation, and immutable closure are verified without a local authorization path.",
-    descriptionZh:
-      "证据迁移、Trust Center 发布、持续监控、审计整改与不可变闭环只做验证，不提供本地授权路径。",
+    eyebrow: "V2.3.0-V2.3.4",
+    title: "trainPortableEvidenceAndIndependentClosure",
+    description: "trainPortableEvidenceAndIndependentClosureDetail",
   },
 ];
 
 export function AssuranceContinuationPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payloads, setPayloads] = useState<Partial<Record<TrainDefinition["id"], TrainPayload>>>({});
   const [error, setError] = useState("");
 
@@ -91,14 +82,12 @@ export function AssuranceContinuationPanel({ locale }: { locale: string }) {
     <section className="min-w-0 border border-emerald-300/20 bg-slate-950/75 p-4 backdrop-blur">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase text-emerald-300">V2.2.0-V2.3.4 ASSURANCE TRAIN</p>
+          <p className="text-xs font-semibold uppercase text-emerald-300">{diagnosticText(locale, "captionAssuranceUpper")} </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en ? "Fifteen source-complete, externally controlled gates" : "十五项源码完备、外部受控门禁"}
+            {diagnosticText(locale, "fifteenSourceCompleteExternallyControlled")}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "The Studio validates strict schemas, predecessor digests, RSA signatures, pinned keys, freshness, control semantics, and reviewer independence. It cannot mint evidence or promote production."
-              : "Studio 验证严格 schema、前序摘要、RSA 签名、固定密钥、时效、控制语义与复核独立性；它不能生成外部证据，也不能提升生产状态。"}
+            {diagnosticText(locale, "theStudioValidatesStrictSchemas")}
           </p>
         </div>
         <button
@@ -106,14 +95,12 @@ export function AssuranceContinuationPanel({ locale }: { locale: string }) {
           onClick={() => void load()}
           className="border border-emerald-300/25 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-50 hover:bg-emerald-400/20"
         >
-          {en ? "Refresh evidence" : "刷新证据"}
+          {diagnosticText(locale, "refreshEvidence")}
         </button>
       </div>
 
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
 
       <div className="mt-4 grid gap-4">
@@ -124,19 +111,19 @@ export function AssuranceContinuationPanel({ locale }: { locale: string }) {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-semibold uppercase text-emerald-300">{train.eyebrow}</p>
-                  <h3 className="mt-1 text-base font-semibold text-white">{en ? train.titleEn : train.titleZh}</h3>
+                  <h3 className="mt-1 text-base font-semibold text-white">{diagnosticText(locale, train.title)}</h3>
                   <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">
-                    {en ? train.descriptionEn : train.descriptionZh}
+                    {diagnosticText(locale, train.description)}
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-right text-xs">
-                  <div><p className="text-slate-500">SOURCE</p><p className="mt-1 font-semibold text-white">PASS</p></div>
-                  <div><p className="text-slate-500">VERIFIED</p><p className="mt-1 font-semibold text-white">{payload ? `${payload.summary.verifiedVersions}/${payload.summary.requiredVersions}` : "--"}</p></div>
-                  <div><p className="text-slate-500">PRODUCTION</p><p className="mt-1 font-semibold text-amber-100">BLOCKED</p></div>
+                  <div><p className="text-slate-500">{diagnosticText(locale, "captionSourceUpper")} </p><p className="mt-1 font-semibold text-white">{diagnosticText(locale, "captionPassedUpper")} </p></div>
+                  <div><p className="text-slate-500">{diagnosticText(locale, "captionVerifiedUpper")} </p><p className="mt-1 font-semibold text-white">{payload ? `${payload.summary.verifiedVersions}/${payload.summary.requiredVersions}` : "--"}</p></div>
+                  <div><p className="text-slate-500">{diagnosticText(locale, "captionProductionUpper")} </p><p className="mt-1 font-semibold text-amber-100">{diagnosticText(locale, "captionBlockedUpper")} </p></div>
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <DiagnosticRecords locale={locale}><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {payload?.versions.map((version) => (
                   <div key={version.version} className="min-w-0 border border-white/10 bg-slate-950/70 p-3">
                     <div className="flex items-start justify-between gap-3">
@@ -151,7 +138,7 @@ export function AssuranceContinuationPanel({ locale }: { locale: string }) {
                     </p>
                   </div>
                 ))}
-              </div>
+              </div></DiagnosticRecords>
             </article>
           );
         })}

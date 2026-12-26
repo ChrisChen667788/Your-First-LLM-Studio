@@ -1,6 +1,8 @@
 "use client";
 
+import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConversationIcon, ExpandEditor } from "./ConversationControls";
 import { agentTargets as builtinAgentTargets } from "@/lib/agent/catalog";
 import type {
   AgentChatResponse,
@@ -10,14 +12,28 @@ import type {
   AgentThinkingMode
 } from "@/lib/agent/types";
 
+const SIMPLE_PROMPTS = {
+  en: "In one sentence, explain what a local coding agent does.",
+  zh: "请用一句中文解释什么是本地编码 Agent。",
+};
+
 const CONTEXT_OPTIONS = [4096, 8192, 16384, 32768];
 
 export function AgentRescueConsole() {
+  const ui = useInterfaceText();
+  const { locale } = useLocale();
+  const english = locale.startsWith("en");
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState<"done" | "error" | "">("");
   const [availableTargets, setAvailableTargets] = useState(builtinAgentTargets);
   const agentTargets = availableTargets;
   const localTargets = useMemo(() => agentTargets.filter((target) => target.execution === "local"), [agentTargets]);
   const [targetId, setTargetId] = useState(localTargets[1]?.id || localTargets[0]?.id || agentTargets[0]?.id || "");
-  const [input, setInput] = useState("请用一句中文解释什么是本地编码 Agent。");
+  const defaultPrompt = english ? SIMPLE_PROMPTS.en : SIMPLE_PROMPTS.zh;
+  const [input, setInput] = useState(defaultPrompt);
+  useEffect(() => {
+    setInput((text) => Object.values(SIMPLE_PROMPTS).includes(text) ? defaultPrompt : text);
+  }, [defaultPrompt]);
   const [enableRetrieval, setEnableRetrieval] = useState(false);
   const [contextWindow, setContextWindow] = useState(32768);
   const [pending, setPending] = useState(false);
@@ -74,8 +90,9 @@ export function AgentRescueConsole() {
 
   useEffect(() => {
     if (!targetId) return;
+    const sequence = requestId;
     void loadRuntime(targetId);
-    return () => { requestId.current++; };
+    return () => { sequence.current++; };
   }, [targetId, loadRuntime]);
 
   useEffect(() => {
@@ -140,151 +157,152 @@ export function AgentRescueConsole() {
 
   const selectedTarget = agentTargets.find((target) => target.id === targetId) || agentTargets[0];
 
+  const local = selectedTarget?.execution === "local";
+  const unavailable = runtime && !runtime.available;
+  async function copyAnswer() {
+    try {
+      await navigator.clipboard.writeText(response?.content || "");
+      setCopied("done");
+    } catch {
+      setCopied("error");
+    }
+  }
+  useEffect(() => {
+    setCopied("");
+  }, [response]);
   return (
-    <main className="workbench px-4 py-8 text-slate-100 sm:px-6">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-        <section className="rounded-[28px] border border-white/10 bg-slate-950/80 p-6 shadow-[0_30px_80px_rgba(2,6,23,0.55)]">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.28em] text-cyan-300">Agent Rescue Console</p>
-              <h1 className="mt-3 text-3xl font-semibold text-white">稳定入口</h1>
-              <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">
-                这里优先保证本地与远端模型可用。正常工作台已恢复到
-                <a className="ml-2 text-cyan-300 underline" href="/agent">
-                  /agent
-                </a>
-                。
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadRuntime(targetId)}
-              className="rounded-full border border-white/10 px-4 py-2 text-sm text-slate-200 transition hover:border-cyan-300 hover:text-white"
-            >
-              刷新运行时
-            </button>
+    <main className="workbench px-3 py-4 sm:px-5 xl:px-6">
+      <div className="cc-route cc-rescue">
+        <header className="cc-top">
+          <div>
+            <h1>{ui("简易对话", "Quick chat", "簡易對話", "간편 채팅", "簡易チャット")}</h1>
+            <small>{ui("发送一条独立消息，测试模型连接。不使用对话历史和工具。", "Test a single request without chat history or tools.", "發送一條獨立消息，測試模型連線。不使用對話歷程和工具。", "기록이나 도구 없이 메시지 하나로 모델 연결을 확인합니다.", "履歴やツールを使わず、1 件のメッセージで接続を確認します。")}</small>
           </div>
-        </section>
-
-        <section className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <aside className="space-y-4 rounded-[24px] border border-white/10 bg-slate-950/75 p-5">
-            <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">目标模型</p>
-              <select
-                value={targetId}
-                onChange={(event) => setTargetId(event.target.value)}
-                className="mt-3 w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-300"
-              >
-                {agentTargets.map((target) => (
-                  <option key={target.id} value={target.id}>
-                    {target.label}
-                  </option>
-                ))}
-              </select>
+          <a href="/agent" className="cc-link">{ui("打开完整对话", "Open chat", "打開完整對話", "전체 채팅 열기", "通常のチャットを開く")} <ConversationIcon name="arrow" /></a>
+        </header>
+        <div className="cc-split">
+          <aside className="cc-card cc-stack">
+            <div className="cc-row">
+              <h2>{ui("连接设置", "Connection", "連線設定", "연결 설정", "接続設定")}</h2>
+              <span className="cc-tag">
+                <ConversationIcon name={local ? "models" : "cloud"} />
+                {local ? ui("本地", "Local", "本地", "로컬", "ローカル") : ui("远端", "Remote", "遠端", "원격", "リモート")}
+              </span>
             </div>
-
-            <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">上下文体量</p>
-              <select
-                value={contextWindow}
-                onChange={(event) => setContextWindow(Number(event.target.value))}
-                className="mt-3 w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-300"
-              >
-                {CONTEXT_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {Math.floor(option / 1024)}K
-                  </option>
-                ))}
+            <label>
+              {ui("模型", "Model", "模型", "모델", "モデル")}
+              <select value={targetId} disabled={pending} onChange={(event) => setTargetId(event.target.value)}>
+                {agentTargets.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
               </select>
-            </div>
-
-            <label className="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-slate-200">
-              <input
-                type="checkbox"
-                checked={enableRetrieval}
-                onChange={(event) => setEnableRetrieval(event.target.checked)}
-              />
-              检索增强
             </label>
-
-            <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-sm text-slate-300">
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">当前运行态</p>
-              <div className="mt-3 space-y-2">
-                <p>目标: {selectedTarget?.label}</p>
-                <p>已加载别名: {runtime?.loadedAlias || "--"}</p>
-                <p>队列: {runtime?.queueDepth ?? 0}</p>
-                <p>活跃请求: {runtime?.activeRequests ?? 0}</p>
-                <p>消息: {runtime?.message || "--"}</p>
-              </div>
-              {selectedTarget?.execution === "local" ? (
-                <button
-                  type="button"
-                  onClick={() => void handlePrewarm()}
-                  className="mt-4 rounded-full border border-cyan-400/40 px-4 py-2 text-sm text-cyan-200 transition hover:border-cyan-300 hover:text-white"
-                >
-                  预热模型
-                </button>
-              ) : null}
-              {prewarmMessage ? <p className="mt-3 text-xs text-slate-400">{prewarmMessage}</p> : null}
+            <label>
+              {ui("上下文长度", "Context window", "上下文長度", "컨텍스트 길이", "コンテキスト長")}
+              <select value={contextWindow} onChange={(event) => setContextWindow(Number(event.target.value))}>
+                {CONTEXT_OPTIONS.map((option) => <option key={option} value={option}>{Math.floor(option / 1024)}K</option>)}
+              </select>
+            </label>
+            <label className="cc-links">
+              <input type="checkbox" checked={enableRetrieval} onChange={(event) => setEnableRetrieval(event.target.checked)} />
+              {ui("检索增强", "Use retrieval", "檢索增強", "검색 증강", "検索拡張")}
+            </label>
+            <div className="cc-row cc-runtime-heading">
+              <strong>{ui("服务状态", "Service status", "服務狀態", "서비스 상태", "サービスの状態")}</strong>
+              <button type="button" className="cc-link" disabled={!targetId} onClick={() => void loadRuntime(targetId)}>
+                <ConversationIcon name="refresh" /> {ui("刷新", "Refresh", "重新整理", "새로고침", "更新")}
+              </button>
             </div>
+            {unavailable ? (
+              <div className="cc-notice" data-tone="warning" role="status">
+                <strong>{ui("服务暂不可用", "Service unavailable", "服務暫不可用", "서비스를 사용할 수 없습니다", "サービスを利用できません")}</strong>
+                <p>{ui("请检查模型服务是否启动、地址是否正确，再刷新状态。", "Check that the service is running and the address is correct, then refresh.", "請檢查模型服務是否啓動、地址是否正確，再重新整理狀態。", "서비스가 실행 중인지, 주소가 올바른지 확인하고 새로고침하세요.", "サービスの起動とアドレスを確認し、再読み込みしてください。")}</p>
+                {runtime.message && <details><summary>{ui("查看详情", "Details", "檢視詳情", "자세히 보기", "詳細を表示")}</summary><p>{runtime.message}</p></details>}
+              </div>
+            ) : runtime ? (
+              <>
+                <dl className="cc-runtime-stats">
+                  <div><dt>{ui("已加载", "Loaded", "已載入", "로드됨", "読み込み済み")}</dt><dd>{runtime.loadedAlias || "—"}</dd></div>
+                  <div><dt>{ui("排队", "Queued", "排隊", "대기 중", "待機中")}</dt><dd>{runtime.queueDepth ?? "—"}</dd></div>
+                  <div><dt>{ui("运行中", "Active", "執行中", "실행 중", "実行中")}</dt><dd>{runtime.activeRequests ?? "—"}</dd></div>
+                </dl>
+                {runtime.message && <small>{runtime.message}</small>}
+              </>
+            ) : (
+              <small>{ui("尚未获取运行状态", "Status unknown", "尚未獲取執行狀態", "상태를 아직 확인하지 않았습니다", "実行状態は未取得です")}</small>
+            )}
+            {selectedTarget?.execution === "local" && (
+              <button type="button" className="cc-button" onClick={() => void handlePrewarm()}>
+                {ui("预热模型", "Warm up model", "預熱模型", "모델 예열", "モデルを予熱")}
+              </button>
+            )}
+            {prewarmMessage && <p role="status">{prewarmMessage}</p>}
           </aside>
-
-          <section className="rounded-[24px] border border-white/10 bg-slate-950/75 p-5">
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              <textarea
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                rows={8}
-                className="w-full rounded-[24px] border border-white/10 bg-slate-950 px-5 py-4 text-sm leading-7 text-white outline-none transition focus:border-cyan-300"
-              />
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={pending}
-                  className="rounded-full bg-cyan-400 px-6 py-3 text-sm font-medium text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {pending ? "请求中..." : "发送"}
+          <section className="cc-card cc-stack">
+            <div className="cc-model-identity">
+              <span className="cc-model-glyph"><ConversationIcon name={local ? "models" : "cloud"} size={22} /></span>
+              <div className="cc-model-info">
+                <h2>{selectedTarget?.label}</h2>
+                <small>{selectedTarget?.providerLabel} · {contextWindow / 1024}K</small>
+              </div>
+            </div>
+            {selectedTarget?.execution === "remote" && (
+              <p className="cc-notice" data-tone="warning">
+                {ui("消息与上下文将发送至远端服务商，可能产生费用。", "Your message and context go to a remote provider. Charges may apply.", "消息與上下文將發送至遠端服務商，可能產生費用。", "메시지와 컨텍스트가 원격 제공자에게 전송되며 요금이 부과될 수 있습니다.", "メッセージとコンテキストを外部に送信します。料金が発生する場合があります。")}
+              </p>
+            )}
+            <form className="cc-task" onSubmit={handleSubmit}>
+              <div className="cc-write" data-expanded={expanded}>
+                <ExpandEditor expanded={expanded} onToggle={() => setExpanded(!expanded)} english={english} />
+                <textarea value={input} rows={expanded ? 13 : 6} aria-label={ui("消息", "Message", "消息", "메시지", "メッセージ")}
+                onChange={(event) => setInput(event.target.value)} />
+              </div>
+              <div className="cc-row">
+                {error ? <p role="alert" className="cc-notice" data-tone="warning">{error}</p> : <small>{input.length} {ui("字符", "chars", "字元", "자", "文字")}</small>}
+                <button type="submit" className="cc-primary" disabled={pending || !targetId || !input.trim()}>
+                  <ConversationIcon name={pending ? "clock" : "send"} />
+                  {pending ? ui("发送中…", "Sending…", "發送中…", "전송 중…", "送信中…") : ui("发送", "Send", "發送", "전송", "送信")}
                 </button>
-                {error ? <p className="text-sm text-rose-300">{error}</p> : null}
               </div>
             </form>
-
-            <div className="mt-6 rounded-[24px] border border-white/10 bg-slate-950/70 p-5">
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">响应</p>
-              {response ? (
-                <div className="mt-4 space-y-4 text-sm leading-7 text-slate-200">
-                  <div className="grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
-                    <p>Provider: {response.providerLabel}</p>
-                    <p>Model: {response.resolvedModel}</p>
-                    <p>Profile: {response.providerProfile || "--"}</p>
-                    <p>Thinking: {response.thinkingMode || "--"}</p>
-                    <p>本地降级: {response.localFallbackUsed ? `${response.localFallbackTargetLabel || "已触发"} · ${response.localFallbackReason || ""}` : "未触发"}</p>
-                    <p>提示: {response.warning || "--"}</p>
-                  </div>
-                  <pre className="whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-slate-950/80 p-4 text-sm leading-7 text-slate-100">
-                    {response.content || "(空响应)"}
-                  </pre>
-                  {response.retrieval ? (
-                    <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-4 text-xs leading-6 text-slate-200">
-                      <p>检索命中: {response.retrieval.hitCount}</p>
-                      <p>低置信度: {response.retrieval.lowConfidence ? "是" : "否"}</p>
-                      <p>旁路 grounding: {response.retrieval.bypassGrounding ? response.retrieval.bypassReason || "是" : "否"}</p>
-                    </div>
-                  ) : null}
-                  {response.verification ? (
-                    <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4 text-xs leading-6 text-slate-200">
-                      <p>验证结论: {response.verification.verdict}</p>
-                      <p>fallback: {response.verification.fallbackApplied ? response.verification.fallbackReason || "yes" : "no"}</p>
-                      <p>notes: {response.verification.notes.join(", ") || "--"}</p>
-                    </div>
-                  ) : null}
+            {response && (
+              <div className="cc-stack cc-answer">
+                <div className="cc-row">
+                  <h2>{ui("回答", "Response", "回答", "답변", "回答")}</h2>
+                  {response.content && (
+                    <button type="button" className="cc-link" onClick={() => void copyAnswer()}>
+                      <ConversationIcon name={copied === "done" ? "check" : "copy"} />
+                      {copied === "done" ? ui("已复制", "Copied", "已複製", "복사됨", "コピー済み") : ui("复制", "Copy", "複製", "복사", "コピー")}
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <p className="mt-4 text-sm text-slate-400">发送问题后，这里会显示真实返回结果。</p>
-              )}
-            </div>
+                {copied === "error" && <small role="alert">{ui("无法访问剪贴板，请选中文本后复制。", "Clipboard unavailable. Select the text to copy.", "無法訪問剪貼簿，請選中文本後複製。", "클립보드에 접근할 수 없습니다. 텍스트를 선택해 복사하세요.", "クリップボードにアクセスできません。文字列を選択してコピーしてください。")}</small>}
+                <small>{response.providerLabel} · {response.resolvedModel} · {response.providerProfile} · {response.thinkingMode}</small>
+                {response.warning && <p className="cc-notice" data-tone="warning">{response.warning}</p>}
+                {response.localFallbackUsed && (
+                  <p className="cc-notice" data-tone="warning">
+                    {ui("已切换至备用模型", "Fallback", "已切換至備用模型", "대체 모델로 전환됨", "代替モデルに切り替えました")} · {response.localFallbackTargetLabel} · {response.localFallbackReason}
+                  </p>
+                )}
+                <pre dir="auto">{response.content || (ui("空响应", "Empty response", "空響應", "빈 응답", "空の応答"))}</pre>
+                {response.retrieval && (
+                  <small>
+                    {ui("检索命中", "Retrieval hits", "檢索命中", "검색 결과", "検索ヒット")} · {response.retrieval.hitCount}<br />
+                    {ui("低置信度", "Low confidence", "低置信度", "낮은 신뢰도", "信頼度低")} · {response.retrieval.lowConfidence ? (ui("是", "Yes", "是", "예", "はい")) : (ui("否", "No", "否", "아니요", "いいえ"))}<br />
+                    {ui("跳过检索约束", "Grounding bypassed", "跳過檢索約束", "검색 제한 건너뛰기", "検索制約をスキップ")} · {response.retrieval.bypassGrounding
+                      ? response.retrieval.bypassReason || (ui("是", "Yes", "是", "예", "はい")) : (ui("否", "No", "否", "아니요", "いいえ"))}
+                  </small>
+                )}
+                {response.verification && (
+                  <small>
+                    {ui("验证结论", "Verification", "驗證結論", "검증 결과", "検証結果")} · {response.verification.verdict}<br />
+                    {ui("回退", "Fallback", "回退", "대체 처리", "フォールバック")} · {response.verification.fallbackApplied
+                      ? response.verification.fallbackReason || (ui("是", "Yes", "是", "예", "はい")) : (ui("否", "No", "否", "아니요", "いいえ"))}<br />
+                    {response.verification.notes.join(", ")}
+                  </small>
+                )}
+              </div>
+            )}
           </section>
-        </section>
+        </div>
       </div>
     </main>
   );

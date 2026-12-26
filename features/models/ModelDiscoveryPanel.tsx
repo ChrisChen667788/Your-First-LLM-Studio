@@ -1,5 +1,9 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { StudioIcon } from "@/components/layout/StudioIcon";
+import { ModelMark } from "./ModelMark";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CommunityModelCandidate,
@@ -36,7 +40,8 @@ function formatDateTime(value?: string) {
 }
 
 function formatFootprintGb(value?: number | null) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "--";
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return "—";
+  if (value < 0.1) return "< 0.1 GB";
   return `${value.toFixed(value < 10 ? 1 : 0)} GB`;
 }
 
@@ -96,9 +101,13 @@ function formatSourceLabel(source: CommunityModelCandidate["source"], isEnglish:
 }
 
 function formatInstallSupportLabel(
-  support: CommunityModelCandidate["installSupport"],
+  candidate: CommunityModelCandidate,
   isEnglish: boolean
 ) {
+  const { artifactKind, installSupport: support } = candidate;
+  if (artifactKind !== "weights" && support !== "source-only") {
+    return isEnglish ? "Repository files only" : "仅下载仓库文件";
+  }
   if (isEnglish) {
     if (support === "direct") return "One-click install";
     if (support === "best-effort") return "Best-effort install";
@@ -136,6 +145,12 @@ function formatCheckSummary(input: {
   isEnglish: boolean;
 }) {
   const { check, candidate, hardware, isEnglish } = input;
+  if (candidate.artifactKind !== "weights") {
+    if (check.key === "install-support") return formatInstallSupportLabel(candidate, isEnglish);
+    if (check.key === "memory-fit") return isEnglish
+      ? "This estimate cannot predict whether a model will run. Check the weights separately."
+      : "此估算无法判断模型能否运行。请另外核对权重文件。";
+  }
   if (isEnglish) return check.summary;
   if (check.key === "install-support") {
     if (candidate.installSupport === "direct") return "已有可靠的一键安装路径，适合直接添加到本地模型库。";
@@ -170,141 +185,77 @@ function formatJobStatusLabel(status: CommunityModelInstallJob["status"], isEngl
 }
 
 export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
-  const text = useMemo(() => {
-    if (locale.startsWith("en")) {
-      return {
-        eyebrow: "Community model radar",
-        title: "One-click model discovery and install",
-        subtitle:
-          "Scan Hugging Face, GitHub, and ModelScope for recently updated local-friendly models, score them against this machine, then install straight into the shared local model library.",
-        refresh: "Refresh",
-        scanning: "Scanning...",
-        installing: "Installing...",
-        queryLabel: "Search keyword",
-        queryPlaceholder: "mlx / qwen / gemma / coder",
-        scan: "Scan communities",
-        hardware: "Hardware fit",
-        installRoot: "Install root",
-        memoryBudget: "Memory",
-        arch: "Architecture",
-        candidates: "Candidates",
-        installJobs: "Install jobs",
-        source: "Source",
-        repoType: "Repo type",
-        updatedAt: "Updated",
-        installSupport: "Install support",
-        installDir: "Install dir",
-        footprint: "Estimated footprint",
-        context: "Recommended context",
-        noCandidates: "No candidates yet. Run a scan first.",
-        noJobs: "No install jobs yet.",
-        install: "Install",
-        verifyInstall: "Verify install",
-        verifying: "Verifying...",
-        retryInstall: "Retry install",
-        retrying: "Retrying...",
-        cleanInstallDir: "Clean install dir",
-        cleaning: "Cleaning...",
-        openInstallDir: "Open install dir",
-        opening: "Opening...",
-        openSource: "Source page",
-        openDocs: "Docs",
-        openPaper: "Paper",
-        discoveredTargets: "Discovered local targets",
-        latestMessage: "Latest message",
-        preflight: "Preflight",
-        verification: "Verification",
-        checks: "Checks",
-        requiredDisk: "Required disk",
-        availableDisk: "Available disk",
-        rollback: "Rollback",
-        rollbackDone: "Rollback completed after failure.",
-        preflightReady: "Ready",
-        preflightRisky: "Needs review",
-        preflightBlocked: "Blocked",
-        verificationVerified: "Verified",
-        verificationPartial: "Files only",
-        verificationMissing: "Missing",
-        artifactWeights: "Weight repo",
-        artifactCode: "Code repo",
-        artifactDataset: "Dataset repo",
-        files: "Files",
-        dir: "Dir",
-        present: "present",
-        missing: "missing",
-        recommendationRecommended: "Recommended",
-        recommendationRisky: "Risky",
-        recommendationNotRecommended: "Not recommended"
-      };
-    }
-    return {
-      eyebrow: "社区模型雷达",
-      title: "搜索社区模型",
-      subtitle:
-        "搜索会连接 Hugging Face、GitHub 和魔搭。安装前请核对来源、内存和磁盘空间。",
-      refresh: "刷新",
-      scanning: "扫描中...",
-      installing: "安装中...",
-      queryLabel: "模型名称或关键词",
-      queryPlaceholder: "mlx / qwen / gemma / coder",
-      scan: "搜索",
-      hardware: "本机配置",
-      installRoot: "安装目录",
-      memoryBudget: "总内存",
-      arch: "架构",
-      candidates: "候选模型",
-      installJobs: "安装任务",
-      source: "来源",
-      repoType: "仓库类型",
-      updatedAt: "更新时间",
-      installSupport: "安装支持",
-      installDir: "安装目录",
-      footprint: "预估占用",
-      context: "建议上下文",
-      noCandidates: "暂无结果，请输入模型名或更换关键词。",
-      noJobs: "暂无安装记录。",
-      install: "安装",
-      verifyInstall: "校验安装",
-      verifying: "校验中...",
-      retryInstall: "重试安装",
-      retrying: "重试中...",
-      cleanInstallDir: "清理安装目录",
-      cleaning: "清理中...",
-      openInstallDir: "打开安装目录",
-      opening: "打开中...",
-      openSource: "来源页",
-      openDocs: "说明页",
-      openPaper: "论文",
-      discoveredTargets: "已识别的模型",
-      latestMessage: "最新状态",
-      preflight: "安装预检",
-      verification: "安装校验",
-      checks: "检查项",
-      requiredDisk: "所需磁盘",
-      availableDisk: "可用磁盘",
-      rollback: "回滚",
-      rollbackDone: "失败后已自动回滚安装目录。",
-      preflightReady: "可直接安装",
-      preflightRisky: "需人工确认",
-      preflightBlocked: "无法安装",
-      verificationVerified: "已验证",
-      verificationPartial: "文件已保存，尚未完整验证",
-      verificationMissing: "未找到",
-      artifactWeights: "模型权重",
-      artifactCode: "代码仓库",
-      artifactDataset: "数据集",
-      files: "文件",
-      dir: "目录",
-      present: "存在",
-      missing: "缺失",
-      recommendationRecommended: "推荐安装",
-      recommendationRisky: "有风险",
-      recommendationNotRecommended: "不推荐"
-    };
-  }, [locale]);
+  const ui = useInterfaceText();
+  const english = locale.startsWith("en");
+  const text = useMemo(() => ({
+    eyebrow: ui("社区模型雷达", "Community model radar", "社區模型雷達", "커뮤니티 모델", "コミュニティモデル"),
+    title: ui("搜索社区模型", "Search community models", "搜尋社區模型", "커뮤니티 모델 검색", "コミュニティモデルを検索"),
+    subtitle: ui("搜索会连接 Hugging Face、GitHub 和魔搭。安装前请核对来源、内存和磁盘空间。", "Search connects to Hugging Face, GitHub and ModelScope. Check the source, memory and disk space before you install.", "搜尋會連線 Hugging Face、GitHub 和魔搭。安裝前請核對來源、記憶體和磁碟空間。", "검색하면 Hugging Face, GitHub, ModelScope에 연결합니다. 설치 전에 출처, 메모리, 디스크 여유 공간을 확인하세요.", "検索時に Hugging Face、GitHub、ModelScope に接続します。インストール前に配布元、メモリ、空き容量を確認してください。"),
+    refresh: ui("刷新", "Refresh", "重新整理", "새로고침", "更新"),
+    scanning: ui("扫描中...", "Scanning...", "掃描中…", "검색 중…", "検索中…"),
+    installing: ui("安装中...", "Installing...", "安裝中…", "설치 중…", "インストール中…"),
+    queryLabel: ui("模型名称或关键词", "Search keyword", "模型名稱或關鍵詞", "모델 이름 또는 키워드", "モデル名またはキーワード"),
+    queryPlaceholder: ui("mlx / qwen / gemma / coder", "mlx / qwen / gemma / coder", "mlx / qwen / gemma / coder", "mlx / qwen / gemma / coder", "mlx / qwen / gemma / coder"),
+    scan: ui("搜索", "Search", "搜尋", "검색", "検索"),
+    hardware: ui("本机配置", "Hardware fit", "本機設定", "기기 사양", "デバイス構成"),
+    installRoot: ui("安装目录", "Install root", "安裝目錄", "설치 폴더", "インストール先"),
+    memoryBudget: ui("总内存", "Memory", "總記憶體", "총 메모리", "メモリ容量"),
+    arch: ui("架构", "Architecture", "架構", "아키텍처", "アーキテクチャ"),
+    candidates: ui("搜索结果", "Candidates", "搜尋結果", "검색 결과", "検索結果"),
+    installJobs: ui("安装任务", "Install jobs", "安裝任務", "설치 작업", "インストール履歴"),
+    source: ui("来源", "Source", "來源", "출처", "入手元"),
+    repoType: ui("仓库类型", "Repo type", "儲存庫類型", "저장소 유형", "リポジトリの種類"),
+    updatedAt: ui("更新时间", "Updated", "更新時間", "업데이트", "更新日時"),
+    installSupport: ui("安装支持", "Install support", "安裝支持", "설치 지원", "インストール対応"),
+    installDir: ui("安装目录", "Install dir", "安裝目錄", "설치 폴더", "インストール先"),
+    footprint: ui("预估占用", "Estimated footprint", "預估佔用", "예상 사용량", "推定使用量"),
+    context: ui("建议上下文", "Recommended context", "建議上下文", "권장 컨텍스트", "推奨コンテキスト"),
+    noCandidates: ui("暂无结果，请输入模型名或更换关键词。", "No candidates yet. Run a scan first.", "暫無結果，請輸入模型名或更換關鍵詞。", "결과가 없습니다. 모델 이름이나 다른 키워드를 입력하세요.", "結果がありません。モデル名または別のキーワードを入力してください。"),
+    noJobs: ui("暂无安装记录。", "No install jobs yet.", "暫無安裝記錄。", "설치 기록 없음", "インストール履歴なし"),
+    install: ui("安装", "Install", "安裝", "설치", "インストール"),
+    verifyInstall: ui("校验安装", "Verify install", "驗證安裝", "설치 검증", "インストールを確認"),
+    verifying: ui("校验中...", "Verifying...", "驗證中…", "검증 중…", "確認中…"),
+    retryInstall: ui("重试安装", "Retry install", "重試安裝", "설치 재시도", "再試行"),
+    retrying: ui("重试中...", "Retrying...", "重試中…", "다시 시도 중…", "再試行中…"),
+    cleanInstallDir: ui("清理安装目录", "Clean install dir", "清理安裝目錄", "설치 폴더 정리", "インストール先を整理"),
+    cleaning: ui("清理中...", "Cleaning...", "清理中…", "정리 중…", "整理中…"),
+    openInstallDir: ui("打开安装目录", "Open install dir", "打開安裝目錄", "설치 폴더 열기", "インストール先を開く"),
+    opening: ui("打开中...", "Opening...", "打開中…", "여는 중…", "開いています…"),
+    openSource: ui("来源页", "Source page", "來源頁", "원본 페이지", "配布元"),
+    openDocs: ui("说明页", "Docs", "說明頁", "문서", "ドキュメント"),
+    openPaper: ui("论文", "Paper", "論文", "논문", "論文"),
+    discoveredTargets: ui("已识别的模型", "Discovered local targets", "已識別的模型", "확인된 모델", "検出されたモデル"),
+    latestMessage: ui("最新状态", "Latest message", "最新狀態", "최근 상태", "最新の状態"),
+    preflight: ui("安装预检", "Preflight", "安裝預檢", "설치 전 점검", "インストール前の確認"),
+    verification: ui("安装校验", "Verification", "安裝驗證", "설치 검증", "インストールの検証"),
+    checks: ui("检查项", "Checks", "檢查項", "확인 항목", "確認項目"),
+    requiredDisk: ui("所需磁盘", "Required disk", "所需磁碟", "필요한 공간", "必要な容量"),
+    availableDisk: ui("可用磁盘", "Available disk", "可用磁碟", "사용 가능 공간", "空き容量"),
+    rollback: ui("回滚", "Rollback", "回復", "되돌리기", "元に戻す"),
+    rollbackDone: ui("失败后已自动回滚安装目录。", "Rollback completed after failure.", "失敗後已自動回復安裝目錄。", "실패하여 설치 폴더를 복원했습니다.", "失敗したためインストール先を復元しました。"),
+    preflightReady: ui("可直接安装", "Ready", "可直接安裝", "설치 가능", "インストール可能"),
+    preflightRisky: ui("需人工确认", "Needs review", "需人工確認", "확인 필요", "要確認"),
+    preflightBlocked: ui("无法安装", "Blocked", "無法安裝", "설치 불가", "インストール不可"),
+    verificationVerified: ui("已验证", "Verified", "已驗證", "확인됨", "確認済み"),
+    verificationPartial: ui("文件已保存，尚未完整验证", "Files only", "檔案已儲存，尚未完整驗證", "파일 저장됨, 일부 확인 필요", "ファイル保存済み、一部未確認"),
+    verificationMissing: ui("未找到", "Missing", "未找到", "찾을 수 없음", "見つかりません"),
+    artifactWeights: ui("模型权重", "Weight repo", "模型權重", "모델 가중치", "モデルの重み"),
+    artifactCode: ui("代码仓库", "Code repo", "代碼儲存庫", "코드 저장소", "コードリポジトリ"),
+    artifactDataset: ui("数据集", "Dataset repo", "資料集", "데이터 세트", "データセット"),
+    files: ui("文件", "Files", "檔案", "파일", "ファイル"),
+    dir: ui("目录", "Dir", "目錄", "폴더", "フォルダ"),
+    present: ui("存在", "present", "存在", "있음", "あり"),
+    missing: ui("缺失", "missing", "缺失", "없음", "なし"),
+    recommendationRecommended: ui("推荐安装", "Recommended", "推薦安裝", "권장", "推奨"),
+    recommendationRisky: ui("有风险", "Risky", "有風險", "주의 필요", "要注意"),
+    recommendationNotRecommended: ui("不推荐", "Not recommended", "不推薦", "권장 안 함", "非推奨"),
+  }), [ui]);
 
   const [summary, setSummary] = useState<CommunityModelDiscoverySummary | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(true);
+  const [scanning, setScanning] = useState(false);
+  const [weightsOnly, setWeightsOnly] = useState(false);
+  const candidates = summary?.candidates.filter(candidate => !weightsOnly || candidate.artifactKind === "weights") || [];
   const [message, setMessage] = useState("");
   const [messageTone, setMessageTone] = useState<"success" | "error">("success");
   const [query, setQuery] = useState("mlx");
@@ -337,17 +288,18 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
   }, [loadSummary]);
 
   useEffect(() => {
-    if (!summary?.jobs.some((job) => job.status === "queued" || job.status === "running")) {
+    if (pending || scanning || !summary?.jobs.some((job) => job.status === "queued" || job.status === "running")) {
       return;
     }
     const timer = window.setInterval(() => {
       void loadSummary();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [loadSummary, summary?.jobs]);
+  }, [loadSummary, pending, scanning, summary?.jobs]);
 
   async function runScan() {
-    setPending(true);
+    if (!query.trim() || pending || scanning) return;
+    setScanning(true);
     setMessage("");
     try {
       const response = await fetch(MODEL_DISCOVERY_API_PATH, {
@@ -355,7 +307,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "scan",
-          query
+          query: query.trim()
         })
       });
       const payload = (await response.json()) as ModelDiscoveryResponse;
@@ -364,12 +316,12 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       }
       setSummary(payload.summary);
       setMessageTone("success");
-      setMessage(locale.startsWith("en") ? "Community scan complete." : "社区扫描完成。");
+      setMessage(ui("社区扫描完成。", "Community scan complete.", "社區掃描完成。", "커뮤니티 검색 완료", "コミュニティのスキャンが完了しました。"));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to scan community models.");
       setMessageTone("error");
     } finally {
-      setPending(false);
+      setScanning(false);
     }
   }
 
@@ -391,7 +343,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       }
       setSummary(payload.summary);
       setMessageTone("success");
-      setMessage(locale.startsWith("en") ? "Install job started." : "安装任务已启动。");
+      setMessage(ui("安装任务已启动。", "Install job started.", "安裝任務已啓動。", "설치가 시작되었습니다.", "インストールを開始しました。"));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to start model install.");
       setMessageTone("error");
@@ -418,7 +370,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       }
       setSummary(payload.summary);
       setMessageTone("success");
-      setMessage(locale.startsWith("en") ? "Install verification complete." : "安装校验完成。");
+      setMessage(ui("安装校验完成。", "Install verification complete.", "安裝驗證完成。", "설치 확인 완료", "インストールを確認しました。"));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to verify model install.");
       setMessageTone("error");
@@ -449,16 +401,10 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       setMessageTone("success");
       setMessage(
         action === "retry-install"
-          ? locale.startsWith("en")
-            ? "Install retried."
-            : "已重新发起安装。"
+          ? ui("已重新发起安装。", "Install retried.", "已重新啟動安裝。", "설치를 다시 시작했습니다.", "インストールを再開しました。")
           : action === "clean-install-dir"
-            ? locale.startsWith("en")
-              ? "Install directory cleaned."
-              : "安装目录已清理。"
-            : locale.startsWith("en")
-              ? "Install directory opened."
-              : "已打开安装目录。"
+            ? ui("安装目录已清理。", "Install directory cleaned.", "安裝目錄已清理。", "설치 폴더를 정리했습니다.", "インストール先を整理しました。")
+            : ui("已打开安装目录。", "Install directory opened.", "已打開安裝目錄。", "설치 폴더를 열었습니다.", "インストール先を開きました。")
       );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to run install job action.");
@@ -470,8 +416,24 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
     }
   }
 
+  function installStatus(candidate: CommunityModelCandidate) {
+    if (candidate.installSupport === "source-only") {
+      return { label: ui("仅供查看", "Source only", "僅供檢視", "보기 전용", "表示のみ"), style: "border-white/10 text-slate-400" };
+    }
+    const status = candidate.preflight.status;
+    if (status !== "ready" || candidate.artifactKind !== "weights") {
+      const label = status === "blocked" ? text.preflightBlocked : status === "risky"
+        ? text.preflightRisky : (ui("可下载", "Ready for download", "可下載", "다운로드 가능", "ダウンロード可"));
+      return { label, style: preflightStatusClass(status) };
+    }
+    const recommendation = candidate.recommendation;
+    const label = recommendation === "recommended" ? text.recommendationRecommended
+      : recommendation === "risky" ? text.recommendationRisky : text.recommendationNotRecommended;
+    return { label, style: recommendationClass(recommendation) };
+  }
+
   return (
-    <section className="rounded-[32px] border border-white/10 bg-slate-950/70 p-5 shadow-[0_24px_80px_rgba(2,8,23,0.45)]">
+    <section className="mw-discovery rounded-[32px] border border-white/10 bg-slate-950/70 p-5 shadow-[0_24px_80px_rgba(2,8,23,0.45)]">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
           <h2 className="text-lg font-semibold text-white">{text.title}</h2>
@@ -479,79 +441,59 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
         </div>
         <button
           type="button"
-          onClick={() => void loadSummary()}
-          disabled={pending}
+          onClick={() => { setMessage(""); void loadSummary(); }}
+          disabled={pending || scanning}
           className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {text.refresh}
         </button>
       </div>
 
-      <div className="mt-5 grid gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-        <div className="rounded-3xl border border-cyan-400/15 bg-cyan-400/8 p-4">
-          <p className="text-xs uppercase tracking-[0.18em] text-cyan-200">{text.hardware}</p>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs text-cyan-50">
-            <span className="rounded-full border border-cyan-300/20 bg-black/20 px-3 py-1.5">
-              {text.memoryBudget} · {summary?.hardware.totalMemoryGb?.toFixed(1) || "--"} GB
-            </span>
-            <span className="rounded-full border border-cyan-300/20 bg-black/20 px-3 py-1.5">
-              {text.arch} · {summary?.hardware.platform || "--"} / {summary?.hardware.arch || "--"}
-            </span>
-            <span className="rounded-full border border-cyan-300/20 bg-black/20 px-3 py-1.5">
-              CPU · {summary?.hardware.cpuCount || "--"}
-            </span>
-          </div>
-          <p className="mt-3 text-xs leading-6 text-cyan-50/80">
-            {text.installRoot}: {summary?.installRoot || "--"}
-          </p>
-        </div>
-
+      <form className="mw-search" role="search" onSubmit={event => { event.preventDefault(); void runScan(); }}>
+        <label htmlFor="mw-search-query">{text.queryLabel}</label>
+        <input
+          type="search"
+          id="mw-search-query"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={text.queryPlaceholder}
+        />
+        <button type="submit" disabled={pending || scanning || !query.trim()} className="mw-primary">
+          <StudioIcon name="search" size={16}/>
+          {scanning ? text.scanning : text.scan}
+        </button>
+      </form>
+      {message && <p className="mw-feedback" role={messageTone === "error" ? "alert" : "status"}>{message}</p>}
+      {summary && (
+        <details className="mw-disclosure">
+          <summary>
+            {text.hardware} · {summary.hardware.platform} / {summary.hardware.arch} · CPU × {summary.hardware.cpuCount}
+            {summary.hardware.totalMemoryGb ? " · " + summary.hardware.totalMemoryGb.toFixed(1) + " GB" : ""}
+          </summary>
+          <p>{text.installRoot} · <code>{summary.installRoot}</code></p>
+        </details>
+      )}
+      {!summary && pending && <p role="status" className="mw-empty">{ui("正在读取目录…", "Loading catalog…", "正在讀取目錄…", "목록을 읽는 중…", "一覧を読み込み中…")}</p>}
+      {summary && <div className="mw-discovery-grid mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="rounded-3xl border border-white/10 bg-black/20 p-4">
-          <label className="text-xs uppercase tracking-[0.18em] text-slate-400">{text.queryLabel}</label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={text.queryPlaceholder}
-              className="min-w-[220px] flex-1 rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500"
-            />
-            <button
-              type="button"
-              onClick={() => void runScan()}
-              disabled={pending}
-              className="rounded-2xl border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {pending ? text.scanning : text.scan}
-            </button>
-          </div>
-          {message ? (
-            <p
-              className={`mt-3 text-sm ${
-                messageTone === "success" ? "text-emerald-200" : "text-rose-200"
-              }`}
-            >
-              {message}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-white" role="status">
+              {text.candidates}{summary.query && " · " + summary.query} ({candidates.length})
             </p>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <div className="rounded-3xl border border-white/10 bg-black/20 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-white">{text.candidates}</p>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
-              {summary?.candidates.length || 0}
-            </span>
+            <label className="mw-weights">
+              <input type="checkbox" checked={weightsOnly} onChange={event => setWeightsOnly(event.target.checked)} />
+              {ui("只看模型权重", "Model weights only", "只看模型權重", "모델 가중치만", "モデルの重みのみ")}
+            </label>
           </div>
-          {summary?.candidates.length ? (
-            <div className="mt-4 grid gap-4 2xl:grid-cols-2">
-              {summary.candidates.map((candidate) => (
+          {candidates.length ? (
+            <div className="mt-4 grid grid-cols-1 gap-3">
+              {candidates.map((candidate) => (
                 <article
                   key={candidate.id}
-                  className="group rounded-[28px] border border-white/10 bg-[linear-gradient(180deg,rgba(15,23,42,0.82),rgba(2,6,23,0.9))] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition hover:border-cyan-300/20 hover:bg-slate-950/85"
+                  className="mw-result group rounded-[28px] border border-white/10 bg-[linear-gradient(180deg,rgba(15,23,42,0.82),rgba(2,6,23,0.9))] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition hover:border-cyan-300/20 hover:bg-slate-950/85"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
+                    {candidate.artifactKind === "weights" && <ModelMark />}
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-base font-semibold leading-6 text-white">{candidate.label}</p>
                       <p className="mt-1 truncate text-xs leading-5 text-slate-400">{candidate.repoId}</p>
@@ -565,15 +507,33 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                         </span>
                       </div>
                     </div>
-                    <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${recommendationClass(candidate.recommendation)}`}>
-                      {candidate.recommendation === "recommended"
-                        ? text.recommendationRecommended
-                        : candidate.recommendation === "risky"
-                          ? text.recommendationRisky
-                          : text.recommendationNotRecommended}
+                    <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${installStatus(candidate).style}`}>
+                      {installStatus(candidate).label}
                     </span>
                   </div>
 
+                  <p className="mw-facts">
+                    <span>{formatSourceLabel(candidate.source, english)}</span>
+                    {candidate.artifactKind === "weights" && (
+                      <>
+                        {candidate.parameterScale && <span>{candidate.parameterScale}</span>}
+                        {candidate.quantizationLabel && <span>{candidate.quantizationLabel}</span>}
+                        <span>{text.footprint} · {formatFootprintGb(candidate.estimatedFootprintGb)}</span>
+                      </>
+                    )}
+                    <span>{formatInstallSupportLabel(candidate, english)}</span>
+                  </p>
+                  {candidate.artifactKind !== "weights" && (
+                    <p className="tune-help">
+                      {candidate.artifactKind === "code"
+                        ? (ui("这是代码仓库，运行模型可能还需单独下载权重。", "This repository contains code. You may need to download model weights separately.", "這是代碼儲存庫，執行模型可能還需單獨下載權重。", "코드 저장소입니다. 모델 가중치가 추가로 필요할 수 있습니다.", "コード用です。モデルの重みが別途必要な場合があります。"))
+                        : (ui("这是数据集，无法直接加载为模型。", "This dataset cannot be loaded as a model.", "這是資料集，無法直接載入為模型。", "데이터 세트는 모델로 로드할 수 없습니다.", "データセットはモデルとして読み込めません。"))}
+                    </p>
+                  )}
+                  <details className="mw-candidate">
+                    <summary>
+                      {ui("查看安装预检与文件详情", "Preflight and file details", "檢視安裝預檢與檔案詳情", "설치 전 점검 및 파일 정보", "インストール前の確認とファイル情報")}
+                    </summary>
                   <div className="mt-4 grid gap-2 text-[11px] text-slate-300 sm:grid-cols-2">
                     <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
                       <p className="uppercase tracking-[0.16em] text-slate-500">{text.source}</p>
@@ -596,31 +556,36 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                       <p className="mt-1 font-medium text-white">{formatDateTime(candidate.updatedAt)}</p>
                     </div>
                     <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
-                      <p className="uppercase tracking-[0.16em] text-slate-500">{text.installSupport}</p>
+                      <p className="uppercase tracking-[0.16em] text-slate-500">{candidate.artifactKind === "weights" ? text.installSupport : (ui("下载方式", "Download", "下載方式", "다운로드 방식", "ダウンロード方法"))}</p>
                       <p className="mt-1 font-medium text-white">
-                        {formatInstallSupportLabel(candidate.installSupport, locale.startsWith("en"))}
+                        {formatInstallSupportLabel(candidate, locale.startsWith("en"))}
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
-                      <p className="uppercase tracking-[0.16em] text-slate-500">{text.footprint}</p>
-                      <p className="mt-1 font-medium text-white">{formatFootprintGb(candidate.estimatedFootprintGb)}</p>
-                    </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
-                      <p className="uppercase tracking-[0.16em] text-slate-500">{text.context}</p>
-                      <p className="mt-1 font-medium text-white">
-                        {typeof candidate.recommendedContextWindow === "number"
-                          ? `${Math.round(candidate.recommendedContextWindow / 1024)}K`
-                          : "--"}
-                      </p>
-                    </div>
+                    {candidate.artifactKind === "weights" && (
+                      <>
+                        <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
+                          <p className="uppercase tracking-[0.16em] text-slate-500">{text.footprint}</p>
+                          <p className="mt-1 font-medium text-white">{formatFootprintGb(candidate.estimatedFootprintGb)}</p>
+                        </div>
+                        <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2">
+                          <p className="uppercase tracking-[0.16em] text-slate-500">{text.context}</p>
+                          <p className="mt-1 font-medium text-white">
+                            {typeof candidate.recommendedContextWindow === "number"
+                              ? `${Math.round(candidate.recommendedContextWindow / 1024)}K`
+                              : "--"}
+                          </p>
+                        </div>
+                      </>
+                    )}
                     <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2 sm:col-span-2">
                       <p className="uppercase tracking-[0.16em] text-slate-500">{text.installDir}</p>
-                      <p className="mt-1 line-clamp-2 break-all font-medium text-white">{candidate.installDir}</p>
+                      <p className="mt-1 break-all font-medium text-white">{candidate.installDir}</p>
                     </div>
                   </div>
 
-                  <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-200">{candidate.summary}</p>
-                  <p className="mt-2 line-clamp-2 text-xs leading-6 text-slate-400">{candidate.recommendationReason}</p>
+                  <p className="mt-4 text-sm leading-6 text-slate-200">{candidate.summary}</p>
+                  {candidate.artifactKind === "weights" && <p className="tune-help">{candidate.recommendationReason}</p>}
+
 
                   <div className="mt-4 rounded-3xl border border-white/10 bg-black/20 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -631,14 +596,16 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                         className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${preflightStatusClass(candidate.preflight.status)}`}
                       >
                         {candidate.preflight.status === "ready"
-                          ? text.preflightReady
+                          ? (candidate.artifactKind === "weights" ? text.preflightReady : (ui("可下载", "Ready for download", "可下載", "다운로드 가능", "ダウンロード可")))
                           : candidate.preflight.status === "risky"
                             ? text.preflightRisky
                             : text.preflightBlocked}
                       </span>
                     </div>
                     <p className="mt-2 text-xs leading-6 text-slate-300">
-                      {formatPreflightSummary(candidate.preflight, locale.startsWith("en"))}
+                      {candidate.artifactKind === "weights"
+                        ? formatPreflightSummary(candidate.preflight, english)
+                        : ui("以下检查仅适用于仓库下载。", "These checks cover the repository download only.", "以下檢查僅適用於儲存庫下載。", "저장소 다운로드에만 적용됩니다.", "リポジトリのダウンロードのみが対象です。")}
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {candidate.preflight.checks.map((check) => (
@@ -647,7 +614,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                           className={`min-h-[92px] rounded-2xl border px-3 py-2 text-xs ${checkStatusClass(check.status)}`}
                         >
                           <p className="font-semibold">{formatCheckLabel(check, locale.startsWith("en"))}</p>
-                          <p className="mt-1 line-clamp-3 leading-5 opacity-90">
+                          <p className="mt-1 leading-5 opacity-90">
                             {formatCheckSummary({
                               check,
                               candidate,
@@ -669,12 +636,12 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {candidate.parameterScale ? (
+                    {candidate.artifactKind === "weights" && candidate.parameterScale ? (
                       <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-cyan-100">
                         Scale · {candidate.parameterScale}
                       </span>
                     ) : null}
-                    {candidate.quantizationLabel ? (
+                    {candidate.artifactKind === "weights" && candidate.quantizationLabel ? (
                       <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-emerald-100">
                         {candidate.quantizationLabel}
                       </span>
@@ -686,6 +653,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                     ))}
                   </div>
 
+                  </details>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -697,7 +665,12 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                       }
                       className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-50 transition hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {installingId === candidate.id ? text.installing : text.install}
+                      {installingId === candidate.id ? text.installing : candidate.installSupport === "source-only"
+                        ? (ui("仅供查看", "Source only", "僅供檢視", "보기 전용", "表示のみ"))
+                        : candidate.preflight.status === "blocked" ? text.preflightBlocked
+                        : candidate.artifactKind === "code" ? (ui("下载代码", "Download code", "下載代碼", "코드 다운로드", "コードをダウンロード"))
+                        : candidate.artifactKind === "dataset" ? (ui("下载数据集", "Download dataset", "下載資料集", "데이터 세트 다운로드", "データセットをダウンロード"))
+                        : text.install}
                     </button>
                     <a
                       href={candidate.repoUrl}
@@ -732,7 +705,17 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
               ))}
             </div>
           ) : (
-            <p className="mt-4 text-sm text-slate-500">{text.noCandidates}</p>
+            <div className="mw-empty">
+              <StudioIcon name="search" size={24} />
+              {weightsOnly && summary.candidates.length ? (
+                <>
+                  <p>{ui("本次搜索没有找到独立模型权重。", "No standalone model weights in these results.", "本次搜尋沒有找到獨立模型權重。", "독립 모델 가중치를 찾지 못했습니다.", "単独のモデルの重みが見つかりません。")}</p>
+                  <button type="button" className="mw-action" onClick={() => setWeightsOnly(false)}>
+                    {ui("查看全部结果", "Show all results", "檢視全部結果", "모든 결과 보기", "結果をすべて表示")}
+                  </button>
+                </>
+              ) : <p>{text.noCandidates}</p>}
+            </div>
           )}
         </div>
 
@@ -898,10 +881,14 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
               ))}
             </div>
           ) : (
-            <p className="mt-4 text-sm text-slate-500">{text.noJobs}</p>
+            <div className="mw-empty">
+              <StudioIcon name="models" size={26} />
+              <strong>{text.noJobs}</strong>
+              <p>{ui("开始安装后，可在这里查看下载进度和校验结果。", "Install a model to track its download and verification here.", "開始安裝後，可在這裡檢視下載進度和驗證結果。", "설치를 시작하면 다운로드와 검증 상황이 표시됩니다.", "インストール開始後にダウンロードと検証の状況を表示します。")}</p>
+            </div>
           )}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

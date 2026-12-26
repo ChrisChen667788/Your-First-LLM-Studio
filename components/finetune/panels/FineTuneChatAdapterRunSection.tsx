@@ -1,5 +1,7 @@
 "use client";
 
+import { trainingStatus } from "@/features/finetune/training-status";
+import { useTrainingText } from "@/features/finetune/use-training-text";
 import type { Dispatch, SetStateAction } from "react";
 import type { AgentFineTuneSummary } from "@/lib/agent/types";
 import type { FineTuneChatFormState } from "@/features/finetune/run-state";
@@ -21,9 +23,9 @@ type FineTuneChatAdapterRunSectionProps = {
 export function FineTuneChatAdapterRunSection(
   props: FineTuneChatAdapterRunSectionProps,
 ) {
+  const t = useTrainingText();
   const {
     text,
-    isEnglish,
     summary,
     chatForm,
     setChatForm,
@@ -34,7 +36,7 @@ export function FineTuneChatAdapterRunSection(
     copyValue,
   } = props;
   return (
-    <div className="mt-4 grid gap-3 xl:grid-cols-[0.9fr_1.15fr_1fr]">
+    <div className="tune-operation mt-4 grid gap-3 xl:grid-cols-[0.9fr_1.15fr_1fr]">
       <div className="rounded-3xl border border-cyan-300/15 bg-cyan-400/[0.055] p-4">
         <p className="text-sm font-semibold text-white">
           {text.chatConsoleTitle}
@@ -45,9 +47,7 @@ export function FineTuneChatAdapterRunSection(
         <FieldShell
           label={text.chatAdapter}
           helper={
-            isEnglish
-              ? "Ready adapters can be attached to the local runtime for a controlled single-turn test."
-              : "可用 adapter 后续可挂载到本地运行时，进行受控单轮测试。"
+            t("可在本机挂载适配器，进行单轮测试。", "Mount the adapter locally to test a single response.", "可在本機掛載轉接器，進行單輪測試。", "로컬에 어댑터를 적용해 단일 응답을 테스트합니다.", "アダプターをローカルに適用し、単一応答をテストします。")
           }
           className="mt-4"
         >
@@ -64,7 +64,7 @@ export function FineTuneChatAdapterRunSection(
             <option value="">{text.chatAdapter}</option>
             {(summary?.adapters || []).map((adapter) => (
               <option key={adapter.id} value={adapter.id}>
-                {adapter.adapterName} · {adapter.status}
+                {adapter.adapterName} · {trainingStatus(t, adapter.status)}
               </option>
             ))}
           </select>
@@ -72,9 +72,7 @@ export function FineTuneChatAdapterRunSection(
         <FieldShell
           label={text.chatRole}
           helper={
-            isEnglish
-              ? "Role is useful when reproducing dataset-style prompts."
-              : "角色用于复现数据集里的对话格式。"
+            t("角色用于复现数据集里的对话格式。", "Role is useful when reproducing dataset-style prompts.", "角色用於復現資料集里的對話格式。", "데이터 세트의 대화 형식을 재현할 역할입니다.", "データセットの会話形式を再現する役割です。")
           }
           className="mt-4"
         >
@@ -99,9 +97,7 @@ export function FineTuneChatAdapterRunSection(
         <FieldShell
           label={text.chatSystemPrompt}
           helper={
-            isEnglish
-              ? "Keep this short so the adapter behavior stays visible."
-              : "保持简短，避免系统提示词盖过 adapter 本身行为。"
+            t("保持简短，以免系统提示词盖过适配器本身的行为。", "Keep this short so the adapter behavior stays visible.", "保持簡短，以免系統提示詞蓋過轉接器本身的行為。", "어댑터의 동작을 확인할 수 있도록 짧게 작성하세요.", "アダプターの動作を確認できるよう、短くしてください。")
           }
         >
           <textarea
@@ -119,9 +115,7 @@ export function FineTuneChatAdapterRunSection(
         <FieldShell
           label={text.chatPrompt}
           helper={
-            isEnglish
-              ? "Use a short prompt that should expose whether the adapter learned the intended behavior."
-              : "建议用能暴露 adapter 行为变化的短提示词。"
+            t("建议用易于识别适配器行为变化的短提示词。", "Use a short prompt that should expose whether the adapter learned the intended behavior.", "建議用易於識別轉接器行為變化的短提示詞。", "동작 변화를 확인할 짧은 질문을 입력하세요.", "動作の変化が分かる短い質問を入力します。")
           }
           className="mt-3"
         >
@@ -161,16 +155,10 @@ export function FineTuneChatAdapterRunSection(
               label={field.label}
               helper={
                 field.key === "maxNewTokens"
-                  ? isEnglish
-                    ? "Caps answer length in the sandbox."
-                    : "限制沙盒回答长度。"
+                  ? t("限制沙盒回答长度。", "Limit the length of the test response.", "限制沙盒回答長度。", "테스트 응답 길이를 제한합니다.", "テスト時の回答の長さを制限します。")
                   : field.key === "temperature"
-                    ? isEnglish
-                      ? "Higher values make behavior differences easier to spot."
-                      : "温度越高，行为差异越容易显现。"
-                    : isEnglish
-                      ? "Nucleus sampling value for the sandbox call."
-                      : "沙盒调用的 nucleus sampling 参数。"
+                    ? t("温度越高，行为差异越容易显现。", "Higher values make behavior differences easier to spot.", "溫度越高，行為差異越容易顯現。", "온도가 높으면 동작 차이가 더 뚜렷해집니다.", "温度を上げると動作の違いが現れやすくなります。")
+                    : t("测试时的核采样阈值。", "Nucleus sampling threshold for the test.", "測試時的核採樣閾值。", "테스트의 누적 확률 기준입니다.", "テスト時の核サンプリングのしきい値です。")
               }
             >
               <input
@@ -269,7 +257,7 @@ export function FineTuneChatAdapterRunSection(
             {text.copyCommand}
           </button>
         </div>
-        <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
+        <pre tabIndex={0} className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
           {chatAdapterCommandPreview}
         </pre>
       </div>

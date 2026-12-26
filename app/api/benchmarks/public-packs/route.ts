@@ -1,7 +1,7 @@
 import { measurePublicPhase, packProgress } from "@/features/benchmark/public-cache-progress";
 import { assertTrustedOperatorRequest, OperatorAuthorizationError } from "@/features/security/operator-auth";
 import { movePublicCache } from "@/features/benchmark/public-cache";
-import { publicShards } from "@/features/benchmark/public-catalog";
+import { publicShards, publicSubjects } from "@/features/benchmark/public-catalog";
 import {
   importPublicPack,
   installPublicPack,
@@ -95,7 +95,7 @@ async function actionFor(request: Request) {
     );
   }
   const body = await readInput(request);
-  const { action, count, seed, subject, ids } = body;
+  const { action, count, seed, subject, ids, strategy, expectedDraw } = body;
   if (
     action === "migrate" ||
     action === "rollback" ||
@@ -107,14 +107,35 @@ async function actionFor(request: Request) {
     if (request.headers.get("origin") !== url.protocol + "//" + receiver || (site && site !== "same-origin"))
       throw new PublicPackError("unauthorized");
   }
+  if (action === "coverage") {
+    if (
+      Object.keys(body).some((key) => !["action", "ids"].includes(key)) ||
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > 2 ||
+      new Set(ids).size !== ids.length
+    )
+      throw new PublicPackError("invalid_request");
+    const shards = ids.map(byId);
+    if (shards[0].family !== shards.at(-1)?.family) throw new PublicPackError("invalid_request");
+    return withPublicFiles(shards, async (files) => {
+      const { publicCoverage } = await import("@/features/benchmark/public-adapter");
+      try {
+        return await publicCoverage(files);
+      } catch (e) {
+        if (e instanceof Error && "code" in e) throw e;
+        throw new PublicPackError("bad_sample");
+      }
+    });
+  }
   const keys =
-    action === "sample"
-      ? ["action", "ids", "count", "seed", "subject"]
+    action === "sample" || action === "preview"
+      ? ["action", "ids", "count", "seed", "subject", "strategy", ...(action === "sample" ? ["expectedDraw"] : [])]
       : action === "review"
         ? ["action", "id", "operation"]
         : ["action", "id"];
   if (Object.keys(body).some((k) => !keys.includes(k))) throw new PublicPackError("invalid_request");
-  if (action === "sample") {
+  if (action === "sample" || action === "preview") {
     if (
       !Array.isArray(ids) ||
       ids.length < 1 ||
@@ -127,24 +148,30 @@ async function actionFor(request: Request) {
       typeof seed !== "string" ||
       !seed.trim() ||
       seed.length > 80 ||
-      (subject !== undefined && (typeof subject !== "string" || subject.length > 80))
+      (strategy !== undefined && (strategy !== "balanced" || subject !== undefined)) ||
+      (expectedDraw !== undefined && (typeof expectedDraw !== "string" || !/^[a-f0-9]{64}$/.test(expectedDraw))) ||
+      (subject !== undefined && (typeof subject !== "string" || !publicSubjects.includes(subject)))
     )
       throw new PublicPackError("invalid_request");
     const shards = ids.map(byId);
     if (shards[0].family !== shards.at(-1)?.family) throw new PublicPackError("invalid_request");
+    if ((subject || strategy) && shards[0].family !== "mmmlu") throw new PublicPackError("invalid_request");
     return withPublicFiles(shards, async (files) => {
-      const { samplePublicPacks } = await import("@/features/benchmark/public-adapter");
+      const { samplePublicPacks, previewPublicDraw, DrawChangedError } = await import("@/features/benchmark/public-adapter");
+      const options = { count, seed, subject, strategy, expectedDraw } as const;
       try {
+        if (action === "preview") return await previewPublicDraw(files, options, true);
         return {
           pack: await measurePublicPhase(
             request,
             "sample",
             shards,
-            () => samplePublicPacks(files, { count, seed, subject }, true),
+            () => samplePublicPacks(files, options, true),
             count * shards.length,
           ),
         };
       } catch (e) {
+        if (e instanceof DrawChangedError) throw new PublicPackError("draw_changed");
         if (e instanceof Error && "code" in e) throw e;
         throw new PublicPackError("bad_sample");
       }

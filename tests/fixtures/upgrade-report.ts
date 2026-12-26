@@ -1,3 +1,4 @@
+import { evaluatePersonalJson } from "@/lib/agent/benchmark-personal-json";
 import type { AgentBenchmarkResult, AgentBenchmarkSample, BenchmarkPersonalCase } from "@/lib/agent/types";
 import type { UpgradeReportInput } from "@/features/benchmark/upgrade-report";
 
@@ -96,4 +97,15 @@ export function upgradeReportFixture(n = 3, chat = false, runs = 1): UpgradeRepo
       results: [group("old"), group("new")],
     },
   };
+}
+
+// Frozen decisions require actual grader receipts. Keep the lightweight legacy
+// fixture available for tests of missing evidence and non-JSON answers.
+export function scoreFrozenFixture(input: UpgradeReportInput, answer?: string) {
+  for (const group of input.log.results) for (const sample of group.samples) {
+    const task = input.log.personalCaseSnapshot?.find(row => row.itemId === sample.itemId);
+    if (!sample.ok || !task?.jsonRule) continue;
+    sample.outputText = answer ?? JSON.stringify({ n: sample.passed ? 42 : 41 });
+    Object.assign(sample, evaluatePersonalJson(sample.outputText, task.jsonRule, task.itemId));
+  }
 }

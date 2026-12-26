@@ -3,6 +3,7 @@ import { initializeCheckpoints, recoveryReview } from "./upgrade-checkpoints";
 import {buildDigest,endpointKind} from "./public-environment-server";
 import { revisionSummary } from "./worksheet-revision";
 import { changedBaseline } from "./reuse-upgrade";
+import { candidateTransitions } from "./retest-history";
 import { sameUpgradeScope } from "./upgrade-regression-types";
 import { recordBlindVote } from "./blind-review";
 import { captureUpgradeRecovery, prepareRecoveryFiles, probeRecoveryDisk, UpgradeRecoveryConflict } from "./upgrade-recovery";
@@ -225,10 +226,14 @@ export function listUpgrades() {
 }
 export function upgradeHistoryPage(params: URLSearchParams) {
   const cursor = params.get("cursor");
+  const seriesOf = params.get("seriesOf");
   return withHistory("read", history => history.page({
     recent: params.get("recent") === "1",
+    state: params.get("state") ?? undefined,
+    model: params.get("model")?.trim(),
     limit: params.has("limit") ? Number(params.get("limit")) : undefined,
     projectId: params.get("projectId") ?? undefined,
+    seriesOf: seriesOf === null ? undefined : upgradeId(seriesOf),
     query: params.get("q")?.trim(),
     cursor: cursor === null ? undefined : upgradeId(cursor),
   }));
@@ -263,6 +268,26 @@ export function supplementRuns(parent: string) {
 }
 export function readUpgrade(id: string) {
   return detail(withHistory("read", history => history.get(id)));
+}
+
+// Resolve both ends in the same read transaction. A client cannot nominate a
+// different earlier run or silently substitute the latest run in a series.
+export function readRetestHistory(id: string) {
+  const source = withHistory("read", history => {
+    const after = history.get(id);
+    const origin = after.plan.input.reuseOf;
+    if (!origin || !history.has(upgradeId(origin.id))) return null;
+    return { before: history.get(origin.id), after };
+  });
+  if (!source) return null;
+  const { before, after } = source;
+  const oldJob = before.jobs.evaluation, newJob = after.jobs.evaluation;
+  if (oldJob?.status !== "completed" || newJob?.status !== "completed" ||
+      !sameUpgradeScope(before.plan.input.pack.scope, after.plan.input.pack.scope) ||
+      oldJob.runId !== after.plan.input.reuseOf!.runId) return null;
+  const oldLog = readBenchmarkAnswerLog(oldJob.runId), newLog = readBenchmarkAnswerLog(newJob.runId);
+  if (!oldLog || !newLog) return null;
+  return candidateTransitions({ session: before, log: oldLog }, { session: after, log: newLog });
 }
 function detail(row: UpgradeSession) {
   reconcileSession(row);

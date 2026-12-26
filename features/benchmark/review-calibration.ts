@@ -78,26 +78,40 @@ export function judgePayload(pair: UpgradePair, vote: UpgradeVote) {
 export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
   const active = pairs.filter((p) => p.language && p.preference);
   if (!active.length) return;
-  const byId = new Map(votes.map((v) => [v.pairId, v]));
+  const byId = new Map<string, UpgradeVote>();
+  const duplicate = new Set<string>();
+  for (const v of votes) {
+    if (byId.has(v.pairId)) duplicate.add(v.pairId);
+    byId.set(v.pairId, v);
+  }
   const protocol = new Set<string>();
   const partitions = new Map<string, boolean>();
-  const byLang = new Map<string, UpgradePair[]>();
-  let leaked = false;
-  for (const p of active) {
-    const language = p.language!.answer;
-    const group = byLang.get(language) ?? [];
-    group.push(p);
-    byLang.set(language, group);
+  // A source used for a rule-scored example or an untagged task is still exposed.
+  const contaminated = new Set<string>();
+  for (const p of pairs) {
     const source = p.sourceGroupId;
-    if ((partitions.has(source) && partitions.get(source) !== p.holdout) || (p.seen && p.holdout))
-      leaked = true;
+    if (!source || source === "legacy:unassigned") continue;
+    if ((partitions.has(source) && partitions.get(source) !== p.holdout) ||
+        (p.holdout && (p.seen || p.regressionId))) contaminated.add(source);
     partitions.set(source, p.holdout);
-    const binding = byId.get(p.id)?.check?.binding;
-    if (binding) protocol.add(JSON.stringify([binding.modelRevision, binding.promptVersion]));
   }
-  const groups = [...byLang].map(([language, items]) => {
+  let leaked = false;
+  const strata = new Map<string, UpgradePair[]>();
+  for (const p of active) {
+    const key = JSON.stringify([p.language!.answer, p.language!.rubric]);
+    const group = strata.get(key) ?? [];
+    group.push(p);
+    strata.set(key, group);
+    if (contaminated.has(p.sourceGroupId) || (p.holdout && (p.seen || p.regressionId))) leaked = true;
+    const binding = byId.get(p.id)?.check?.binding;
+    if (binding && !p.regressionId && !p.seen && p.sourceGroupId && p.sourceGroupId !== "legacy:unassigned") protocol.add(JSON.stringify([binding.modelRevision, binding.promptVersion]));
+  }
+  const groups = [...strata.values()].map(items => {
+    const { answer: language, rubric } = items[0].language!;
     function split(holdout: boolean) {
-      const sources = new Set<string>();
+      const sources = new Map<string, { total: number; disagreements: number }>();
+      let reused = 0;
+      const reviewers = new Set<string>();
       let omitted = 0,
         abstained = 0,
         judged = 0,
@@ -108,8 +122,13 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
         flips = 0;
       for (const p of items) {
         if (p.holdout !== holdout) continue;
+        if (!p.sourceGroupId || p.regressionId || p.seen || p.sourceGroupId === "legacy:unassigned") {
+          reused++;
+          continue;
+        }
         const v = byId.get(p.id);
-        if (!p.canVote || !v || !validReviewEvidence(p, v)) {
+        if (duplicate.has(p.id) || !p.canVote || !v || !p.baselineVerified || !p.candidateVerified ||
+          p.problems.length || !validReviewEvidence(p, v)) {
           omitted++;
           continue;
         }
@@ -125,8 +144,11 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
           omitted++;
           continue;
         }
-        if (!p.regressionId && !p.seen && p.sourceGroupId !== "legacy:unassigned")
-          sources.add(p.sourceGroupId);
+        const source = sources.get(p.sourceGroupId) ?? { total: 0, disagreements: 0 };
+        source.total++;
+        if (v.choice !== v.check.judge) source.disagreements++;
+        sources.set(p.sourceGroupId, source);
+        reviewers.add(v.check.evidence!.reviewerLanguage);
         judged++;
         if (v.choice !== v.check.judge) disagreements++;
         for (const side of ["baseline", "candidate"] as const) {
@@ -138,6 +160,11 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
       }
       return {
         sources: sources.size,
+        reused,
+        reviewerLanguages: [...reviewers].sort(),
+        // A frequently repeated source must not dominate this diagnostic.
+        disagreementBySource: sources.size < 2 ? null : [...sources.values()]
+          .reduce((sum, r) => sum + r.disagreements / r.total, 0) / sources.size,
         omitted,
         abstained,
         judged,
@@ -148,11 +175,11 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
         flips,
       };
     }
-    return { language, calibration: split(false), independent: split(true) };
+    return { language, rubric, calibration: split(false), independent: split(true) };
   });
   const drift = protocol.size > 1;
   const incomplete = groups.some((g) =>
-    [g.calibration, g.independent].some((x) => x.sources < 2 || x.omitted || x.abstained),
+    [g.calibration, g.independent].some((x) => x.sources < 2 || x.omitted || x.abstained || x.reused),
   );
   return { groups, leaked, drift, incomplete };
 }

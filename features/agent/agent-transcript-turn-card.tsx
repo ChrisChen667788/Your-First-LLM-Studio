@@ -1,5 +1,6 @@
 "use client";
 
+import { ConversationIcon } from "@/components/agent/ConversationControls";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import type { getDictionary } from "@/lib/i18n";
 import type {
@@ -249,209 +250,44 @@ export function AgentTranscriptTurnCard({
   const approvalNotice = turn.response.trim() === "Operator approval required." && turn.toolRuns.length > 0;
 
   return (
-    <article className="space-y-3 rounded-3xl border border-white/10 bg-white/[0.03] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-slate-300">
-            {turn.targetLabel}
-          </span>
-          <span className="rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-cyan-300">
-            {turn.providerLabel}
-          </span>
-          {turn.providerProfile ? (
-            <span className="rounded-full bg-violet-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-violet-200">
-              {turn.providerProfile}
-            </span>
-          ) : null}
-          {turn.thinkingMode ? (
-            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-amber-200">
-              {turn.thinkingMode}
-            </span>
-          ) : null}
-          {turn.thinkingFallbackToStandard ? (
-            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-amber-100">
-              {uiText.fallbackBadge}
-            </span>
-          ) : null}
-          {turn.localFallbackUsed ? (
-            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-100">
-              {uiText.localFallbackUsed}
-            </span>
-          ) : null}
-          {turn.cacheHit ? (
-            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-100">
-              cache{turn.cacheMode ? `:${formatCacheMode(turn.cacheMode)}` : ""}
-            </span>
-          ) : null}
-          {turn.retrieval ? (
-            <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-200">
-              {uiText.retrievalHits}: {turn.retrieval.hitCount}
-            </span>
-          ) : null}
-          {turn.usage?.serverToolUse ? (
-            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-amber-100">
-              {isEnglish ? "Hosted tools" : "托管工具"}: {isEnglish ? "search" : "搜索"} {turn.usage.serverToolUse.search} · {isEnglish ? "fetch" : "读取"} {turn.usage.serverToolUse.fetch} · {isEnglish ? "image" : "图片搜索"} {turn.usage.serverToolUse.imageSearch}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-black/20 px-1 py-1">
-            <button
-              type="button"
-              onClick={() => setReplayTargetMode("original")}
-              className={`rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
-                replayTargetMode === "original"
-                  ? "bg-cyan-400/15 text-cyan-100"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {isEnglish ? "Original target" : "保留原目标"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setReplayTargetMode("current")}
-              className={`rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
-                replayTargetMode === "current"
-                  ? "bg-cyan-400/15 text-cyan-100"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {isEnglish ? "Current target" : "切换目标回放"}
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => onPrepareReplayTurn(turn)}
-            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isEnglish ? "Load replay" : "载入回放"}
+    <article className="cc-turn">
+      <section className="cc-utterance" data-role="user">
+        <header className="cc-row">
+          <strong><ConversationIcon name="person" size={15}/>{dictionary.agent.user}</strong>
+          <button type="button" className="cc-copy"
+            onClick={() => void onCopy(turn.displayPrompt || turn.prompt, turn.id + ":user")}>
+            <ConversationIcon name={copyState === turn.id + ":user" ? "check" : "copy"} size={14} />
+            {copyState === turn.id + ":user" ? dictionary.common.copied : dictionary.common.copy}
           </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => void onReplayTurn(turnIndex, turn, { includeHistory: true })}
-            className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-cyan-100 transition hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isEnglish ? "Context replay" : "上下文回放"}
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => void onReplayTurn(turnIndex, turn, { includeHistory: false })}
-            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isEnglish ? "Clean replay" : "干净回放"}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setExpandedTraceTurnId((current) =>
-                current === turn.id ? "" : turn.id,
-              )
-            }
-            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10"
-          >
-            {traceOpen
-              ? isEnglish
-                ? "Hide trace"
-                : "收起轨迹"
-              : isEnglish
-                ? "Show trace"
-                : "查看轨迹"}
-          </button>
-          <span className="text-[11px] uppercase tracking-[0.24em] text-slate-500">
-            {turn.resolvedModel}
-          </span>
-        </div>
-      </div>
-
-      {traceOpen ? (
-        <div className="rounded-2xl border border-sky-400/15 bg-sky-400/5 px-3 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
-              {isEnglish ? "Tool steps" : "工具步骤"} {turn.toolRuns.length}
-            </span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
-              {isEnglish ? "Plan steps" : "规划步骤"}{" "}
-              {turn.plannerSteps?.length || 0}
-            </span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
-              {isEnglish ? "Patch reviews" : "变更审阅"} {reviewItems.length}
-            </span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
-              {isEnglish ? "Retrieval hits" : "检索命中"}{" "}
-              {turn.retrieval?.hitCount || 0}
-            </span>
-          </div>
-          <div className="mt-3 grid gap-2 md:grid-cols-2">
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-3 text-xs leading-6 text-slate-200">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-                {isEnglish ? "Replay source" : "回放来源"}
-              </p>
-              <p className="mt-2">
-                {turn.targetLabel} · {turn.providerLabel}
-              </p>
-              <p>
-                {turn.providerProfile || "--"} · {turn.thinkingMode || "--"}
-              </p>
-              <p>{turn.resolvedModel}</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-3 text-xs leading-6 text-slate-200">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-                {isEnglish ? "Execution notes" : "执行摘要"}
-              </p>
-              <p className="mt-2">
-                {turn.warning
-                  ? turn.warning
-                  : isEnglish
-                    ? "No extra warning on this turn."
-                    : "该轮没有额外告警。"}
-              </p>
-            </div>
-          </div>
-          <AgentToolReviewPanel
-            locale={locale}
-            reviewItems={reviewItems}
-            expandedReviewFileKey={expandedReviewFileKey}
-            workspaceFileViews={workspaceFileViews}
-            openWorkspaceFilePath={openWorkspaceFilePath}
-            focusedWorkspaceFilePath={focusedWorkspaceFilePath}
-            workspaceFileFocusState={workspaceFileFocusState}
-            copyState={copyState}
-            copiedLabel={dictionary.common.copied}
-            onCopy={onCopy}
-            onToggleReviewFile={(reviewFileKey) =>
-              setExpandedReviewFileKey((current) =>
-                current === reviewFileKey ? "" : reviewFileKey,
-              )
-            }
-            onOpenWorkspaceFile={onOpenWorkspaceFile}
-            onStepWorkspaceFileAnchor={onStepWorkspaceFileAnchor}
-          />
+        </header>
+        <pre dir="auto">{turn.displayPrompt || turn.prompt}</pre>
+      </section>
+      {turn.warning ? (
+        <div className="cc-notice" data-tone="warning">
+          <ConversationIcon name="alert" size={16}/>{turn.warning}
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] uppercase tracking-[0.24em] text-slate-500">
-            {dictionary.agent.user}
-          </p>
-          <button
-            type="button"
-            onClick={() =>
-              void onCopy(turn.displayPrompt || turn.prompt, `${turn.id}:user`)
-            }
-            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10"
-          >
-            {copyState === `${turn.id}:user`
-              ? dictionary.common.copied
-              : dictionary.common.copy}
-          </button>
-        </div>
-        <pre className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-100">{`> ${turn.displayPrompt || turn.prompt}`}</pre>
-      </div>
-
+      {!approvalNotice && (
+        <section className="cc-utterance" data-role="assistant">
+          <header className="cc-row">
+            <strong><span className="cc-speaker"><ConversationIcon name="models" size={15}/></span>{turn.targetLabel || dictionary.agent.assistant}</strong>
+            <button type="button" className="cc-copy"
+              onClick={() => void onCopy(turn.response, turn.id + ":assistant")}>
+              <ConversationIcon name={copyState === turn.id + ":assistant" ? "check" : "copy"} size={14} />
+              {copyState === turn.id + ":assistant" ? dictionary.common.copied : dictionary.common.copy}
+            </button>
+          </header>
+          <pre dir="auto">{turn.response}</pre>
+          {turn.usage && (
+            <small className="cc-turn-summary">
+              <ConversationIcon name="bars" size={14}/>
+              {isEnglish ? "Input" : "输入"} {turn.usage.promptTokens ?? "—"} · {isEnglish ? "Output" : "输出"} {turn.usage.completionTokens ?? "—"} tokens
+            </small>
+          )}
+          {turn.completion === "cancelled" && <small>{isEnglish ? "Stopped" : "已停止"}</small>}
+        </section>
+      )}
       {turn.toolRuns.length ? (
         <div className="space-y-3">
           {turn.toolRuns.map((toolRun, index) => (
@@ -471,12 +307,6 @@ export function AgentTranscriptTurnCard({
               onResumeAgent={onResumeAgent}
             />
           ))}
-        </div>
-      ) : null}
-
-      {turn.warning ? (
-        <div className="rounded-2xl border border-amber-300/25 bg-amber-300/10 px-3 py-3 text-sm leading-6 text-amber-100">
-          {turn.warning}
         </div>
       ) : null}
 
@@ -980,26 +810,196 @@ export function AgentTranscriptTurnCard({
         </div>
       ) : null}
 
-      {!approvalNotice ? <div className="rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] p-3">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] uppercase tracking-[0.24em] text-cyan-300">
-            {dictionary.agent.assistant}
-          </p>
+      <details className="cc-disclosure cc-replay">
+        <summary>
+          {isEnglish ? "Replay and trace" : "回放与运行记录"}
+          <span>{turn.resolvedModel || turn.providerLabel}</span>
+        </summary>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-slate-300">
+            {turn.targetLabel}
+          </span>
+          <span className="rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-cyan-300">
+            {turn.providerLabel}
+          </span>
+          {turn.providerProfile ? (
+            <span className="rounded-full bg-violet-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-violet-200">
+              {turn.providerProfile}
+            </span>
+          ) : null}
+          {turn.thinkingMode ? (
+            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-amber-200">
+              {turn.thinkingMode}
+            </span>
+          ) : null}
+          {turn.thinkingFallbackToStandard ? (
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-amber-100">
+              {uiText.fallbackBadge}
+            </span>
+          ) : null}
+          {turn.localFallbackUsed ? (
+            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-100">
+              {uiText.localFallbackUsed}
+            </span>
+          ) : null}
+          {turn.cacheHit ? (
+            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-100">
+              cache{turn.cacheMode ? `:${formatCacheMode(turn.cacheMode)}` : ""}
+            </span>
+          ) : null}
+          {turn.retrieval ? (
+            <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-200">
+              {uiText.retrievalHits}: {turn.retrieval.hitCount}
+            </span>
+          ) : null}
+          {turn.usage?.serverToolUse ? (
+            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-amber-100">
+              {isEnglish ? "Hosted tools" : "托管工具"}: {isEnglish ? "search" : "搜索"} {turn.usage.serverToolUse.search} · {isEnglish ? "fetch" : "读取"} {turn.usage.serverToolUse.fetch} · {isEnglish ? "image" : "图片搜索"} {turn.usage.serverToolUse.imageSearch}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-black/20 px-1 py-1">
+            <button
+              type="button"
+              aria-pressed={replayTargetMode === "original"}
+              onClick={() => setReplayTargetMode("original")}
+              className={`rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
+                replayTargetMode === "original"
+                  ? "bg-cyan-400/15 text-cyan-100"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {isEnglish ? "Original target" : "保留原目标"}
+            </button>
+            <button
+              type="button"
+              aria-pressed={replayTargetMode === "current"}
+              onClick={() => setReplayTargetMode("current")}
+              className={`rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
+                replayTargetMode === "current"
+                  ? "bg-cyan-400/15 text-cyan-100"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {isEnglish ? "Current target" : "切换目标回放"}
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => void onCopy(turn.response, `${turn.id}:assistant`)}
-            className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-cyan-100 transition hover:bg-cyan-400/20"
+            disabled={pending}
+            onClick={() => onPrepareReplayTurn(turn)}
+            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {copyState === `${turn.id}:assistant`
-              ? dictionary.common.copied
-              : dictionary.common.copy}
+            {isEnglish ? "Load replay" : "载入回放"}
           </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => void onReplayTurn(turnIndex, turn, { includeHistory: true })}
+            className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-cyan-100 transition hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isEnglish ? "Replay with history" : "带上历史重跑"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => void onReplayTurn(turnIndex, turn, { includeHistory: false })}
+            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isEnglish ? "Replay without history" : "不带历史重跑"}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setExpandedTraceTurnId((current) =>
+                current === turn.id ? "" : turn.id,
+              )
+            }
+            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 transition hover:bg-white/10"
+          >
+            {traceOpen
+              ? isEnglish
+                ? "Hide trace"
+                : "收起轨迹"
+              : isEnglish
+                ? "Show trace"
+                : "查看轨迹"}
+          </button>
+          <span className="text-[11px] uppercase tracking-[0.24em] text-slate-500">
+            {turn.resolvedModel}
+          </span>
         </div>
-        <pre className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-100">
-          {turn.response}
-          {turn.completion === "cancelled" && <span className="block text-xs text-slate-400">{isEnglish ? "Stopped" : "已停止"}</span>}
-        </pre>
-      </div> : null}
+      </div>
+
+      {traceOpen ? (
+        <div className="rounded-2xl border border-sky-400/15 bg-sky-400/5 px-3 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
+              {isEnglish ? "Tool steps" : "工具步骤"} {turn.toolRuns.length}
+            </span>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
+              {isEnglish ? "Plan steps" : "规划步骤"}{" "}
+              {turn.plannerSteps?.length || 0}
+            </span>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
+              {isEnglish ? "Patch reviews" : "变更审阅"} {reviewItems.length}
+            </span>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
+              {isEnglish ? "Retrieval hits" : "检索命中"}{" "}
+              {turn.retrieval?.hitCount || 0}
+            </span>
+          </div>
+          <div className="mt-3 grid gap-2 md:grid-cols-2">
+            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-3 text-xs leading-6 text-slate-200">
+              <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
+                {isEnglish ? "Replay source" : "回放来源"}
+              </p>
+              <p className="mt-2">
+                {turn.targetLabel} · {turn.providerLabel}
+              </p>
+              <p>
+                {turn.providerProfile || "--"} · {turn.thinkingMode || "--"}
+              </p>
+              <p>{turn.resolvedModel}</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-3 text-xs leading-6 text-slate-200">
+              <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
+                {isEnglish ? "Execution notes" : "执行摘要"}
+              </p>
+              <p className="mt-2">
+                {turn.warning
+                  ? turn.warning
+                  : isEnglish
+                    ? "No extra warning on this turn."
+                    : "该轮没有额外告警。"}
+              </p>
+            </div>
+          </div>
+          <AgentToolReviewPanel
+            locale={locale}
+            reviewItems={reviewItems}
+            expandedReviewFileKey={expandedReviewFileKey}
+            workspaceFileViews={workspaceFileViews}
+            openWorkspaceFilePath={openWorkspaceFilePath}
+            focusedWorkspaceFilePath={focusedWorkspaceFilePath}
+            workspaceFileFocusState={workspaceFileFocusState}
+            copyState={copyState}
+            copiedLabel={dictionary.common.copied}
+            onCopy={onCopy}
+            onToggleReviewFile={(reviewFileKey) =>
+              setExpandedReviewFileKey((current) =>
+                current === reviewFileKey ? "" : reviewFileKey,
+              )
+            }
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
+            onStepWorkspaceFileAnchor={onStepWorkspaceFileAnchor}
+          />
+        </div>
+      ) : null}
+
+      </details>
     </article>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { useEffect, useRef } from "react";
 import type { AgentReproduceLanguage } from "@/lib/agent/reproduce-request";
 
 export type AgentGetCodePanelProps = {
@@ -34,30 +36,30 @@ export function AgentGetCodePanel({
   onLanguageChange,
   onCopy,
 }: AgentGetCodePanelProps) {
-  const isEn = locale.startsWith("en");
+  const ui = useInterfaceText();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!open || !dialog.current) return;
+    const modal = dialog.current;
+    modal.showModal();
+    return () => modal.close();
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 px-4 pb-4 pt-20 backdrop-blur md:items-center md:px-8">
-      <div className="max-h-[88vh] w-full max-w-6xl overflow-hidden rounded-[28px] border border-white/10 bg-slate-950 shadow-[0_40px_120px_rgba(2,6,23,0.75)]">
+    <dialog ref={dialog} className="cc-code"
+      aria-label={ui("调用示例", "API example", "呼叫示例", "API 예시", "API 使用例")}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <div>
         <div className="border-b border-white/10 px-5 py-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-cyan-300/80">
-                {isEn ? "Get code / reproduce request" : "获取代码 / 复现请求"}
-              </p>
-              <h3 className="mt-2 text-xl font-semibold text-white">
+              <h3 className="text-xl font-semibold text-white">
                 {mode === "compare"
-                  ? isEn
-                    ? "Reproduce this compare run outside the UI"
-                    : "在 UI 外复现这次 compare"
-                  : isEn
-                    ? "Reproduce this chat request outside the UI"
-                    : "在 UI 外复现这次 chat 请求"}
+                  ? ui("对比请求示例", "Comparison API example", "對比請求示例", "비교 요청 예시", "比較リクエストの例")
+                  : ui("对话请求示例", "Chat API example", "對話請求示例", "채팅 요청 예시", "チャットリクエストの例")}
               </h3>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-                {isEn
-                  ? "Copy a working request with the same target mix, prompt, and locked controls we are using right now."
-                  : "调用示例包含当前模型、提示词和参数。分享前请检查敏感信息。"}
+                {ui("示例包含当前模型、提示词和参数。分享前请移除敏感信息。", "Includes the current prompt, models and settings. Remove private data before sharing.", "示例包含當前模型、提示詞和參數。分享前請移除敏感資訊。", "현재 모델, 프롬프트와 설정이 포함됩니다. 공유 전에 민감한 정보를 삭제하세요.", "現在のモデル、プロンプト、設定を含みます。共有前に機密情報を削除してください。")}
               </p>
             </div>
             <button
@@ -65,11 +67,13 @@ export function AgentGetCodePanel({
               onClick={onClose}
               className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/[0.08]"
             >
-              {isEn ? "Close" : "关闭"}
+              {ui("关闭", "Close", "關閉", "닫기", "閉じる")}
             </button>
           </div>
           {summary ? (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <details className="cc-disclosure mt-4">
+              <summary>{ui("请求设置", "Request settings", "請求設定", "요청 설정", "リクエスト設定")}</summary>
+              <div className="flex flex-wrap gap-2">
               {Object.entries(summary).map(([key, value]) => (
                 <span
                   key={key}
@@ -78,17 +82,19 @@ export function AgentGetCodePanel({
                   {key}: {Array.isArray(value) ? value.join(", ") : String(value)}
                 </span>
               ))}
-            </div>
+              </div>
+            </details>
           ) : null}
         </div>
 
         <div className="flex flex-col gap-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-full border border-white/10 bg-black/25 p-1">
+            <div className="cc-segments flex-wrap">
               {(Object.keys(LANGUAGE_LABELS) as AgentReproduceLanguage[]).map(
                 (item) => (
                   <button
                     key={item}
+                    aria-pressed={language === item}
                     type="button"
                     onClick={() => onLanguageChange(item)}
                     className={`rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] transition ${
@@ -110,12 +116,8 @@ export function AgentGetCodePanel({
               className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
             >
               {copyState === `get-code:${mode}:${language}`
-                ? isEn
-                  ? "Copied"
-                  : "已复制"
-                : isEn
-                  ? "Copy snippet"
-                  : "复制代码"}
+                ? ui("已复制", "Copied", "已複製", "복사됨", "コピー済み")
+                : ui("复制代码", "Copy snippet", "複製代碼", "코드 복사", "コードをコピー")}
             </button>
           </div>
           <pre className="max-h-[56vh] overflow-auto rounded-[24px] border border-white/10 bg-black/30 p-4 text-[13px] leading-6 text-slate-100">
@@ -123,6 +125,6 @@ export function AgentGetCodePanel({
           </pre>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

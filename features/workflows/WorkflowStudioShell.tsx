@@ -1,9 +1,13 @@
 "use client";
 
-import { workflowText } from "./workflow-copy";
+import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
+import { WorkspaceSplit } from "@/components/layout/WorkspaceSplit";
+import { StudioSelect } from "@/components/layout/StudioSelect";
+import { StudioIcon } from "@/components/layout/StudioIcon";
+
+import { workflowLabel, workflowTerm, workflowTitle } from "./workflow-copy";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocale } from "@/components/layout/LocaleProvider";
 import { StudioSurface } from "@/components/layout/StudioPageShell";
 import {
   addWorkflowEdge,
@@ -22,7 +26,8 @@ import {
   type WorkflowNode,
   type WorkflowNodeKind,
 } from "@/features/workflows/graph-contract";
-import { WorkflowGraphCanvas } from "@/features/workflows/WorkflowGraphCanvas";
+import { WorkflowNodeInspector } from "./WorkflowNodeInspector";
+import { WorkflowGraphCanvas, nodeIcons } from "@/features/workflows/WorkflowGraphCanvas";
 import { WorkflowDeploymentControl } from "./WorkflowDeploymentControl";
 import { WorkflowDebuggerClosurePanel } from "@/features/workflows/WorkflowDebuggerClosurePanel";
 
@@ -90,9 +95,10 @@ function recordKey(record: GraphRecord) {
 }
 
 export function WorkflowStudioShell() {
+  const ui = useInterfaceText();
   const { locale } = useLocale();
   const en = locale.startsWith("en");
-  const tr = (value: string) => workflowText(value, en);
+  const tr = (value: string) => workflowTerm(value, locale);
   const t = (zh: string, english: string) => (en ? english : zh);
   const [payload, setPayload] = useState<Payload | null>(null);
   const [promotion, setPromotion] = useState<Promotion | null>(null);
@@ -358,7 +364,7 @@ export function WorkflowStudioShell() {
       setError("");
     } catch {
       setCopiedEndpoint("");
-      setError(t("无法复制，请检查浏览器的剪贴板权限。", "Allow clipboard access to copy this example."));
+      setError(ui("无法复制，请检查浏览器的剪贴板权限。", "Allow clipboard access to copy this example.", "無法複製，請檢查瀏覽器的剪貼簿權限。", "복사하지 못했습니다. 브라우저 클립보드 권한을 확인하세요.", "コピーできません。ブラウザのクリップボード権限を確認してください。"));
     }
   };
 
@@ -370,9 +376,9 @@ export function WorkflowStudioShell() {
         className="flex flex-col gap-4 pt-2"
       >
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold text-white">{t("工作流", "Workflows")}</h1>
-          <a href="#workflow-run" className="py-2 text-sm text-cyan-300 hover:underline">
-            {t("运行与调试", "Run and debug")} ↓
+          <h1 className="text-2xl font-semibold text-white">{ui("工作流", "Workflows", "工作流", "워크플로", "ワークフロー")}</h1>
+          <a href="#workflow-run" className="studio-link py-2 text-sm text-cyan-300 hover:underline">
+            {ui("运行与调试", "Run and debug", "執行與偵錯", "실행 및 디버그", "実行とデバッグ")} <StudioIcon name="arrowDown" size={15}/>
           </a>
         </header>
         {error ? (
@@ -388,21 +394,21 @@ export function WorkflowStudioShell() {
                 onClick={() => void perform(async () => {})}
                 className="underline"
               >
-                {t("重试", "Retry")}
+                {ui("重试", "Retry", "重試", "다시 시도", "再試行")}
               </button>
             )}
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 backdrop-blur">
+        <div className="flow-toolbar flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 backdrop-blur">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <select
-              aria-label={t("工作流版本", "Workflow version")}
+            <StudioSelect
+              aria-label={ui("工作流版本", "Workflow version", "工作流版本", "워크플로 버전", "ワークフローのバージョン")}
               disabled={pending || !payload}
               value={activeKey}
               onChange={(event) => {
                 if (
                   dirty &&
-                  !window.confirm(t("切换版本会放弃未保存的修改。继续切换？", "Switch versions and discard unsaved edits?"))
+                  !window.confirm(ui("切换版本会放弃未保存的修改。继续切换？", "Switch versions and discard unsaved edits?", "切換版本會放棄未儲存的修改。繼續切換？", "버전을 바꾸면 저장하지 않은 변경 사항이 사라집니다. 계속할까요?", "切り替えると未保存の変更が失われます。続けますか？"))
                 )
                   return;
                 setError("");
@@ -418,31 +424,31 @@ export function WorkflowStudioShell() {
                   setSelectedNodeId(record.graph.nodes[0]?.id || "");
                 }
               }}
-              className="w-full min-w-0 max-w-[320px] rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+              className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-slate-200"
             >
               {payload?.graphRegistry.records.map((record) => (
                 <option key={recordKey(record)} value={recordKey(record)}>
-                  {tr(record.graph.label)} · v{record.graph.version} · {tr(record.state)}
+                  {workflowTitle(record.graph, locale)} · v{record.graph.version} · {tr(record.state)}
                 </option>
               ))}
-            </select>
+            </StudioSelect>
             {graph && (
               <span
-                className={`border px-2.5 py-1.5 text-xs font-semibold ${validation.valid ? "border-emerald-300/30 bg-emerald-400/10 text-emerald-100" : "border-rose-300/30 bg-rose-400/10 text-rose-100"}`}
+                className={`flow-valid border px-2.5 py-1.5 text-xs font-semibold ${validation.valid ? "border-emerald-300/30 bg-emerald-400/10 text-emerald-100" : "border-rose-300/30 bg-rose-400/10 text-rose-100"}`}
               >
-                {validation.valid
-                  ? t("结构有效", "Valid graph")
-                  : t(`有 ${validation.errors.length} 处错误`, `${validation.errors.length} errors`)}
+                <StudioIcon name={validation.valid?"check":"alert"} size={14}/>{validation.valid
+                  ? ui("结构有效", "Valid graph", "結構有效", "유효한 구조", "構造は有効です")
+                  : ui(`有 ${validation.errors.length} 处错误`, `${validation.errors.length} errors`, `有 ${validation.errors.length} 處錯誤`, `오류 ${validation.errors.length}개`, `エラー ${validation.errors.length} 件`)}
               </span>
             )}
             {dirty ? (
               <span className="border border-amber-300/30 bg-amber-400/10 px-2.5 py-1.5 text-xs font-semibold text-amber-100">
-                {t("未保存", "unsaved")}
+                {ui("未保存", "unsaved", "未儲存", "저장 안 됨", "未保存")}
               </span>
             ) : null}
             {activeRecord ? (
               <span className="font-mono text-xs text-slate-400" title={activeRecord.graphDigest}>
-                {t("修订", "Rev.")} {activeRecord.revision}
+                {ui("修订", "Rev.", "修訂", "리비전", "リビジョン")} {activeRecord.revision}
               </span>
             ) : null}
           </div>
@@ -454,7 +460,7 @@ export function WorkflowStudioShell() {
                 onClick={() => void saveDraft()}
                 className="rounded-lg border border-cyan-300/30 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-40"
               >
-                {en ? "Save draft" : "保存草稿"}
+                {ui("保存草稿", "Save draft", "儲存草稿", "초안 저장", "下書きを保存")}
               </button>
             ) : (
               <button
@@ -463,7 +469,7 @@ export function WorkflowStudioShell() {
                 onClick={() => void cloneVersion()}
                 className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 disabled:opacity-40"
               >
-                {en ? "Create draft" : "新建草稿"}
+                <StudioIcon name="plus" size={16}/>{ui("新建草稿", "Create draft", "新建草稿", "초안 만들기", "下書きを作成")}
               </button>
             )}
             {editable ? (
@@ -473,7 +479,7 @@ export function WorkflowStudioShell() {
                 onClick={() => void publishDraft()}
                 className="rounded-lg border border-emerald-300/30 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-40"
               >
-                {en ? "Publish version" : "发布版本"}
+                {ui("发布版本", "Publish version", "發布版本", "버전 게시", "バージョンを公開")}
               </button>
             ) : null}
           </div>
@@ -491,7 +497,7 @@ export function WorkflowStudioShell() {
         )}
         {failure && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-4 py-3 text-xs">
-            <label htmlFor="workflow-failures" className="text-amber-200">{t("失败记录", "Failed runs")}</label>
+            <label htmlFor="workflow-failures" className="text-amber-200">{ui("失败记录", "Failed runs", "失敗記錄", "실패 기록", "失敗履歴")}</label>
             <select id="workflow-failures" className="min-w-0 max-w-full flex-1 rounded border border-white/10 bg-slate-950 px-2 py-2 text-slate-200"
               value={failure.id} onChange={(event) => setFailureId(event.target.value)}>
               {failures.map((entry) => <option key={entry.id} value={entry.id}>
@@ -502,21 +508,15 @@ export function WorkflowStudioShell() {
             <button type="button" className="rounded border border-white/10 px-3 py-2 text-cyan-200 disabled:opacity-40" disabled={pending || dirty}
               onClick={() => locate(failure, true)}>
               {payload?.graphRegistry.records.some((record) => record.graphDigest === failure.graphDigest)
-                ? t("定位节点", "Locate node") : t("查看原记录", "View original log")}
+                ? ui("定位节点", "Locate node", "定位節點", "노드 찾기", "ノードを表示") : ui("查看原记录", "View original log", "檢視原記錄", "이전 기록 보기", "元の履歴を表示")}
             </button>
           </div>
         )}
         {graph && (
-          <p className="text-sm text-slate-400">
-            {editable
-              ? t(
-                  "选择节点编辑参数。发布后只能通过新建草稿修改。",
-                  "Select a node to edit. Published versions are read-only.",
-                )
-              : t(
-                  "当前版本只读。新建草稿后可编辑节点和连线。",
-                  "Read-only version. Create a draft to edit nodes and connections.",
-                )}
+          <p className="flow-hint text-sm text-slate-400">
+            <StudioIcon name={editable?"info":"lock"} size={15}/>{editable
+              ? ui("选择节点编辑参数。发布后只能通过新建草稿修改。", "Select a node to edit. Published versions are read-only.", "選擇節點編輯參數。發布後只能通過新建草稿修改。", "노드를 선택해 설정하세요. 게시 후 변경하려면 새 초안이 필요합니다.", "ノードを選択して設定します。公開後に編集するには新しい下書きを作成してください。")
+              : ui("当前版本只读。新建草稿后可编辑节点和连线。", "Read-only version. Create a draft to edit nodes and connections.", "當前版本只讀。新建草稿後可編輯節點和連線。", "읽기 전용 버전입니다. 노드와 연결을 편집하려면 초안을 만드세요.", "読み取り専用です。ノードと接続を編集するには下書きを作成してください。")}
           </p>
         )}
         {graph && !!validation.errors.length && (
@@ -526,12 +526,10 @@ export function WorkflowStudioShell() {
             ))}
           </ul>
         )}
-        <div
-          className={`grid gap-4 ${editable ? "xl:grid-cols-[168px_minmax(0,1fr)_300px]" : "xl:grid-cols-[minmax(0,1fr)_300px]"}`}
-        >
+        <WorkspaceSplit layout={editable ? "draft" : "workflow"} lockOpen={!validConfig} className="grid grid-cols-1 items-start gap-4">
           {editable && (
-            <aside className="order-2 xl:order-1 rounded-xl border border-white/10 bg-slate-950/70 p-3 backdrop-blur">
-              <p className="text-sm font-semibold text-slate-100">{t("添加节点", "Add nodes")}</p>
+            <aside className="flow-palette order-2 xl:order-1 rounded-xl border border-white/10 bg-slate-950/70 p-3 backdrop-blur">
+              <p className="text-sm font-semibold text-slate-100">{ui("添加节点", "Add nodes", "添加節點", "노드 추가", "ノードを追加")}</p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
                 {WORKFLOW_NODE_PALETTE.map((item) => (
                   <button
@@ -551,7 +549,7 @@ export function WorkflowStudioShell() {
                     }}
                     className="rounded-lg border border-white/10 bg-black/20 p-2.5 text-left transition hover:border-cyan-300/35 hover:bg-cyan-400/5 disabled:cursor-not-allowed disabled:opacity-35"
                   >
-                    <span className="text-xs font-semibold text-white">{tr(item.label)}</span>
+                    <span className="studio-link text-xs font-semibold text-white"><StudioIcon name={nodeIcons[item.kind]} size={16}/>{tr(item.label)}</span>
                     <span className="mt-1 block text-xs leading-4 text-slate-400">{tr(item.description)}</span>
                   </button>
                 ))}
@@ -561,17 +559,20 @@ export function WorkflowStudioShell() {
 
           <section
             id="workflow-canvas"
-            aria-label={t("工作流画布", "Workflow canvas")}
+            aria-label={ui("工作流画布", "Workflow canvas", "工作流畫布", "워크플로 캔버스", "ワークフローキャンバス")}
             className="order-1 xl:order-2 min-w-0 rounded-xl border border-white/10 bg-slate-950/70 p-3 backdrop-blur"
           >
             {graph ? (
               <WorkflowGraphCanvas
+                key={activeKey}
                 graph={graph}
                 selectedNodeId={selected?.id || ""}
                 currentNodeId={dirty ? undefined : execution?.currentNodeId}
                 completedNodeIds={dirty ? [] : execution?.completedNodeIds || []}
                 breakpointNodeIds={breakpoints}
                 editable={editable}
+                pending={pending}
+                selectionLocked={!validConfig}
                 onSelectNode={(id) => {
                   if (validConfig) {
                     setSelectedNodeId(id);
@@ -587,37 +588,42 @@ export function WorkflowStudioShell() {
             ) : (
               <div className="grid min-h-[430px] place-items-center text-sm text-slate-400">
                 {error
-                  ? t("加载失败", "Could not load")
+                  ? ui("加载失败", "Could not load", "載入失敗", "불러오기 실패", "読み込み失敗")
                   : payload
-                    ? t("暂无工作流", "No workflows")
-                    : t("正在加载工作流…", "Loading workflow…")}
+                    ? ui("暂无工作流", "No workflows", "暫無工作流", "워크플로 없음", "ワークフローなし")
+                    : ui("正在加载工作流…", "Loading workflow…", "正在載入工作流…", "워크플로를 불러오는 중…", "ワークフローを読み込み中…")}
               </div>
             )}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <div className="flow-stats mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
               <span>
-                {graph?.nodes.length || 0} {t("个节点", "nodes")} · {graph?.edges.length || 0} {t("条连线", "connections")}{" "}
-                · {graph?.artifactInputs?.length || 0} {t("个固定输入", "pinned inputs")}
+                {graph?.nodes.length || 0} {ui("个节点", graph?.nodes.length === 1 ? "node" : "nodes", "個節點", "개 노드", "ノード")}{" "}
+                · {graph?.edges.length || 0} {ui("条连线", graph?.edges.length === 1 ? "connection" : "connections", "條連線", "개 연결", "接続")}{" "}
+                · {graph?.artifactInputs?.length || 0} {ui("个固定输入", graph?.artifactInputs?.length === 1 ? "pinned input" : "pinned inputs", "個固定輸入", "개 고정 입력", "固定入力")}
               </span>
               {versionDiff ? (
                 <span>
-                  {t("对比", "vs")} v{versionDiff.from.version} · +{versionDiff.nodes.added.length} / -
-                  {versionDiff.nodes.removed.length} / {versionDiff.nodes.changed.length} {t("处修改", "changed")}
+                  {ui("对比", "vs", "對比", "비교", "比較")} v{versionDiff.from.version} · +{versionDiff.nodes.added.length} / -
+                  {versionDiff.nodes.removed.length} / {versionDiff.nodes.changed.length} {ui("处修改", "changed", "處修改", "개 변경", "件の変更")}
                 </span>
               ) : (
-                <span>{t("初始版本", "base version")}</span>
+                <span>{ui("初始版本", "Initial version", "初始版本", "초기 버전", "初期版")}</span>
               )}
             </div>
           </section>
 
-          <aside className="order-3 min-w-0 rounded-xl border border-white/10 bg-slate-950/70 p-4 backdrop-blur">
-            <p className="text-sm font-semibold text-slate-100">{t("节点设置", "Node settings")}</p>
+          <aside className="flow-settings order-3 min-w-0 rounded-xl border border-white/10 bg-slate-950/70 p-4 backdrop-blur">
+            <p className="studio-link text-sm font-semibold text-slate-100"><StudioIcon name="tune" size={16}/>{ui("节点设置", "Node settings", "節點設定", "노드 설정", "ノード設定")}</p>
             {selected ? (
               <div className="mt-3 space-y-3">
+                {!editable && graph ? (
+                  <WorkflowNodeInspector graph={graph} node={selected} onSelect={setSelectedNodeId} />
+                ) : (
+                <>
                 <label className="block text-xs text-slate-400">
-                  {t("名称", "Label")}
+                  {ui("名称", "Label", "名稱", "이름", "名前")}
                   <input
                     value={selected.label}
-                    title={tr(selected.label)}
+                    title={workflowLabel(selected.label, locale)}
                     disabled={!editable || pending}
                     onChange={(event) => patchNode({ label: event.target.value })}
                     className="mt-1 min-w-0 w-full border border-white/10 bg-black/25 px-3 py-2 text-sm normal-case text-white disabled:opacity-60"
@@ -625,7 +631,7 @@ export function WorkflowStudioShell() {
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs text-slate-400">
-                    {t("类型", "Kind")}
+                    {ui("类型", "Kind", "類型", "유형", "種類")}
                     <select
                       value={selected.kind}
                       disabled={!editable || pending}
@@ -647,7 +653,7 @@ export function WorkflowStudioShell() {
                     </select>
                   </label>
                   <label className="text-xs text-slate-400">
-                    {t("操作类型", "Side effect")}
+                    {ui("操作类型", "Side effect", "操作類型", "작업 유형", "操作の種類")}
                     <select
                       value={selected.sideEffect}
                       disabled={!editable || pending}
@@ -662,7 +668,7 @@ export function WorkflowStudioShell() {
                   </label>
                 </div>
                 <label className="block text-xs text-slate-400">
-                  {t("恢复方式", "Resume policy")}
+                  {ui("恢复方式", "Resume policy", "復原方式", "복구 방식", "復旧方法")}
                   <select
                     value={selected.resumePolicy}
                     disabled={!editable || pending}
@@ -675,7 +681,7 @@ export function WorkflowStudioShell() {
                   </select>
                 </label>
                 <label className="block text-xs text-slate-400">
-                  {t("节点参数 (JSON)", "Config JSON")}
+                  {ui("节点参数 (JSON)", "Config JSON", "節點參數 (JSON)", "노드 설정 (JSON)", "ノード設定 (JSON)")}
                   <textarea
                     value={configText}
                     disabled={!editable || pending}
@@ -694,14 +700,13 @@ export function WorkflowStudioShell() {
                 </label>
                 {!validConfig && (
                   <p role="alert" className="text-xs text-rose-200">
-                    {t(
-                      "请填写 JSON 对象。参数值只能是文本、数字或布尔值。",
-                      "Use a JSON object with text, numeric or boolean values.",
-                    )}{" "}
+                    {ui("请填写 JSON 对象。参数值只能是文本、数字或布尔值。", "Use a JSON object with text, numeric or boolean values.", "請填寫 JSON 對象。參數值只能是文本、數字或布爾值。", "값이 문자열, 숫자 또는 불리언인 JSON 객체를 입력하세요.", "値が文字列、数値、真偽値の JSON オブジェクトを入力してください。")}{" "}
                     <button type="button" className="underline" onClick={() => setConfigEdit(null)}>
-                      {t("还原上次有效参数", "Restore last valid values")}
+                      {ui("还原上次有效参数", "Restore last valid values", "還原上次有效參數", "마지막 유효 설정 복원", "直前の有効な設定に戻す")}
                     </button>
                   </p>
+                )}
+                </>
                 )}
                 <button
                   type="button"
@@ -718,28 +723,25 @@ export function WorkflowStudioShell() {
                       });
                     })
                   }
-                  className={`w-full border px-3 py-2 text-xs font-semibold ${breakpoints.has(selected.id) ? "border-amber-300/35 bg-amber-400/10 text-amber-100" : "border-white/10 bg-white/5 text-slate-200"}`}
+                  className={`flow-breakpoint w-full border px-3 py-2 text-xs font-semibold ${breakpoints.has(selected.id) ? "border-amber-300/35 bg-amber-400/10 text-amber-100" : "border-white/10 bg-white/5 text-slate-200"}`}
                 >
+                  <StudioIcon name="pause" size={14} />
                   {breakpoints.has(selected.id)
-                    ? en
-                      ? "Remove breakpoint"
-                      : "移除断点"
-                    : en
-                      ? "Add breakpoint"
-                      : "添加断点"}
+                    ? ui("移除断点", "Remove breakpoint", "移除斷點", "중단점 제거", "ブレークポイントを削除")
+                    : ui("添加断点", "Add breakpoint", "添加斷點", "중단점 추가", "ブレークポイントを追加")}
                 </button>
                 {editable ? (
                   <>
                     <div className="border-t border-white/10 pt-3">
-                      <p className="text-xs text-slate-400">{t("连接节点", "Connection")}</p>
+                      <p className="text-xs text-slate-400">{ui("连接节点", "Connection", "連線節點", "노드 연결", "ノードを接続")}</p>
                       <div className="mt-2 grid grid-cols-[1fr_1fr] gap-2">
                         <select
-                          aria-label={t("目标节点", "Target node")}
+                          aria-label={ui("目标节点", "Target node", "目標節點", "대상 노드", "接続先")}
                           value={edgeTarget}
                           onChange={(event) => setEdgeTarget(event.target.value)}
                           className="min-w-0 w-full border border-white/10 bg-slate-950 px-2 py-2 text-xs text-slate-200"
                         >
-                          <option value="">{t("选择目标节点", "Target node")}</option>
+                          <option value="">{ui("选择目标节点", "Target node", "選擇目標節點", "대상 노드 선택", "接続先を選択")}</option>
                           {graph?.nodes
                             .filter((node) => node.id !== selected.id)
                             .map((node) => (
@@ -749,10 +751,10 @@ export function WorkflowStudioShell() {
                             ))}
                         </select>
                         <input
-                          aria-label={t("连线条件", "Connection condition")}
+                          aria-label={ui("连线条件", "Connection condition", "連線條件", "연결 조건", "接続条件")}
                           value={edgeCondition}
                           onChange={(event) => setEdgeCondition(event.target.value)}
-                          placeholder={t("条件（可选）", "Condition (optional)")}
+                          placeholder={ui("条件（可选）", "Condition (optional)", "條件（可選）", "조건(선택)", "条件（任意）")}
                           className="min-w-0 border border-white/10 bg-black/25 px-2 py-2 text-xs text-slate-200"
                         />
                       </div>
@@ -773,7 +775,7 @@ export function WorkflowStudioShell() {
                         }}
                         className="mt-2 w-full border border-cyan-300/30 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-40"
                       >
-                        {en ? "Add transition" : "添加连线"}
+                        {ui("添加连线", "Add transition", "添加連線", "연결 추가", "接続を追加")}
                       </button>
                     </div>
                     <button
@@ -781,7 +783,7 @@ export function WorkflowStudioShell() {
                       onClick={() => {
                         if (
                           !graph ||
-                          !window.confirm(t("删除此节点和关联的连线？", "Delete this node and its connections?"))
+                          !window.confirm(ui("删除此节点和关联的连线？", "Delete this node and its connections?", "刪除此節點和關聯的連線？", "노드와 연결을 삭제할까요?", "このノードと関連する接続を削除しますか？"))
                         )
                           return;
                         setConfigEdit(null);
@@ -793,20 +795,20 @@ export function WorkflowStudioShell() {
                       }}
                       className="w-full border border-rose-300/25 bg-rose-400/5 px-3 py-2 text-xs text-rose-100"
                     >
-                      {en ? "Delete node" : "删除节点"}
+                      {ui("删除节点", "Delete node", "刪除節點", "노드 삭제", "ノードを削除")}
                     </button>
                   </>
                 ) : null}
               </div>
             ) : (
-              <p className="mt-4 text-sm text-slate-400">{t("请选择节点。", "Select a node.")}</p>
+              <p className="mt-4 text-sm text-slate-400">{ui("请选择节点。", "Select a node.", "請選擇節點。", "노드를 선택하세요.", "ノードを選択してください。")}</p>
             )}
-            <div className="mt-5 border-t border-white/10 pt-4">
-              <p className="text-sm font-semibold text-slate-100">{t("运行配置", "Runtime settings")}</p>
+            <details className="mt-5 border-t border-white/10 pt-4">
+              <summary className="text-sm font-semibold text-slate-100">{ui("运行配置", "Runtime settings", "執行設定", "실행 설정", "実行設定")}</summary>
               {graph?.runtimeProfile ? (
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <label className="col-span-2 text-xs text-slate-400">
-                    {t("模型", "Model")}
+                    {ui("模型", "Model", "模型", "모델", "モデル")}
                     <input
                       value={graph.runtimeProfile.model}
                       disabled={!editable || pending}
@@ -815,7 +817,7 @@ export function WorkflowStudioShell() {
                     />
                   </label>
                   <label className="text-xs text-slate-400">
-                    {t("采样温度", "Temperature")}
+                    {ui("采样温度", "Temperature", "採樣溫度", "샘플링 온도", "サンプリング温度")}
                     <input
                       type="number"
                       min="0"
@@ -828,7 +830,7 @@ export function WorkflowStudioShell() {
                     />
                   </label>
                   <label className="text-xs text-slate-400">
-                    {t("上下文长度", "Context")}
+                    {ui("上下文长度", "Context", "上下文長度", "컨텍스트 길이", "コンテキスト長")}
                     <input
                       type="number"
                       min="1024"
@@ -840,7 +842,7 @@ export function WorkflowStudioShell() {
                     />
                   </label>
                   <label className="col-span-2 text-xs text-slate-400">
-                    {t("工具调用", "Tool mode")}
+                    {ui("工具调用", "Tool mode", "工具呼叫", "도구 호출", "ツール呼び出し")}
                     <select
                       value={graph.runtimeProfile.toolMode}
                       disabled={!editable || pending}
@@ -863,12 +865,12 @@ export function WorkflowStudioShell() {
                   onClick={() => patchRuntimeProfile({})}
                   className="mt-3 w-full border border-cyan-300/30 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-100"
                 >
-                  {en ? "Pin default profile" : "使用默认配置"}
+                  {ui("使用默认配置", "Pin default profile", "使用預設設定", "기본 설정 사용", "既定の設定を使用")}
                 </button>
               ) : (
-                <p className="mt-2 text-xs text-amber-200">{t("未指定运行配置。", "No profile pinned.")}</p>
+                <p className="mt-2 text-xs text-amber-200">{ui("未指定运行配置。", "No profile pinned.", "未指定執行設定。", "실행 설정 없음", "実行設定の指定なし")}</p>
               )}
-              <p className="mt-4 text-xs text-slate-400">{t("固定输入", "Immutable inputs")}</p>
+              <p className="mt-4 text-xs text-slate-400">{ui("固定输入", "Immutable inputs", "固定輸入", "고정 입력", "固定入力")}</p>
               <div className="mt-2 space-y-1">
                 {graph?.artifactInputs?.length ? (
                   graph.artifactInputs.map((artifact) => (
@@ -881,12 +883,12 @@ export function WorkflowStudioShell() {
                     </p>
                   ))
                 ) : (
-                  <p className="text-xs text-amber-200">{t("未指定输入文件。", "No artifact digest pinned.")}</p>
+                  <p className="text-xs text-amber-200">{ui("未指定输入文件。", "No artifact digest pinned.", "未指定輸入檔案。", "입력 파일 없음", "入力ファイルの指定なし")}</p>
                 )}
               </div>
-            </div>
+            </details>
           </aside>
-        </div>
+        </WorkspaceSplit>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,.85fr)]">
           <section
@@ -895,29 +897,27 @@ export function WorkflowStudioShell() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-slate-100">{t("运行与调试", "Run and debug")}</p>
+                <p className="text-sm font-semibold text-slate-100">{ui("运行与调试", "Run and debug", "執行與偵錯", "실행 및 디버그", "実行とデバッグ")}</p>
                 <p className="mt-1 break-all text-sm text-slate-400">
                   {execution
                     ? `${execution.id} · ${execution.currentNodeId}`
-                    : en
-                      ? "No run for this graph version"
-                      : "此版本暂无运行记录"}
+                    : ui("此版本暂无运行记录", "No run for this graph version", "此版本暫無執行記錄", "이 버전의 실행 기록 없음", "この版の実行履歴はありません")}
                 </p>
               </div>
-              <span className={`border px-3 py-1.5 text-xs font-semibold ${statusTone(execution?.status || "idle")}`}>
+              <span className={`flow-status border px-3 py-1.5 text-xs font-semibold ${statusTone(execution?.status || "idle")}`}>
                 {tr(execution?.status || "idle")}
               </span>
             </div>
             {dirty && (
               <p className="mt-2 text-xs text-amber-200">
-                {t("请先保存草稿，再运行或调试。", "Save your draft before running or debugging.")}
+                {ui("请先保存草稿，再运行或调试。", "Save your draft before running or debugging.", "請先儲存草稿，再執行或偵錯。", "실행 또는 디버그하기 전에 초안을 저장하세요.", "実行やデバッグの前に下書きを保存してください。")}
               </p>
             )}
             {execution?.status === "idle" && execution.resumedFrom && (
-              <p className="mt-2 text-xs text-cyan-200">{t("已载入原输入和上游结果。选择“执行一步”从当前节点继续。", "Original input and upstream results loaded. Step to continue at this node.")}</p>
+              <p className="mt-2 text-xs text-cyan-200">{ui("已载入原输入和上游结果。选择“执行一步”从当前节点继续。", "Original input and upstream results loaded. Step to continue at this node.", "已載入原輸入和上游結果。選擇「執行一步」從當前節點繼續。", "기존 입력과 이전 결과를 불러왔습니다. 한 단계 실행으로 현재 노드부터 계속하세요.", "元の入力と前段の結果を読み込みました。「ステップ実行」で現在のノードから再開します。")}</p>
             )}
             <label className="mt-4 block text-xs text-slate-300">
-              {t("新任务输入", "Input for next run")}
+              {ui("新任务输入", "Input for next run", "新任務輸入", "새 작업 입력", "新しいタスクの入力")}
               <textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
@@ -926,39 +926,33 @@ export function WorkflowStudioShell() {
             </label>
             {protectedStep && execution && (
               <label className="mt-3 block text-xs leading-5 text-amber-100">
-                {t("请在原系统核对写入结果，确认成功后填写回执号。这里只登记结果。", "Verify the write in the source system and enter its receipt ID. This only records the result.")}
+                {ui("请在原系统核对写入结果，确认成功后填写回执号。这里只登记结果。", "Verify the write in the source system and enter its receipt ID. This only records the result.", "請在原系統核對寫入結果，確認成功後填寫回執號。這裡只登記結果。", "원래 시스템에서 쓰기 성공을 확인하고 영수증 번호를 입력하세요. 여기서는 결과만 기록합니다.", "元のシステムで書き込みの成功を確認し、受付番号を入力してください。ここでは結果のみを記録します。")}
                 <input className="mt-1 w-full rounded border border-white/10 bg-black/25 px-3 py-2 text-slate-200"
                   value={receipt.run === execution.id + ":" + execution.currentNodeId ? receipt.ref : ""}
-                  placeholder={t("原操作回执号", "Original receipt ID")}
+                  placeholder={ui("原操作回执号", "Original receipt ID", "原操作回執號", "기존 작업 영수증 번호", "元の操作の受付番号")}
                   onChange={(event) => setReceipt({ run: execution.id + ":" + execution.currentNodeId, ref: event.target.value })} />
               </label>
             )}
             {execution?.status === "failed" && (
-              <p className="mt-2 text-xs text-amber-200">{t("本次运行已停止。请在调试记录中核对恢复条件。", "Run stopped. Review recovery options in the debugger.")}</p>
+              <p className="mt-2 text-xs text-amber-200">{ui("本次运行已停止。请在调试记录中核对恢复条件。", "Run stopped. Review recovery options in the debugger.", "本次執行已停止。請在偵錯記錄中核對復原條件。", "실행이 중지되었습니다. 디버그 기록에서 복구 조건을 확인하세요.", "実行を停止しました。デバッグ履歴で復旧条件を確認してください。")}</p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={pending || dirty || !graph || (protectedStep && !receiptId)}
                 onClick={() => {
-                  if (execution?.status === "failed" && !window.confirm(t("新运行将从头开始。请先核对已完成的操作，避免重复处理。", "Start from the beginning? Check earlier actions to avoid duplicates."))) return;
+                  if (execution?.status === "failed" && !window.confirm(ui("新运行将从头开始。请先核对已完成的操作，避免重复处理。", "Start from the beginning? Check earlier actions to avoid duplicates.", "新執行將從頭開始。請先核對已完成的操作，避免重復處理。", "처음부터 다시 실행합니다. 중복 처리를 피하려면 완료한 작업을 확인하세요.", "最初から実行します。重複を防ぐため、完了した操作を確認してください。"))) return;
                   void stepRun();
                 }}
                 className="bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-40"
               >
-                {protectedStep ? t("登记成功回执", "Record receipt") :
-                  execution?.status === "failed" ? t("新建独立运行", "Start a separate run") :
+                {protectedStep ? ui("登记成功回执", "Record receipt", "登記成功回執", "성공 영수증 등록", "成功時の受付番号を登録") :
+                  execution?.status === "failed" ? ui("新建独立运行", "Start a separate run", "新建獨立執行", "새로 독립 실행", "個別に新規実行") :
                   execution?.status === "waiting-approval"
-                  ? en
-                    ? "Approve"
-                    : "批准并继续"
+                  ? ui("批准并继续", "Approve", "批准並繼續", "승인 후 계속", "承認して続行")
                   : execution?.status === "paused-breakpoint"
-                    ? en
-                      ? "Continue"
-                      : "继续"
-                    : en
-                      ? "Step"
-                      : "执行一步"}
+                    ? ui("继续", "Continue", "繼續", "계속", "続行")
+                    : ui("执行一步", "Step", "執行一步", "한 단계 실행", "ステップ実行")}
               </button>
               <button
                 type="button"
@@ -966,7 +960,7 @@ export function WorkflowStudioShell() {
                 onClick={() => void runToBoundary()}
                 className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 disabled:opacity-40"
               >
-                {en ? "Run until paused" : "运行至暂停或结束"}
+                {ui("运行至暂停或结束", "Run until paused", "執行至暫停或結束", "일시 중지 또는 종료까지 실행", "一時停止または終了まで実行")}
               </button>
             </div>
             <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -983,7 +977,7 @@ export function WorkflowStudioShell() {
                     </div>
                   ))
               ) : (
-                <p className="text-xs text-slate-400">{t("暂无运行记录。", "No execution events.")}</p>
+                <p className="text-xs text-slate-400">{ui("暂无运行记录。", "No execution events.", "暫無執行記錄。", "실행 기록이 없습니다.", "実行履歴はありません。")}</p>
               )}
             </div>
             <WorkflowDebuggerClosurePanel
@@ -991,7 +985,7 @@ export function WorkflowStudioShell() {
               onSelect={(id) => {
                 const run = runs.find((entry) => entry.id === id);
                 if (run) locate(run, false);
-                else setError(t("该记录已不在本机历史中。", "This run is no longer in local history."));
+                else setError(ui("该记录已不在本机历史中。", "This run is no longer in local history.", "該記錄已不在本機歷程中。", "로컬 기록에서 찾을 수 없습니다.", "ローカル履歴に見つかりません。"));
               }}
               disabled={pending || dirty}
               executionId={debuggerExecutionId}
@@ -1004,44 +998,44 @@ export function WorkflowStudioShell() {
           <section className="rounded-xl border border-white/10 bg-slate-950/70 p-4 backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-slate-100">{t("发布检查", "Release checks")}</p>
+                <p className="text-sm font-semibold text-slate-100">{ui("发布检查", "Release checks", "發布檢查", "출시 점검", "リリースチェック")}</p>
                 <p className="mt-1 text-sm text-slate-300">
                   {!promotion
-                    ? t("暂无检查结果", "No checks available")
+                    ? ui("暂无检查结果", "No checks available", "暫無檢查結果", "점검 결과 없음", "確認結果なし")
                     : promotion.latestAcceptance
                       ? t(
                           `最近通过的记录 · ${acceptanceChecks.filter(Boolean).length}/${acceptanceChecks.length} 项`,
                           `Last passing run · ${acceptanceChecks.filter(Boolean).length}/${acceptanceChecks.length} checks`,
                         )
-                      : t("暂无通过的本机检查记录。", "No passing local check on file.")}
+                      : ui("暂无通过的本机检查记录。", "No passing local check on file.", "暫無通過的本機檢查記錄。", "통과한 로컬 점검 기록이 없습니다.", "合格したローカル検証はありません。")}
                 </p>
               </div>
               <div className="flex gap-2">
                 <span
-                  className={`border px-2 py-1 text-xs font-semibold ${statusTone(promotion?.localStatus || "evidence-needed")}`}
+                  className={`flow-status border px-2 py-1 text-xs font-semibold ${statusTone(promotion?.localStatus || "evidence-needed")}`}
                 >
-                  {t("本机", "Local")} · {tr(promotion?.localStatus || "pending")}
+                  {ui("本机", "Local", "本機", "이 기기", "このデバイス")} · {tr(promotion?.localStatus || "pending")}
                 </span>
                 <span
-                  className={`border px-2 py-1 text-xs font-semibold ${statusTone(promotion?.productionStatus || "blocked")}`}
+                  className={`flow-status border px-2 py-1 text-xs font-semibold ${statusTone(promotion?.productionStatus || "blocked")}`}
                 >
-                  {t("生产", "Production")} · {tr(promotion?.productionStatus || "pending")}
+                  {ui("生产", "Production", "生產", "운영", "本番")} · {tr(promotion?.productionStatus || "pending")}
                 </span>
               </div>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="text-xs text-slate-400">{t("运行配置", "Runtime profile")}</p>
+                <p className="text-xs text-slate-400">{ui("运行配置", "Runtime profile", "執行設定", "실행 설정", "実行設定")}</p>
                 <p className="mt-1 text-xs text-slate-200">
                   {graph?.runtimeProfile
-                    ? `${tr(graph.runtimeProfile.label)} · ${tr(graph.runtimeProfile.model)} · ${graph.runtimeProfile.contextWindow / 1024}K`
-                    : t("未指定", "Not pinned")}
+                    ? `${workflowLabel(graph.runtimeProfile.label, locale)} · ${graph.runtimeProfile.model === "active" ? tr("active") : graph.runtimeProfile.model} · ${graph.runtimeProfile.contextWindow / 1024}K`
+                    : ui("未指定", "Not pinned", "未指定", "지정 안 됨", "未指定")}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-400">{t("最近通过的检查记录", "Latest receipt")}</p>
+                <p className="text-xs text-slate-400">{ui("最近通过的检查记录", "Latest receipt", "最近通過的檢查記錄", "최근 통과한 점검", "直近で合格した検証")}</p>
                 <p className="mt-1 truncate font-mono text-xs text-slate-200">
-                  {promotion?.latestAcceptance?.reportDigest || t("暂无记录", "No record")}
+                  {promotion?.latestAcceptance?.reportDigest || ui("暂无记录", "No record", "暫無記錄", "기록 없음", "履歴なし")}
                 </p>
               </div>
             </div>
@@ -1052,7 +1046,7 @@ export function WorkflowStudioShell() {
                 onClick={() => void runAcceptance()}
                 className="rounded-lg border border-emerald-300/30 bg-emerald-400/10 px-4 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-40"
               >
-                {en ? "Run local acceptance" : "运行本机检查"}
+                {ui("运行本机检查", "Run local acceptance", "執行本機檢查", "로컬 점검 실행", "ローカル検証を実行")}
               </button>
               {endpoint ? (
                 <button
@@ -1060,7 +1054,7 @@ export function WorkflowStudioShell() {
                   onClick={() => void copyExample()}
                   className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs text-slate-200"
                 >
-                  {copiedEndpoint === endpoint ? t("已复制", "Copied") : t("复制调用示例", "Copy API example")}
+                  {copiedEndpoint === endpoint ? ui("已复制", "Copied", "已複製", "복사됨", "コピー済み") : ui("复制调用示例", "Copy API example", "複製呼叫示例", "호출 예시 복사", "呼び出し例をコピー")}
                 </button>
               ) : null}
             </div>
@@ -1070,9 +1064,7 @@ export function WorkflowStudioShell() {
               </p>
             ) : (
               <p className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-400">
-                {en
-                  ? "Publish this version to generate an OpenAI-compatible endpoint."
-                  : "发布后可通过兼容 OpenAI 的接口调用此版本。"}
+                {ui("发布后可通过兼容 OpenAI 的接口调用此版本。", "Publish this version to generate an OpenAI-compatible endpoint.", "發布後可通過兼容 OpenAI 的接口呼叫此版本。", "게시 후 OpenAI 호환 API로 호출할 수 있습니다.", "公開後は OpenAI 互換の API で呼び出せます。")}
               </p>
             )}
             {graph && validation.warnings.length > 0 && (

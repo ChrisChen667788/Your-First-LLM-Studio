@@ -1,5 +1,29 @@
 # First LLM Studio · Development roadmap / 开发路线
 
+## 2026-12-27 · 第二次换模与多轮判断 / Choosing a model again
+
+[R31–R80 逐项改动、复测与实测方法](./continuation-50-r31-r80-2026-12-27.md) · [独立设备反馈](./device-feedback.md)
+
+沿用上次的题单，核对旧错是否修好，再分别查看新材料、多轮波动和按时答对的情况。不同语言和评分规则分组复核，人评完成后可主动揭盲。五十项均为开发编号，其他设备和真实用户复访仍需独立验证。
+
+Reopen a series, compare previous failures, and check whether each model gets the same task right across runs. Preview a multilingual draw, review answers anonymously and test a deadline against saved request timings. The [development notes](./continuation-50-r31-r80-2026-12-27.md) separate fresh runs, replays and simulated tests.
+
+## 2026-12-27 · 评测界面验收 / Assessment interface review
+
+[第八轮精修与本机验证](./interface-assessment-2026-12-27.md) · [后续界面验收清单](./interface-acceptance.md)
+
+性能分析、模型响应检查、公开题核对与旧错复测沿用同一套工作台组件样式。后续功能改动连同异常恢复、键盘路径、语言与外观一起验收。新增评测面板应在对应浏览器测试中调用 `checkAnalysisPanel` 并纳入 `npm run test:analysis-ui`。
+
+For future product changes, review the complete interaction and attach comparable screenshots. The [checklist](./interface-acceptance.md) explains the automated checks and the remaining manual review.
+
+## 2026-12-27 · 旧错复测与运行性能 / Retesting and performance
+
+[R01–R30 开发记录与实测方法](./continuation-30-2026-12-27.md) · [独立设备复测](./device-feedback.md)
+
+本地预览已加入历史续测、逐题旧错对照、分段等待时间、多语言公开题预览和本机模型响应检查。同一台 Mac 上的两款 MLX 模型完成了 4 题初测和 1 题旧错复测。下一步仍需在不同设备和真实换模场景下复核。公开版本号和发行状态未变。
+
+The local preview adds a retest view, request timing by phase, multilingual dataset previews and an opt-in model response check. The walkthrough covers two MLX models on one Mac. Independent device checks and real return visits are still open.
+
 ## 2026-12-26 · 换模复测与独立验证 / Retesting a model choice
 
 [W07–W14 开发与验收](./continuation-w07-w14-2026-12-26.md) · [实机截图 / Local walkthrough](./local-evaluation-2026-12-26.md) · [设备复测 / Device checks](./device-feedback.md) · [版本选择 / Release notes](../CHANGELOG.md)

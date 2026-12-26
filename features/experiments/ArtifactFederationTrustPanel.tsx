@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticRecords, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Payload = {
@@ -12,7 +14,6 @@ type Payload = {
 };
 
 export function ArtifactFederationTrustPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -30,11 +31,11 @@ export function ArtifactFederationTrustPanel({ locale }: { locale: string }) {
   const passed = Object.values(payload?.checks || {}).filter(Boolean).length;
   const total = Object.keys(payload?.checks || {}).length;
   return <section className="border border-indigo-300/20 bg-slate-950/75 p-4 backdrop-blur">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase text-indigo-300">V1.11.0 ARTIFACT FEDERATION TRUST</p><h2 className="mt-2 text-xl font-semibold text-white">{en ? "Federated artifact trust, without fictional remote promotion" : "联邦 Artifact 信任，不虚构远端晋级"}</h2><p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">{en ? "Immutable coordinates, publisher roots, signed read-back, provenance, atomic install, and revoked/tampered denial are one local gate. The rehearsal is local-only and never contacts a provider registry." : "不可变坐标、发布者信任根、签名回读、来源、原子安装和撤销/篡改拒绝合并为一个本地门禁。演练仅在本地执行，不会接触任何提供方注册表。"}</p></div><button type="button" disabled={pending} onClick={() => void load(true)} className="shrink-0 border border-indigo-300/30 bg-indigo-400/10 px-4 py-2 text-sm font-semibold text-indigo-50 disabled:opacity-50">{pending ? (en ? "Running..." : "演练中...") : (en ? "Run local trust rehearsal" : "运行本地信任演练")}</button></div>
-    {error ? <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">{error}</p> : null}
-    <div className="mt-4 grid gap-2 sm:grid-cols-4">{[["LOCAL", payload?.localStatus || "hold"], ["PRODUCTION", "hold"], ["TRUST ROOTS", payload ? `${payload.summary.activeTrustRoots} active / ${payload.summary.revokedTrustRoots} revoked` : "--"], ["CHECKS", payload ? `${passed}/${total}` : "--"]].map(([label, value]) => <article key={label} className="border border-white/10 bg-black/25 p-3"><p className="text-[10px] uppercase text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold text-white">{value}</p></article>)}</div>
-    <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">{Object.entries(payload?.checks || {}).map(([label, value]) => <div key={label} className={`border p-2 text-xs ${value ? "border-emerald-300/20 bg-emerald-400/5 text-emerald-100" : "border-amber-300/20 bg-amber-400/5 text-amber-100"}`}><span className="uppercase">{value ? "PASS" : "HOLD"}</span><p className="mt-1 break-words text-slate-300">{label.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}</p></div>)}</div>
-    {payload?.summary.rehearsal ? <p className="mt-3 truncate font-mono text-[10px] text-slate-500">local rehearsal · {payload.summary.rehearsal.artifact.id}</p> : null}
-    {payload?.blockers.slice(0, 2).map((blocker) => <p key={blocker} className="mt-2 text-xs leading-5 text-amber-200">HOLD · {blocker}</p>)}
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase text-indigo-300">{diagnosticText(locale, "captionArtifactTrustUpper")} </p><h2 className="mt-2 text-xl font-semibold text-white">{diagnosticText(locale, "federatedArtifactTrustWithoutFictional")}</h2><p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">{diagnosticText(locale, "immutableCoordinatesPublisherRootsSigned")}</p></div><button type="button" disabled={pending} onClick={() => void load(true)} className="shrink-0 border border-indigo-300/30 bg-indigo-400/10 px-4 py-2 text-sm font-semibold text-indigo-50 disabled:opacity-50">{pending ? (diagnosticText(locale, "running")) : (diagnosticText(locale, "runLocalTrustRehearsal"))}</button></div>
+    {error ? <DiagnosticFailure locale={locale} message={error} /> : null}
+    <div className="mt-4 grid gap-2 sm:grid-cols-4">{[[diagnosticValue(locale, "LOCAL"), diagnosticValue(locale, payload?.localStatus || "hold")], [diagnosticValue(locale, "PRODUCTION"), "hold"], [diagnosticValue(locale, "TRUST ROOTS"), payload ? `${payload.summary.activeTrustRoots} active / ${payload.summary.revokedTrustRoots} revoked` : "--"], [diagnosticValue(locale, "CHECKS"), payload ? `${passed}/${total}` : "--"]].map(([label, value]) => <article key={label} className="border border-white/10 bg-black/25 p-3"><p className="text-[10px] uppercase text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold text-white">{value}</p></article>)}</div>
+    <DiagnosticRecords locale={locale}><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">{Object.entries(payload?.checks || {}).map(([label, value]) => <div key={label} className={`border p-2 text-xs ${value ? "border-emerald-300/20 bg-emerald-400/5 text-emerald-100" : "border-amber-300/20 bg-amber-400/5 text-amber-100"}`}><span className="uppercase">{value ? "PASS" : "HOLD"}</span><p className="mt-1 break-words text-slate-300">{label.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}</p></div>)}</div></DiagnosticRecords>
+    {payload?.summary.rehearsal ? <p className="mt-3 truncate font-mono text-[10px] text-slate-500">{diagnosticText(locale, "captionLocalRehearsal")} {payload.summary.rehearsal.artifact.id}</p> : null}
+    {payload?.blockers.slice(0, 2).map((blocker) => <p key={blocker} className="mt-2 text-xs leading-5 text-amber-200">{diagnosticText(locale, "captionOnHoldUpper")} {blocker}</p>)}
   </section>;
 }

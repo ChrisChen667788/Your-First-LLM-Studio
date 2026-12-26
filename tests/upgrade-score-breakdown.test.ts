@@ -81,7 +81,12 @@ test("a reference score can neither veto a private switch nor conceal a private 
   const {input,policy} = mixed();
   policy.minSources = 1;
   assert.equal(buildUpgradeReport(input,policy,[]).scenarios[0].verdict,"replace");
-  input.log.results[1].samples[8].passed = false;
+  // A changed pass bit alone is an invalid receipt, not a wrong answer.
+  // Produce a genuine failed grade under the original rule and item identity.
+  const sample = input.log.results[1].samples[8];
+  const item = input.log.personalCaseSnapshot!.find(task => task.itemId === sample.itemId)!;
+  const outputText = '{"n":13}';
+  Object.assign(sample, {outputText}, evaluatePersonalJson(outputText, item.jsonRule!, item.itemId));
   const scene = buildUpgradeReport(input,policy,[]).scenarios[0];
   assert.equal(scene.verdict,"both-fail");
   assert.ok(scene.decidingIds.every(id => !scene.rows.find(row => row.pairId===id)?.caseId.match(/case-[23]/)));

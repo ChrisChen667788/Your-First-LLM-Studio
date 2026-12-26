@@ -1,0 +1,176 @@
+/* The planner can be a narrow split beside a wider report on the same screen. */
+.decision .retest-pane { padding-block: 0 }
+.decision .retest-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 11px;
+  list-style: none;
+  border-radius: var(--radius-small);
+}
+.retest-head::-webkit-details-marker { display: none }
+.retest-head > svg { color: var(--quiet); margin-inline-end: 4px; grid-column: 2; grid-row: 1 }
+.retest-pane[open] > .retest-head > svg { transform: rotate(180deg) }
+.retest-head:hover :is(.analysis-title, svg) { color: var(--blue) }
+.retest-head > .retest-states {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.retest-counts, .retest-retained, .retest-meta, .retest-toolbar, .retest-toolbar label, .retest-rounds {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.retest-retained, .retest-counts {
+  color: var(--body);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.retest-counts strong { color: var(--ink) }
+.retest-retained { flex-wrap: nowrap }
+.retest-retained > svg { color: var(--good) }
+.retest-pane > .analysis-note { padding-block: 10px; border-top: 1px solid var(--hairline) }
+.retest-changes { max-height: 14rem; overflow: auto; overscroll-behavior: contain }
+.retest-list > li, .retest-changes > li {
+  border-top: 1px solid var(--hairline);
+  padding-block: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: center;
+}
+.retest-toolbar {
+  justify-content: space-between;
+  border-top: 1px solid var(--hairline);
+  padding-block: 10px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.retest-toolbar label { flex-wrap: nowrap; gap: 6px }
+.decision .retest-toolbar select {
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+  border: 1px solid var(--control);
+  background-color: var(--paper);
+  color: var(--ink);
+  padding: 6px 8px;
+  min-height: 34px;
+}
+.retest-meta { color: var(--quiet); font-size: 12px }
+.retest-meta > bdi { font-family: var(--mono); overflow-wrap: anywhere }
+.retest-meta b { color: var(--body); font-weight: 600 }
+.retest-prompt {
+  color: var(--ink);
+  margin-top: 5px;
+  white-space: pre-wrap;
+}
+.retest-prompt[data-collapsed] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.retest-rounds { gap: 6px }
+.retest-rounds .analysis-action {
+  padding-inline: 9px;
+  font-size: 12px;
+  text-align: start;
+}
+.retest-rounds .retest-outcome { color: var(--body) }
+.retest-rounds [data-tone="good"] { color: var(--good) }
+.retest-rounds [data-tone="bad"] { color: var(--bad) }
+.retest-rounds [data-tone="warn"] { color: var(--warning) }
+.retest-pane .retest-more { margin-bottom: 12px }
+@container (min-width: 680px) {
+  .decision .retest-head:has(.retest-states) { grid-template-columns: auto minmax(0, 1fr) auto }
+  .retest-head:has(.retest-states) > svg { grid-column: 3 }
+  .retest-head > .retest-states { grid-column: 2; justify-content: end }
+  .retest-list > li { grid-template-columns: minmax(0, 1fr) minmax(0, 45%) }
+  .retest-rounds { justify-content: end }
+}
+@container (max-width: 380px) {
+  .retest-rounds .analysis-action { width: 100%; min-height: 44px }
+  .retest-rounds .retest-outcome { margin-inline-start: auto; text-align: end }
+  .retest-toolbar label { width: 100% }
+  .retest-toolbar select { flex: 1 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .retest-head > svg { transition: transform var(--travel) }
+}
+.retest-task .retest-expand {
+  color: var(--blue);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Search and the previous candidate comparison stay inside each task group. */
+.retest-toolbar .retest-search { flex: 1 1 170px }
+.retest-toolbar .retest-search > svg { color: var(--quiet); flex: none }
+.decision .retest-search input {
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--control);
+  background: var(--paper);
+  color: var(--ink);
+}
+.decision .retest-search input::placeholder { color: var(--quiet); opacity: 1 }
+.retest-prior { border-top: 1px solid var(--hairline); padding-block: 10px }
+.retest-prior .retest-toolbar { padding: 0; border: none }
+.retest-prior p { margin-top: 7px }
+.retest-prior [role="alert"] { color: var(--warning) }
+.retest-empty, .retest-comparison {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.retest-empty { padding-block: 10px; border-top: 1px solid var(--hairline) }
+.retest-comparison { margin-top: 7px; font-size: 12px; color: var(--quiet) }
+.retest-comparison b { color: var(--ink); font-weight: 600 }
+.decision .history-project { flex-basis: 190px; overflow-wrap: anywhere }
+.decision .up-history { container-type: inline-size }
+.decision .history-return {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  line-height: 1.45;
+  font-size: 13px;
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+.decision .up-history :is(.up-saved-run,.history-series) { scroll-margin-block: 90px 36px }
+.decision .up-history input[readonly] { background: var(--rail); color: var(--quiet) }
+@container (max-width: 540px) {
+  .retest-toolbar label, .retest-prior :is(button,select) { width: 100% }
+  .retest-toolbar select { flex: 1 }
+  .decision .up-history > ul > li {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    padding-bottom: 9px;
+  }
+  .decision .up-history .up-saved-run {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .decision .up-saved-run time { grid-column: 2 }
+  .decision .up-saved-run svg:last-child { display: none }
+  .decision .up-history > ul > li > :last-child:nth-child(2) { grid-column: 1 / -1 }
+  .decision .up-history form { grid-template-columns: minmax(0, 1fr) }
+  .decision .up-history form > div { grid-column: 1 }
+}
+@media (pointer: coarse), (max-width: 540px) {
+  .decision .retest-search input, .decision .history-return,
+  .decision .up-history :is(button, input, select) { min-height: 44px }
+}

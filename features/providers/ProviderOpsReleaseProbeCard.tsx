@@ -1,5 +1,7 @@
 "use client";
 
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { preferredLocale } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import type { ProviderOpsEvidenceSummary } from "./contracts";
 
@@ -20,8 +22,8 @@ type ProviderOpsReleaseProbeCardProps = {
 };
 
 function formatTimestamp(value: string | null, locale: string) {
-  if (!value) return locale.startsWith("en") ? "No probe yet" : "暂无探针";
-  return new Date(value).toLocaleString(locale.startsWith("en") ? "en-US" : "zh-CN");
+  if (!value) return interfaceText(preferredLocale(locale, []))("暂无检查", "No checks yet", "尚無檢查", "검사 없음", "確認なし");
+  return new Date(value).toLocaleString(locale);
 }
 
 export function ProviderOpsReleaseProbeCard({
@@ -33,8 +35,8 @@ export function ProviderOpsReleaseProbeCard({
   messageTone = "success",
   onRun,
 }: ProviderOpsReleaseProbeCardProps) {
+  const ui = interfaceText(preferredLocale(locale, []));
   const [targetId, setTargetId] = useState(targets[0]?.targetId || "");
-  const en = locale.startsWith("en");
 
   useEffect(() => {
     if (targets.some((target) => target.targetId === targetId)) return;
@@ -47,20 +49,18 @@ export function ProviderOpsReleaseProbeCard({
     <section className="mt-3 rounded-2xl border border-cyan-300/20 bg-cyan-400/[0.07] p-3">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-100">
-            {en ? "Release probe" : "发布探针"}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-cyan-100">
+            {ui("发布前检查", "Pre-release check", "發布前檢查", "출시 전 검사", "リリース前の確認")}
           </p>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
-            {en
-              ? "Runs the selected configured remote target through a minimal models plus chat check. Successful probes count as fresh release evidence, separately from user chat traffic."
-              : "对所选已配置远端目标执行最小 models 加 chat 检查。成功探针会作为新鲜发布证据单独记录，不混入用户聊天流量。"}
+            {ui("向所选远端服务请求模型列表并发送一次简短对话，可能产生费用。检查结果单独记录。", "Request a model list and send a short chat to the selected remote service. Charges may apply. Results are recorded separately.", "向所選遠端服務請求模型列表並行送一次簡短對話，可能產生費用。檢查結果單獨記錄。", "선택한 원격 서비스에서 모델 목록을 가져오고 짧은 대화를 전송합니다. 비용이 발생할 수 있습니다. 결과는 따로 기록합니다.", "選択したリモートサービスにモデル一覧を要求し、短い会話を送信します。料金が発生する場合があります。結果は別に記録します。")}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 xl:min-w-[340px]">
           {[
-            [en ? "Probe success" : "探针成功", `${summary.releaseProbe.successCount}/${summary.releaseProbe.totalCount}`],
-            [en ? "Latest success" : "最近成功", formatTimestamp(summary.releaseProbe.latestSuccessfulAt, locale)],
-            [en ? "Failures" : "失败", String(summary.releaseProbe.failureCount)],
+            [ui("成功次数", "Successful checks", "成功次數", "성공 횟수", "成功回数"), `${summary.releaseProbe.successCount}/${summary.releaseProbe.totalCount}`],
+            [ui("最近成功", "Last success", "最近成功", "최근 성공", "最終成功"), formatTimestamp(summary.releaseProbe.latestSuccessfulAt, locale)],
+            [ui("失败", "Failed", "失敗", "실패", "失敗"), String(summary.releaseProbe.failureCount)],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0 rounded-xl border border-white/10 bg-slate-950/70 px-2.5 py-2">
               <p className="truncate text-[10px] uppercase tracking-[0.16em] text-slate-500">{label}</p>
@@ -72,7 +72,7 @@ export function ProviderOpsReleaseProbeCard({
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <select
-          aria-label={en ? "Release probe target" : "发布探针目标"}
+          aria-label={ui("检查目标", "Check target", "檢查目標", "검사 대상", "確認先")}
           value={targetId}
           disabled={!targets.length || isPending}
           onChange={(event) => setTargetId(event.target.value)}
@@ -85,22 +85,18 @@ export function ProviderOpsReleaseProbeCard({
               </option>
             ))
           ) : (
-            <option value="">{en ? "No remote provider target" : "没有远端 Provider 目标"}</option>
+            <option value="">{ui("没有远端服务", "No remote targets", "沒有遠端服務", "원격 대상 없음", "接続先なし")}</option>
           )}
         </select>
         <button
           type="button"
           disabled={!targetId || isPending}
           onClick={() => void onRun(targetId)}
-          className="rounded-xl border border-cyan-200/30 bg-cyan-300 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-60"
+          className="panel-control min-h-10 px-3 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPending
-            ? en
-              ? "Running probe..."
-              : "探针运行中..."
-            : en
-              ? "Run release probe"
-              : "运行发布探针"}
+            ? ui("正在检查…", "Checking…", "正在檢查…", "확인 중…", "確認中…")
+            : ui("开始检查", "Run check", "開始檢查", "검사 시작", "確認を開始")}
         </button>
       </div>
 

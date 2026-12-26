@@ -56,15 +56,17 @@ test("Chinese and English private translation review locks exactly the answers i
       await page.getByText(t("对照已有裁判结果", "Compare an existing judge result")).click();
       await page.getByLabel(t("裁判模型和修订", "Judge model and revision")).fill("model@r1");
       await page.getByLabel(t("裁判提示版本", "Judge prompt version")).fill("r2");
-      await page
-        .getByLabel(t("同题、同回答的裁判结论", "Judge result for these exact answers"))
-        .selectOption("tie");
+      const judge = page.getByLabel(t("同题、同回答的裁判结论", "Judge result for these exact answers"));
+      assert.deepEqual(await judge.locator("option").evaluateAll(opts => opts.map(o => (o as HTMLOptionElement).value)),
+        ["", "A", "B", "tie", "both-bad"]);
+      await judge.selectOption("A");
       await page
         .getByRole("button", { name: t("锁定人评并保存对照", "Lock review and save comparison") })
         .click();
       await page.getByText(/SHA-256 [a-f0-9]{64}/).waitFor();
       const v = parseUpgradeVote(await page.evaluate("window.votes[0]"), x);
       assertReviewBinding(buildUpgradePairs(x)[0], v);
+      assert.equal(v.check?.judge, v.check?.left);
       assert.equal(v.check?.binding?.modelRevision, "model@r1");
       assert(await page.getByLabel(t("评审语言", "Review language")).isDisabled());
     }

@@ -1,3 +1,4 @@
+#include <CoreFoundation/CoreFoundation.h>
 #include <mach-o/dyld.h>
 #include <signal.h>
 #include <arpa/inet.h>
@@ -14,6 +15,14 @@
 #include <unistd.h>
 
 extern char **environ;
+
+#ifdef STUDIO_PREVIEW_MARKER
+#include <libproc.h>
+#include <fcntl.h>
+#include "desktop-window.h"
+static const char *repair_folder;
+static char **launch_args;
+#endif
 
 static int mkdir_recursive(const char *path) {
   char buffer[4096];
@@ -32,33 +41,59 @@ static int mkdir_recursive(const char *path) {
 
 static bool healthy(const char *url) {
   pid_t pid = 0;
-  char *argv[] = {"curl", "--noproxy", "*", "-fs", "-o", "/dev/null", "--max-time", "2", (char *)url, NULL};
+  char *argv[] = {"curl", "-q", "--noproxy", "*", "-fs", "-o", "/dev/null", "--max-time", "2", (char *)url, NULL};
   int status = 0;
   if (posix_spawn(&pid, "/usr/bin/curl", NULL, NULL, argv, environ) != 0) return false;
   if (waitpid(pid, &status, 0) < 0) return false;
   return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-static void launch_url(const char *url) {
+#ifndef STUDIO_PREVIEW_MARKER
+static bool launch_url(const char *url) {
   pid_t pid = 0;
+  int status = 0;
   char *argv[] = {"open", (char *)url, NULL};
-  if (posix_spawn(&pid, "/usr/bin/open", NULL, NULL, argv, environ) == 0) {
-    waitpid(pid, NULL, 0);
-  }
+  if (posix_spawn(&pid, "/usr/bin/open", NULL, NULL, argv, environ) != 0) return false;
+  return waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-#ifdef STUDIO_PREVIEW_MARKER
-static int preview_error(int code, const char *message) {
+#endif
+
+static bool no_browser(void) {
+  const char *value = getenv("FIRST_LLM_STUDIO_NO_BROWSER");
+  return value && strcmp(value, "1") == 0;
+}
+
+// CFBundle resolves the preferred macOS language before the browser can load.
+static int launch_error(int code, CFStringRef key, const char *url) {
+  char message[1536] = "Unable to open First LLM Studio.";
+  CFBundleRef app = CFBundleGetMainBundle();
+  if (app) {
+    CFStringRef text = CFBundleCopyLocalizedString(app, key, NULL, NULL);
+    if (text) {
+      CFStringGetCString(text, message, sizeof(message), kCFStringEncodingUTF8);
+      CFRelease(text);
+    }
+  }
+  if (url) {
+    size_t used = strlen(message);
+    snprintf(message + used, sizeof(message) - used, "\n%s", url);
+  }
   fprintf(stderr, "%s\n", message);
-  if (!getenv("FIRST_LLM_STUDIO_NO_BROWSER")) {
+  if (!no_browser()) {
+#ifdef STUDIO_PREVIEW_MARKER
+    if (studio_failure(message, repair_folder)) execv(launch_args[0], launch_args);
+#else
     pid_t pid = 0;
     char *args[] = {"osascript", "-e", "on run argv", "-e",
-      "display alert \"First LLM Studio\" message (item 1 of argv)", "-e", "end run", (char *)message, NULL};
+      "display alert \"First LLM Studio\" message (item 1 of argv)", "-e", "end run", message, NULL};
     if (posix_spawn(&pid, "/usr/bin/osascript", NULL, NULL, args, environ) == 0) waitpid(pid, NULL, 0);
+#endif
   }
   return code;
 }
 
+#ifdef STUDIO_PREVIEW_MARKER
 static bool port_available(int port) {
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) return false;
@@ -73,7 +108,14 @@ static bool port_available(int port) {
 }
 #endif
 
-int main(void) {
+int main(int argc, char **argv) {
+#ifdef STUDIO_PREVIEW_MARKER
+  launch_args = argv;
+  if (!no_browser() && studio_needs_install()) {
+    repair_folder = "/Applications";
+    return launch_error(21, CFSTR("install"), NULL);
+  }
+#endif
   char executable[4096];
   uint32_t executable_size = sizeof(executable);
   if (_NSGetExecutablePath(executable, &executable_size) != 0) return 10;
@@ -109,6 +151,8 @@ int main(void) {
   if (port == NULL || port[0] == '\0') port = default_port;
 
   char data_dir[4096];
+  if ((configured_data && strlen(configured_data) >= sizeof(data_dir)-64) || strlen(home) >= sizeof(data_dir)-160)
+    return launch_error(15, CFSTR("folder"), NULL);
   if (configured_data != NULL && configured_data[0] != '\0') {
     snprintf(data_dir, sizeof(data_dir), "%s", configured_data);
   } else {
@@ -116,16 +160,29 @@ int main(void) {
   }
 #ifdef STUDIO_PREVIEW_MARKER
   if (strspn(port,"0123456789") != strlen(port) || strlen(port)>5 || atoi(port)<1024 || atoi(port)>65535)
-    return preview_error(19, "请使用 1024 至 65535 之间的端口。");
+    return launch_error(19, CFSTR("port"), NULL);
   if (strncmp(data_dir,"/Volumes/",9)==0) {
     char volume[4096];
     snprintf(volume,sizeof(volume),"%s",data_dir);
     char *slash = strchr(volume+9,'/');
     if (slash) *slash=0;
-    if (access(volume,F_OK)!=0) return preview_error(15,"原外置盘未挂载，请接回并核对目录后再打开。");
+    if (access(volume,F_OK)!=0) return launch_error(15, CFSTR("drive"), NULL);
   }
-  if (data_dir[0]!='/' || mkdir_recursive(data_dir)!=0 || access(data_dir,R_OK|W_OK|X_OK)!=0)
-    return preview_error(15,"无法写入预览数据。请检查目录权限或为 FIRST_LLM_PREVIEW_DATA_DIR 指定独立可写目录。");
+  if (data_dir[0]!='/') return launch_error(15, CFSTR("folder"), NULL);
+  repair_folder = data_dir;
+  if (mkdir_recursive(data_dir)!=0 || access(data_dir,R_OK|W_OK|X_OK)!=0)
+    return launch_error(15, CFSTR("folder"), data_dir);
+  // access(2) alone misses read-only mounts, storage quotas and macOS privacy restrictions.
+  char probe[4096];
+  snprintf(probe, sizeof(probe), "%s/.studio-check.XXXXXX", data_dir);
+  int probe_fd = mkstemp(probe);
+  if (probe_fd < 0)
+    return launch_error(15, errno == ENOSPC || errno == EDQUOT ? CFSTR("space") : CFSTR("folder"), data_dir);
+  bool writable = unlink(probe) == 0 && write(probe_fd, "1", 1) == 1;
+  int failure = errno;
+  if (close(probe_fd) != 0 || !writable)
+    return launch_error(15, failure == ENOSPC || failure == EDQUOT ? CFSTR("space") : CFSTR("folder"), data_dir);
+  repair_folder = NULL;
 #else
   if (mkdir_recursive(data_dir) != 0) return 15;
 #endif
@@ -139,15 +196,22 @@ int main(void) {
 #ifdef STUDIO_PREVIEW_MARKER
   char marker[256];
   snprintf(marker,sizeof(marker),"http://127.0.0.1:%s/%s",port,STUDIO_PREVIEW_MARKER);
-  if (!port_available(atoi(port))) {
+  bool reuse = !port_available(atoi(port));
+  if (reuse) {
     int previous = 0;
     FILE *pid = fopen(pid_path, "r");
     if (pid != NULL) {
       if (fscanf(pid, "%d", &previous) != 1) previous = 0;
       fclose(pid);
     }
-    if (previous <= 1 || kill(previous, 0) != 0 || !healthy(marker))
-      return preview_error(19,"端口已占用。请退出冲突服务，或设置 FIRST_LLM_STUDIO_PORT 后重新启动。");
+    char running[PROC_PIDPATHINFO_MAXSIZE] = {0};
+    if (previous <= 1 || proc_pidpath(previous, running, sizeof(running)) <= 0 ||
+        !strstr(running, ".app/Contents/Resources/runtime/bin/node"))
+      return launch_error(19, CFSTR("busy"), NULL);
+    if (strcmp(running, node_bin) != 0 || !healthy(marker)) {
+      repair_folder = data_dir;
+      return launch_error(22, CFSTR("previous"), NULL);
+    }
   }
   const char *health_url = marker;
 #else
@@ -156,9 +220,17 @@ int main(void) {
   snprintf(log_path, sizeof(log_path), "%s/desktop-server.log", data_dir);
   snprintf(manifest_path, sizeof(manifest_path), "%s/data/desktop-release-manifest.json", app_dir);
 
+  pid_t server_pid = 0;
+#ifdef STUDIO_PREVIEW_MARKER
+  repair_folder = data_dir;
+  if (!reuse) {
+    int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
+    FILE *log = fd < 0 ? NULL : fdopen(fd, "a");
+#else
   if (!healthy(health_url)) {
     FILE *log = fopen(log_path, "a");
-    if (log == NULL) return 16;
+#endif
+    if (log == NULL) return launch_error(16, CFSTR("folder"), NULL);
     int output_fd = fileno(log);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
@@ -173,26 +245,39 @@ int main(void) {
     char server_path[4096];
     snprintf(server_path, sizeof(server_path), "%s/server.js", app_dir);
     char *argv[] = {node_bin, server_path, NULL};
-    pid_t server_pid = 0;
     int spawned = posix_spawn(&server_pid, node_bin, &actions, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&actions);
     fclose(log);
-    if (spawned != 0) return 17;
+    if (spawned != 0) return launch_error(17, CFSTR("service"), NULL);
 
+#ifdef STUDIO_PREVIEW_MARKER
+    int pid_fd = open(pid_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    FILE *pid_file = pid_fd < 0 ? NULL : fdopen(pid_fd, "w");
+    if (!pid_file) {
+      kill(server_pid, SIGTERM);
+      return launch_error(16, CFSTR("folder"), data_dir);
+    }
+#else
     FILE *pid_file = fopen(pid_path, "w");
+#endif
     if (pid_file != NULL) {
       fprintf(pid_file, "%d\n", server_pid);
       fclose(pid_file);
     }
-    for (int attempt = 0; attempt < 120 && !healthy(health_url); attempt++) usleep(250000);
+    for (int attempt = 0; attempt < 120 && !healthy(health_url); attempt++) {
+      if (waitpid(server_pid, NULL, WNOHANG) != 0) return launch_error(18, CFSTR("service"), NULL);
+      usleep(250000);
+    }
   }
 
+  if (!healthy(health_url)) {
+    if (server_pid > 0 && waitpid(server_pid,NULL,WNOHANG)==0) kill(server_pid, SIGTERM);
+    return launch_error(18, CFSTR("service"), NULL);
+  }
 #ifdef STUDIO_PREVIEW_MARKER
-  if (!healthy(health_url)) return preview_error(18,"预览服务未启动。请核对归档摘要、重新解压到新目录，并查看预览目录中的 desktop-server.log。");
+  if (!no_browser()) return studio_window(url, data_dir, server_pid);
 #else
-  if (!healthy(health_url)) return 18;
+  if (!no_browser() && !launch_url(url)) return launch_error(20, CFSTR("browser"), url);
 #endif
-  const char *no_browser = getenv("FIRST_LLM_STUDIO_NO_BROWSER");
-  if (no_browser == NULL || strcmp(no_browser, "1") != 0) launch_url(url);
   return 0;
 }

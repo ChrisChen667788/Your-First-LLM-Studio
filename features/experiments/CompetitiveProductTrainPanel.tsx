@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticRecords, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Version = {
@@ -25,7 +27,6 @@ type Payload = {
 };
 
 export function CompetitiveProductTrainPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -56,14 +57,12 @@ export function CompetitiveProductTrainPanel({ locale }: { locale: string }) {
     <section className="min-w-0 border border-cyan-300/20 bg-slate-950/75 p-4 backdrop-blur">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase text-cyan-300">V3.8.0–V3.9.4 PRODUCT TRAIN</p>
+          <p className="text-xs font-semibold uppercase text-cyan-300">{diagnosticText(locale, "captionProductVersionsUpper")} </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en ? "Competitive capability implementation and promotion truth" : "竞品能力实现与放行真相"}
+            {diagnosticText(locale, "competitiveCapabilityImplementationAndPromotion")}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "Fifteen source contracts are complete. Workload evidence, external acceptance and production approval remain separate gates."
-              : "十五个源码契约已完成；真实 workload 证据、外部签收与生产批准仍是相互独立的门槛。"}
+            {diagnosticText(locale, "fifteenSourceContractsAreComplete")}
           </p>
         </div>
         <button
@@ -72,16 +71,16 @@ export function CompetitiveProductTrainPanel({ locale }: { locale: string }) {
           disabled={pending}
           className="shrink-0 border border-cyan-300/25 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-50 hover:bg-cyan-400/20 disabled:opacity-60"
         >
-          {pending ? (en ? "Recording..." : "记录中...") : (en ? "Record local gate" : "记录本地门禁")}
+          {pending ? (diagnosticText(locale, "recording")) : (diagnosticText(locale, "recordLocalGate"))}
         </button>
       </div>
-      {error ? <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">{error}</p> : null}
+      {error ? <DiagnosticFailure locale={locale} message={error} /> : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
         {[
-          ["SOURCE", payload ? `${payload.totals.sourcePassed}/15` : "--"],
-          ["LOCAL", payload ? `${payload.totals.localPassed}/15` : "--"],
-          ["FRESHNESS", payload?.freshness.promotionEligible ? "PASS" : "HOLD"],
-          ["PRODUCTION", "HOLD"],
+          [diagnosticValue(locale, "SOURCE"), payload ? `${payload.totals.sourcePassed}/15` : "--"],
+          [diagnosticValue(locale, "LOCAL"), payload ? `${payload.totals.localPassed}/15` : "--"],
+          [diagnosticValue(locale, "FRESHNESS"), diagnosticValue(locale, payload?.freshness.promotionEligible ? "PASS" : "HOLD")],
+          [diagnosticValue(locale, "PRODUCTION"), diagnosticValue(locale, "HOLD")],
         ].map(([label, value]) => (
           <div key={label} className="border border-white/10 bg-black/25 p-3">
             <p className="text-[10px] uppercase text-slate-500">{label}</p>
@@ -90,23 +89,23 @@ export function CompetitiveProductTrainPanel({ locale }: { locale: string }) {
         ))}
       </div>
       <div className="mt-4 flex flex-wrap gap-2 text-xs">
-        <span className="border border-emerald-300/20 bg-emerald-400/10 px-2 py-1 text-emerald-100">{payload?.freshness.freshSources ?? "--"} fresh sources</span>
-        <span className="border border-amber-300/20 bg-amber-400/10 px-2 py-1 text-amber-100">{payload?.freshness.staleSources ?? "--"} stale</span>
-        <span className="border border-rose-300/20 bg-rose-400/10 px-2 py-1 text-rose-100">{payload?.freshness.reviewRequired ?? "--"} review required</span>
+        <span className="border border-emerald-300/20 bg-emerald-400/10 px-2 py-1 text-emerald-100">{payload?.freshness.freshSources ?? "--"} {diagnosticText(locale, "captionCurrentSources")} </span>
+        <span className="border border-amber-300/20 bg-amber-400/10 px-2 py-1 text-amber-100">{payload?.freshness.staleSources ?? "--"} {diagnosticText(locale, "captionStale")} </span>
+        <span className="border border-rose-300/20 bg-rose-400/10 px-2 py-1 text-rose-100">{payload?.freshness.reviewRequired ?? "--"} {diagnosticText(locale, "captionReviewRequired")} </span>
       </div>
-      <div className="mt-4 grid gap-3 xl:grid-cols-2">
+      <DiagnosticRecords locale={locale}><div className="mt-4 grid gap-3 xl:grid-cols-2">
         {payload?.versions.map((version) => (
           <article key={version.version} className="min-w-0 border border-white/10 bg-black/25 p-3">
             <p className="text-sm font-semibold text-white">{version.version} · {version.label}</p>
-            <p className="mt-1 text-xs text-cyan-200">SOURCE PASS · LOCAL {version.localStatus.toUpperCase()} · EXTERNAL HOLD</p>
+            <p className="mt-1 text-xs text-cyan-200">{diagnosticText(locale, "captionSourcePassedLocalUpper")} {version.localStatus.toUpperCase()} {diagnosticText(locale, "captionExternalReviewPendingUpper")} </p>
             <p className="mt-3 break-all text-[11px] text-slate-500">{version.contract}</p>
             <p className="mt-2 text-xs leading-5 text-slate-300">{version.localEvidence}</p>
             <p className="mt-2 text-xs leading-5 text-amber-200">{version.remainingGate}</p>
           </article>
         ))}
-      </div>
+      </div></DiagnosticRecords>
       <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-5 text-amber-100">
-        {payload?.disclosure || (en ? "Loading product-train evidence..." : "正在加载产品列车证据...")}
+        {payload?.disclosure || (diagnosticText(locale, "loadingProductTrainEvidence"))}
       </p>
     </section>
   );

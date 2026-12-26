@@ -8,6 +8,7 @@ import { countsForDecision, materialKind, scoreBreakdown, type ScoreBreakdown } 
 import { requestAccounting, ruleGrade } from "./upgrade-accounting";
 import { loraAttributionGap } from "./lora-quality";
 import { controlGap } from "./controlled-comparison";
+import { matchesJsonReceipt } from "./structured-answer-review";
 import { citationDiagnosis } from "./long-context";
 import { isBenchmarkOutOfMemory } from "./upgrade-performance";
 import { compareSources, qualityGates, summarizeSources } from "./upgrade-decision";
@@ -174,6 +175,8 @@ export function outputAvailable(s?: AgentBenchmarkSample) {
   return Boolean(
     s?.ok &&
     !s.skipped &&
+    !s.dispatchUnknown &&
+    s.dispatched !== false &&
     !isClippedAnswer(s) &&
     s.outputText?.trim() &&
     (s.outputTruncated === false || s.outputText!.length < 12000),
@@ -227,6 +230,7 @@ export function observedAsRequested(group?: AgentBenchmarkResult, sample?: Agent
     sample?.ok &&
     !sample.skipped &&
     sample.dispatched !== false &&
+    !sample.dispatchUnknown &&
     !generationClipped(sample) &&
     (evidence.actualOutputBudget === undefined || evidence.actualOutputBudget === sample.outputBudgetTokens) &&
     !sample.legacyIdentityUnverified &&
@@ -416,6 +420,13 @@ export function mismatchedJsonRules(input: UpgradeReportInput) {
   return mismatches;
 }
 
+// Preserve the original receipt on the log, but keep stale field explanations
+// out of the decision, failure grouping and the per-answer view.
+function reviewedAnswer(sample: AgentBenchmarkSample | undefined, valid: boolean) {
+  if (!sample || valid) return sample;
+  return { ...sample, score: null, passed: null, evaluation: undefined, warning: undefined };
+}
+
 export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
   const { log } = input;
   const ruleMismatches = mismatchedJsonRules(input);
@@ -472,7 +483,12 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
           && JSON.stringify(replay.evaluation?.extractedGold)===JSON.stringify(sample.evaluation.extractedGold)
           && JSON.stringify(replay.evaluation?.extractedPrediction)===JSON.stringify(sample.evaluation.extractedPrediction);
       };
-      const validA=consistent(a),validB=consistent(b);
+      // Legacy summaries have no frozen rule. Only the current plan can bind
+      // the archived grade to the exact item and its full answer.
+      const checkRule = (sample?: AgentBenchmarkSample) =>
+        !input.frozen || !c.jsonRule || !snapshot ||
+        matchesJsonReceipt(sample, c.jsonRule, snapshot.item.itemId);
+      const validA=consistent(a) && checkRule(a),validB=consistent(b) && checkRule(b);
       const driftA = conflictsWithPlan(input.frozen, 0, baseGroup, a);
       const driftB = conflictsWithPlan(input.frozen, 1, candidateGroup, b);
       const problems = conditionProblems(input, baseGroup, candidateGroup, a, b);
@@ -491,7 +507,10 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
       }
       if (c.language?.format === "regional" && !c.language.locale)
         problems.push("日期或小数缺少地区依据，请人工核实");
-      if (!validA || !validB) problems.push("选择题原答和判分版本不一致");
+      if (!validA || !validB) problems.push(c.jsonRule
+        ? "JSON 原答、判分结果或版本不一致"
+        : "选择题原答和判分版本不一致");
+      if (a?.dispatchUnknown || b?.dispatchUnknown) problems.push("请求是否完成尚未核实");
       if (ruleMismatches.has(c.caseId)) problems.unshift("判分规则与冻结清单不符");
       else if (!matches) problems.unshift("题面、来源、场景或轮次与冻结清单不符");
       if (!c.sourceGroupId || c.sourceGroupId === "legacy:unassigned") problems.push("来源未分组");
@@ -507,8 +526,8 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
         ]),
         round: i + 1,
         preference,
-        baseline: a,
-        candidate: b,
+        baseline: reviewedAnswer(a, validA),
+        candidate: reviewedAnswer(b, validB),
         problems,
         sameCase: matches,
         baseBound: Boolean(matches && bound(baseGroup, input.baselineVariantKey)),
@@ -980,12 +999,23 @@ export function buildUpgradeReport(
   policyInput: UpgradePolicy,
   votes: UpgradeVote[],
 ): UpgradeReport {
-  const policy = parseUpgradePolicy(policyInput);
-  const byScenario = new Map<string, UpgradePair[]>();
+  return prepareUpgradeReview(input).report(policyInput, votes);
+}
+
+// Keep the verified pairs local to this immutable report snapshot. Editing a vote
+// or trying a different policy must not reparse every stored answer.
+export function prepareUpgradeReview(input: UpgradeReportInput) {
+  const pairs = buildUpgradePairs(input);
   const order = new Map(input.log.personalCaseSnapshot?.map((item, index) => [item.caseId, index]));
-  const ordered = buildUpgradePairs(input).sort(
+  const ordered = pairs.slice().sort(
     (a, b) => (order.get(a.caseId) ?? Infinity) - (order.get(b.caseId) ?? Infinity) || a.round - b.round,
   );
+  return { pairs, report: (policy: UpgradePolicy, votes: UpgradeVote[]) =>
+    assembleReport(input, ordered, parseUpgradePolicy(policy), votes) };
+}
+
+function assembleReport(input: UpgradeReportInput, ordered: UpgradePair[], policy: UpgradePolicy, votes: UpgradeVote[]): UpgradeReport {
+  const byScenario = new Map<string, UpgradePair[]>();
   for (const p of ordered) {
     const group = byScenario.get(p.scenario) || [];
     group.push(p);

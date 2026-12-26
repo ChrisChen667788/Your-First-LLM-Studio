@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticRecords, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Payload = {
@@ -18,7 +20,6 @@ type Payload = {
 };
 
 export function EnterpriseControlPlaneCandidatePanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -58,17 +59,12 @@ export function EnterpriseControlPlaneCandidatePanel({ locale }: { locale: strin
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase text-sky-300">
-            V1.12.0 ENTERPRISE CONTROL PLANE CANDIDATE
-          </p>
+            {diagnosticText(locale, "captionEnterpriseControlsUpper")} </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en
-              ? "Revisioned deployment, identity, usage, audit, HA, and release boundaries"
-              : "部署修订、身份、用量、审计、HA 与发布边界"}
+            {diagnosticText(locale, "revisionedDeploymentIdentityUsageAudit")}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "The local rehearsal joins local control-plane receipts only. It never represents local signing or archive files as cloud KMS/Object Lock or an approved production release."
-              : "本地演练只关联本地控制面回执，不会把本地签名或归档文件表述为 Cloud KMS/Object Lock 或已批准的生产发布。"}
+            {diagnosticText(locale, "theLocalRehearsalJoinsLocal")}
           </p>
         </div>
         <button
@@ -78,26 +74,20 @@ export function EnterpriseControlPlaneCandidatePanel({ locale }: { locale: strin
           className="border border-sky-300/30 bg-sky-400/10 px-4 py-2 text-sm font-semibold text-sky-100 disabled:opacity-50"
         >
           {pending
-            ? en
-              ? "Running..."
-              : "演练中..."
-            : en
-              ? "Run local control-plane rehearsal"
-              : "运行本地控制面演练"}
+            ? diagnosticText(locale, "running")
+            : diagnosticText(locale, "runLocalControlPlaneRehearsal")}
         </button>
       </div>
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Stat label="LOCAL" value={payload?.localStatus || "hold"} />
-        <Stat label="REVISION" value={payload?.summary.deploymentRevision || "--"} />
-        <Stat label="CLOUD" value={payload?.summary.cloudConfigured ? "configured" : "unconfigured"} />
-        <Stat label="CHECKS" value={payload ? `${passed}/${total}` : "--"} />
+        <Stat label={diagnosticValue(locale, "LOCAL")} value={diagnosticValue(locale, payload?.localStatus || "hold")} />
+        <Stat label={diagnosticValue(locale, "REVISION")} value={payload?.summary.deploymentRevision || "--"} />
+        <Stat label={diagnosticValue(locale, "CLOUD")} value={diagnosticValue(locale, payload?.summary.cloudConfigured ? "configured" : "unconfigured")} />
+        <Stat label={diagnosticValue(locale, "CHECKS")} value={payload ? `${passed}/${total}` : "--"} />
       </div>
-      <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      <DiagnosticRecords locale={locale}><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {Object.entries(payload?.checks || {}).map(([label, value]) => (
           <div
             key={label}
@@ -113,10 +103,10 @@ export function EnterpriseControlPlaneCandidatePanel({ locale }: { locale: strin
             </p>
           </div>
         ))}
-      </div>
+      </div></DiagnosticRecords>
       {payload?.blockers.slice(0, 2).map((blocker) => (
         <p key={blocker} className="mt-3 text-xs leading-5 text-amber-200">
-          HOLD · {blocker}
+          {diagnosticText(locale, "captionOnHoldUpper")} {blocker}
         </p>
       ))}
     </section>

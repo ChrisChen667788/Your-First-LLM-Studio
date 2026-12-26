@@ -1,5 +1,7 @@
 "use client";
 
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { preferredLocale } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import type { AdminCompatibilitySunsetEvidence } from "@/features/admin/compatibility-sunset";
 import type { AdminCompatibilityUsageSummary } from "@/features/admin/compatibility-usage";
@@ -25,7 +27,7 @@ export function AdminCompatibilitySunsetPanel({
   archiveMessage = "",
   onArchiveHistoricalUsage,
 }: AdminCompatibilitySunsetPanelProps) {
-  const en = locale.startsWith("en");
+  const ui = interfaceText(preferredLocale(locale, []));
   const runtimeHits =
     sunset?.totals.runtimeHitCount ??
     usage?.routes.reduce(
@@ -92,7 +94,7 @@ export function AdminCompatibilitySunsetPanel({
       }
       setSignoffs(payload.summary);
       setSignoffReason("");
-      setSignoffMessage(en ? "Deletion manifest signed." : "删除 manifest 已签收。");
+      setSignoffMessage(ui("删除清单已确认。", "Deletion manifest acknowledged.", "刪除清單已確認。", "삭제 목록을 확인했습니다.", "削除一覧を確認しました。"));
     } catch (error) {
       setSignoffMessage(error instanceof Error ? error.message : "Compatibility deletion sign-off failed.");
     } finally {
@@ -105,17 +107,15 @@ export function AdminCompatibilitySunsetPanel({
       <div className="flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between">
         <div>
           <p className="text-sm text-slate-300">
-            {en ? "Admin compatibility sunset evidence" : "Admin 兼容层 sunset 证据"}
+            {ui("旧版管理接口", "Legacy admin APIs", "舊版管理接口", "이전 관리 API", "旧管理 API")}
           </p>
           <p className="mt-1 text-xs leading-6 text-slate-500">
-            {en
-              ? "Separate route-smoke proof from real legacy traffic before the 2026-09-30 wrapper sunset."
-              : "在 2026-09-30 wrapper sunset 前，把 route-smoke 证明和真实遗留流量分开统计。"}
+            {ui("分别统计兼容接口测试和实际请求，检查移除条件。", "Review test traffic and real requests separately before retiring an API.", "分別統計兼容接口測試和實際請求，檢查移除條件。", "이전 API를 제거하기 전에 테스트와 실제 요청을 따로 확인하세요.", "旧 API の廃止前にテストと実リクエストを分けて確認します。")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-[11px]">
           <span className="rounded-full border border-cyan-300/20 bg-cyan-400/10 px-2.5 py-1 text-cyan-100">
-            {en ? "runtime" : "真实"} {runtimeHits}
+            {ui("实际请求", "Live", "實際請求", "실제 요청", "実リクエスト")} {runtimeHits}
           </span>
           <span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 text-emerald-100">
             smoke {smokeHits}
@@ -147,19 +147,17 @@ export function AdminCompatibilitySunsetPanel({
         <div className="text-[11px] leading-5 text-slate-500">
           {sunset?.historicalArchives.archiveCount ? (
             <span>
-              {en ? "Archive" : "归档"}{" "}
+              {ui("归档", "Archive", "歸檔", "보관", "アーカイブ")}{" "}
               {sunset.historicalArchives.archiveCount} ·{" "}
               {sunset.historicalArchives.archivedLegacyUnclassifiedHits}{" "}
-              {en ? "historical hits" : "条历史命中"}
+              {ui("条历史记录", "historical hits", "條歷程記錄", "건의 이전 기록", "件の履歴")}
               {sunset.historicalArchives.latestArchiveAt
                 ? ` · ${new Date(sunset.historicalArchives.latestArchiveAt).toLocaleString()}`
                 : ""}
             </span>
           ) : (
             <span>
-              {en
-                ? "No historical compatibility archive has been written yet."
-                : "还没有写入历史兼容命中归档。"}
+              {ui("尚无旧接口归档。", "No archived requests yet.", "尚無舊接口歸檔。", "아직 보관한 요청이 없습니다.", "アーカイブされたリクエストはありません。")}
             </span>
           )}
           {archiveMessage ? (
@@ -173,12 +171,8 @@ export function AdminCompatibilitySunsetPanel({
           className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 transition enabled:hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {archivePending
-            ? en
-              ? "Archiving..."
-              : "归档中..."
-            : en
-              ? "Archive & clear historical"
-              : "归档并清理历史命中"}
+            ? ui("正在归档…", "Archiving…", "正在歸檔…", "보관 중…", "アーカイブ中…")
+            : ui("归档并清理历史记录", "Archive and clear history", "歸檔並清理歷程記錄", "보관 후 기록 지우기", "履歴をアーカイブして消去")}
         </button>
       </div>
       {sunset ? (
@@ -186,18 +180,16 @@ export function AdminCompatibilitySunsetPanel({
           <span>
             sunset {sunset.sunsetAt.slice(0, 10)} ·{" "}
             {sunset.daysUntilSunset > 0
-              ? `${sunset.daysUntilSunset} ${en ? "days remaining" : "天后到期"}`
-              : en
-                ? "sunset elapsed"
-                : "sunset 已到期"}
+              ? `${sunset.daysUntilSunset} ${ui("天后到期", "days until expiry", "天後到期", "일 후 만료", "日後に期限切れ")}`
+              : ui("已到停用日期", "Retirement date reached", "已到停用日期", "사용 종료일 도달", "廃止日を過ぎました")}
           </span>
           {sunset.blockers.length ? (
             <span className="ml-2 text-amber-100">
-              {sunset.blockers.length} {en ? "blocker(s)" : "个阻塞"}
+              {sunset.blockers.length} {ui("项待处理", "blockers", "項待處理", "건 처리 필요", "件要対応")}
             </span>
           ) : (
             <span className="ml-2 text-emerald-100">
-              {en ? "ready for deletion evidence archive" : "已可归档删除证据"}
+              {ui("可归档删除记录", "Ready to archive the deletion record", "可歸檔刪除記錄", "삭제 기록 보관 가능", "削除記録をアーカイブできます")}
             </span>
           )}
         </div>
@@ -206,12 +198,12 @@ export function AdminCompatibilitySunsetPanel({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-slate-200">
-              {en ? "Operator deletion sign-off" : "Operator 删除签收"}
+              {ui("确认删除", "Confirm deletion", "確認刪除", "삭제 확인", "削除の確認")}
             </p>
             <p className="mt-1 text-[11px] leading-5 text-slate-500">
               {deletionManifest?.status === "ready"
-                ? (en ? "Bind a trusted operator identity to the current manifest digest." : "将可信 operator 身份绑定到当前 manifest 摘要。")
-                : (en ? "Sign-off unlocks only after the deletion manifest becomes ready." : "只有删除 manifest 就绪后才允许签收。")}
+                ? (ui("确认人的身份会与当前清单的摘要一同保存。", "The operator identity will be saved with the current manifest hash.", "確認人的身份會與當前清單的摘要一同儲存。", "확인자와 현재 목록 해시를 함께 저장합니다.", "確認者を現在の一覧ハッシュとともに保存します。"))
+                : (ui("请先完成删除清单。", "Complete the deletion manifest first.", "請先完成刪除清單。", "삭제 목록을 먼저 작성하세요.", "先に削除一覧を完成してください。"))}
             </p>
           </div>
           <span className={`rounded-full border px-2.5 py-1 text-[11px] ${signoffs?.currentCount ? "border-emerald-300/20 bg-emerald-400/10 text-emerald-100" : "border-amber-300/20 bg-amber-400/10 text-amber-100"}`}>
@@ -219,10 +211,10 @@ export function AdminCompatibilitySunsetPanel({
           </span>
         </div>
         <div className="mt-3 grid gap-2 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)_auto]">
-          <input value={operatorId} onChange={(event) => setOperatorId(event.target.value)} placeholder={en ? "operator identity" : "operator 身份"} disabled={deletionManifest?.status !== "ready"} className="min-w-0 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-600 disabled:opacity-45" />
-          <input value={signoffReason} onChange={(event) => setSignoffReason(event.target.value)} placeholder={en ? "sign-off reason (12+ characters)" : "签收原因（至少 12 个字符）"} disabled={deletionManifest?.status !== "ready"} className="min-w-0 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-600 disabled:opacity-45" />
+          <input value={operatorId} onChange={(event) => setOperatorId(event.target.value)} placeholder={ui("确认人", "Operator", "確認人", "확인자", "確認者")} disabled={deletionManifest?.status !== "ready"} className="min-w-0 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-600 disabled:opacity-45" />
+          <input value={signoffReason} onChange={(event) => setSignoffReason(event.target.value)} placeholder={ui("确认原因（至少 12 个字符）", "Reason (at least 12 characters)", "確認原因（至少 12 個字元）", "확인 사유(12자 이상)", "確認理由（12 文字以上）")} disabled={deletionManifest?.status !== "ready"} className="min-w-0 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-600 disabled:opacity-45" />
           <button type="button" disabled={!canSignOff || signoffPending} onClick={() => void handleSignOff()} className="rounded-xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:cursor-not-allowed disabled:opacity-45">
-            {signoffPending ? (en ? "Signing..." : "签收中...") : (en ? "Sign manifest" : "签收 manifest")}
+            {signoffPending ? (ui("正在确认…", "Confirming…", "正在確認…", "확인 중…", "確認中…")) : (ui("确认清单", "Confirm manifest", "確認清單", "목록 확인", "一覧を確認"))}
           </button>
         </div>
         {signoffMessage ? <p className="mt-2 text-[11px] text-cyan-100">{signoffMessage}</p> : null}
@@ -260,7 +252,7 @@ export function AdminCompatibilitySunsetPanel({
                     </span>
                   </div>
                   <p className="mt-2 truncate font-mono text-slate-500">
-                    {en ? "Successor" : "替代路径"}: {route.canonicalPath}
+                    {ui("替代路径", "Replacement path", "替代路徑", "대체 경로", "代替パス")}: {route.canonicalPath}
                   </p>
                   {deletion ? (
                     <p className="mt-1 truncate font-mono text-[11px] text-slate-600">
@@ -288,9 +280,7 @@ export function AdminCompatibilitySunsetPanel({
                   <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-slate-400">
                     {route.latestSeenAt
                       ? new Date(route.latestSeenAt).toLocaleString()
-                      : en
-                        ? "not seen"
-                        : "未命中"}
+                      : ui("未命中", "No hits", "未命中", "요청 없음", "該当なし")}
                   </span>
                   {deletion ? (
                     <span
@@ -333,9 +323,7 @@ export function AdminCompatibilitySunsetPanel({
           ))
         ) : (
           <p className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-3 text-xs leading-6 text-emerald-100">
-            {en
-              ? "No deprecated Admin compatibility route usage has been recorded."
-              : "尚未记录到旧 Admin 兼容 API 调用。"}
+            {ui("尚未收到旧版管理接口请求。", "No requests to legacy admin APIs yet.", "尚未收到舊版管理接口請求。", "이전 관리 API 요청이 없습니다.", "旧管理 API へのリクエストはありません。")}
           </p>
         )}
       </div>

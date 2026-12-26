@@ -1,3 +1,5 @@
+import { trainingStatus } from "./training-status";
+import { trainingText } from "./localized-copy";
 import type {
   AgentFineTuneSummary,
   AgentTarget,
@@ -145,24 +147,25 @@ export function buildFineTuneRunPreviewViewModel(input: {
     input.summary?.datasets.find(
       (dataset) => dataset.id === input.evaluateForm.datasetId,
     ) || null;
+  const t = trainingText(input.locale);
   const checkpointOptions = new Map<string, string>();
   (input.summary?.adapters || []).forEach((adapter) => {
     if (adapter.bestCheckpoint?.path) {
       checkpointOptions.set(
         adapter.bestCheckpoint.path,
-        `${adapter.adapterName} · best ${adapter.bestCheckpoint.metric} @ ${adapter.bestCheckpoint.step}`,
+        `${adapter.adapterName} · ${t("最佳", "Best", "最佳", "최적", "最良")} ${adapter.bestCheckpoint.metric} @ ${adapter.bestCheckpoint.step}`,
       );
     }
     if (adapter.outputDir) {
       checkpointOptions.set(
         adapter.outputDir,
-        `${adapter.adapterName} · ${adapter.status}`,
+        `${adapter.adapterName} · ${trainingStatus(t, adapter.status)}`,
       );
     }
   });
   (input.summary?.jobs || []).forEach((job) => {
     if (job.outputDir) {
-      checkpointOptions.set(job.outputDir, `${job.adapterName} · ${job.status}`);
+      checkpointOptions.set(job.outputDir, `${job.adapterName} · ${trainingStatus(t, job.status)}`);
     }
   });
   const evaluateCheckpointOptions = Array.from(
@@ -229,9 +232,13 @@ export function buildFineTuneRunPreviewViewModel(input: {
       ? input.labels.exportNeedsAdapter
       : exportChecklistReady
         ? input.labels.exportReady
-        : input.locale.startsWith("en")
-          ? "Adapter selected, but publish checklist is still holding release."
-          : "Adapter 已选择，但发布前检查清单仍处于 HOLD。",
+        : t(
+            "已选适配器，发布前检查尚未通过。",
+            "Adapter selected. Complete the checks before publishing.",
+            "已選轉接器，發佈前檢查尚未通過。",
+            "어댑터를 선택했습니다. 게시 전 확인이 필요합니다.",
+            "アダプターを選択しました。公開前の確認が必要です。",
+          ),
     operationHistory: input.summary?.operations || [],
   };
 }

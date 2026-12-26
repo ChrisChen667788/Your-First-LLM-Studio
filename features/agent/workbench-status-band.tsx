@@ -1,3 +1,4 @@
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import type { getDictionary } from "@/lib/i18n";
 import type {
   AgentRuntimeStatus,
@@ -69,7 +70,7 @@ export function AgentWorkbenchStatusBand({
   selectedTargetLastSwitchAt,
   prewarmMessage,
 }: AgentWorkbenchStatusBandProps) {
-  const isEnglish = locale.startsWith("en");
+  const ui = useInterfaceText();
   return (
     <div className="border-b border-white/10 bg-black/20 px-5 py-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -79,7 +80,7 @@ export function AgentWorkbenchStatusBand({
         {loadedAlias && <StatusChip>{text.loadedAlias}: {loadedAlias}</StatusChip>}
         <WorkspaceActionProvenanceChip execution={target.execution} locale={locale} />
         {mode === "compare" ? (
-          <StatusChip tone="violet">{isEnglish ? "Compare lanes" : "对比模型"}: {compareLaneCount}</StatusChip>
+          <StatusChip tone="violet">{ui("对比模型", "Compare lanes", "對比模型", "모델 비교", "モデルを比較")}: {compareLaneCount}</StatusChip>
         ) : null}
         {gatewayLoadedOtherAlias ? (
           <StatusChip>{text.runtimeCurrentLoaded}: {describeRuntimeAlias(gatewayLoadedOtherAlias, targets)}</StatusChip>

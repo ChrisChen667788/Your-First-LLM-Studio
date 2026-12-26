@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeLocale } from "@/lib/i18n";
 import type {
   AgentCompareIntent,
   AgentCompareOutputShape,
@@ -28,7 +29,8 @@ export function CompareIntentOutputControls({
   onCompareIntentChange,
   onCompareOutputShapeChange,
 }: CompareIntentOutputControlsProps) {
-  const localeKey = locale.startsWith("en") ? "en" : "zh";
+  const language = normalizeLocale(locale);
+  const localeKey = language === "zh-CN" ? "zh" : language;
   const selectedIntentMeta = COMPARE_INTENT_META[compareIntent][localeKey];
   const selectedOutputShapeMeta = OUTPUT_SHAPE_META[compareOutputShape][localeKey];
 
@@ -44,6 +46,7 @@ export function CompareIntentOutputControls({
             const labelSet = meta[localeKey];
             return (
               <button
+                aria-pressed={selected}
                 key={intent}
                 type="button"
                 onClick={() => onCompareIntentChange(intent as AgentCompareIntent)}
@@ -78,6 +81,7 @@ export function CompareIntentOutputControls({
             const labelSet = meta[localeKey];
             return (
               <button
+                aria-pressed={selected}
                 key={shape}
                 type="button"
                 onClick={() =>

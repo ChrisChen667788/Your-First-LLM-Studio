@@ -1,3 +1,5 @@
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { preferredLocale } from "@/lib/i18n";
 import { getBenchmarkContextRecommendationHelper } from "@/lib/agent/context-recommendation";
 import type {
   AgentRuntimeLogSummary,
@@ -70,6 +72,7 @@ export function buildAdminRuntimeTargetViewModel(input: {
     locale,
     text,
   } = input;
+  const ui = interfaceText(preferredLocale(locale, []));
   const runtime = input.runtime || undefined;
   const runtimeIsIdle = runtime?.phase === "unloaded";
   const loadedAliasForTarget =
@@ -86,30 +89,22 @@ export function buildAdminRuntimeTargetViewModel(input: {
   const supervisorValue = runtime?.supervisorPid
     ? String(runtime.supervisorPid)
     : runtimeIsIdle
-      ? locale.startsWith("en")
-        ? "On-demand"
-        : "按需"
+      ? ui("按需", "On-demand", "隨需", "필요 시", "オンデマンド")
       : "—";
   const supervisorDetail = runtime?.supervisorPid
     ? runtime.supervisorAlive
       ? text.ok
       : text.failed
     : runtimeIsIdle
-      ? locale.startsWith("en")
-        ? "Not required while idle"
-        : "空载时无需常驻"
+      ? ui("空载时无需常驻", "Not required while idle", "閒置時無需常駐", "유휴 시 상주 불필요", "待機中は常駐不要")
       : text.unknown;
   const gatewayValue = runtime?.gatewayPid ? String(runtime.gatewayPid) : "—";
   const gatewayDetail = runtime?.gatewayAlive
     ? runtimeIsIdle
-      ? locale.startsWith("en")
-        ? "Idle"
-        : "空载"
+      ? ui("空载", "Idle", "閒置", "유휴", "待機中")
       : text.ok
     : runtimeIsIdle
-      ? locale.startsWith("en")
-        ? "Cold"
-        : "冷启动"
+      ? ui("冷启动", "Cold", "冷啟動", "콜드 스타트", "コールドスタート")
       : text.failed;
 
   return {
@@ -147,9 +142,7 @@ export function buildAdminRuntimeTargetViewModel(input: {
       {
         label: text.restartCount,
         value: String(runtime?.restartCount ?? 0),
-        detail: locale.startsWith("en")
-          ? "Gateway restarts observed"
-          : "累计网关重启次数",
+        detail: ui("累计网关重启次数", "Gateway restarts observed", "累計閘道重新啟動次數", "누적 게이트웨이 재시작 횟수", "ゲートウェイ再起動回数"),
       },
       {
         label: text.lastExitCode,
@@ -157,27 +150,21 @@ export function buildAdminRuntimeTargetViewModel(input: {
           typeof runtime?.lastExitCode === "number"
             ? String(runtime.lastExitCode)
             : "—",
-        detail: locale.startsWith("en")
-          ? "Latest process exit code"
-          : "最近一次进程退出码",
+        detail: ui("最近一次进程退出码", "Latest process exit code", "最近一次處理程序結束碼", "최근 프로세스 종료 코드", "直近の終了コード"),
       },
       {
         label: text.lastStart,
         value: runtime?.lastStartAt
-          ? new Date(runtime.lastStartAt).toLocaleString()
+          ? new Date(runtime.lastStartAt).toLocaleString(locale)
           : "—",
-        detail: locale.startsWith("en")
-          ? "Last gateway start"
-          : "最近一次网关启动",
+        detail: ui("最近一次网关启动", "Last gateway start", "最近一次閘道啟動", "최근 게이트웨이 시작", "前回の起動"),
       },
       {
         label: text.lastExit,
         value: runtime?.lastExitAt
-          ? new Date(runtime.lastExitAt).toLocaleString()
+          ? new Date(runtime.lastExitAt).toLocaleString(locale)
           : "—",
-        detail: locale.startsWith("en")
-          ? "Last gateway stop"
-          : "最近一次网关退出",
+        detail: ui("最近一次网关退出", "Last gateway stop", "最近一次閘道停止", "최근 게이트웨이 정지", "前回の停止"),
       },
     ],
   };

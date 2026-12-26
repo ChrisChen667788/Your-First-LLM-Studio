@@ -1,5 +1,8 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { useState } from "react";
+import { CatalogSearch, ConversationIcon, type ModelScope } from "@/components/agent/ConversationControls";
 import { getLocalizedTargetDescription } from "@/lib/i18n";
 import type { AppLocale } from "@/lib/i18n";
 import type {
@@ -48,125 +51,92 @@ export function TargetCatalogPanel({
   onScanTargets,
   onSelectTarget,
 }: TargetCatalogPanelProps) {
+  const ui = useInterfaceText();
+  const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<ModelScope>("all");
+  const query = search.trim().toLowerCase();
+  const english = locale.startsWith("en");
+  const filtered = targets.filter((target) =>
+    (scope === "all" || target.execution === scope) &&
+    [target.label, target.providerLabel, target.id, target.modelDefault].some((value) =>
+      value?.toLowerCase().includes(query),
+    ),
+  );
+  const selected = targets.find((target) => target.id === selectedTargetId);
   return (
-    <section>
-      <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs uppercase tracking-[0.22em] text-slate-500">
-          {labels.targets}
-        </p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void onScanTargets()}
-            disabled={scanTargetsPending}
-            className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {scanTargetsPending
-              ? locale.startsWith("en")
-                ? "Scanning..."
-                : "扫描中..."
-              : locale.startsWith("en")
-                ? "Scan models / APIs"
-                : "扫描模型和接口"}
-          </button>
-          <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
-            {targets.length}
-          </span>
-        </div>
-      </div>
-      {scanTargetsMessage ? (
-        <div
-          className={`mb-3 rounded-2xl border px-3 py-2 text-[11px] leading-5 ${
-            scanTargetsMessageTone === "success"
-              ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-100"
-              : "border-rose-400/20 bg-rose-400/10 text-rose-100"
-          }`}
-        >
+    <section className="cc-stack cc-targets">
+      <CatalogSearch english={english} search={search} targets={targets} scope={scope}
+        onSearch={setSearch} onScope={setScope} />
+      {scanTargetsMessage && (
+        <p role="status" className="cc-notice" data-tone={scanTargetsMessageTone === "error" ? "warning" : "success"}>
           {scanTargetsMessage}
-        </div>
-      ) : null}
-      <div className="space-y-2">
-        {targets.map((target) => {
+        </p>
+      )}
+      {selected && !filtered.includes(selected) && (
+        <button type="button" className="cc-filter-reset" onClick={() => { setScope("all"); setSearch(""); }}>
+          {ui("显示当前模型", "Show current model", "顯示當前模型", "현재 모델 표시", "現在のモデルを表示")} <ConversationIcon name="close" size={14} />
+        </button>
+      )}
+      <div className="cc-model-list">
+        {filtered.map((target) => {
           const active = target.id === selectedTargetId;
-          const targetConnectionCheck =
-            connectionChecksByTargetId[target.id] || null;
-          const healthBadge = getHealthBadge(targetConnectionCheck);
-          const loadRiskBadge = getLoadRiskBadge(target, locale);
+          const check = connectionChecksByTargetId[target.id];
+          const health = getHealthBadge(check || null).label;
+          const loadRisk = getLoadRiskBadge(target, locale);
           return (
             <button
               key={target.id}
               type="button"
-              onClick={() => onSelectTarget(target.id)}
-              className={`w-full rounded-[22px] border px-3 py-2.5 text-left transition ${
-                active
-                  ? "border-cyan-400/45 bg-cyan-400/[0.08] shadow-[0_0_0_1px_rgba(34,211,238,0.1)]"
-                  : "border-white/10 bg-white/[0.035] hover:border-white/20 hover:bg-white/[0.06]"
-              }`}
+              className="cc-model"
+              aria-pressed={active}
+              data-selected={active}
+              title={getLocalizedTargetDescription(locale, target.id, target.description)}
+              onClick={() => { onSelectTarget(target.id); setSearch(""); }}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 pr-2">
-                  <p className="line-clamp-2 text-[15px] font-semibold leading-5 text-white">
-                    {target.label}
-                  </p>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
-                    {target.providerLabel}
-                  </p>
-                  <p className="mt-1 line-clamp-1 text-[10px] text-slate-500">
-                    {labels.model}:{" "}
-                    {formatTargetModelVersion(
-                      target.modelDefault,
-                      target.thinkingModelDefault,
-                    )}
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span
-                    className={`whitespace-nowrap rounded-full px-2 py-[3px] text-[10px] uppercase leading-none tracking-[0.2em] ${
-                      target.execution === "local"
-                        ? "bg-emerald-400/10 text-emerald-300"
-                        : "bg-violet-400/10 text-violet-300"
-                    }`}
-                  >
-                    {target.execution === "local" ? labels.local : labels.remote}
-                  </span>
-                  {target.execution === "remote" ? (
-                    <span
-                      className={`whitespace-nowrap rounded-full px-2 py-[3px] text-[10px] uppercase leading-none tracking-[0.2em] ${healthBadge.className}`}
-                    >
-                      {healthBadge.label === "healthy"
-                        ? labels.healthHealthy
-                        : healthBadge.label === "warning"
-                          ? labels.healthWarning
-                          : healthBadge.label === "degraded"
-                            ? labels.healthDegraded
-                            : labels.healthUnknown}
-                    </span>
-                  ) : null}
-                  {loadRiskBadge ? (
-                    <span
-                      className={`whitespace-nowrap rounded-full px-2 py-[3px] text-[10px] font-semibold leading-none tracking-[0.08em] ${loadRiskBadge.className}`}
-                    >
-                      {loadRiskBadge.label}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <p className="mt-2 line-clamp-2 text-[12.5px] leading-6 text-slate-400">
-                {getLocalizedTargetDescription(
-                  locale,
-                  target.id,
-                  target.description,
-                )}
-              </p>
-              {target.execution === "local" && target.loadGuardrailSummary ? (
-                <p className="mt-2 line-clamp-2 text-[11px] leading-5 text-slate-500">
-                  {target.loadGuardrailSummary}
-                </p>
-              ) : null}
+              <span className="cc-model-info">
+                <strong>{target.label}</strong>
+                <small>
+                  {target.providerLabel}
+                  {check && (health === "healthy" ? " · " + labels.healthHealthy
+                    : health === "warning" ? " · " + labels.healthWarning
+                    : health === "degraded" ? " · " + labels.healthDegraded : " · " + labels.healthUnknown)}
+                </small>
+                {loadRisk && <small className={"cc-risk " + loadRisk.className}>{loadRisk.label}</small>}
+              </span>
+              <span className="cc-tag">
+                {active && <ConversationIcon name="check" size={14} />}
+                {target.execution === "local" ? labels.local : labels.remote}
+              </span>
             </button>
           );
         })}
+        {!filtered.length && (
+          <div className="cc-empty" role="status"><ConversationIcon name="search" size={21}/>
+            {targets.length ? (
+              <>{ui("没有匹配的模型。", "No matching models.", "沒有匹配的模型。", "일치하는 모델이 없습니다.", "該当するモデルがありません。")}
+                <button type="button" className="cc-link" onClick={() => { setSearch(""); setScope("all"); }}>{ui("查看全部", "Show all", "檢視全部", "모두 보기", "すべて表示")}</button>
+              </>
+            ) : (ui("暂无模型。请扫描或添加模型。", "No models. Scan or add one to start.", "暫無模型。請掃描或添加模型。", "모델이 없습니다. 검색하거나 추가하세요.", "モデルがありません。スキャンまたは追加してください。"))}
+          </div>
+        )}
       </div>
+      <div className="cc-row">
+        <button type="button" className="cc-link" aria-busy={scanTargetsPending} onClick={() => void onScanTargets()} disabled={scanTargetsPending}>
+          <ConversationIcon name="refresh" />
+          {scanTargetsPending ? ui("扫描中…", "Scanning…", "掃描中…", "검색 중…", "スキャン中…") : ui("扫描模型", "Scan", "掃描模型", "모델 검색", "モデルをスキャン")}
+        </button>
+        <a className="cc-link" href="/models">{ui("管理模型", "Manage", "管理模型", "모델 관리", "モデル管理")} <ConversationIcon name="open" size={14} /></a>
+      </div>
+      {selected && (
+        <details className="cc-disclosure">
+          <summary>{ui("模型信息", "Model details", "模型資訊", "모델 정보", "モデル情報")}</summary>
+          <small className="cc-model-code">
+            {labels.model} · {formatTargetModelVersion(selected.modelDefault, selected.thinkingModelDefault)}
+          </small>
+          <p>{getLocalizedTargetDescription(locale, selected.id, selected.description)}</p>
+          {selected.execution === "local" && selected.loadGuardrailSummary && <p>{selected.loadGuardrailSummary}</p>}
+        </details>
+      )}
     </section>
   );
 }

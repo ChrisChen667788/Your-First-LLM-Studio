@@ -1,3 +1,6 @@
+import { metricLabel } from "@/features/finetune/report-copy";
+import { trainingStatus } from "@/features/finetune/training-status";
+import { useTrainingText } from "@/features/finetune/use-training-text";
 import type { AgentFineTuneAdapterArtifact } from "@/lib/agent/types";
 
 type FineTuneAdapterCardProps = {
@@ -33,6 +36,7 @@ export function FineTuneAdapterCard({
   onCopyPath,
   onOpenSource,
 }: FineTuneAdapterCardProps) {
+  const t = useTrainingText();
   return (
     <div className="rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3 text-xs leading-6 text-slate-300">
       <div className="flex items-start justify-between gap-3">
@@ -49,7 +53,7 @@ export function FineTuneAdapterCard({
                 : "bg-amber-400/10 text-amber-100"
           }`}
         >
-          {adapter.status}
+          {trainingStatus(t, adapter.status)}
         </span>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -62,7 +66,7 @@ export function FineTuneAdapterCard({
         <p>
           {text.bestCheckpointMetric}:{" "}
           {adapter.bestCheckpoint
-            ? `${adapter.bestCheckpoint.metric} @ ${adapter.bestCheckpoint.step}`
+            ? `${metricLabel(t, adapter.bestCheckpoint.metric)} @ ${adapter.bestCheckpoint.step}`
             : "--"}
         </p>
         <p>

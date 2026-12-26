@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   PromotionGateResponse,
@@ -21,27 +23,24 @@ function statusClass(status: PromotionGateSourceStatus) {
 }
 
 export function PromotionGatePanel({ locale }: PromotionGatePanelProps) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<PromotionGateResponse | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   const text = useMemo(
     () => ({
-      eyebrow: en ? "Promotion gate" : "发布门禁",
-      title: en ? "v0.5 evidence rollup" : "v0.5 证据汇总",
-      subtitle: en
-        ? "A release-gate read-model that combines Benchmark, Provider Ops, and Fine-tune evidence without hiding missing data."
-        : "把 Benchmark、Provider Ops、Fine-tune 证据汇成一个发布门禁读模型，不掩盖缺失数据。",
-      refresh: en ? "Refresh" : "刷新",
-      loading: en ? "Loading..." : "加载中...",
-      blockers: en ? "Blockers" : "阻塞项",
-      releaseDraft: en ? "Release note draft" : "发布说明草稿",
-      pass: en ? "Pass" : "通过",
-      watch: en ? "Watch" : "观察",
-      hold: en ? "Hold" : "暂停",
+      eyebrow: diagnosticText(locale, "promotionGate"),
+      title: diagnosticText(locale, "v05EvidenceRollup"),
+      subtitle: diagnosticText(locale, "aReleaseGateReadModel"),
+      refresh: diagnosticText(locale, "refresh"),
+      loading: diagnosticText(locale, "loadingLabel"),
+      blockers: diagnosticText(locale, "blockers"),
+      releaseDraft: diagnosticText(locale, "releaseNoteDraft"),
+      pass: diagnosticText(locale, "pass"),
+      watch: diagnosticText(locale, "watch"),
+      hold: diagnosticText(locale, "hold"),
     }),
-    [en],
+    [locale],
   );
 
   const statusLabel = useCallback(
@@ -99,9 +98,7 @@ export function PromotionGatePanel({ locale }: PromotionGatePanelProps) {
       </div>
 
       {error ? (
-        <p className="mt-4 rounded-2xl border border-rose-300/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
 
       <div className="mt-4 grid gap-3 xl:grid-cols-3">
@@ -130,7 +127,7 @@ export function PromotionGatePanel({ locale }: PromotionGatePanelProps) {
                 </p>
               )) : (
                 <p className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-xs leading-5 text-emerald-100">
-                  {en ? "No blockers reported by this source." : "该来源未报告阻塞项。"}
+                  {diagnosticText(locale, "noBlockersReportedByThis")}
                 </p>
               )}
             </div>
@@ -147,7 +144,7 @@ export function PromotionGatePanel({ locale }: PromotionGatePanelProps) {
                 {blocker}
               </p>
             )) : (
-              <p className="text-sm text-slate-500">{en ? "No blockers." : "暂无阻塞项。"}</p>
+              <p className="text-sm text-slate-500">{diagnosticText(locale, "noBlockers")}</p>
             )}
           </div>
         </div>

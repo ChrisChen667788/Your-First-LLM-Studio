@@ -1,7 +1,7 @@
 "use client";
 
+import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import Link from "next/link";
-import { useLocale } from "@/components/layout/LocaleProvider";
 import {
   StudioIdentityBand,
   StudioSurface,
@@ -60,37 +60,38 @@ import { ExternalEvidenceRelayTrainPanel } from "@/features/experiments/External
 import { ExternalEvidenceActivationTrainPanel } from "@/features/experiments/ExternalEvidenceActivationTrainPanel";
 
 export function ExperimentsStudioShell() {
+  const ui = useInterfaceText();
   const { locale } = useLocale();
-  const en = locale.startsWith("en");
   return (
     <StudioSurface accent="amber" className="flex flex-col gap-4">
       <StudioIdentityBand
         accent="amber"
         className="mb-0"
         eyebrow=""
-        title={en ? "Experiment history" : "实验记录"}
-        description={en ? "Review recent runs, outputs and related tasks." : "按类型和状态查找记录，查看结果和关联任务。"}
+        title={ui("实验记录", "Experiment history", "實驗記錄", "실험 기록", "実験履歴")}
+        description={ui("按类型和状态查找记录，查看结果和关联任务。", "Review recent runs, outputs and related tasks.", "按類型和狀態查找記錄，檢視結果和關聯任務。", "유형과 상태로 기록을 찾아 결과와 관련 작업을 확인합니다.", "種類と状態で絞り込み、結果と関連タスクを確認できます。")}
         side={
           <div className="flex flex-wrap gap-2">
             <Link href="/compare" className="rounded-lg border border-white/10 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">
-              {en ? "Compare models" : "对比模型"}
+              {ui("对比模型", "Compare models", "對比模型", "모델 비교", "モデルを比較")}
             </Link>
             <Link href="/fine-tune" className="rounded-lg border border-white/10 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">
-              {en ? "Fine-tune" : "微调"}
+              {ui("微调", "Fine-tune", "微調", "미세 조정", "ファインチューニング")}
             </Link>
-            <Link href="/benchmarks" className="rounded-lg border border-cyan-300/20 bg-cyan-400/10 px-4 py-2 text-sm text-cyan-50 hover:bg-cyan-400/20">
-              {en ? "Run evaluation" : "开始评测"}
+            <Link href="/benchmarks" className="studio-primary">
+              {ui("开始评测", "Run evaluation", "開始評測", "평가 시작", "評価を開始")}
             </Link>
           </div>
         }
       />
       <ExperimentTimelinePanel locale={locale} showRetention />
-      <h2 className="mt-2 text-base font-semibold text-white">{en ? "Diagnostics and releases" : "诊断与发布记录"}</h2>
-      <DeferredSection title={en ? "Desktop app and extensions" : "桌面应用与扩展"} anchors="extension-ecosystem-acceptance">
+      <DeferredSection title={ui("诊断与发布记录", "Diagnostics and release history", "診斷與發布記錄", "진단 및 출시 기록", "診断とリリース履歴")}
+        anchors="extension-ecosystem-acceptance post-v1-promotion-gate activation-intake activation-operations evidence-collection operational-remediation-readiness">
+      <DeferredSection title={ui("桌面应用与扩展", "Desktop app and extensions", "桌面應用與擴展", "데스크톱 앱 및 확장", "デスクトップアプリと拡張機能")} anchors="extension-ecosystem-acceptance">
         <ExtensionEcosystemEvidencePanel locale={locale} />
         <DesktopOnboardingReleasePanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Evaluation and fine-tuning checks" : "评测与微调验证"}>
+      <DeferredSection title={ui("评测与微调验证", "Evaluation and fine-tuning checks", "評測與微調驗證", "평가 및 미세 조정 검증", "評価とファインチューニングの検証")}>
         <V163BenchmarkQualificationPanel locale={locale} />
         <V164OfficialEvaluatorsPanel locale={locale} />
         <V165BenchmarkReproducibilityPanel locale={locale} />
@@ -100,7 +101,7 @@ export function ExperimentsStudioShell() {
         <V169FineTuneQualityExportPanel locale={locale} />
         <V170BenchmarkCandidateMultimodalPanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Release checks and security" : "发布检查与安全"} anchors="post-v1-promotion-gate">
+      <DeferredSection title={ui("发布检查与安全", "Release checks and security", "發布檢查與安全", "출시 점검 및 보안", "リリース確認とセキュリティ")} anchors="post-v1-promotion-gate">
         <ArtifactFederationTrustPanel locale={locale} />
         <PostV1PromotionGatePanel locale={locale} />
         <PromotionGatePanel locale={locale} />
@@ -110,19 +111,19 @@ export function ExperimentsStudioShell() {
         <ReleaseEvidenceMatrixPanel locale={locale} />
         <ReleaseTrainPanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "External reviews and activation" : "外部验收与激活"} anchors="activation-intake activation-operations">
+      <DeferredSection title={ui("外部验收与激活", "External reviews and activation", "外部驗收與啟用", "외부 검증 및 활성화", "外部検証と有効化")} anchors="activation-intake activation-operations">
         <ExternalEvidenceHandoffTrainPanel locale={locale} />
         <ExternalEvidenceRelayTrainPanel locale={locale} />
         <ExternalEvidenceActivationTrainPanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Evidence collection and review" : "审核记录与材料"} anchors="evidence-collection">
+      <DeferredSection title={ui("审核记录与材料", "Evidence collection and review", "審核記錄與材料", "검토 기록 및 자료", "審査履歴と資料")} anchors="evidence-collection">
         <EvidenceOperationsTrainPanel locale={locale} />
         <EvidenceCollectionTrainPanel locale={locale} />
         <EvidenceAdjudicationTrainPanel locale={locale} />
         <EvidenceAcceptanceTrainPanel locale={locale} />
         <EvidenceAuthorityCampaignTrainPanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Production readiness" : "生产环境检查"}>
+      <DeferredSection title={ui("生产环境检查", "Production readiness", "生產環境檢查", "운영 환경 점검", "本番環境の確認")}>
         <QualityPolicySafetyReviewPanel locale={locale} />
         <EnterpriseControlPlaneCandidatePanel locale={locale} />
         <EnterpriseProductionGaPanel locale={locale} />
@@ -130,7 +131,7 @@ export function ExperimentsStudioShell() {
         <ReleaseAuthorityDecisionLedgerPanel locale={locale} />
         <ProductionLifecycleClosurePanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Operations and recovery" : "运维与恢复"} anchors="operational-remediation-readiness">
+      <DeferredSection title={ui("运维与恢复", "Operations and recovery", "運維與復原", "운영 및 복구", "運用と復旧")} anchors="operational-remediation-readiness">
         <PostGaOperationsTrainPanel locale={locale} />
         <AssuranceContinuationPanel locale={locale} />
         <OperationalLifecyclePanel locale={locale} />
@@ -138,7 +139,7 @@ export function ExperimentsStudioShell() {
         <OperationalClosurePanel locale={locale} />
         <CompetitiveProductTrainPanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Version history and compatibility" : "历史版本与兼容性"}>
+      <DeferredSection title={ui("历史版本与兼容性", "Version history and compatibility", "歷程版本與兼容性", "이전 버전 및 호환성", "過去のバージョンと互換性")}>
         <V14AcceptancePanel locale={locale} />
         <V15AcceptancePanel locale={locale} />
         <V151ReleaseCandidatePanel locale={locale} />
@@ -147,12 +148,13 @@ export function ExperimentsStudioShell() {
         <V171V190SourceTrainPanel locale={locale} />
         <V1102V1200SourceTrainPanel locale={locale} />
       </DeferredSection>
-      <DeferredSection title={en ? "Early release checks" : "早期版本验收"}>
+      <DeferredSection title={ui("早期版本验收", "Early release checks", "早期版本驗收", "초기 버전 검증", "初期版の検証")}>
         <PostV1FoundationPanel locale={locale} />
         <PostV1ClosurePanel locale={locale} />
         <PostV1HardeningPanel locale={locale} />
         <PostV1AcceptancePanel locale={locale} />
         <PostV1LifecyclePanel locale={locale} />
+      </DeferredSection>
       </DeferredSection>
     </StudioSurface>
   );

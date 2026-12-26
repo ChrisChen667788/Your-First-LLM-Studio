@@ -5,6 +5,7 @@ import {
   prepareUpgradeTargets,
   hasUpgrade,
   readUpgrade,
+  readRetestHistory,
   readUpgradeProgress,
   saveUpgradeRevision,
   saveUpgradeVote,
@@ -67,6 +68,11 @@ export function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
+    if (params.get("view") === "retest") {
+      const headers = { "Cache-Control": "private, no-store" };
+      const result = readRetestHistory(upgradeId(id));
+      return Response.json(result ?? { error: "retest_unavailable" }, { headers, status: result ? 200 : 409 });
+    }
     if (params.get("view") === "history") return Response.json(upgradeHistoryPage(params), {
       headers: { "Cache-Control": "private, no-store" },
     });

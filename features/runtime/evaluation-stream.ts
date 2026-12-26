@@ -12,17 +12,21 @@ const markerLength = Math.max(...markers.map(t => t.length));
 const terminalReasons = new Set(["stop", "length", "max_tokens", "content_filter", "end_turn", "stop_sequence", "eos", "eos_token"]);
 
 function visibleAnswer() {
-  let pending = "", closing: string | undefined;
-  return (segment: string, final = false) => {
+  let pending = "";
+  // A nested close must not expose the rest of an outer thought span.
+  const closing: string[] = [];
+  return (segment: string, final = false, finishReason?: string) => {
     const text = pending + segment;
     pending = "";
     let cursor = 0, visible = "";
     for (const match of text.matchAll(/<\/?think(?:ing)?>|<\|channel>thought|<channel\|>/g)) {
       const tag = match[0];
-      if (!closing) {
-        visible += text.slice(cursor, match.index);
-        closing = hidden.get(tag);
-      } else if (tag === closing) closing = undefined;
+      if (!closing.length) visible += text.slice(cursor, match.index);
+      const end = hidden.get(tag);
+      if (end) {
+        if (closing.length >= 64) throw new ProviderResponseError("Too many nested reasoning markers.", "shape");
+        closing.push(end);
+      } else if (closing.at(-1) === tag) closing.pop();
       cursor = match.index! + tag.length;
     }
     let tail = text.slice(cursor);
@@ -32,7 +36,9 @@ function visibleAnswer() {
       pending = suffix.slice(start);
       tail = tail.slice(0, -pending.length);
     }
-    return visible + (closing ? "" : tail);
+    if (final && closing.length && !["length", "max_tokens", "content_filter"].includes(finishReason ?? ""))
+      throw new ProviderResponseError("Unterminated reasoning section.", "incomplete");
+    return visible + (closing.length ? "" : tail);
   };
 }
 
@@ -80,7 +86,7 @@ export function evaluationStream(startedAt: number) {
       if (!terminalReasons.has(choice.finish_reason))
         throw new ProviderResponseError("Invalid or unsuccessful evaluation finish reason.", "shape");
       finishReason = choice.finish_reason;
-      append(project("", true));
+      append(project("", true, finishReason));
     }
   }
 

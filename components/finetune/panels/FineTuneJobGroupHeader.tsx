@@ -1,3 +1,4 @@
+import { StudioIcon } from "@/components/layout/StudioIcon";
 import type { AgentFineTuneJob } from "@/lib/agent/types";
 
 type FineTuneJobGroupHeaderProps = {
@@ -24,24 +25,27 @@ export function FineTuneJobGroupHeader({
   onRerunLatestFailed,
 }: FineTuneJobGroupHeaderProps) {
   return (
-    <div className="flex w-full items-center justify-between gap-3">
+    <div className="flex w-full flex-wrap items-center justify-between gap-3">
       <button
         type="button"
         onClick={onToggle}
-        className="min-w-0 flex-1 text-left"
+        className="tune-group-control min-w-0 flex-[1_1_12rem] text-left"
         aria-expanded={!collapsed}
       >
+        <StudioIcon name={collapsed ? "right" : "down"} size={17} />
         <span>
           <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
             {label}
           </span>
-          <span className="mt-1 block text-[11px] text-slate-500">
-            {text.jobGroupLatestRun}: {latestJob?.adapterName || "--"}
-            {groupKey === "needs-review" ? ` · ${text.jobGroupRerunHint}` : ""}
-          </span>
+          {collapsed && (
+            <span className="mt-1 block text-[11px] text-slate-500">
+              {text.jobGroupLatestRun}: {latestJob?.adapterName || "--"}
+              {groupKey === "needs-review" ? ` · ${text.jobGroupRerunHint}` : ""}
+            </span>
+          )}
         </span>
       </button>
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex max-w-full flex-wrap items-center gap-2">
         {groupKey === "needs-review" && latestJob ? (
           <button
             type="button"

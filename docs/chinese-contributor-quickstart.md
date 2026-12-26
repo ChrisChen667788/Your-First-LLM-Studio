@@ -75,6 +75,10 @@ npm run video:release -- --flow agent-workbench
 
 改变评测行为时，请附一条真实运行记录。远端服务、云端密钥管理、签名和高可用能力只能按已核实的范围说明。
 
+### 界面改动
+
+对照[界面验收清单](./interface-acceptance.md)，用相同数据、语言、外观和窗口宽度保留前后截图。首次运行请执行 `npx playwright install chromium`。启动工作台后，在另一终端运行 `npm run test:analysis-ui`。新增面板要补键盘路径和空态或失败恢复测试。分享截图只用合成记录，不能包含私题、令牌或本机路径。
+
 ## 5. 提交 PR
 
 1. 从最新 `main` 创建功能分支。

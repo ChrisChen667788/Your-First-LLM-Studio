@@ -64,6 +64,7 @@ export function useFineTuneStudioPreviews({
       buildFineTuneTrainingArgGroups({
         ...training,
         datasetForm,
+        locale,
         isEnglish,
         recipeForm,
         recipeHelp,
@@ -73,6 +74,7 @@ export function useFineTuneStudioPreviews({
     [
       training,
       datasetForm,
+      locale,
       isEnglish,
       recipeForm,
       recipeHelp,

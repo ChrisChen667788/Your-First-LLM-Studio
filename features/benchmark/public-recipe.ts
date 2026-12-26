@@ -44,7 +44,8 @@ export function inspectPublicRecipe(value: unknown) {
     new Set(files.map((f) => f.id)).size !== files.length ||
     new Set(recipe.items.map(([n, key]) => n + ":" + key)).size !== recipe.items.length ||
     files.some((_, i) => !recipe.items.some(([n]) => i === n)) ||
-    recipe.items.some(([index, key]) => !files[index] || !key.startsWith(files[index].family + "."))
+    recipe.items.some(([index, key]) => !files[index] || !key.startsWith(files[index].family + ".") ||
+      (files[index].family === "mmmlu" && !publicSubjects.includes(key.split(".")[1])))
   )
     throw new Error("Invalid public selection.");
   return { files, recipe };
@@ -54,4 +55,27 @@ export function readPublicRecipe(value:unknown) {
   const result=inspectPublicRecipe(value);
   if(result.files.some((s,i)=>s.sha256!==result.recipe.files[i].sha256))throw Error("Unrecognized dataset revision.");
   return result;
+}
+
+// Counts describe the IDs in the file, not the authenticity of its contents.
+// Old receipts can omit one translation, which remains useful for inspection.
+export function summarizePublicRecipe(recipe: PublicRecipe) {
+  const variants = new Map<string, Set<number>>();
+  const perLanguage = recipe.files.map(() => 0);
+  const sources = new Set<string>();
+  for (const [file, key] of recipe.items) {
+    const translated = variants.get(key) ?? new Set<number>();
+    translated.add(file);
+    variants.set(key, translated);
+    perLanguage[file]++;
+    sources.add(key.startsWith("belebele.") ? key.slice(0, key.lastIndexOf(".")) : key);
+  }
+  const paired = [...variants.values()].filter(ids => ids.size === 2).length;
+  return {
+    items: variants.size,
+    sources: sources.size,
+    paired,
+    unmatched: perLanguage.length === 2 ? variants.size - paired : 0,
+    perLanguage,
+  };
 }

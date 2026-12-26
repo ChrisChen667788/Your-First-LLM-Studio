@@ -1,3 +1,4 @@
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { CompareRecipeGallery } from "@/features/compare/components/CompareRecipeGallery";
 import type { AgentStudioRecipe } from "@/lib/agent/types";
 
@@ -44,25 +45,13 @@ export function CompareRecipeMatrix({
   onExportRecipesJson,
   onImportRecipesJson,
 }: CompareRecipeMatrixProps) {
-  const isEnglish = locale.startsWith("en");
+  const ui = useInterfaceText();
 
   return (
-    <details className="group rounded-xl border border-white/10">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-950/70 px-4 py-3 transition hover:bg-white/[0.04]">
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.24em] text-cyan-300/80">
-            {isEnglish ? "Reusable compare recipes" : "对比方案"}
-          </p>
-          <p className="mt-1 text-sm text-slate-300">
-            {isEnglish
-              ? `${recipes.length} saved and built-in presets`
-              : `${recipes.length} 个方案 · 应用或保存当前设置`}
-          </p>
-        </div>
-        <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-200">
-          <span className="group-open:hidden">{isEnglish ? "Expand" : "展开"}</span>
-          <span className="hidden group-open:inline">{isEnglish ? "Collapse" : "收起"}</span>
-        </span>
+    <details className="cc-disclosure cc-recipes">
+      <summary>
+        {ui("对比方案", "Saved comparisons", "對比方案", "비교 설정", "比較設定")} · {recipes.length}
+        <span>{ui("应用、保存或导入设置", "Load, save or import settings", "應用、儲存或匯入設定", "설정 적용, 저장 및 가져오기", "設定の適用、保存、読み込み")}</span>
       </summary>
       <div className="mt-3">
         <CompareRecipeGallery

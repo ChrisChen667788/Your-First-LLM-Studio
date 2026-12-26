@@ -9,21 +9,20 @@ export function CompareLaneUsage({
   usage: NonNullable<AgentCompareLaneResult["usage"]>;
   subdued?: boolean;
 }) {
-  const textClass = subdued ? "text-slate-400" : "text-slate-300";
   return (
-    <div className={`mt-3 flex flex-wrap gap-2 text-[11px] ${textClass}`}>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.usage}
-      </span>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.promptTokens} {usage.promptTokens}
-      </span>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.completionTokens} {usage.completionTokens}
-      </span>
-      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
-        {copy.totalTokens} {usage.totalTokens}
-      </span>
-    </div>
+    <dl className="cc-usage" data-subdued={subdued} aria-label={copy.usage}>
+      <div>
+        <dt>{copy.promptTokens}</dt>
+        <dd>{usage.promptTokens ?? "—"}</dd>
+      </div>
+      <div>
+        <dt>{copy.completionTokens}</dt>
+        <dd>{usage.completionTokens ?? "—"}</dd>
+      </div>
+      <div>
+        <dt>{copy.totalTokens}</dt>
+        <dd>{usage.totalTokens ?? "—"}</dd>
+      </div>
+    </dl>
   );
 }

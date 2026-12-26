@@ -1,0 +1,380 @@
+/* Navigation pending states are tied to the router. Keep current content readable while it responds. */
+.desk-header[data-loading] .desk-trail {
+  gap: 7px;
+}
+.desk-header[data-loading] .desk-trail :is(strong, svg) {
+  color: var(--blue);
+}
+.desk-header[data-loading]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--blue);
+  pointer-events: none;
+}
+.quick-switch .switch-input {
+  padding: 8px 12px 8px 18px;
+  gap: 6px;
+}
+.quick-switch .switch-input:focus-within {
+  box-shadow: 0 1px var(--blue);
+}
+.quick-switch .switch-clear,
+.quick-switch .switch-close {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: var(--radius-small);
+  font-size: 13px;
+}
+.switch-clear svg {
+  width: 19px;
+  height: 19px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--rail);
+  stroke-width: 2.4;
+}
+.quick-switch .switch-close span {
+  display: none;
+}
+.quick-switch .switch-close kbd {
+  box-shadow: var(--field-shadow);
+  font-size: 12px;
+  line-height: 19px;
+}
+.quick-switch footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.quick-switch [role="listbox"] {
+  overscroll-behavior: contain;
+  scroll-padding-block: 9px;
+}
+.quick-switch a {
+  overflow-wrap: anywhere;
+}
+.quick-switch a small {
+  min-width: 0;
+  flex-shrink: 0;
+  max-width: 45%;
+}
+.quick-switch a[aria-selected="true"] {
+  font-weight: 550;
+  box-shadow: var(--ring-inset);
+}
+.quick-switch a[aria-selected="true"] small {
+  color: var(--blue);
+}
+.quick-switch a[aria-selected="true"]:hover {
+  background-color: var(--selected);
+}
+.quick-switch .switch-close:hover kbd,
+.quick-switch .switch-clear:hover svg {
+  background: var(--selected);
+  color: var(--blue);
+}
+@media (pointer: coarse), (max-width: 670px) {
+  .quick-switch .switch-input {
+    padding-inline: 14px 8px;
+    gap: 3px;
+  }
+  .quick-switch .switch-input input {
+    padding-inline: 5px;
+  }
+  .quick-switch .switch-clear,
+  .quick-switch .switch-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .quick-switch .switch-close kbd,
+  .quick-switch footer > [aria-hidden] {
+    display: none;
+  }
+  .quick-switch .switch-close span {
+    display: block;
+    color: var(--blue);
+  }
+  .quick-switch footer {
+    justify-content: end;
+    padding-block: 9px;
+  }
+  .quick-switch a {
+    min-height: 44px;
+    gap: 9px;
+    padding-inline: 10px;
+  }
+}
+@media (max-height: 470px) {
+  .quick-switch {
+    top: 3dvh;
+    max-height: 94dvh;
+  }
+  .quick-switch > div {
+    max-height: 92dvh;
+  }
+  .quick-switch [role="listbox"] {
+    max-height: none;
+  }
+  .quick-switch footer {
+    display: none;
+  }
+}
+
+/* Show the live width when the separator has focus. Pointer cancellation restores the previous size. */
+.desk:has(.rail-grip[data-dragging]) {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: col-resize;
+}
+.rail-grip:is([data-dragging], :focus-visible)::before {
+  content: attr(data-width);
+  position: absolute;
+  inset-inline-end: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: var(--radius-small);
+  padding: 4px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--paper);
+  font: 12px/1.4 var(--mono);
+  box-shadow: var(--surface-shadow);
+}
+.rail-grip[data-dragging]::after {
+  transition: none;
+}
+.desk .rail-grip:focus-visible::after {
+  inset-inline: 2px;
+}
+.desk .workspace-recovery:focus-visible {
+  outline-offset: 2px;
+}
+.desk .workspace-recovery h1 {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+.workspace-recovery h1 svg {
+  width: 41px;
+  height: 41px;
+  padding: 9px;
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-radius: var(--radius-inset);
+}
+.workspace-recovery button[aria-busy="true"] {
+  cursor: wait;
+}
+.workspace-recovery a {
+  min-height: 40px;
+}
+.workspace-recovery a:hover {
+  text-decoration: underline;
+}
+.studio-picker select:focus-visible + svg,
+.studio-picker select:enabled:hover + svg {
+  color: var(--blue);
+}
+.studio-picker select:open + svg {
+  color: var(--blue);
+  transform: translateY(-50%) rotate(180deg);
+}
+@media (pointer: coarse) {
+  .desk .workbench :is(.pane-focus, .workspace-recovery a) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .rail-grip {
+    width: 24px;
+    right: -12px;
+  }
+  .rail-grip::after {
+    inset-inline: 11px;
+  }
+  .desk .rail-grip:focus-visible::after {
+    inset-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-picker > svg {
+    transition:
+      transform var(--travel),
+      color var(--travel);
+  }
+  .desk-header[data-loading]::after {
+    background: linear-gradient(90deg, transparent, var(--blue) 50%, transparent) no-repeat;
+    background-size: 40% 100%;
+    animation: studio-request 1.35s ease-in-out infinite alternate;
+  }
+  .desk-header[data-loading] .desk-trail,
+  .workspace-recovery {
+    animation: studio-arrival var(--travel);
+  }
+  .workspace-recovery button[aria-busy="true"] svg {
+    animation: rail-loading 1s linear infinite;
+  }
+  .nav-group a,
+  .desk-header :is(.icon-key, .jump-key, button[aria-pressed]),
+  .desk .workbench .pane-focus {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: 145ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  .desk-header :is(.icon-key, .jump-key, button[aria-pressed]):active,
+  .desk .workbench .pane-focus:active {
+    transition-duration: 65ms;
+    transform: scale(0.965);
+  }
+  @keyframes studio-arrival {
+    from {
+      opacity: 0.35;
+      transform: translateY(2px);
+    }
+  }
+  @keyframes studio-request {
+    from {
+      background-position: 0 0;
+    }
+    to {
+      background-position: 100% 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-group a:active {
+    transform: none;
+  }
+  .nav-glyph[data-loading="true"]::after {
+    content: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .desk .ws-settings::backdrop,
+  [data-studio-focus]::backdrop {
+    backdrop-filter: none;
+    background: #081328bf;
+  }
+}
+@media (forced-colors: active) {
+  .desk .studio-mark {
+    forced-color-adjust: none;
+    background: CanvasText;
+    box-shadow: none;
+  }
+  .desk .studio-mark path {
+    fill: Canvas;
+  }
+  .desk-header[data-loading]::after {
+    animation: none;
+    background: Highlight;
+  }
+  .desk .rail-grip:is(:hover, :focus-visible, [data-dragging])::after {
+    background: Highlight;
+  }
+  .desk :is(.rail-caption, .nav-dialog, [data-studio-focus]),
+  .desk .rail-grip::before {
+    border: 1px solid CanvasText;
+  }
+  .desk .nav-group a[aria-current],
+  .quick-switch a[aria-selected="true"] {
+    outline-offset: -2px;
+  }
+  .desk .theme-choices button[aria-pressed="true"] {
+    outline-offset: -2px;
+  }
+  .desk .quick-switch .switch-input input:focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+  .desk .nav-dialog::backdrop,
+  [data-studio-focus]::backdrop {
+    backdrop-filter: none;
+  }
+}
+
+/* Match the thumb to the reading surface. Form borders are too faint on a scroll track. */
+.desk {
+  --scroll-thumb: color-mix(in srgb, var(--quiet) 78%, var(--control));
+}
+.desk
+  :is(
+    .nav-groups,
+    .cc-model-list,
+    .cc-transcript,
+    .flow-palette,
+    .flow-settings,
+    .ws-settings,
+    .quick-switch [role="listbox"],
+    pre,
+    .overflow-auto,
+    .overflow-x-auto,
+    .overflow-y-auto
+  ),
+#workflow-canvas [data-workflow-canvas] {
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+.desk
+  :is(
+    .nav-groups,
+    .cc-model-list,
+    .cc-transcript,
+    .flow-palette,
+    .flow-settings,
+    .quick-switch [role="listbox"]
+  ):is(:hover, :focus-within),
+#workflow-canvas [data-workflow-canvas]:is(:hover, :focus-within) {
+  scrollbar-color: var(--quiet) transparent;
+}
+.desk :is(button, a, .studio-link) > svg[data-studio-icon] {
+  flex-shrink: 0;
+}
+@media (forced-colors: active), (prefers-contrast: more), (pointer: coarse) {
+  .desk
+    :is(
+      .nav-groups,
+      .cc-model-list,
+      .cc-transcript,
+      .flow-palette,
+      .flow-settings,
+      .ws-settings,
+      .quick-switch [role="listbox"],
+      pre,
+      .overflow-auto,
+      .overflow-x-auto,
+      .overflow-y-auto
+    ),
+  #workflow-canvas [data-workflow-canvas] {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .desk .quick-switch [role="option"][aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  /* Distinguish the saved choice from the next keyboard destination. */
+  .desk .ws-settings button[aria-pressed="true"]:not(:focus-visible) {
+    outline: 2px dashed Highlight !important;
+    outline-offset: -4px;
+  }
+  .desk .ws-settings button:focus-visible {
+    outline-offset: 1px;
+  }
+  .desk .ws-rail .ws-tools > span {
+    border: 1px solid CanvasText;
+  }
+  .desk .ws-settings::backdrop {
+    backdrop-filter: none;
+    forced-color-adjust: none;
+    background: color-mix(in srgb, Canvas 80%, transparent);
+  }
+}

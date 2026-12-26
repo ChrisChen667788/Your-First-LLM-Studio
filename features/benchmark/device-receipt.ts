@@ -299,7 +299,7 @@ export async function parseDeviceReceipt(file: File) {
   if (stopped === "pressure-unavailable" && !data.pressure?.missing) throw Error();
   if (stopped === "unsafe-escalation" || stopped === "window-below-target") {
     const last = stages.at(-1);
-    if (!last || last.incomplete || last.mode !== "closed" || last.level === r.levels.at(-1)) throw Error();
+    if (!last || last.incomplete || last.mode !== "closed" || (last.level === r.levels.at(-1) && !r.rate)) throw Error();
     if (stopped === "unsafe-escalation" && (last.window !== r.windows ||
         (!data.pressure?.missing && data.pressure?.peak !== "warning"))) throw Error();
     if (stopped === "window-below-target") {
@@ -323,53 +323,59 @@ export async function parseDeviceReceipt(file: File) {
   return data;
 }
 
-export function comparisonBlockers(a: Receipt, b: Receipt) {
-  if (a.runId === b.runId) return ["同一次运行，重复导入不会增加复测次数。"];
+// The same list drives the validation reason and the side-by-side repair view.
+// Keep raw prompt material, host metadata and model identifiers out of it.
+export function recipeDifferences(a: Receipt["recipe"], b: Receipt["recipe"]) {
+  const fields = [
+    ["输入语言", a.inputLanguage ?? "zh", b.inputLanguage ?? "zh"],
+    ["测试场景", workloadOf(a.id), workloadOf(b.id)],
+    ["推理接口", a.api, b.api],
+    ["计时方式", a.timing, b.timing],
+    ["在途档位", a.levels.join(" / "), b.levels.join(" / ")],
+    ["窗口数", a.windows, b.windows],
+    ["每窗计划量", a.requests, b.requests],
+    ["请求速率", a.rate, b.rate, "/s"],
+    ["队列长度", a.queue, b.queue],
+    ["请求超时", a.timeoutMs, b.timeoutMs, "ms"],
+    ["总测试时限", a.maxSeconds, b.maxSeconds, "s"],
+    ["停测条件", a.pressureLimit ?? "critical", b.pressureLimit ?? "critical"],
+    ["每分钟任务量", a.goals?.minGoodput, b.goals?.minGoodput, "/min"],
+    ["允许未达标比例", a.goals?.maxMissPct, b.goals?.maxMissPct, "%"],
+    ["首字 P50 上限", a.goals?.firstP50Ms, b.goals?.firstP50Ms, "ms"],
+    ["整题时限", a.deadlineMs, b.deadlineMs, "ms"],
+  ] as const;
+  return fields.flatMap(([label, left, right, unit]) => left === right ? [] : [{ label, left, right, unit }]);
+}
+
+export function comparisonBlockers(a: Receipt, b: Receipt, message: (text: string) => string = text => text) {
+  if (a.runId === b.runId) return [message("同一次运行，重复导入不会增加复测次数。")];
   const reasons: string[] = [];
-  if (a.recipe.tasksSha256 !== b.recipe.tasksSha256) reasons.push("公开任务不同，请使用同一份配方重新运行。");
+  if (a.recipe.tasksSha256 !== b.recipe.tasksSha256) reasons.push(message("公开任务不同，请使用同一份配方重新运行。"));
   if (a.recipeSha256 !== b.recipeSha256 || JSON.stringify(a.recipe) !== JSON.stringify(b.recipe)) {
-    const x = a.recipe.goals, y = b.recipe.goals;
-    const fields = [
-      a.recipe.inputLanguage !== b.recipe.inputLanguage && "输入语言",
-      workloadOf(a.recipe.id) !== workloadOf(b.recipe.id) && "测试场景",
-      a.recipe.api !== b.recipe.api && "推理接口",
-      a.recipe.timing !== b.recipe.timing && "计时方式",
-      a.recipe.levels.join() !== b.recipe.levels.join() && "在途档位",
-      a.recipe.windows !== b.recipe.windows && "窗口数",
-      a.recipe.requests !== b.recipe.requests && "每窗计划量",
-      a.recipe.rate !== b.recipe.rate && "请求速率",
-      a.recipe.queue !== b.recipe.queue && "队列长度",
-      a.recipe.timeoutMs !== b.recipe.timeoutMs && "请求超时",
-      a.recipe.maxSeconds !== b.recipe.maxSeconds && "总测试时限",
-      a.recipe.pressureLimit !== b.recipe.pressureLimit && "停测条件",
-      x?.minGoodput !== y?.minGoodput && "每分钟任务量",
-      x?.maxMissPct !== y?.maxMissPct && "允许未达标比例",
-      x?.firstP50Ms !== y?.firstP50Ms && "首字 P50 上限",
-      a.recipe.deadlineMs !== b.recipe.deadlineMs && "整题时限",
-    ].filter(Boolean);
-    reasons.push(fields.length ? "配方不同，请统一" + fields.join("、") + "后重测。" : "配方不同，请核对负载、时限和接口。");
+    const fields = recipeDifferences(a.recipe, b.recipe).map(row => message(row.label));
+    reasons.push(fields.length ? message("配方不同，请统一") + fields.join(message("、")) + message("后重测。") : message("配方不同，请核对负载、时限和接口。"));
   }
   if (a.stopped || b.stopped) {
     const stopped = [a, b].flatMap((r, i) => {
       if (!r.stopped) return [];
       const kind = ({
-        "pressure-unavailable": "无法读取内存压力", "unsafe-escalation": "压力不明或有警告，未升档", "window-below-target": "窗口未达标，未升档",
-        "memory-pressure": "内存压力超限", "artifact-mismatch": "模型或引擎不符", budget: "时间预算用尽",
-        cancelled: "手动停止", "stage-failed": "窗口异常", "warmup-failed": "预热失败",
+        "pressure-unavailable": message("无法读取内存压力"), "unsafe-escalation": message("压力不明或有警告，未升档"), "window-below-target": message("窗口未达标，未升档"),
+        "memory-pressure": message("内存压力超限"), "artifact-mismatch": message("模型或引擎不符"), budget: message("时间预算用尽"),
+        cancelled: message("手动停止"), "stage-failed": message("窗口异常"), "warmup-failed": message("预热失败"),
       } as Record<string, string>)[r.stopped];
       return [(i ? "B" : "A") + " · " + kind];
     });
-    reasons.push("存在中断或失败的测试（" + stopped.join("，") + "），请先完整复跑。");
+    reasons.push(message("存在中断或失败的测试（") + stopped.join(message("，")) + message("），请先完整复跑。"));
   }
   if (a.repeat?.originRunId === b.runId && b.repeat?.originRunId === a.runId)
-    reasons.push("两份摘要互相标记为来源，请核对原始文件。");
-  if ([a,b].some(r => r.execution.source !== "user-declared-local")) reasons.push("执行设备未确认，不能按控制机归因。");
+    reasons.push(message("两份摘要互相标记为来源，请核对原始文件。"));
+  if ([a,b].some(r => r.execution.source !== "user-declared-local")) reasons.push(message("执行设备未确认，不能按控制机归因。"));
   const x = a.artifact, y = b.artifact;
-  if (x?.status === "changed" || y?.status === "changed") reasons.push("测试前后模型目录记录或引擎版本发生变化。");
-  else if (x?.status !== "catalog-match" || y?.status !== "catalog-match") reasons.push("缺少制品核对记录，同名模型可能使用不同权重。");
+  if (x?.status === "changed" || y?.status === "changed") reasons.push(message("测试前后模型目录记录或引擎版本发生变化。"));
+  else if (x?.status !== "catalog-match" || y?.status !== "catalog-match") reasons.push(message("缺少制品核对记录，同名模型可能使用不同权重。"));
   else {
-    if (x.digest !== y.digest || x.quantization !== y.quantization) reasons.push("模型目录摘要或量化不同。");
-    if (x.version !== y.version) reasons.push("Ollama 版本不同。");
+    if (x.digest !== y.digest || x.quantization !== y.quantization) reasons.push(message("模型目录摘要或量化不同。"));
+    if (x.version !== y.version) reasons.push(message("Ollama 版本不同。"));
   }
   return reasons;
 }

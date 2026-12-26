@@ -16,7 +16,7 @@ import type {
 import type { AgentSessionSyncState } from "./session-sync-status";
 import type { AgentTurn, StoredAgentSession } from "./session-model";
 
-export function useAgentChatSessionState(initialMode: AgentWorkbenchMode) {
+export function useAgentChatSessionState(initialMode: AgentWorkbenchMode, initialDraft?: string) {
   const [availableTargets, setAvailableTargets] =
     useState<AgentTarget[]>(builtinAgentTargets);
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
@@ -26,7 +26,7 @@ export function useAgentChatSessionState(initialMode: AgentWorkbenchMode) {
     useState<AgentWorkbenchMode>(initialMode);
   const [turns, setTurns] = useState<AgentTurn[]>([]);
   const [input, setInput] = useState(
-    () => getLocalizedStarterPrompts("zh-CN")[0],
+    () => initialDraft ?? getLocalizedStarterPrompts("zh-CN")[0],
   );
   const [systemPrompt, setSystemPrompt] = useState(() =>
     getDefaultSystemPromptForLocale("zh-CN"),

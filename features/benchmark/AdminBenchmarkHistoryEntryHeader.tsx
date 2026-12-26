@@ -1,4 +1,6 @@
 "use client";
+import { interfaceText } from "@/components/layout/workspace-routes";
+import type { AppLocale } from "@/lib/i18n";
 
 import type { AgentBenchmarkReleaseEvidence } from "@/lib/agent/types";
 import {
@@ -38,7 +40,7 @@ export function AdminBenchmarkHistoryEntryHeader({
   onOpenReport,
   onTogglePin,
 }: {
-  locale: string;
+  locale: AppLocale;
   entry: HistoryEntryHeader;
   labels: {
     local: string;
@@ -57,7 +59,8 @@ export function AdminBenchmarkHistoryEntryHeader({
   onOpenReport: () => void;
   onTogglePin: () => void | Promise<void>;
 }) {
-  const isEnglish = locale.startsWith("en");
+  const t = interfaceText(locale);
+  const mixed = t("多种", "Mixed", "多種", "혼합", "混在");
   const profiles = Array.from(
     new Set(
       entry.results.map(
@@ -86,6 +89,7 @@ export function AdminBenchmarkHistoryEntryHeader({
     entry.results,
     entry.providerProfile,
     entry.thinkingMode,
+    locale,
   );
   const sourceLabel =
     entry.benchmarkMode === "suite"
@@ -98,17 +102,17 @@ export function AdminBenchmarkHistoryEntryHeader({
 
   return (
     <div className="flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <p className="text-base font-semibold text-white">
-          {new Date(entry.generatedAt).toLocaleString()}
+          {new Date(entry.generatedAt).toLocaleString(locale)}
         </p>
         <div className="mt-2 space-y-1 text-xs text-slate-500">
           <p>{sourceLabel}</p>
           <p>
             {labels.contextWindow}: {entry.contextWindow >= 1024 ? `${Math.round(entry.contextWindow / 1024)}K` : entry.contextWindow}
             {" · "}{labels.runs}: {entry.runs}
-            {" · "}{labels.providerProfile}: {profiles.length === 1 ? profiles[0] : "mixed"}
-            {" · "}{labels.thinkingMode}: {thinkingModes.length === 1 ? thinkingModes[0] : "mixed"}
+            {" · "}{labels.providerProfile}: {profiles.length === 1 ? profiles[0] : mixed}
+            {" · "}{labels.thinkingMode}: {thinkingModes.length === 1 ? thinkingModes[0] : mixed}
             {executionSummary ? ` · ${executionSummary}` : ""}
           </p>
         </div>
@@ -120,29 +124,29 @@ export function AdminBenchmarkHistoryEntryHeader({
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {failureSummary.groups.slice(0, 4).map((group) => (
-                <span key={`${entry.id}:failure:${group.label}`} className="rounded-full border border-amber-300/20 bg-black/20 px-2.5 py-1 text-[11px] text-amber-100" title={group.detail}>
+                <span key={`${entry.id}:failure:${group.label}`} className="rounded-lg border border-amber-300/20 bg-black/20 px-2.5 py-1 text-xs text-amber-100" title={group.detail}>
                   {group.label} · {group.count}
                 </span>
               ))}
             </div>
             {failureSummary.examples[0] ? (
-              <div className="mt-2 text-[11px] text-amber-50/70">
-                {isEnglish ? "Example" : "例如"}: {failureSummary.examples[0].targetLabel} · {failureSummary.examples[0].providerProfile} · {failureSummary.examples[0].thinkingMode} · {failureSummary.examples[0].workloadId} · {failureSummary.examples[0].classified.label}
+              <div className="mt-2 text-xs text-amber-50/70">
+                {t("示例", "Example", "範例", "예시", "例")}: {failureSummary.examples[0].targetLabel} · {failureSummary.examples[0].providerProfile} · {failureSummary.examples[0].thinkingMode} · {failureSummary.examples[0].workloadId} · {failureSummary.examples[0].classified.label}
               </div>
             ) : null}
           </div>
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-full border px-2.5 py-1 text-[11px] ${benchmarkReportMatchSourceClass(entry.matchSource)}`}>
+        <span className={`rounded-lg border px-2.5 py-1 text-xs ${benchmarkReportMatchSourceClass(entry.matchSource)}`}>
           {formatBenchmarkReportMatchSource(locale, entry.matchSource)}
         </span>
-        <span className="text-[11px] text-slate-500">{entry.results.length} results</span>
-        <button type="button" onClick={onOpenReport} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10">
-          {isEnglish ? "Report" : "报告"}
+        <span className="text-xs text-slate-500">{t("结果", "Results", "結果", "결과", "結果")} · {entry.results.length}</span>
+        <button type="button" onClick={onOpenReport} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:bg-white/10">
+          {t("打开报告", "Report", "開啟報告", "보고서 열기", "レポートを開く")}
         </button>
-        <button type="button" disabled={!entry.runId || pending} onClick={() => void onTogglePin()} className="rounded-full border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 text-[11px] font-semibold text-violet-100 transition hover:bg-violet-400/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-slate-400">
-          {pinned ? (isEnglish ? "Pinned" : "已固定") : isEnglish ? "Pin" : "固定"}
+        <button type="button" aria-pressed={pinned} aria-busy={pending} disabled={!entry.runId || pending} onClick={() => void onTogglePin()} className="rounded-lg border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 text-xs font-semibold text-violet-100 transition hover:bg-violet-400/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-slate-400">
+          {pending ? t("保存中…", "Saving…", "儲存中…", "저장 중…", "保存中…") : pinned ? t("已固定", "Pinned", "已固定", "고정됨", "固定済み") : t("固定", "Pin", "固定", "고정", "固定")}
         </button>
       </div>
     </div>

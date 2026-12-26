@@ -1,0 +1,227 @@
+/* The disclosure sits in a resizable report column. Do not use window width. */
+.desk .analysis-pane:is(.repeat-panel, .review-queue, .judge-audit) > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+.desk .analysis-pane:is(.repeat-panel, .review-queue, .judge-audit) > summary::-webkit-details-marker {
+  display: none;
+}
+.desk .analysis-pane:is(.repeat-panel, .review-queue, .judge-audit) > summary::after {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline: auto 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.desk .analysis-pane:is(.repeat-panel, .review-queue, .judge-audit)[open] > summary::after {
+  transform: rotate(225deg);
+}
+.audit-tools,
+.repeat-results,
+.blind-columns,
+.judge-stratum {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.audit-tools {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
+  align-items: end;
+}
+.audit-tools label {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--quiet);
+  font-weight: 520;
+}
+.desk .audit-tools :is(select, input),
+.desk .blind-card :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 4px;
+  border-radius: var(--radius-control);
+  min-height: 34px;
+  padding-block: 6px;
+  color: var(--ink);
+  border: 1px solid var(--control);
+  background-color: var(--paper);
+  box-shadow: var(--field-shadow);
+  font-size: 13px;
+  font-weight: 450;
+}
+.desk .audit-tools select,
+.desk .blind-card select {
+  padding-inline: 10px 32px;
+  text-overflow: ellipsis;
+}
+.desk .audit-tools input {
+  padding-inline: 9px;
+}
+.repeat-body,
+.repeat-task {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.repeat-body,
+.review-queue .audit-tools {
+  margin-top: 12px;
+}
+.review-queue .analysis-head {
+  margin-block: 10px;
+}
+.judge-stratum {
+  padding-block: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.judge-stratum strong {
+  grid-column: 1/-1;
+}
+.repeat-results section,
+.blind-answer,
+.judge-stratum > div {
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--rail);
+  border-radius: var(--radius-inset);
+}
+.blind-card :is(p, fieldset, label) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.blind-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.blind-answer p {
+  flex: 1;
+}
+.repeat-results :is(strong, dd),
+.judge-stratum :is(strong, b),
+.repeat-task b,
+.blind-answer strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.repeat-results dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 5px;
+}
+.repeat-results dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.repeat-results dt {
+  color: var(--body);
+}
+.repeat-prompt {
+  max-height: 9rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  padding: 9px 11px;
+  border-inline-start: 2px solid var(--select-line);
+}
+.repeat-task {
+  gap: 9px;
+}
+.desk .analysis-pane :is(.review-jump, .repeat-jump) {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(0, 1fr) minmax(80px, 35%);
+  gap: 6px 12px;
+  align-items: center;
+  text-align: start;
+  color: var(--body);
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.review-jump + .review-jump {
+  margin-top: 6px;
+}
+.desk .analysis-pane .repeat-jump {
+  grid-template-columns: 0.8fr 1fr 1fr 1fr;
+}
+.desk .analysis-pane :is(.review-jump, .repeat-jump) > :last-child {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.desk .analysis-pane :is(.review-jump, .repeat-jump):enabled:hover {
+  border-color: var(--select-line);
+  background: var(--tint);
+}
+.desk .analysis-pane .review-jump[aria-current="true"] {
+  background: var(--selected);
+  border-color: var(--select-line);
+}
+.analysis-pane :is(.review-jump, .repeat-jump) svg {
+  flex: none;
+  color: var(--blue);
+}
+@container (max-width: 565px) {
+  .repeat-results,
+  .blind-columns,
+  .judge-stratum,
+  .desk .analysis-pane .review-jump {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk .analysis-pane .repeat-jump {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .desk .analysis-pane .repeat-jump > :first-child {
+    grid-column: 1;
+  }
+  .desk .analysis-pane .repeat-jump > :last-child {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .desk .analysis-pane .review-jump > :last-child {
+    justify-content: flex-start;
+  }
+  .blind-card :is(fieldset, .grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .blind-card .md\:col-span-2 {
+    grid-column: auto;
+  }
+}
+@media (pointer: coarse), (max-width: 540px) {
+  .desk .audit-tools :is(select, input),
+  .desk .blind-card :is(input, select) {
+    min-height: 44px;
+  }
+}
+
+.desk .analysis-pane.blind-hold {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+.desk .blind-hold .analysis-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.desk .blind-hold .analysis-title svg { flex-shrink: 0; }

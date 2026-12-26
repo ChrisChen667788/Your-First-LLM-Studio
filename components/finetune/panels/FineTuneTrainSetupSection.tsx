@@ -14,6 +14,7 @@ export function FineTuneTrainSetupSection({
       <p className="mt-2 text-xs leading-6 text-slate-500">{text.jobHint}</p>
       <div className="mt-4 space-y-3">
         <select
+          aria-label={text.recipes}
           value={selectedRecipeId}
           onChange={(event) => setSelectedRecipeId(event.target.value)}
           className="w-full rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none"
@@ -62,9 +63,9 @@ export function FineTuneTrainSetupSection({
         ) : null}
         <button
           type="button"
-          disabled={!selectedRecipeId}
+          disabled={!selectedRecipe}
           onClick={() => void stageRecipeJob(selectedRecipeId)}
-          className="rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-sm font-semibold text-amber-100 transition enabled:hover:bg-amber-400/15 disabled:cursor-not-allowed disabled:opacity-40"
+          className="mw-primary"
         >
           {text.stageJob}
         </button>

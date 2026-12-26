@@ -26,6 +26,7 @@ const failures = {
   metadata_mismatch: [409, "The source or license differs from the catalog. Review the dataset."],
   integrity: [422, "The file did not match the pinned copy. Check the source and retry."],
   resume_mismatch: [409, "The source returned an unexpected range. Retry from the beginning."],
+  draw_changed: [409, "Sample differs from preview. Preview the draw again."],
   bad_sample: [422, "Cannot form this sample. Check the subset, subject and question count."],
 } as const;
 

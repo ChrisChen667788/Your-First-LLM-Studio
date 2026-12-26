@@ -28,6 +28,7 @@ type FineTuneRecipeHelp = ReturnType<typeof getFineTuneRecipeHelp>;
 
 export function useFineTuneStudioSetupSupportViewModel(input: {
   isEnglish: boolean;
+  locale: string;
   text: FineTuneStudioCopy;
   recipeHelp: FineTuneRecipeHelp;
   formatDateTime: typeof formatFineTuneDateTime;
@@ -35,43 +36,43 @@ export function useFineTuneStudioSetupSupportViewModel(input: {
 }) {
   const getPresetLabel = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetLabel(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetLabel(preset, input.locale),
+    [input.locale],
   );
   const getPresetDescription = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetDescription(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetDescription(preset, input.locale),
+    [input.locale],
   );
   const getPresetBestFor = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetBestFor(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetBestFor(preset, input.locale),
+    [input.locale],
   );
   const getPresetRecommendedSteps = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetRecommendedSteps(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetRecommendedSteps(preset, input.locale),
+    [input.locale],
   );
   const getPresetDifficulty = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetDifficulty(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetDifficulty(preset, input.locale),
+    [input.locale],
   );
   const getPresetRecipeNotes = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetRecipeNotes(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetRecipeNotes(preset, input.locale),
+    [input.locale],
   );
   const getPresetLicenseRisk = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetLicenseRiskLabel(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetLicenseRiskLabel(preset, input.locale),
+    [input.locale],
   );
   const getPresetModelFit = useCallback(
     (preset: CommunityDatasetPreset) =>
-      getCommunityPresetModelFit(preset, input.isEnglish),
-    [input.isEnglish],
+      getCommunityPresetModelFit(preset, input.locale),
+    [input.locale],
   );
   const formatQualityScore = useCallback((score?: number | null) => {
     return typeof score === "number" && Number.isFinite(score)
@@ -80,8 +81,8 @@ export function useFineTuneStudioSetupSupportViewModel(input: {
   }, []);
   const getLicenseRiskLabel = useCallback(
     (risk?: AgentFineTuneDatasetQuality["licenseRisk"]) =>
-      getFineTuneLicenseRiskLabel(risk, input.isEnglish),
-    [input.isEnglish],
+      getFineTuneLicenseRiskLabel(risk, input.locale),
+    [input.locale],
   );
   const buildPresetDatasetSaveMetadata = useCallback(
     (preset: CommunityDatasetPreset) =>

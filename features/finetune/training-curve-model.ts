@@ -215,12 +215,14 @@ export function buildTrainingChart(
     ...normalizedValues,
     minNormalizedLoss + 0.001,
   );
+  // Zoom into later steps without changing the normalization baseline.
+  const zoomed = effectivePoints.length !== sortedPoints.length;
   const padding = Math.max(
-    0.04,
+    zoomed ? 0.001 : 0.04,
     (maxNormalizedLoss - minNormalizedLoss) * 0.12,
   );
   const minLoss = Math.max(0, minNormalizedLoss - padding);
-  const maxLoss = Math.max(1, maxNormalizedLoss + padding);
+  const maxLoss = Math.max(zoomed ? 0 : 1, maxNormalizedLoss + padding);
   const plotWidth = width - plot.left - plot.right;
   const plotHeight = height - plot.top - plot.bottom;
   const stepDomainSpan = Math.max(100, domainMaxStep - domainMinStep);
@@ -295,9 +297,10 @@ export function buildTrainingChart(
     const value = maxLoss - (maxLoss - minLoss) * ratio;
     return { value, y: plot.top + plotHeight * ratio };
   });
+  const intervals = Math.min(10, stepDomainSpan / 100);
   const xTicks = Array.from(
-    { length: Math.floor((domainMaxStep - domainMinStep) / 100) + 1 },
-    (_, index) => domainMinStep + index * 100,
+    { length: intervals + 1 },
+    (_, index) => Math.round(domainMinStep + (index * stepDomainSpan) / intervals),
   ).map((step) => ({ step, x: toX(step) }));
   const saveMarkers = (job.checkpointEvents || [])
     .filter(

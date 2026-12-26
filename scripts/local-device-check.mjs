@@ -17,7 +17,7 @@ node scripts/local-device-check.mjs --api openai --base http://127.0.0.1:1234/v1
   --levels 1,2,4     从 1 开始逐档增加到 2 或 4。前一档达标且压力正常才升档
   --requests 4       每窗口计划数 1–120，不小于最高在途数
   --windows 1        每档独立窗口数 1–5。默认单窗仅用于探索
-  --rate 2           可选，额外以固定速率投递，每秒 0.1–20 项
+  --rate 2           可选，末档达标后以固定速率投递，每秒 0.1–20 项
   --queue 2          固定速率时最多等待数 0–32
   --deadline-ms 5000 计划到达到答完的时限，含客户端排队
   --min-goodput 80   每个窗口每分钟至少按时答对的任务数（1–60000，配合 --max-miss-pct）
@@ -259,12 +259,63 @@ async function catalogEntry(cfg, signal, observe = false) {
   } catch { return null; }
 }
 
-function visible(raw) {
-  const text = raw.trimStart();
-  if ("<think>".startsWith(text)) return "";
-  if (!text.startsWith("<think>")) return text.trim();
-  const end = text.indexOf("</think>");
-  return end < 0 ? "" : text.slice(end + 8).trim();
+// Match leading reasoning blocks across arbitrary frame boundaries. Keep only
+// the tag-sized suffix while thinking. Never rescan or retain hidden text.
+function contentReader(row) {
+  const open = "<think>", close = "</think>";
+  let hidden = false, carry = "", answer = "";
+  function push(chunk) {
+    if (answer) { answer += chunk; return; }
+    let piece = carry + chunk;
+    carry = "";
+    while (piece) {
+      if (hidden) {
+        const i = piece.indexOf(close);
+        if (i < 0) { carry = piece.slice(1 - close.length); return; }
+        piece = piece.slice(i + close.length);
+        hidden = false;
+      } else {
+        piece = piece.trimStart();
+        if (piece.startsWith(open)) {
+          hidden = true;
+          row.reasoningObserved = true;
+          piece = piece.slice(open.length);
+        } else {
+          if (open.startsWith(piece)) carry = piece;
+          else answer = piece;
+          return;
+        }
+      }
+    }
+  }
+  return { push, visible: () => Boolean(answer), result: () => answer.trimEnd() };
+}
+
+// Recognize LF, CRLF and CR event boundaries even when the socket splits a
+// delimiter. Do not rescan a partial event on every chunk.
+function streamReader(sse, packet) {
+  let partial = "", cr = false;
+  const event = [];
+  function line(value) {
+    if (!sse) packet(value);
+    else if (value) event.push(value);
+    else if (event.length) { packet(event.join("\n")); event.length = 0; }
+  }
+  function push(chunk) {
+    let start = 0;
+    for (let i = 0; i < chunk.length; i++) {
+      const c = chunk[i];
+      if (cr && c === "\n") { cr = false; start = i + 1; continue; }
+      cr = c === "\r";
+      if (cr || c === "\n") {
+        line(partial + chunk.slice(start, i));
+        partial = "";
+        start = i + 1;
+      }
+    }
+    partial += chunk.slice(start);
+  }
+  return { push, end() { if (partial) line(partial); line(""); } };
 }
 
 async function readAnswer(res, cfg, row, now) {
@@ -283,14 +334,19 @@ async function readAnswer(res, cfg, row, now) {
     res.destroy();
     return "http-error";
   }
-  let answer = "", buffer = "", bytes = 0, done = false, identified = false, truncated = false;
+  const answer = contentReader(row);
+  let buffer = "", bytes = 0, done = false, identified = false, truncated = false;
   let requestId, finished = false, announcedFinish = false;
   function packet(block) {
     const data = sse ? block.split(/\r?\n/).filter(line => line.startsWith("data:"))
       .map(line => line.slice(5).replace(/^ /, "")).join("\n").trim() : block.trim();
     if (!data) return;
     if (done) throw Error("invalid-payload");
-    if (sse && data === "[DONE]") { done = true; return; }
+    if (sse && data === "[DONE]") {
+      // Ollama requires its own done:true frame. A relay marker is not one.
+      if (!isOllama) done = true;
+      return;
+    }
     const obj = JSON.parse(data);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw Error("invalid-payload");
     if (obj.error) throw Error("service-error");
@@ -311,13 +367,22 @@ async function readAnswer(res, cfg, row, now) {
     }
     const choice = obj.choices?.[0];
     const message = isOllama ? obj.message : choice?.delta ?? choice?.message;
+    // A tool invocation or refusal is not a completed receipt, even if a
+    // server includes plausible JSON alongside it and ends with "stop".
+    if ((message?.role != null && message.role !== "assistant") || message?.function_call ||
+        message?.refusal || (message?.tool_calls != null &&
+          (!Array.isArray(message.tool_calls) || message.tool_calls.length))) throw Error("invalid-payload");
     const piece = message?.content ?? "";
     const reasoning = message?.thinking ?? message?.reasoning_content ?? message?.reasoning;
     if (typeof piece !== "string") throw Error("invalid-payload");
     if (typeof reasoning === "string" && reasoning.trim()) row.reasoningObserved = true;
-    if (timed && (piece || row.reasoningObserved)) row.firstDeltaMs ??= now();
-    answer += piece;
-    if (timed && visible(answer)) row.firstVisibleMs ??= now();
+    const before = row.firstVisibleMs;
+    answer.push(piece);
+    if (timed && before === null && (piece || row.reasoningObserved)) {
+      const at = now();
+      row.firstDeltaMs ??= at;
+      if (answer.visible()) row.firstVisibleMs = at;
+    }
     const promptTokens = isOllama ? obj.prompt_eval_count : obj.usage?.prompt_tokens;
     const outputTokens = isOllama ? obj.eval_count : obj.usage?.completion_tokens;
     if (validCount(promptTokens)) row.promptTokens = promptTokens;
@@ -330,29 +395,31 @@ async function readAnswer(res, cfg, row, now) {
     if (choice && Object.hasOwn(choice, "finish_reason")) announcedFinish = true;
     if (reason) finished = true;
     if (reason && reason !== "stop") truncated = true;
-    if (!sse && (isOllama ? obj.done === true : Boolean(reason))) done = true;
+    if (isOllama) {
+      if (obj.done != null && typeof obj.done !== "boolean") throw Error("invalid-payload");
+      if (reason && obj.done !== true) throw Error("invalid-payload");
+      if (obj.done === true) done = true;
+    } else if (!sse && reason) done = true;
   }
+  const frames = streamReader(sse, packet);
   for await (const chunk of res) {
     bytes += Buffer.byteLength(chunk);
     if (bytes > 512 * 1024) throw Error("response-too-large");
-    buffer += chunk;
-    if (stream) {
-      const lines = buffer.split(sse ? /\r?\n\r?\n/ : /\n/);
-      buffer = lines.pop();
-      for (const line of lines) packet(line);
-    }
+    if (stream) frames.push(chunk);
+    else buffer += chunk;
   }
-  packet(buffer);
+  if (stream) frames.end();
+  else packet(buffer);
+  const content = answer.result();
   if (cfg.keepAnswers && row.index >= 0) {
-    row.answer = visible(answer).slice(0, 4096);
-    row.answerClipped = visible(answer).length > 4096;
+    row.answer = content.slice(0, 4096);
+    row.answerClipped = content.length > 4096;
   }
   // Some loopback adapters emit [DONE] alone. A stream that starts reporting
   // finish_reason must supply the actual reason before its terminal marker.
   if (!done || (sse && announcedFinish && !finished)) return "incomplete";
   if (!identified) return "identity-missing";
   if (truncated) return "truncated";
-  const content = visible(answer);
   if (!content) return "empty";
   // Check the raw JSON shape as well: JSON.parse silently accepts repeated keys.
   const match = /^\{[ \t\r\n]*"amount"[ \t\r\n]*:[ \t\r\n]*(0|[1-9]\d*)(?:\.0+)?[ \t\r\n]*\}$/.exec(content);
@@ -603,9 +670,12 @@ async function runCheck(cfg, stop, guard) {
   const plans = recipe.levels.map(level => ({ level, rate: null }));
   if (recipe.rate) plans.push({ level: recipe.levels.at(-1), rate: recipe.rate });
   outer: for (const { level, rate } of plans) {
-    if (!rate && level > 1 && !stopped && !signal.aborted) {
+    if ((rate || level > 1) && !stopped && !signal.aborted) {
       guard.poll();
-      if (guard.pressure.missing || guard.pressure.peak !== "normal") {
+      // A serial schedule cannot put a second request in flight. Keep
+      // low-risk serial runs possible on systems without a pressure sensor.
+      if ((level > 1 && guard.pressure.missing) ||
+          (guard.pressure.peak !== null && guard.pressure.peak !== "normal")) {
         stopped = "unsafe-escalation";
         break;
       }
@@ -616,7 +686,7 @@ async function runCheck(cfg, stop, guard) {
       stages.push(summary);
       details.push({ mode: summary.mode, level, window, rows });
       if (summary.incomplete || summary.failed) stopped = "stage-failed";
-      else if (!rate && level < recipe.levels.at(-1) && !clearsWindow(summary, recipe))
+      else if (!rate && (level < recipe.levels.at(-1) || recipe.rate) && !clearsWindow(summary, recipe))
         stopped = "window-below-target";
     }
   }

@@ -1,0 +1,394 @@
+/* Recipe inspector. React keeps the form mounted while the user checks other steps. */
+.tune-content > .rp-preview:not([hidden]) {
+  display: contents;
+}
+.rp-setup {
+  container: recipe / inline-size;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.rp-heading,
+.rp-bar,
+.rp-submit,
+.rp-status,
+.rp-actions,
+.rp-errors,
+.rp-heading button,
+.rp-toggle,
+.rp-switch button,
+.rp-status :is(span, button),
+.rp-errors span,
+.rp-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rp-heading,
+.rp-bar,
+.rp-submit,
+.rp-status,
+.rp-actions,
+.rp-errors {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.rp-heading h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.rp-identity,
+.rp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+@container recipe (min-width: 701px) {
+  .rp-identity {
+    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .rp-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.rp-identity .tune-label,
+.rp-field label,
+.rp-source > span {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--body);
+}
+.rp-identity .tune-help,
+.rp-help {
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 6px;
+  color: var(--quiet);
+}
+.rp-parameters {
+  border-block: 1px solid var(--line);
+  padding: 15px 0 18px;
+}
+.rp-bar {
+  gap: 10px;
+}
+.workbench .rp-setup :is(.rp-heading button, .rp-toggle, .rp-status button, .rp-errors button) {
+  min-height: 32px;
+  font-weight: 550;
+  font-size: 13px;
+  padding: 5px 9px;
+  border-radius: var(--radius-small);
+  line-height: 1.4;
+  color: var(--blue);
+}
+.workbench
+  .rp-setup
+  :is(.rp-heading button, .rp-toggle, .rp-status button, .rp-errors button):is(
+    :hover:enabled,
+    [aria-pressed="true"],
+    [aria-expanded="true"]
+  ) {
+  background: var(--selected);
+  color: var(--blue);
+}
+.rp-switch {
+  display: inline-flex;
+  min-width: 0;
+  gap: 2px;
+  border: 1px solid var(--hairline);
+  background: var(--soft);
+  border-radius: var(--radius-control);
+  padding: 3px;
+}
+.workbench .rp-setup .rp-switch button {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 5px 13px;
+  min-height: 30px;
+  line-height: 1.4;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: var(--radius-small);
+  color: var(--quiet);
+}
+.workbench .rp-setup .rp-switch button:hover {
+  color: var(--ink);
+}
+.workbench .rp-setup .rp-switch button[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--paper);
+  box-shadow:
+    var(--field-shadow),
+    inset 0 0 0 1px var(--line);
+}
+.rp-grid,
+.rp-review {
+  margin-top: 14px;
+}
+.rp-field {
+  min-width: 0;
+}
+.rp-value {
+  display: flex;
+  align-items: center;
+  position: relative;
+  margin-top: 5px;
+}
+.workbench .rp-setup .rp-value input {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.workbench .rp-setup .rp-value:has(span) input {
+  padding-inline-end: 58px;
+}
+.workbench .rp-setup .rp-value > span {
+  position: absolute;
+  inset-inline-end: 12px;
+  pointer-events: none;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.workbench .rp-setup :is(input, textarea)[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.workbench .rp-setup .rp-value input[aria-invalid="true"] {
+  padding-inline-end: 42px;
+}
+.workbench .rp-setup .rp-value button {
+  position: absolute;
+  inset-inline-end: 3px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-small);
+  color: var(--bad);
+}
+.workbench .rp-setup .rp-value button:hover {
+  background: var(--bad-bg);
+}
+.rp-setup .rp-error {
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 500;
+  gap: 5px;
+}
+.rp-field .rp-error {
+  margin-top: 5px;
+}
+.rp-more summary .rp-error {
+  display: inline-flex;
+  margin-inline-start: 12px;
+}
+.rp-actions {
+  justify-content: flex-end;
+}
+.rp-status {
+  justify-content: flex-start;
+  color: var(--good);
+  margin-block: 12px -4px;
+  font-size: 13px;
+}
+.rp-status:empty {
+  display: none;
+}
+.rp-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.rp-more > details.mw-disclosure {
+  grid-column: 1;
+}
+.rp-submit {
+  color: var(--quiet);
+  font-size: 13px;
+  gap: 12px;
+}
+.rp-submit [role="status"] {
+  flex: 1 1 210px;
+}
+.workbench .rp-setup .rp-submit .mw-primary {
+  min-width: 124px;
+}
+.rp-submit .rp-warning {
+  color: var(--warning);
+}
+.rp-errors {
+  justify-content: flex-start;
+  color: var(--bad);
+}
+.rp-errors button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rp-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.rp-source {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.rp-source select {
+  flex: 1;
+}
+.rp-review p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+.rp-options {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+  overflow: clip;
+}
+.rp-matrix {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  padding: 7px 15px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-height: 40px;
+  text-align: end;
+}
+.rp-matrix + .rp-matrix {
+  border-top: 1px solid var(--hairline);
+}
+.rp-matrix > :first-child {
+  display: flex;
+  text-align: start;
+  gap: 12px;
+  align-items: center;
+}
+.rp-matrix input {
+  flex-shrink: 0;
+}
+.rp-head {
+  background: var(--soft);
+  color: var(--quiet);
+  font-weight: 550;
+  font-size: 12px;
+}
+.rp-matrix :is(strong, span) {
+  overflow-wrap: anywhere;
+}
+.rp-matrix strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.rp-review :is(label.rp-matrix, .rp-head label) {
+  cursor: pointer;
+}
+label.rp-matrix:is(:hover, :has(:focus-visible)) {
+  background: var(--soft);
+}
+label.rp-matrix:has(:checked) {
+  background: var(--tint);
+}
+label.rp-matrix:has(:checked) strong {
+  color: var(--blue);
+}
+.rp-empty {
+  font-size: 13px;
+  padding: 20px;
+  text-align: center;
+  color: var(--quiet);
+  background: var(--soft);
+  border-radius: var(--radius-control);
+}
+@container recipe (max-width: 700px) {
+  .rp-identity,
+  .rp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+@container recipe (max-width: 490px) {
+  .rp-identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rp-bar {
+    gap: 6px;
+  }
+  .rp-switch {
+    width: 100%;
+  }
+  .workbench .rp-setup .rp-switch button {
+    padding-inline: 6px;
+    min-height: 40px;
+  }
+  .rp-field {
+    display: flex;
+    flex-direction: column;
+  }
+  .rp-field label {
+    flex: 1;
+  }
+  .rp-heading,
+  .rp-submit,
+  .rp-bar {
+    align-items: center;
+  }
+  .rp-submit .mw-primary {
+    width: 100%;
+  }
+  .rp-source {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .rp-matrix {
+    padding: 7px 10px;
+    gap: 5px;
+    min-height: 46px;
+    grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  }
+  .rp-matrix > :first-child {
+    gap: 6px;
+  }
+}
+@container recipe (max-width: 345px) {
+  .rp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rp-matrix {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .workbench .rp-setup .rp-switch button {
+    font-size: 12px;
+    padding-inline: 3px;
+    gap: 3px;
+    flex-direction: column;
+  }
+  .rp-switch button .rp-error {
+    gap: 3px;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .desk .workbench .rp-setup :is(button, input:not([type="checkbox"]), select) {
+    min-height: 44px;
+  }
+  .desk .workbench .rp-value button {
+    min-height: 38px;
+    width: 38px;
+  }
+  .rp-matrix {
+    min-height: 46px;
+  }
+}
+@media (forced-colors: active) {
+  .rp-switch [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

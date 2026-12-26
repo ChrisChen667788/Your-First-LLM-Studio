@@ -7,7 +7,8 @@ type FineTuneJobPathsCardProps = {
 
 export function FineTuneJobPathsCard({ job, text }: FineTuneJobPathsCardProps) {
   return (
-    <div className="mt-3 grid gap-2 text-[11px] text-slate-400">
+    <details className="loss-path">
+      <summary>{text.bundlePath} · {text.outputDir}</summary>
       <p>
         {text.bundlePath}: {job.bundlePath}
       </p>
@@ -17,6 +18,6 @@ export function FineTuneJobPathsCard({ job, text }: FineTuneJobPathsCardProps) {
       <p>
         {text.configFile}: {job.configFile || "--"}
       </p>
-    </div>
+    </details>
   );
 }

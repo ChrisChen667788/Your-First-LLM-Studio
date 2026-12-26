@@ -47,9 +47,15 @@ export function validArtifact(a: CatalogArtifact) {
     [a.bytes, a.maxContext, a.loadedContext].every(x => x === undefined || positive(x));
 }
 
+// Honor explicit server declarations. Names such as "embed-chat" are not capabilities.
+const nonChat = new Set(["embedding", "embeddings", "embed", "rerank", "reranker", "image", "audio", "transcription", "tts"]);
 function remoteOrEmbedding(row: Row) {
-  return !!(row.remote_model || row.remote_host || row.type === "embedding" ||
-    (Array.isArray(row.capabilities) && row.capabilities.includes("embedding") && !row.capabilities.includes("completion")));
+  const capabilities = Array.isArray(row.capabilities)
+    ? row.capabilities.flatMap(c => typeof c === "string" ? [c.trim().toLowerCase()] : []) : [];
+  return !!(row.remote_model || row.remote_host || row.remote === true ||
+    nonChat.has(String(row.type ?? "").trim().toLowerCase()) ||
+    (capabilities.some(c => nonChat.has(c)) &&
+      !capabilities.some(c => ["completion", "chat", "chat.completions"].includes(c))));
 }
 
 function compatible(row: Row): CatalogArtifact {
@@ -85,6 +91,14 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
     if (remoteOrEmbedding(row) || (!ollama && row.type !== "llm") ||
         (ollama && /(?:-|:)cloud(?::latest)?$/i.test(name))) {
       blocked.add(name);
+      // An excluded native entry can also shadow an otherwise eligible loaded alias.
+      if (!ollama) {
+        if (validModelId(row.selected_variant)) blocked.add(row.selected_variant);
+        for (const item of Array.isArray(row.loaded_instances) ? row.loaded_instances : []) {
+          const id = object(item).id;
+          if (validModelId(id)) blocked.add(id);
+        }
+      }
       continue;
     }
     const details = object(row.details);
@@ -103,6 +117,11 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
     const ids = new Map<string, number | undefined>([[name, undefined]]);
     if (!ollama) {
       if (validModelId(row.selected_variant)) {
+        if (Array.isArray(row.variants) && row.variants.length &&
+            row.variants.every(validModelId) && !row.variants.includes(row.selected_variant)) {
+          blocked.add(name);
+          continue;
+        }
         artifact.selectedVariant = row.selected_variant;
         ids.set(row.selected_variant, undefined);
       } else if (Array.isArray(row.variants) && row.variants.length > 1) {
@@ -116,6 +135,8 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
         if (!validModelId(id) || instances.has(id)) throw new Error("Ambiguous model instance.");
         instances.add(id);
         const context = object(config).context_length;
+        if (positive(context) && positive(max) && context > max)
+          throw new Error("Loaded context exceeds the catalog maximum.");
         ids.set(id, positive(context) ? context : undefined);
       }
     }

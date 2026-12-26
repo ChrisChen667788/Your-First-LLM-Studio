@@ -1,15 +1,11 @@
 "use client";
 
-import type {
-  FormEventHandler,
-  KeyboardEventHandler,
-  Ref,
-} from "react";
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { useState } from "react";
+import { ConversationIcon, ExpandEditor } from "@/components/agent/ConversationControls";
+import type { FormEventHandler, KeyboardEventHandler, Ref } from "react";
 import type { getDictionary } from "@/lib/i18n";
-import type {
-  AgentRuntimeStatus,
-  AgentTarget,
-} from "@/lib/agent/types";
+import type { AgentRuntimeStatus, AgentTarget } from "@/lib/agent/types";
 import type { AgentRuntimeActionPending } from "./runtime-shell-state";
 import { describeRuntimeAlias } from "./runtime-formatters";
 
@@ -85,6 +81,29 @@ type AgentComposerFormProps = {
   onPrewarm: () => void | Promise<void>;
 };
 
+export function AgentConversationActions({
+  dictionary,
+  onExportTurns,
+  onStartNewSession,
+}: Pick<AgentComposerFormProps, "dictionary" | "onExportTurns" | "onStartNewSession">) {
+  return (
+    <div className="cc-links cc-turn-actions">
+      <button type="button" className="cc-link" onClick={onStartNewSession}>
+        <ConversationIcon name="plus" />
+        {dictionary.agent.clearSession}
+      </button>
+      <button type="button" className="cc-link" onClick={() => onExportTurns("markdown")}>
+        <ConversationIcon name="download" />
+        {dictionary.agent.exportMarkdown}
+      </button>
+      <button type="button" className="cc-link" onClick={() => onExportTurns("json")}>
+        <ConversationIcon name="download" />
+        {dictionary.agent.exportJson}
+      </button>
+    </div>
+  );
+}
+
 export function AgentComposerForm({
   locale,
   dictionary,
@@ -94,7 +113,6 @@ export function AgentComposerForm({
   placeholder,
   pending,
   error,
-  turnsLength,
   enableTools,
   enableRetrieval,
   enableHostedSearch,
@@ -121,274 +139,262 @@ export function AgentComposerForm({
   onEnableRetrievalChange,
   onEnableHostedSearchChange,
   onContextWindowChange,
-  onExportTurns,
-  onStartNewSession,
   onPrewarmAll,
   onPrewarm,
 }: AgentComposerFormProps) {
+  const ui = useInterfaceText();
+  const [expanded, setExpanded] = useState(false);
   const runtimeActionBusy = Boolean(runtimeActionPending);
+  const english = locale.startsWith("en");
+  const stoppable = pending || decisionPending;
+  const noTarget = !agentTargets.some((target) => target.id === selectedTarget.id);
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="border-t border-white/10 bg-slate-950/90 px-5 py-4"
-    >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-slate-300">
+    <form onSubmit={onSubmit} className="cc-stack cc-composer" data-expanded={expanded}>
+      {noTarget && (
+        <p role="alert" className="cc-notice" data-tone="warning">
+          {ui("请切换至可用模型，或", "Choose an available model or ", "請切換至可用模型，或", "사용 가능한 모델을 선택하거나 다음으로 이동하세요.", "利用可能なモデルに切り替えるか、次を開いてください。")}
+          <a className="cc-link" href="/models">
+            {ui("管理模型", "manage models", "管理模型", "모델 관리", "モデル管理")}
+          </a>
+        </p>
+      )}
+      <div className="cc-write">
+        <ExpandEditor english={english} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+        <textarea
+          dir="auto"
+          aria-label={ui("消息", "Message", "消息", "메시지", "メッセージ")}
+          ref={composerRef}
+          value={input}
+          onChange={(event) => onInputChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            if (event.key === "Enter" && !event.shiftKey && (stoppable || noTarget || !input.trim())) {
+              event.preventDefault();
+              return;
+            }
+            onComposerKeyDown(event);
+          }}
+          rows={expanded ? 11 : 3}
+          placeholder={placeholder}
+          className="cc-message"
+        />
+      </div>
+      <div className="cc-row cc-composer-footer">
+        <div className="cc-options">
+          <label className="cc-toggle" title={dictionary.agent.enableToolLoop}>
             <input
               type="checkbox"
               checked={enableTools}
+              aria-label={dictionary.agent.enableToolLoop}
               onChange={(event) => onEnableToolsChange(event.target.checked)}
-              className="rounded border-white/20 bg-slate-950"
             />
-            {dictionary.agent.enableToolLoop}
+            <ConversationIcon name="flow" />
+            {ui("工具", "Tools", "工具", "도구", "ツール")}
+            {enableTools && <ConversationIcon name="check" size={13} />}
           </label>
-          <label className="flex items-center gap-2 text-sm text-slate-300">
+          <label className="cc-toggle" title={uiText.enableRetrieval}>
             <input
               type="checkbox"
               checked={enableRetrieval}
-              onChange={(event) =>
-                onEnableRetrievalChange(event.target.checked)
-              }
-              className="rounded border-white/20 bg-slate-950"
+              aria-label={uiText.enableRetrieval}
+              onChange={(event) => onEnableRetrievalChange(event.target.checked)}
             />
-            {uiText.enableRetrieval}
+            <ConversationIcon name="library" />
+            {ui("检索", "Retrieval", "檢索", "검색", "検索")}
+            {enableRetrieval && <ConversationIcon name="check" size={13} />}
           </label>
-          {selectedTarget.id === "deepseek-api" ? (
-            <label className="flex items-center gap-2 text-sm text-amber-100" title={uiText.enableHostedSearch}>
+          {selectedTarget.id === "deepseek-api" && (
+            <label className="cc-toggle" title={uiText.enableHostedSearch}>
               <input
                 type="checkbox"
                 checked={enableHostedSearch}
+                aria-label={uiText.enableHostedSearch}
                 onChange={(event) => onEnableHostedSearchChange(event.target.checked)}
-                className="rounded border-amber-300/30 bg-slate-950"
               />
+              <ConversationIcon name="globe" />
               {uiText.enableHostedSearch}
+              {enableHostedSearch && <ConversationIcon name="check" size={13} />}
             </label>
-          ) : null}
-          <label className="flex items-center gap-2 text-sm text-slate-300">
-            <span>{uiText.contextWindow}</span>
+          )}
+          <label className="cc-context">
+            <span>{ui("上下文", "Context", "上下文", "컨텍스트", "コンテキスト")}</span>
             <select
               value={contextWindow}
-              onChange={(event) =>
-                onContextWindowChange(Number(event.target.value))
-              }
-              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-100 outline-none"
+              aria-label={uiText.contextWindow}
+              onChange={(event) => onContextWindowChange(Number(event.target.value))}
             >
               {contextWindowOptions.map((value) => (
                 <option key={value} value={value}>
-                  {value >= 1024 ? `${Math.round(value / 1024)}K` : value}
+                  {value >= 1024 ? Math.round(value / 1024) + "K" : value}
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={!turnsLength}
-            onClick={() => onExportTurns("markdown")}
-            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs uppercase tracking-[0.22em] text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {dictionary.agent.exportMarkdown}
-          </button>
-          <button
-            type="button"
-            disabled={!turnsLength}
-            onClick={() => onExportTurns("json")}
-            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs uppercase tracking-[0.22em] text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {dictionary.agent.exportJson}
-          </button>
-          <button
-            type="button"
-            onClick={onStartNewSession}
-            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs uppercase tracking-[0.22em] text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08]"
-          >
-            {dictionary.agent.clearSession}
-          </button>
-        </div>
-      </div>
-
-      <textarea
-        ref={composerRef}
-        value={input}
-        onChange={(event) => onInputChange(event.target.value)}
-        onKeyDown={onComposerKeyDown}
-        rows={5}
-        placeholder={placeholder}
-        className="min-h-[150px] w-full resize-y rounded-3xl border border-white/10 bg-black/25 px-4 py-4 font-mono text-sm leading-7 text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400/40 focus:bg-black/35"
-      />
-      <p className="mt-2 text-xs text-slate-500">{uiText.enterHint}</p>
-
-      {selectedTarget.execution === "local" && runtimeStatus ? (
-        <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] ${runtimePhase.className}`}
-              >
-                {runtimePhase.label}
-              </span>
-              {typeof runtimeStatus.queueDepth === "number" ? (
-                <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-slate-300">
-                  {uiText.queueLabel} {runtimeStatus.queueDepth}
-                </span>
-              ) : null}
-              {typeof runtimeStatus.activeRequests === "number" ? (
-                <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-slate-300">
-                  {uiText.activeLabel} {runtimeStatus.activeRequests}
-                </span>
-              ) : null}
-              {loadedAliasForSelectedTarget ? (
-                <span className="rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-cyan-300">
-                  {describeRuntimeAlias(
-                    loadedAliasForSelectedTarget,
-                    agentTargets,
-                  )}
-                </span>
-              ) : null}
-              {gatewayLoadedOtherAlias ? (
-                <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-slate-300">
-                  {uiText.runtimeCurrentLoaded}{" "}
-                  {describeRuntimeAlias(gatewayLoadedOtherAlias, agentTargets)}
-                </span>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={
-                  prewarmAllPending ||
-                  prewarmPending ||
-                  pending ||
-                  runtimeActionBusy ||
-                  runtimeGuardrailBlocked
-                }
-                onClick={onPrewarmAll}
-                className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-slate-400"
-              >
-                {prewarmAllPending
-                  ? uiText.prewarmingAll
-                  : uiText.prewarmAllModels}
-              </button>
-              <button
-                type="button"
-                disabled={
-                  prewarmAllPending ||
-                  prewarmPending ||
-                  pending ||
-                  runtimeActionBusy ||
-                  runtimeGuardrailBlocked
-                }
-                onClick={onPrewarm}
-                className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-slate-400"
-              >
-                {prewarmPending ? uiText.prewarming : uiText.prewarmModel}
-              </button>
-            </div>
-          </div>
-          <p className="mt-2 text-xs leading-6 text-slate-400">
-            {runtimeStatus.phaseDetail ||
-              (runtimeStatus.available
-                ? runtimeStatus.busy
-                  ? uiText.runtimeSerializing
-                  : uiText.runtimeReady
-                : runtimeStatus.message || uiText.runtimeUnavailable)}
-          </p>
-          {runtimeStatus.loadingAlias ? (
-            <div className="mt-2 rounded-2xl border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-xs leading-6 text-amber-100">
-              <p>
-                {uiText.runtimeSwitchingNow}:{" "}
-                {describeRuntimeAlias(runtimeStatus.loadingAlias, agentTargets)}
-                {typeof runtimeStatus.loadingElapsedMs === "number"
-                  ? ` · ${uiText.runtimeLoadingElapsed} ${Math.max(1, Math.round(runtimeStatus.loadingElapsedMs / 1000))}s`
-                  : ""}
-              </p>
-              {selectedTarget.id === "local-qwen35-4b-4bit" ? (
-                <p className="mt-1 text-amber-50/90">
-                  {uiText.runtimeDowngradeHint}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {runtimeStatus.loadingError ? (
-            <div className="mt-2 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs leading-6 text-rose-100">
-              {uiText.runtimeLoadingError}: {runtimeStatus.loadingError}
-            </div>
-          ) : null}
-          {runtimeStatus.resourceGuardrailSummary ? (
-            <div
-              className={`mt-2 rounded-2xl border px-3 py-2 text-xs leading-6 ${
-                runtimeGuardrailBlocked
-                  ? "border-rose-400/20 bg-rose-400/10 text-rose-100"
-                  : runtimeGuardrailCaution
-                    ? "border-amber-400/20 bg-amber-400/10 text-amber-100"
-                    : "border-emerald-400/20 bg-emerald-400/10 text-emerald-100"
-              }`}
-            >
-              <p>
-                {runtimeGuardrailBlocked
-                  ? locale.startsWith("en")
-                    ? "High-risk load"
-                    : "高风险加载"
-                  : runtimeGuardrailCaution
-                    ? locale.startsWith("en")
-                      ? "Memory caution"
-                      : "内存风险提醒"
-                    : locale.startsWith("en")
-                      ? "Load budget looks healthy"
-                      : "预计内存充足"}
-                : {runtimeStatus.resourceGuardrailSummary}
-              </p>
-              {typeof runtimeStatus.estimatedPeakMemoryMb === "number" &&
-              typeof runtimeStatus.systemTotalMemoryMb === "number" ? (
-                <p className="mt-1">
-                  {locale.startsWith("en") ? "Estimated peak" : "预估峰值"}{" "}
-                  {Math.round(runtimeStatus.estimatedPeakMemoryMb / 1024)} GB /{" "}
-                  {Math.round(runtimeStatus.systemTotalMemoryMb / 1024)} GB
-                </p>
-              ) : null}
-              {runtimeStatus.resourceGuardrailRecommendations?.length ? (
-                <ul className="mt-1 space-y-1 text-[11px] text-current/90">
-                  {runtimeStatus.resourceGuardrailRecommendations
-                    .slice(0, 3)
-                    .map((item) => (
-                      <li key={item}>- {item}</li>
-                    ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : null}
-          {prewarmMessage ? (
-            <p className="mt-1 text-xs leading-6 text-cyan-200">
-              {prewarmMessage}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {error ? (
-        <div className="mt-3 rounded-2xl border border-rose-400/30 bg-rose-400/10 px-3 py-3 text-sm text-rose-100">
-          {error}
-        </div>
-      ) : null}
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs uppercase tracking-[0.22em] text-slate-500">
-          {dictionary.common.endpoint} {selectedTarget.baseUrlEnv} ·{" "}
-          {dictionary.common.model} {selectedTarget.modelEnv}
-        </div>
         <button
-          type={pending || decisionPending ? "button" : "submit"}
-          onClick={pending || decisionPending ? onStop : undefined}
-          aria-label={pending || decisionPending ? (locale.startsWith("en") ? "Stop" : "停止") : uiText.submit}
-          title={pending || decisionPending ? (locale.startsWith("en") ? "Stop" : "停止") : uiText.submit}
-          className="min-w-20 rounded-full bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300"
+          type={stoppable ? "button" : "submit"}
+          disabled={!stoppable && (noTarget || !input.trim())}
+          onClick={stoppable ? onStop : undefined}
+          className="cc-primary"
+          data-stop={Boolean(stoppable)}
         >
-          {pending || decisionPending ? <span aria-hidden className="inline-block h-3 w-3 rounded-sm bg-current" /> : uiText.submit}
+          <ConversationIcon name={stoppable ? "stop" : "send"} />
+          {stoppable ? (ui("停止", "Stop", "停止", "중지", "停止")) : uiText.submit}
         </button>
       </div>
+      <div className="cc-row cc-input-help">
+        <small>{uiText.enterHint}</small>
+        <small>
+          {input.length.toLocaleString(locale)} {ui("字符", "chars", "字元", "자", "文字")}
+        </small>
+      </div>
+      {error && (
+        <div role="alert" className="cc-notice" data-tone="warning">
+          {error}
+        </div>
+      )}
+
+      {selectedTarget.execution === "local" && runtimeStatus ? (
+        <details
+          className="cc-disclosure"
+          open={
+            runtimeGuardrailBlocked ||
+            runtimeGuardrailCaution ||
+            Boolean(runtimeStatus.loadingError || runtimeStatus.loadingAlias)
+          }
+        >
+          <summary>
+            {ui("本地模型与预热", "Local model and warmup", "本地模型與預熱", "로컬 모델 및 예열", "ローカルモデルと予熱")}
+            <span>{runtimePhase.label}</span>
+          </summary>
+          <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] ${runtimePhase.className}`}
+                >
+                  {runtimePhase.label}
+                </span>
+                {typeof runtimeStatus.queueDepth === "number" ? (
+                  <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-slate-300">
+                    {uiText.queueLabel} {runtimeStatus.queueDepth}
+                  </span>
+                ) : null}
+                {typeof runtimeStatus.activeRequests === "number" ? (
+                  <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-slate-300">
+                    {uiText.activeLabel} {runtimeStatus.activeRequests}
+                  </span>
+                ) : null}
+                {loadedAliasForSelectedTarget ? (
+                  <span className="rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-cyan-300">
+                    {describeRuntimeAlias(loadedAliasForSelectedTarget, agentTargets)}
+                  </span>
+                ) : null}
+                {gatewayLoadedOtherAlias ? (
+                  <span className="rounded-full bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.22em] text-slate-300">
+                    {uiText.runtimeCurrentLoaded}{" "}
+                    {describeRuntimeAlias(gatewayLoadedOtherAlias, agentTargets)}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    prewarmAllPending ||
+                    prewarmPending ||
+                    pending ||
+                    runtimeActionBusy ||
+                    runtimeGuardrailBlocked
+                  }
+                  onClick={onPrewarmAll}
+                  className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-slate-400"
+                >
+                  {prewarmAllPending ? uiText.prewarmingAll : uiText.prewarmAllModels}
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    prewarmAllPending ||
+                    prewarmPending ||
+                    pending ||
+                    runtimeActionBusy ||
+                    runtimeGuardrailBlocked
+                  }
+                  onClick={onPrewarm}
+                  className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-slate-400"
+                >
+                  {prewarmPending ? uiText.prewarming : uiText.prewarmModel}
+                </button>
+              </div>
+            </div>
+            <p className="mt-2 text-xs leading-6 text-slate-400">
+              {runtimeStatus.phaseDetail ||
+                (runtimeStatus.available
+                  ? runtimeStatus.busy
+                    ? uiText.runtimeSerializing
+                    : uiText.runtimeReady
+                  : runtimeStatus.message || uiText.runtimeUnavailable)}
+            </p>
+            {runtimeStatus.loadingAlias ? (
+              <div className="mt-2 rounded-2xl border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-xs leading-6 text-amber-100">
+                <p>
+                  {uiText.runtimeSwitchingNow}:{" "}
+                  {describeRuntimeAlias(runtimeStatus.loadingAlias, agentTargets)}
+                  {typeof runtimeStatus.loadingElapsedMs === "number"
+                    ? ` · ${uiText.runtimeLoadingElapsed} ${Math.max(1, Math.round(runtimeStatus.loadingElapsedMs / 1000))}s`
+                    : ""}
+                </p>
+                {selectedTarget.id === "local-qwen35-4b-4bit" ? (
+                  <p className="mt-1 text-amber-50/90">{uiText.runtimeDowngradeHint}</p>
+                ) : null}
+              </div>
+            ) : null}
+            {runtimeStatus.loadingError ? (
+              <div className="mt-2 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs leading-6 text-rose-100">
+                {uiText.runtimeLoadingError}: {runtimeStatus.loadingError}
+              </div>
+            ) : null}
+            {runtimeStatus.resourceGuardrailSummary ? (
+              <div
+                className={`mt-2 rounded-2xl border px-3 py-2 text-xs leading-6 ${
+                  runtimeGuardrailBlocked
+                    ? "border-rose-400/20 bg-rose-400/10 text-rose-100"
+                    : runtimeGuardrailCaution
+                      ? "border-amber-400/20 bg-amber-400/10 text-amber-100"
+                      : "border-emerald-400/20 bg-emerald-400/10 text-emerald-100"
+                }`}
+              >
+                <p>
+                  {runtimeGuardrailBlocked
+                    ? ui("高风险加载", "High-risk load", "高風險載入", "로드 위험 높음", "読み込みにリスクあり")
+                    : runtimeGuardrailCaution
+                      ? ui("内存风险提醒", "Memory caution", "記憶體風險提醒", "메모리 경고", "メモリの警告")
+                      : ui("预计内存充足", "Load budget looks healthy", "預計記憶體充足", "예상 메모리 충분", "メモリは十分な見込み")}
+                  : {runtimeStatus.resourceGuardrailSummary}
+                </p>
+                {typeof runtimeStatus.estimatedPeakMemoryMb === "number" &&
+                typeof runtimeStatus.systemTotalMemoryMb === "number" ? (
+                  <p className="mt-1">
+                    {ui("预估峰值", "Estimated peak", "預估峰值", "예상 최대 사용량", "推定ピーク")}{" "}
+                    {Math.round(runtimeStatus.estimatedPeakMemoryMb / 1024)} GB /{" "}
+                    {Math.round(runtimeStatus.systemTotalMemoryMb / 1024)} GB
+                  </p>
+                ) : null}
+                {runtimeStatus.resourceGuardrailRecommendations?.length ? (
+                  <ul className="mt-1 space-y-1 text-[11px] text-current/90">
+                    {runtimeStatus.resourceGuardrailRecommendations.slice(0, 3).map((item) => (
+                      <li key={item}>- {item}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+            {prewarmMessage ? <p className="mt-1 text-xs leading-6 text-cyan-200">{prewarmMessage}</p> : null}
+          </div>
+        </details>
+      ) : null}
     </form>
   );
 }

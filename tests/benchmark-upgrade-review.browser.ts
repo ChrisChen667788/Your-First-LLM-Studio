@@ -38,6 +38,8 @@ test("anonymous left/right swaps retain the canonical vote and revised weights r
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const actions: string[] = [];
+    let releaseVote!: () => void;
+    const voteBlocked = new Promise<void>((resolve) => { releaseVote = resolve; });
     await page.route("**/api/benchmarks/upgrade*", async (route) => {
       const req = route.request();
       if (req.method() === "GET")
@@ -45,6 +47,7 @@ test("anonymous left/right swaps retain the canonical vote and revised weights r
       const data = req.postDataJSON();
       actions.push(data.action);
       if (data.action === "vote") {
+        if (!votes.length) await voteBlocked;
         const v = data.vote as UpgradeVote;
         const i = votes.findIndex((other) => other.pairId === v.pairId);
         if (i === -1) votes.push(v);
@@ -79,7 +82,18 @@ test("anonymous left/right swaps retain the canonical vote and revised weights r
       await blind
         .getByRole("button", { name: (await left.innerText()).includes("old") ? "更喜欢甲" : "更喜欢乙" })
         .click();
+      if (!i) {
+        try {
+          const save = page.locator("button").filter({hasText:"保存本次判定版本"});
+          assert.ok(await save.isDisabled());
+        } finally {
+          releaseVote();
+        }
+      }
       await blind.getByRole("status").filter({ hasText: "已保存" }).waitFor();
+      await page.locator(".blind-hold").waitFor();
+      assert.equal(await page.locator(".up-scene, [data-outcome]").count(), 0);
+      if (i < 2) assert.equal(await page.getByRole("button", {name:"显示已评模型归属与判定"}).count(), 0);
       assert.equal(votes[i].choice, "baseline");
       assert.equal(votes[i].reason, "喜欢短句");
       const order = await left.innerText();
@@ -90,7 +104,13 @@ test("anonymous left/right swaps retain the canonical vote and revised weights r
       assert.ok(await blind.getByRole("button", { name: "更喜欢甲" }).isDisabled());
       assert.equal(await blind.getByLabel("核对甲的关键事实").inputValue(), "");
     }
+    const reveal = page.getByRole("button", { name:"显示已评模型归属与判定" });
+    await reveal.press("Enter");
     await page.getByText(/给熟人回消息 · 保留当前配置/).waitFor();
+    await page.getByRole("button", {name:"隐藏已评原答的模型归属"}).press("Enter");
+    await page.locator(".blind-hold").waitFor();
+    assert.equal(await page.locator(".up-scene, [data-outcome]").count(), 0);
+    await reveal.press("Enter");
     await page.getByText("调整判定条件并复用这份答卷", { exact: true }).click();
     await page.getByLabel("任务质量或口吻权重").fill("10");
     await page.getByLabel("速度权重").fill("90");

@@ -1,5 +1,8 @@
 "use client";
 
+import { runtimeMessageText } from "./runtime-message";
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { preferredLocale } from "@/lib/i18n";
 import { sanitizeDisplayPath } from "@/lib/agent/path-display";
 import type { AgentRuntimeStatus, AgentTarget } from "@/lib/agent/types";
 import {
@@ -59,10 +62,11 @@ export function AdminRuntimeModelStatePanel({
   onPrewarm,
   onAction,
 }: AdminRuntimeModelStatePanelProps) {
+  const ui = interfaceText(preferredLocale(locale, []));
   return (
     <div className="rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Model state</p>
+        <p className="text-xs uppercase tracking-[0.08em] text-slate-500">{ui("模型状态", "Model state", "模型狀態", "모델 상태", "モデルの状態")}</p>
         <span className="text-xs text-slate-500">{action ? text.refreshing : text.idle}</span>
       </div>
       <div className="mt-3 space-y-2 text-sm text-slate-300">
@@ -76,7 +80,7 @@ export function AdminRuntimeModelStatePanel({
           value={`${runtime?.loadingAlias ? describeAdminRuntimeAlias(runtime.loadingAlias, targets) : "—"}${runtime?.loadingAlias && typeof runtime.loadingElapsedMs === "number" ? ` · ${Math.max(1, Math.round(runtime.loadingElapsedMs / 1000))}s` : ""}`}
         />
         <StateRow label={text.lastEvent} value={runtime?.lastEvent || text.unknown} />
-        <StateRow label={text.ensureReason} value={runtime?.lastEnsureReason || runtimeMessage || text.noLog} compact />
+        <StateRow label={text.ensureReason} value={runtimeMessageText(locale)(runtime?.lastEnsureReason || runtimeMessage || text.noLog)} compact />
         <StateRow label={text.logPath} value={runtime?.logFile ? sanitizeDisplayPath(runtime.logFile) : text.unknown} compact />
       </div>
       <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
@@ -93,8 +97,8 @@ export function AdminRuntimeModelStatePanel({
 function StateRow({ label, value, children, compact = false }: { label: string; value: string; children?: string | null; compact?: boolean }) {
   return (
     <div>
-      <p className="text-xs uppercase tracking-[0.2em] text-slate-500">{label}</p>
-      <p className={`mt-1 text-white ${compact ? "break-all text-xs leading-6 text-slate-400" : "text-sm"}`}>{value}</p>
+      <p className="text-xs uppercase tracking-[0.08em] text-slate-500">{label}</p>
+      <p className={`mt-1 break-words text-white ${compact ? "break-all text-xs leading-6 text-slate-400" : "text-sm"}`}>{value}</p>
       {children ? <p className="mt-1 text-xs text-slate-500">{children}</p> : null}
     </div>
   );

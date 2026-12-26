@@ -1,0 +1,319 @@
+.metric-row {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+.metric-row:has(> :nth-child(4)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .metric-row:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .metric-row:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.metric-card {
+  --plot-violet: color-mix(in srgb, var(--ink) 30%, #985bf4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--surface-shadow);
+  min-width: 0;
+  padding: 16px 19px;
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+.metric-card figcaption,
+.plot-times,
+.plot-legend,
+.plot-legend > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.metric-card figcaption,
+.plot-times {
+  justify-content: space-between;
+}
+.metric-card figcaption {
+  font-size: 14px;
+}
+.metric-card strong {
+  font-weight: 560;
+}
+.metric-card b {
+  font-weight: 630;
+  color: var(--ink);
+  font-size: 16px;
+}
+.metric-card time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.plot-times time:nth-child(2):not(:last-child) {
+  color: var(--blue);
+  font-weight: 570;
+}
+.plot-legend {
+  font-size: 13px;
+  gap: 5px 20px;
+  padding-top: 10px;
+}
+.plot-legend > span {
+  align-items: center;
+  gap: 7px;
+}
+.plot-legend b {
+  font-size: 13px;
+}
+.plot-legend i {
+  display: inline-block;
+  width: 19px;
+  border-top-width: 2px;
+}
+.metric-plot,
+.plot-empty {
+  height: 84px;
+}
+.plot-empty {
+  color: var(--quiet);
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  margin-block: 19px 28px;
+  background: var(--soft);
+  border-radius: var(--radius-inset);
+}
+.metric-plot {
+  position: relative;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px);
+  background-size: 100% 25%;
+  box-shadow: 0 1px var(--line);
+  margin-inline: 4px;
+  touch-action: pan-y;
+}
+.metric-plot[role="slider"] {
+  cursor: crosshair;
+}
+.metric-plot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.metric-card:has(.plot-legend) .metric-plot {
+  height: 116px;
+}
+.metric-plot:focus-visible {
+  outline-offset: 8px;
+  border-radius: var(--radius-micro);
+}
+.plot-cross,
+.plot-mark {
+  position: absolute;
+  pointer-events: none;
+}
+.plot-cross {
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--quiet);
+}
+.plot-mark {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--paper);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 5px #0d24552b;
+}
+@media (forced-colors: active) {
+  .metric-plot path {
+    stroke: CanvasText;
+  }
+  .plot-mark {
+    background: CanvasText !important;
+  }
+}
+
+.plot-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  margin: 22px 0 15px;
+}
+.plot-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  color: var(--quiet);
+  font-size: 11px;
+  line-height: 1;
+  margin-block: -5px;
+}
+
+/* A shared time cursor needs a stable grid, including when a device has no sensor. */
+.plot-inspector {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--surface-shadow);
+  overflow: clip;
+  container-type: inline-size;
+}
+.plot-inspector .metric-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+}
+.plot-inspector .metric-row + .metric-row,
+.plot-inspector .metric-row + div {
+  border-top: 1px solid var(--line);
+}
+.monitoring .plot-inspector .metric-card,
+.monitoring .plot-inspector .metric-row > div {
+  border-radius: 0;
+  box-shadow: none;
+  border: 0;
+  padding: 16px 21px;
+  background: var(--paper);
+}
+.plot-inspector .metric-card:has(.metric-plot:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+.plot-inspector .metric-card[data-linked="true"] .plot-mark {
+  border-color: var(--paper);
+}
+.plot-inspector .metric-plot:focus-visible {
+  outline: 0 !important;
+}
+.plot-inspector .metric-plot {
+  height: 80px;
+  touch-action: pan-y pinch-zoom;
+}
+.plot-inspector .metric-card:has(.plot-legend) .metric-plot {
+  height: 102px;
+}
+.plot-inspector .plot-cross {
+  border-color: var(--body);
+}
+.plot-inspector .plot-times {
+  gap: 4px;
+}
+.plot-inspector .plot-times time {
+  font-size: 11.5px;
+}
+.plot-inspector .plot-mark {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 9%, transparent);
+}
+.plot-bar,
+.plot-bar strong,
+.plot-stepper,
+.plot-stepper time,
+.plot-stepper button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plot-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 17px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, var(--tint), var(--paper) 64%);
+}
+.plot-bar strong {
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 630;
+}
+.plot-bar strong svg,
+.plot-stepper [data-locked="true"] {
+  color: var(--blue);
+}
+.plot-stepper {
+  gap: 3px;
+  color: var(--body);
+  font-size: 13px;
+}
+.plot-stepper time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 570;
+  gap: 6px;
+  min-width: 82px;
+  justify-content: center;
+}
+.plot-stepper button {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  height: 32px;
+  min-width: 32px;
+  justify-content: center;
+}
+.plot-stepper [aria-disabled="true"] {
+  color: var(--quiet);
+  background: var(--soft);
+  cursor: default;
+}
+.plot-stepper button:not([aria-disabled="true"]):hover {
+  color: var(--blue);
+  border-color: var(--select-line);
+  background: var(--tint);
+}
+.plot-stepper .plot-follow {
+  margin-inline-start: 6px;
+  padding: 0 10px;
+}
+.monitoring .monitor-group .monitor-kpis > div[data-issue="true"] :is(svg, p:last-child) {
+  color: var(--bad);
+}
+@container (max-width:840px) {
+  .plot-inspector .metric-row:not(:has(> :nth-child(4))) {
+    display: contents;
+  }
+  .plot-samples:has(.metric-row + .metric-row) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--line);
+    gap: 1px;
+  }
+  .plot-samples:has(.metric-row + .metric-row) > :not(.metric-row) {
+    grid-column: 1/-1;
+    border: 0;
+  }
+  .plot-inspector .metric-row:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:558px) {
+  .plot-samples:has(.metric-row + .metric-row),
+  .plot-inspector .metric-row,
+  .plot-inspector .metric-row:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plot-bar {
+    padding: 10px 12px;
+  }
+  .plot-stepper button {
+    min-width: 38px;
+    height: 38px;
+  }
+  .monitoring .plot-inspector .metric-card {
+    padding: 14px 16px;
+  }
+}
+@media (forced-colors: active) {
+  .plot-inspector .metric-plot:focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+  .plot-inspector .metric-plot svg defs + path {
+    display: none;
+  }
+}

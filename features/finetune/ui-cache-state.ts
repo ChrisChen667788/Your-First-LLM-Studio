@@ -74,9 +74,9 @@ export function useFineTuneUiCacheState() {
   );
 
   const toggleOverlayJobForJob = useCallback(
-    (jobId: string, overlayJobId: string) => {
+    (jobId: string, overlayJobId: string, defaults: string[] = []) => {
       setSelectedOverlayJobIdsByJobId((current) => {
-        const selected = current[jobId] || [];
+        const selected = current[jobId] ?? defaults;
         const nextSelected = selected.includes(overlayJobId)
           ? selected.filter((id) => id !== overlayJobId)
           : [...selected, overlayJobId].slice(-4);

@@ -176,3 +176,17 @@ test("view-only archive verification does not write an archive or request infere
   );
   assert.equal(network.mock.callCount(), 0);
 });
+
+test("environment labels cover five languages and incompatible budgets are never compared as raw numbers", async () => {
+  const { interfaceText } = await import("@/components/layout/workspace-routes");
+  const original = frozenEnvironment(detail(), fingerprint);
+  const local = {...original,budgetUnit:"calls" as const};
+  for (const lang of ["zh-CN","zh-TW","ja","ko","en"] as const) {
+    const rows = environmentRows(original, local, lang === "en", interfaceText(lang));
+    assert.equal(rows.find(r => r.key === "budgetUnit")?.state,"different");
+    assert.equal(rows.find(r => r.key === "budget")?.state,"unknown");
+    assert.equal(rows.find(r => r.key === "secondsPerCall")?.state,"unknown");
+    assert.ok(rows.every(r => r.name.trim() && !r.name.includes("undefined")));
+    if (lang !== "en") assert.ok(rows.every(r => !/[a-z]/i.test(r.name)));
+  }
+});

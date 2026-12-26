@@ -1,0 +1,109 @@
+/* Compact evidence panels inside an existing workbench. Keep focus and size
+   rules local so they also work in a narrow, resizable panel on a desktop. */
+.analysis-pane {
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  padding: 14px;
+  color: var(--body);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius-inset);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.analysis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.analysis-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.analysis-title svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--blue);
+}
+.analysis-note {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.analysis-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+  padding: 3px 8px;
+  color: var(--body);
+  background: var(--rail);
+  border-radius: var(--radius-small);
+}
+.analysis-badge[data-tone="good"] { color: var(--good); background: var(--good-bg) }
+.analysis-badge[data-tone="bad"] { color: var(--bad); background: var(--bad-bg) }
+.analysis-badge[data-tone="warn"] { color: var(--warning); background: var(--warning-bg) }
+.analysis-action {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 11px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control);
+  box-shadow: var(--field-shadow);
+  background: var(--paper);
+  color: var(--blue);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+.analysis-action:enabled:hover { background: var(--tint); border-color: var(--select-line) }
+.analysis-action:enabled:active { box-shadow: var(--ring-inset); background: var(--selected) }
+.desk .analysis-pane :is(button, summary, select, input, [tabindex]):focus-visible,
+.desk .analysis-action:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.analysis-pane :is(button, summary, select, input, [tabindex]) { scroll-margin-block: 92px 36px }
+.analysis-pane :is(button, summary) { min-height: 32px }
+@media (prefers-reduced-motion: no-preference) {
+  .analysis-action { transition: border-color var(--travel), background-color var(--travel), box-shadow var(--travel) }
+}
+@media (pointer: coarse), (max-width: 540px) {
+  .analysis-pane { padding: 12px }
+  .desk .analysis-pane :is(button, summary, select), .desk .analysis-action { min-height: 44px }
+}
+@media (forced-colors: active) {
+  .analysis-badge, .analysis-action { border: 1px solid currentColor }
+  .desk .analysis-pane :is(button, summary, select, input, [tabindex]):focus-visible,
+  .desk .analysis-action:focus-visible { outline-color: Highlight }
+}
+/* Keep the disclosure focus ring inside the panel on both sides of the fold. */
+.desk details.analysis-pane > summary {
+  margin-inline: -7px;
+  padding-inline: 7px;
+  border-radius: var(--radius-small);
+}
+.desk details.analysis-pane > summary:focus-visible { outline-offset: -2px }
+.desk details.analysis-pane:focus-within { border-color: var(--select-line) }

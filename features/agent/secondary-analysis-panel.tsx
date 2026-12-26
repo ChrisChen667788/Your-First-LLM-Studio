@@ -1,4 +1,6 @@
 "use client";
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+
 
 import { AgentProviderSelfCheckPanel } from "@/features/agent/agent-provider-self-check-panel";
 import type { AgentTurn } from "@/features/agent/session-model";
@@ -44,12 +46,13 @@ export function AgentSecondaryAnalysisPanel({
   fallbackLaunchHint,
   onConnectionCheck,
 }: AgentSecondaryAnalysisPanelProps) {
-  const isEnglish = locale.startsWith("en");
+  const ui = useInterfaceText();
 
   return (
-    <details className="border-t border-white/10 px-5 py-4">
-      <summary className="cursor-pointer text-sm font-medium text-slate-200">
-        {isEnglish ? "System prompt and connection settings" : "系统提示词与连接设置"}
+    <details className="cc-disclosure cc-system">
+      <summary>
+        {ui("系统提示词与连接设置", "System prompt and connection settings", "系統提示詞與連線設定", "시스템 프롬프트 및 연결 설정", "システムプロンプトと接続設定")}
+        <span>{systemPrompt.trim() ? systemPrompt.length + (ui(" 字符", " chars", " 字元", "자", " 文字")) : ui("默认", "Default", "預設", "기본값", "既定")}</span>
       </summary>
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)] 2xl:grid-cols-[minmax(0,1.32fr)_minmax(420px,0.78fr)]">
         <div className="space-y-4">

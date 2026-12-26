@@ -15,13 +15,9 @@ export function FineTuneFieldShell({
 }: FineTuneFieldShellProps) {
   return (
     <label className={`block ${className}`}>
-      <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-        {label}
-      </span>
-      <span className="mt-1 block text-[11px] leading-5 text-slate-500">
-        {helper}
-      </span>
-      <div className="mt-2">{children}</div>
+      <span className="tune-label">{label}</span>
+      <span className="tune-input">{children}</span>
+      {helper && <span className="tune-help">{helper}</span>}
     </label>
   );
 }

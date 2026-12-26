@@ -224,27 +224,26 @@ export async function returnSummary(raw: unknown[]) {
 
 // Anonymous files prove neither identity nor an actual opportunity. Only the reviewer
 // who checked the current batch can unlock this descriptive, self-reported measure.
-export function reuseDecision(summary: Awaited<ReturnType<typeof returnSummary>>, confirmed: boolean, en = false) {
+type ReuseCopy = (zh: string, en: string, tw: string, ko: string, ja: string) => string;
+
+export function reuseDecision(summary: Awaited<ReturnType<typeof returnSummary>>, confirmed: boolean, language: boolean | ReuseCopy = false) {
+  const ui: ReuseCopy = typeof language === "function" ? language : (zh, en) => language ? en : zh;
   const { opportunities, totals, unknownOrigin } = summary;
   const remaining = Math.max(0, minimumOpportunities - opportunities);
   if (remaining || !confirmed) return { remaining, rate: null, action: null };
   const belowHalf = 2 * totals.self < opportunities;
   let action: string;
   if (belowHalf && 2 * (totals.self + unknownOrigin) >= opportunities)
-    action = en
-      ? "Check missing responses first. They could change the conclusion."
-      : "先核对未说明的复用方式，这些回答可能改变判断。";
+    action = ui("先核对未说明的复用方式，这些回答可能改变判断。", "Check missing responses first. They could change the conclusion.",
+      "先核對未說明的重用方式，這些回答可能改變判斷。", "누락된 재사용 방식이 결과에 영향을 줄 수 있습니다. 먼저 확인하세요.", "未回答の再利用方法を先に確認してください。結果に影響する場合があります。");
   else if (belowHalf)
-    action = en
-      ? "Less than half returned on their own. Check task editing and report clarity."
-      : "主动复用不足一半。优先检查维护题包和理解结论时遇到的困难。";
+    action = ui("主动复用不足一半。优先检查维护题包和理解结论时遇到的困难。", "Less than half returned on their own. Check task editing and report clarity.",
+      "主動重用不足一半。優先檢查維護題組和理解結論時遇到的困難。", "자발적 재사용이 절반 미만입니다. 문제 관리와 결론의 명확성을 우선 검토하세요.", "自主的な再利用は半数未満です。課題の更新と結論のわかりやすさを優先的に確認してください。");
   else if (summary.strict < totals.self)
-    action = en
-      ? "Review incomplete retests and unlinked decisions separately. Results describe this batch only."
-      : "分别核对未完成的复测和未关联的决定。结果仅描述本次复访。";
+    action = ui("分别核对未完成的复测和未关联的决定。结果仅描述本次复访。", "Review incomplete retests and unlinked decisions separately. Results describe this batch only.",
+      "分別核對未完成的復測和未關聯的決定。結果僅代表本次復訪。", "미완료 재평가와 미연결 결정을 별도로 확인하세요. 이번 재방문에 한정된 결과입니다.", "未完了の再評価と未連携の決定を分けて確認してください。今回の再訪分のみの結果です。");
   else
-    action = en
-      ? "Check which failures affected the choice. Results describe this batch only."
-      : "继续观察哪些旧错改变了选择。结果仅描述本次复访。";
+    action = ui("继续观察哪些旧错改变了选择。结果仅描述本次复访。", "Check which failures affected the choice. Results describe this batch only.",
+      "繼續觀察哪些舊錯改變了選擇。結果僅代表本次復訪。", "어떤 오답이 선택을 바꿨는지 확인하세요. 이번 재방문에 한정된 결과입니다.", "選択を変えた過去の誤答を引き続き確認してください。今回の再訪分のみの結果です。");
   return { remaining, rate: totals.self / opportunities, strictRate: summary.strict / opportunities, action };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { useState } from "react";
 import type { PublicShard } from "./public-catalog";
 import type { packProgress } from "./public-cache-progress";
@@ -24,6 +25,7 @@ export function PublicCachePanel({
     "english" | "blocked" | "context" | "onChange" | "onError"
   >;
 }) {
+  const ui = useInterfaceText();
   const [state, setState] = useState<Steps>();
   const [busy, setBusy] = useState(false);
   const t = (zh: string, en: string) => (transfer.english ? en : zh);
@@ -75,7 +77,7 @@ export function PublicCachePanel({
       )}
       <details className="space-y-2">
         <summary className="cursor-pointer text-slate-300">
-          {t("题库位置、迁移与耗时", "Pack storage, migration and timings")}
+          {ui("题库位置、迁移与耗时", "Pack storage, migration and timings", "題庫位置、移轉與耗時", "저장 위치, 이동 및 소요 시간", "保存先、移行と所要時間")}
         </summary>
         <p>
           {t(

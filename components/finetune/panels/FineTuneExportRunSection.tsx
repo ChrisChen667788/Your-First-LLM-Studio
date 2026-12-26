@@ -1,5 +1,7 @@
 "use client";
 
+import { trainingStatus } from "@/features/finetune/training-status";
+import { useTrainingText } from "@/features/finetune/use-training-text";
 import type { Dispatch, SetStateAction } from "react";
 import type { AgentFineTuneSummary } from "@/lib/agent/types";
 import type { FineTuneExportFormState } from "@/features/finetune/run-state";
@@ -19,9 +21,9 @@ type FineTuneExportRunSectionProps = {
 };
 
 export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
+  const t = useTrainingText();
   const {
     text,
-    isEnglish,
     summary,
     exportForm,
     setExportForm,
@@ -32,7 +34,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
     copyValue,
   } = props;
   return (
-    <div className="mt-4 grid gap-3 xl:grid-cols-[0.9fr_0.9fr_1.15fr]">
+    <div className="tune-operation mt-4 grid gap-3 xl:grid-cols-[0.9fr_0.9fr_1.15fr]">
       <div className="rounded-3xl border border-cyan-300/15 bg-cyan-400/[0.055] p-4">
         <p className="text-sm font-semibold text-white">
           {text.exportConsoleTitle}
@@ -43,9 +45,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
         <FieldShell
           label={text.exportAdapter}
           helper={
-            isEnglish
-              ? "Pick the adapter artifact to package for deployment."
-              : "选择要打包部署的 adapter 产物。"
+            t("选择要打包部署的适配器。", "Pick the adapter artifact to package for deployment.", "選擇要打包部署的轉接器。", "배포 패키지에 넣을 어댑터를 선택하세요.", "配布用にまとめるアダプターを選びます。")
           }
           className="mt-4"
         >
@@ -62,7 +62,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
             <option value="">{text.exportAdapter}</option>
             {(summary?.adapters || []).map((adapter) => (
               <option key={adapter.id} value={adapter.id}>
-                {adapter.adapterName} · {adapter.status}
+                {adapter.adapterName} · {trainingStatus(t, adapter.status)}
               </option>
             ))}
           </select>
@@ -74,9 +74,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
           <FieldShell
             label={text.exportFormat}
             helper={
-              isEnglish
-                ? "Adapter bundle is safest; merged/gguf are deployment-oriented follow-ups."
-                : "Adapter bundle 最安全；merged / gguf 偏部署导出。"
+              t("一般建议选择适配器包。合并模型和 GGUF 更适合部署。", "Use the adapter package for portability. Merged models and GGUF are intended for deployment.", "一般建議選擇轉接器包。合併模型和 GGUF 更適合部署。", "일반적으로 어댑터 패키지를 권장합니다. merged와 GGUF는 배포용입니다.", "通常はアダプター一式を推奨します。merged と GGUF は配布向けです。")
             }
           >
             <select
@@ -98,9 +96,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
           <FieldShell
             label={text.exportQuantization}
             helper={
-              isEnglish
-                ? "Keep none for lossless adapter bundles; q8/q4 for smaller deployables."
-                : "无损 adapter bundle 选 none；q8/q4 用于更小部署产物。"
+              t("无损保存选 none，缩小体积选 q8 或 q4。", "Keep none for lossless adapter bundles; q8/q4 for smaller deployables.", "無損儲存選 none，縮小體積選 q8 或 q4。", "무손실 저장에는 none, 용량을 줄이려면 q8 또는 q4를 사용하세요.", "可逆保存には none、軽量化には q8 または q4 を使います。")
             }
           >
             <select
@@ -114,7 +110,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
               }
               className="w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/40"
             >
-              <option value="none">none</option>
+              <option value="none">{t("不量化", "None", "不量化", "양자화 안 함", "量子化なし")}</option>
               <option value="q8">q8</option>
               <option value="q4">q4</option>
             </select>
@@ -122,9 +118,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
           <FieldShell
             label={text.exportShardSize}
             helper={
-              isEnglish
-                ? "Large merged exports can be split for upload and sync."
-                : "较大的合并导出可按分片大小拆分，便于上传同步。"
+              t("较大的合并导出可按分片大小拆分，便于上传同步。", "Large merged exports can be split for upload and sync.", "較大的合併匯出可按分割大小拆分，便於上傳同步。", "큰 파일은 업로드하기 좋은 크기로 분할할 수 있습니다.", "大きな出力はアップロードしやすいサイズに分割できます。")
             }
           >
             <input
@@ -146,9 +140,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
           <FieldShell
             label={text.exportHubId}
             helper={
-              isEnglish
-                ? "Optional repository id if this export will be published later."
-                : "如果后续要发布到 Hub，可先填可选仓库 ID。"
+              t("如果后续要发布到 Hub，可先填可选仓库 ID。", "Optional repository id if this export will be published later.", "如果後續要發佈到 Hub，可先填可選倉庫 ID。", "Hub에 게시할 경우 저장소 ID를 입력할 수 있습니다.", "Hub で公開する場合はリポジトリ ID を入力できます。")
             }
           >
             <input
@@ -167,9 +159,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
         <FieldShell
           label={text.exportOutputDir}
           helper={
-            isEnglish
-              ? "Defaults to an export folder next to the adapter output."
-              : "默认导出到 adapter 产物旁边的 export 文件夹。"
+            t("默认导出到适配器旁边的 export 文件夹。", "Defaults to an export folder next to the adapter output.", "預設匯出到轉接器旁邊的 export 資料夾。", "기본적으로 어댑터 옆의 export 폴더에 저장합니다.", "既定ではアダプターの隣にある export フォルダーに保存します。")
           }
           className="mt-3"
         >
@@ -201,9 +191,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
           <FieldShell
             label={text.exportPublishTarget || "Publish target"}
             helper={
-              isEnglish
-                ? "Select where the package is intended to land; local keeps it as a private bundle."
-                : "选择导出包的目标平台；local 表示仅作为本地私有 bundle。"
+              t("选择目标平台。local 仅保存在本机。", "Select where the package is intended to land; local keeps it as a private bundle.", "選擇目標平台。local 僅儲存在本機。", "대상을 선택하세요. local은 기기 내 비공개 파일입니다.", "出力先を選びます。local は端末内の非公開ファイルです。")
             }
           >
             <select
@@ -217,7 +205,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
               }
               className="w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/40"
             >
-              <option value="local">local</option>
+              <option value="local">{t("仅本机", "Local only", "僅本機", "로컬 전용", "ローカルのみ")}</option>
               <option value="huggingface">huggingface</option>
               <option value="modelscope">modelscope</option>
             </select>
@@ -225,9 +213,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
           <FieldShell
             label={text.exportSecretScanStatus || "Secret scan"}
             helper={
-              isEnglish
-                ? "Do not publish until secret scan status is passed."
-                : "secret scan 通过前不要公开发布。"
+              t("通过密钥扫描前请勿公开发布。", "Do not publish until secret scan status is passed.", "通過密鑰掃描前請勿公開發佈。", "비밀 정보 검사를 통과하기 전에는 공개하지 마세요.", "機密情報の検査に合格するまで公開しないでください。")
             }
           >
             <select
@@ -241,9 +227,9 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
               }
               className="w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/40"
             >
-              <option value="not-run">not-run</option>
-              <option value="passed">passed</option>
-              <option value="needs-review">needs-review</option>
+              <option value="not-run">{t("未检查", "Not checked", "未檢查", "미확인", "未確認")}</option>
+              <option value="passed">{t("已通过", "Passed", "已通過", "통과", "合格")}</option>
+              <option value="needs-review">{t("需复核", "Review required", "需複核", "검토 필요", "要確認")}</option>
             </select>
           </FieldShell>
         </div>
@@ -278,9 +264,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
         <FieldShell
           label={text.exportSamplePrompts || "Sample prompts"}
           helper={
-            isEnglish
-              ? "One prompt per line; these go into the model card and release checklist."
-              : "每行一个提示词，会写入模型卡和发布检查清单。"
+            t("每行一个提示词，会写入模型卡和发布检查清单。", "One prompt per line; these go into the model card and release checklist.", "每行一個提示詞，會寫入模型卡和發佈檢查清單。", "한 줄에 하나씩 입력하세요. 모델 카드와 게시 점검표에 기록됩니다.", "1 行に 1 件ずつ記入します。モデルカードと公開チェックリストに記載されます。")
           }
           className="mt-3"
         >
@@ -299,9 +283,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
         <FieldShell
           label={text.exportKnownLimitations || "Known limitations"}
           helper={
-            isEnglish
-              ? "Make validation scope explicit before publishing."
-              : "公开发布前明确验证范围和已知限制。"
+            t("公开发布前明确验证范围和已知限制。", "Make validation scope explicit before publishing.", "公開發佈前明確驗證範圍和已知限制。", "공개 전에 검증 범위와 알려진 제약을 명시하세요.", "公開前に検証範囲と既知の制約を明記してください。")
           }
           className="mt-3"
         >
@@ -361,7 +343,7 @@ export function FineTuneExportRunSection(props: FineTuneExportRunSectionProps) {
             {text.copyCommand}
           </button>
         </div>
-        <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
+        <pre tabIndex={0} className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-white/10 bg-black/25 p-3 text-[11px] leading-5 text-slate-200">
           {exportAdapterCommandPreview}
         </pre>
       </div>

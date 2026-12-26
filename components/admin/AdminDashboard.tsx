@@ -1,5 +1,12 @@
 "use client";
 
+import { MonitorRefreshFailure } from "@/features/admin/MonitorRefreshFailure";
+import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
+import { StudioIcon } from "@/components/layout/StudioIcon";
+import { SurfaceSymbol } from "@/components/layout/SurfaceSymbol";
+import { DeferredSection } from "@/components/layout/DeferredSection";
+import { DashboardFilters } from "@/features/admin/DashboardFilters";
+import { interfaceText } from "@/components/layout/workspace-routes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminCompatibilitySunsetPanel } from "@/components/admin/AdminCompatibilitySunsetPanel";
 import { AdminTimelinePanel } from "@/components/admin/AdminTimelinePanel";
@@ -14,6 +21,7 @@ import { AdminRecentOperationsPanel } from "@/features/admin/AdminRecentOperatio
 import {
   useAdminDashboardFilterState,
 } from "@/features/admin/dashboard-filter-state";
+import { PlotInspector } from "@/features/admin/PlotInspector";
 import { buildAdminDashboardQuery } from "@/features/admin/dashboard-query";
 import { useAdminBenchmarkInteractions } from "@/features/admin/benchmark-interactions";
 import { buildAdminBenchmarkTrendLines } from "@/features/admin/benchmark-trend-lines";
@@ -53,14 +61,23 @@ import {
 import { ProviderOpsAdminShell } from "@/features/providers/ProviderOpsAdminShell";
 import { AdminProviderComparisonPanel } from "@/features/providers/AdminProviderComparisonPanel";
 import { agentTargets as builtinAgentTargets } from "@/lib/agent/catalog";
-import { useLocale } from "@/components/layout/LocaleProvider";
 import { StudioIdentityBand } from "@/components/layout/StudioPageShell";
 import { sanitizeDisplayPath } from "@/lib/agent/path-display";
 import type {
   AgentTarget
 } from "@/lib/agent/types";
 export function AdminDashboard() {
+  const ui = useInterfaceText();
   const { dictionary, locale } = useLocale();
+  const t = interfaceText(locale);
+  const sections = [
+    t("请求概览", "Requests", "請求概覽", "요청", "リクエスト"),
+    t("设备与服务", "Device & services", "裝置與服務", "기기 및 서비스", "デバイスとサービス"),
+    t("操作记录", "Activity", "操作記錄", "작업 기록", "操作履歴"),
+    t("配置与审计", "Settings & audit", "設定與稽核", "설정 및 감사", "設定と監査"),
+  ];
+  const [section, setSection] = useState(0);
+  const [showFilters, setShowFilters] = useState(false);
   const [availableTargets, setAvailableTargets] = useState<AgentTarget[]>(builtinAgentTargets);
   const agentTargets = availableTargets;
   const benchmarkTargets = useMemo(() => agentTargets, [agentTargets]);
@@ -110,6 +127,7 @@ export function AdminDashboard() {
   } = useAdminRuntimeController(localTargets);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [refreshFailure, setRefreshFailure] = useState<string | null>(null);
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [compatibilityArchivePending, setCompatibilityArchivePending] =
     useState(false);
@@ -156,6 +174,7 @@ export function AdminDashboard() {
     });
   }, [agentTargets, localTargets, selectedTargetId, setSelectedTargetId, setCompareTargetIds, setBenchmarkTargetIds]);
 
+  const activeFilters = [providerFilter, providerProfileFilter, modelFilter, contextWindowFilter, benchmarkThinkingModeFilter].filter(value => value !== "all").length;
   const uiText = useMemo(() => getAdminDashboardCopy(locale), [locale]);
 
   useEffect(() => {
@@ -185,6 +204,7 @@ export function AdminDashboard() {
     if (lastQuery.current !== dashboardQuery) setData(null);
     lastQuery.current = dashboardQuery;
     setPending(true);
+    setRefreshFailure(null);
     setError("");
     try {
       const response = await fetch(dashboardQuery, { cache: "no-store" });
@@ -193,14 +213,11 @@ export function AdminDashboard() {
       if (request === currentRequest.current) setData(payload);
     } catch (reason) {
       if (request !== currentRequest.current) return;
-      const message = locale === "zh-CN"
-        ? "未能更新监控数据，请检查连接后刷新。"
-        : "Could not refresh monitoring data. Check your connection and retry.";
-      setError(reason instanceof Error && reason.message ? message + " " + reason.message : message);
+      setRefreshFailure(reason instanceof Error ? reason.message : "");
     } finally {
       if (request === currentRequest.current) setPending(false);
     }
-  }, [dashboardQuery, locale]);
+  }, [dashboardQuery]);
 
   const {
     benchmarkProgress,
@@ -265,8 +282,8 @@ export function AdminDashboard() {
       const archivedHits = payload.archive?.legacyUnclassifiedHitsArchived || 0;
       setCompatibilityArchiveMessage(
         payload.archived
-          ? `Archived ${archivedHits} historical hit${archivedHits === 1 ? "" : "s"}.`
-          : "No historical hits required archiving.",
+          ? `${ui("已归档记录","Archived records","已封存記錄","보관된 기록","アーカイブ済みの記録")} · ${archivedHits}`
+          : ui("没有需要归档的记录。","No records to archive.","沒有需要封存的記錄。","보관할 기록이 없습니다.","アーカイブする記録はありません。"),
       );
       await loadDashboard();
     } catch (archiveError) {
@@ -326,7 +343,7 @@ export function AdminDashboard() {
     [data?.benchmarkTrends]
   );
   return (
-    <section className="workbench px-3 py-4 text-slate-100 sm:px-5 xl:px-6 2xl:px-8">
+    <main className="workbench monitoring px-3 py-4 text-slate-100 sm:px-5 xl:px-6 2xl:px-8">
       <div className="mx-auto flex w-full max-w-[1960px] flex-col gap-4">
         <StudioIdentityBand
           accent="cyan"
@@ -360,71 +377,10 @@ export function AdminDashboard() {
                   </option>
                 ))}
               </select>
-              <select
-                aria-label={uiText.provider}
-                value={providerFilter}
-                onChange={(event) => setProviderFilter(event.target.value)}
-                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
-              >
-                <option value="all">{uiText.provider} · {locale === "zh-CN" ? "全部" : "All"}</option>
-                {(data?.availableProviders || []).map((value) => (
-                  <option key={value} value={value}>
-                    {uiText.provider}: {value}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={uiText.providerProfile}
-                value={providerProfileFilter}
-                onChange={(event) => setProviderProfileFilter(event.target.value)}
-                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
-              >
-                <option value="all">{uiText.providerProfile} · {locale === "zh-CN" ? "全部" : "All"}</option>
-                {(data?.availableProviderProfiles || []).map((value) => (
-                  <option key={value} value={value}>
-                    {uiText.providerProfile}: {value}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={uiText.benchmarkThinkingModeFilter}
-                value={benchmarkThinkingModeFilter}
-                onChange={(event) => setBenchmarkThinkingModeFilter(event.target.value)}
-                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
-              >
-                <option value="all">{uiText.benchmarkThinkingModeFilter} · {locale === "zh-CN" ? "全部" : "All"}</option>
-                {(data?.availableBenchmarkThinkingModes || []).map((value) => (
-                  <option key={value} value={value}>
-                    {uiText.benchmarkThinkingModeFilter}: {value}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={uiText.modelFilter}
-                value={modelFilter}
-                onChange={(event) => setModelFilter(event.target.value)}
-                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
-              >
-                <option value="all">{uiText.modelFilter} · {locale === "zh-CN" ? "全部" : "All"}</option>
-                {(data?.availableModels || []).map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={uiText.contextWindowFilter}
-                value={contextWindowFilter}
-                onChange={(event) => setContextWindowFilter(event.target.value)}
-                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
-              >
-                <option value="all">{uiText.contextWindowFilter} · {locale === "zh-CN" ? "全部" : "All"}</option>
-                {(data?.availableContextWindows || []).map((value) => (
-                  <option key={value} value={String(value)}>
-                    {value >= 1024 ? `${Math.round(value / 1024)}K` : value}
-                  </option>
-                ))}
-              </select>
+              <button type="button" aria-controls="request-filters" aria-expanded={showFilters}
+                className="panel-control" onClick={() => setShowFilters(value => !value)}>
+                <StudioIcon name="filter" size={15}/>{t("更多筛选", "Filters", "更多篩選", "필터", "フィルター")}{activeFilters ? " · " + activeFilters : ""}
+              </button>
               <label className="flex items-center gap-2 text-sm text-slate-300">
                 <input
                   type="checkbox"
@@ -439,42 +395,55 @@ export function AdminDashboard() {
                   void loadDashboard();
                   void loadAllRuntimeStatuses();
                 }}
-                disabled={pending} className="rounded-lg bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
+                disabled={pending} className="studio-link rounded-lg bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
               >
-                {pending ? (locale === "zh-CN" ? "刷新中…" : "Refreshing…") : dictionary.admin.refresh}
+                <StudioIcon name="refresh" size={15}/>{pending ? t("刷新中…","Refreshing…","重新整理中…","새로 고침 중…","更新中…") : dictionary.admin.refresh}
               </button>
             </div>
           }
         />
 
+        <DashboardFilters visible={showFilters} filters={[
+          { label: uiText.provider, value: providerFilter, set: setProviderFilter, choices: data?.availableProviders },
+          { label: uiText.providerProfile, value: providerProfileFilter, set: setProviderProfileFilter, choices: data?.availableProviderProfiles },
+          { label: uiText.benchmarkThinkingModeFilter, value: benchmarkThinkingModeFilter, set: setBenchmarkThinkingModeFilter, choices: data?.availableBenchmarkThinkingModes },
+          { label: uiText.modelFilter, value: modelFilter, set: setModelFilter, choices: data?.availableModels },
+          { label: uiText.contextWindowFilter, value: contextWindowFilter, set: setContextWindowFilter, choices: data?.availableContextWindows },
+        ]} />
+        <div className="panel-switch" role="group" aria-label={dictionary.admin.title}>
+          {sections.map((label, index) => <button key={label} type="button" aria-pressed={section === index}
+            onClick={() => setSection(index)}><StudioIcon name={(["bars","monitor","history","tune"] as const)[index]} size={16}/>{label}</button>)}
+        </div>
+        {refreshFailure !== null && <MonitorRefreshFailure refreshFailure={refreshFailure} pending={pending} retry={loadDashboard} />}
         {error ? (
           <div role="alert" className="break-words rounded-2xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
             {error}
           </div>
         ) : null}
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="monitor-group" hidden={section !== 0}>
+        <div className="monitor-kpis grid gap-4 grid-cols-2 lg:grid-cols-5">
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-            <p className="text-sm text-slate-400">{dictionary.admin.totalRequests}</p>
+            <p className="text-sm text-slate-400"><StudioIcon name="bars" size={17}/>{dictionary.admin.totalRequests}</p>
             <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.totalRequests ?? "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-            <p className="text-sm text-slate-400">{dictionary.admin.activeRequests}</p>
+            <p className="text-sm text-slate-400"><StudioIcon name="device" size={17}/>{dictionary.admin.activeRequests}</p>
             <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.activeForTarget ?? "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-            <p className="text-sm text-slate-400">{dictionary.admin.totalTokens}</p>
+            <p className="text-sm text-slate-400"><StudioIcon name="models" size={17}/>{dictionary.admin.totalTokens}</p>
             <p className="mt-2 text-3xl font-semibold text-white">{data ? formatAdminCompactNumber(data.summary.totalTokens) : "—"}</p>
           </div>
-          <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-            <p className="text-sm text-slate-400">{dictionary.admin.failedRequests}</p>
+          <div data-issue={!!data?.summary.failedRequests} className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
+            <p className="text-sm text-slate-400"><StudioIcon name="alert" size={17}/>{dictionary.admin.failedRequests}</p>
             <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.failedRequests ?? "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-            <p className="text-sm text-slate-400">{dictionary.admin.latestCheck}</p>
+            <p className="text-sm text-slate-400"><StudioIcon name="scan" size={17}/>{dictionary.admin.latestCheck}</p>
             <p className="mt-2 text-3xl font-semibold text-white">
               {data?.summary.latestCheckOk == null
-                ? "--"
+                ? "—"
                 : data?.summary.latestCheckOk
                   ? (dictionary.common.ok || "OK")
                   : (dictionary.common.failed || "Failed")}
@@ -482,21 +451,30 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-3">
+        {data && !data.summary.totalRequests && !data.summary.activeForTarget && !benchmarkTrendLines.some(line => line.firstTokenValues.length) ? (
+          <div className="panel-empty" role="status">
+            <SurfaceSymbol name="device" />
+            <strong>{t("这段时间内没有请求", "No requests in this time range", "這段時間內沒有請求", "이 기간의 요청이 없습니다", "この期間のリクエストはありません")}</strong>
+            <p>{t("选择其他模型或扩大时间范围。也可以先发起一次对话。", "Choose another model, widen the time range or start a chat.", "請選其他模型、擴大時間範圍或開始對話。", "다른 모델이나 기간을 선택하거나 채팅을 시작하세요.", "モデルや期間を変更するか、チャットを開始してください。")}</p>
+            <a className="studio-primary" href="/agent"><StudioIcon name="chat" size={16}/>{t("打开对话", "Open chat", "開啟對話", "채팅 열기", "チャットを開く")}</a>
+          </div>
+        ) : data ? <>
+        <PlotInspector key={selectedTargetId + "-" + windowMinutes} title={t("请求与耗时", "Request performance", "請求與耗時", "요청 성능", "リクエスト性能")} series={[requestValues,tokenValues,concurrencyValues,firstTokenLatencyValues,totalLatencyValues,tokenThroughputValues,appOverheadValues]}>
+        <div className="metric-row">
           <AdminSeriesCard title={dictionary.admin.requestTrend} values={requestValues} tone="cyan" />
           <AdminSeriesCard title={dictionary.admin.tokenTrend} values={tokenValues} tone="amber" />
           <AdminSeriesCard title={uiText.concurrencyTrend} values={concurrencyValues} tone="violet" />
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-3">
-          <AdminSeriesCard title={uiText.firstTokenLatency} values={firstTokenLatencyValues} tone="emerald" />
-          <AdminSeriesCard title={uiText.totalLatency} values={totalLatencyValues} tone="amber" />
-          <AdminSeriesCard title={uiText.tokenThroughput} values={tokenThroughputValues} tone="cyan" />
+        <div className="metric-row">
+          <AdminSeriesCard title={uiText.firstTokenLatency} unit="ms" values={firstTokenLatencyValues} tone="emerald" />
+          <AdminSeriesCard title={uiText.totalLatency} unit="ms" values={totalLatencyValues} tone="amber" />
+          <AdminSeriesCard title={uiText.tokenThroughput} unit="tok/s" values={tokenThroughputValues} tone="cyan" />
         </div>
 
         <div>
           <AdminMultiSeriesCard
-            title={uiText.latencySplit}
+            title={uiText.latencySplit} unit="ms"
             lines={[
               { label: uiText.firstTokenLatency, values: firstTokenLatencyValues, tone: "emerald" },
               { label: uiText.totalLatency, values: totalLatencyValues, tone: "amber" },
@@ -505,6 +483,7 @@ export function AdminDashboard() {
           />
         </div>
 
+        </PlotInspector>
         <AdminProviderComparisonPanel
           targets={agentTargets}
           selectedTargetIds={compareTargetIds}
@@ -528,25 +507,19 @@ export function AdminDashboard() {
         />
 
 
-        <nav aria-label={locale.startsWith("en") ? "Management" : "管理入口"} className="flex flex-wrap gap-2">
-          <AdminFeatureHandoffPanel locale={locale} route="/models" feature="models" />
-          <AdminFeatureHandoffPanel locale={locale} route="/retrieval" feature="retrieval" />
-          <AdminFeatureHandoffPanel locale={locale} route="/fine-tune" feature="fine-tune" />
-        </nav>
-
-        <div>
-          <AdminTimelinePanel locale={locale} />
+        </> : !error && refreshFailure === null && <p role="status">{dictionary.admin.refresh}…</p>}
         </div>
-
+        <div className="monitor-group" hidden={section !== 1}>
         {data?.summary.telemetryAvailable ? (
-          <div className="grid gap-4 xl:grid-cols-3">
-            <AdminSeriesCard title={dictionary.admin.memory} values={memoryValues} tone="emerald" />
-            <AdminSeriesCard title={uiText.storageTrend} values={storageValues} tone="cyan" />
-            <AdminSeriesCard title={dictionary.admin.battery} values={batteryValues} tone="amber" />
-            <AdminSeriesCard title={dictionary.admin.gpuProxy} values={gpuValues} tone="violet" />
-            <AdminSeriesCard title={uiText.energyTrend} values={energyValues} tone="amber" />
+          <PlotInspector key={selectedTargetId + "-" + windowMinutes} title={dictionary.admin.localTelemetry} series={[memoryValues,storageValues,batteryValues,gpuValues,energyValues]}>
+          <div className="metric-row">
+            <AdminSeriesCard title={dictionary.admin.memory} unit="%" values={memoryValues} tone="emerald" />
+            <AdminSeriesCard title={uiText.storageTrend} unit="%" values={storageValues} tone="cyan" />
+            <AdminSeriesCard title={dictionary.admin.battery} unit="%" values={batteryValues} tone="amber" />
+            <AdminSeriesCard title={dictionary.admin.gpuProxy} unit="%" values={gpuValues} tone="violet" />
+            <AdminSeriesCard title={uiText.energyTrend} unit="%" values={energyValues} tone="amber" />
             <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-              <p className="text-sm text-slate-300">{dictionary.admin.localTelemetry}</p>
+              <p className="text-sm text-slate-300">{t("设备最新读数", "Latest device readings", "裝置最新讀數", "최근 기기 측정값", "デバイスの最新値")}</p>
               <div className="mt-4 space-y-3 text-sm text-slate-300">
                 <div>
                   <p className="text-slate-500">{dictionary.admin.memory}</p>
@@ -562,18 +535,19 @@ export function AdminDashboard() {
                   <p className="text-slate-500">{dictionary.admin.battery}</p>
                   <p className="mt-1 text-white">
                     {formatAdminPercent(latestTelemetry?.batteryPercent)} ·{" "}
-                    {latestTelemetry?.onAcPower ? uiText.acPower : uiText.batteryPower}
+                    {latestTelemetry?.onAcPower == null ? "—" : latestTelemetry.onAcPower ? uiText.acPower : uiText.batteryPower}
                   </p>
                 </div>
                 <div>
                   <p className="text-slate-500">{dictionary.admin.queue}</p>
                   <p className="mt-1 text-white">
-                    {latestTelemetry?.queueDepth ?? 0} · {latestTelemetry?.runtimeBusy ? dictionary.common.active : dictionary.agent.runtimeIdle}
+                    {latestTelemetry?.queueDepth ?? "—"} · {latestTelemetry?.runtimeBusy == null ? "—" : latestTelemetry.runtimeBusy ? dictionary.common.active : dictionary.agent.runtimeIdle}
                   </p>
                 </div>
               </div>
             </div>
           </div>
+          </PlotInspector>
         ) : null}
 
         <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
@@ -605,6 +579,8 @@ export function AdminDashboard() {
               {prewarmAllMessage}
             </div>
           ) : null}
+          <details className="monitor-policy">
+            <summary>{uiText.runtimeGuardrailPolicy}</summary>
           <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
               <div>
@@ -723,6 +699,7 @@ export function AdminDashboard() {
               </div>
             ) : null}
           </div>
+          </details>
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
             {localTargets.map((target) => {
               const {
@@ -819,7 +796,7 @@ export function AdminDashboard() {
                         <div className="mt-3 border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-xs leading-5 text-amber-50">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold uppercase tracking-[0.16em]">
-                              {locale.startsWith("en") ? "Latest recovery" : "最近恢复动作"}
+                              {ui("最近恢复动作", "Latest recovery", "最近復原動作", "최근 복구 작업", "最近の復旧操作")}
                             </span>
                             <span className="text-amber-100/70">
                               {formatAdminRuntimeTimestamp(recoveryEvidence.occurredAt, locale)}
@@ -832,7 +809,7 @@ export function AdminDashboard() {
                         </div>
                       ) : null}
                       {runtime?.loadingError ? (
-                        <p className="mt-1 break-all text-xs text-rose-200">Loading error: {runtime.loadingError}</p>
+                        <p className="mt-1 break-all text-xs text-rose-200">{ui("加载失败", "Loading failed", "載入失敗", "로드 실패", "読み込み失敗")} · {runtime.loadingError}</p>
                       ) : null}
                       <p className="mt-1 text-xs text-slate-500">
                         {uiText.queueLabel}: {runtime?.queueDepth ?? 0} · {uiText.activeLabel}: {runtime?.activeRequests ?? 0}
@@ -840,17 +817,17 @@ export function AdminDashboard() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         {target.parameterScale ? (
                           <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-cyan-100">
-                            {locale.startsWith("en") ? "Scale" : "参数规模"} · {target.parameterScale}
+                            {ui("参数规模", "Scale", "參數規模", "파라미터 수", "パラメータ数")} · {target.parameterScale}
                           </span>
                         ) : null}
                         {target.quantizationLabel ? (
                           <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-emerald-100">
-                            {locale.startsWith("en") ? "Quant" : "量化"} · {target.quantizationLabel}
+                            {ui("量化", "Quant", "量化", "양자화", "量子化")} · {target.quantizationLabel}
                           </span>
                         ) : null}
                         {recommendedContextBadge ? (
                           <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-200">
-                            {locale.startsWith("en") ? "Rec context" : "建议上下文"} · {recommendedContextBadge}
+                            {ui("建议上下文", "Rec context", "建議上下文", "권장 컨텍스트", "推奨コンテキスト")} · {recommendedContextBadge}
                           </span>
                         ) : null}
                         {benchmarkContextHelper ? (
@@ -866,27 +843,25 @@ export function AdminDashboard() {
                       </div>
                       {target.sourceRepoId ? (
                         <p className="mt-2 text-xs text-slate-500">
-                          {locale.startsWith("en") ? "Repo id" : "模型仓库"}: {target.sourceRepoId}
+                          {ui("模型仓库", "Repo id", "模型儲存庫", "모델 저장소", "モデルリポジトリ")}: {target.sourceRepoId}
                         </p>
                       ) : null}
                       {target.sourcePath ? (
                         <p className="mt-1 break-all text-xs text-slate-500">
-                          {locale.startsWith("en") ? "Source path" : "来源路径"}: {sanitizeDisplayPath(target.sourcePath)}
+                          {ui("来源路径", "Source path", "來源路徑", "원본 경로", "参照元パス")}: {sanitizeDisplayPath(target.sourcePath)}
                         </p>
                       ) : null}
                       <p className="mt-1 text-xs text-slate-500">
-                        {locale.startsWith("en")
-                          ? liveCostTargetLabel
-                            ? `Live hardware cost currently reflects ${liveCostTargetLabel}.`
-                            : "Load a local model to inspect live hardware cost."
-                          : liveCostTargetLabel
-                            ? `当前实时硬件开销反映的是 ${liveCostTargetLabel}。`
-                            : "先加载一个本地模型，才能看到实时硬件开销。"}
+                        {liveCostTargetLabel
+                          ? `${ui("实时硬件负载", "Live hardware usage", "即時硬體負載", "실시간 하드웨어 사용량", "ハードウェア使用量")} · ${liveCostTargetLabel}`
+                          : ui("加载本地模型后可查看实时硬件负载。", "Load a local model to see hardware usage.", "載入本機模型後可檢視即時硬體負載。", "로컬 모델을 로드하면 하드웨어 사용량이 표시됩니다.", "ローカルモデルを読み込むとハードウェア使用量を確認できます。")}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+                  <details className="monitor-policy">
+                    <summary>{t("资源、服务操作与日志", "Resources, actions and logs", "資源、服務操作與日誌", "리소스, 작업 및 로그", "リソース・操作・ログ")}</summary>
+                  <div className="mt-4 grid gap-4">
                     <AdminRuntimeMetricsGrid
                       locale={locale}
                       runtime={runtime}
@@ -902,6 +877,7 @@ export function AdminDashboard() {
 
                     <div className="space-y-4">
                       <AdminRuntimeTracePanel
+                        locale={locale}
                         runtime={runtime}
                         message={runtimeMessage}
                         emptyLabel={uiText.runtimeNoLog}
@@ -972,10 +948,17 @@ export function AdminDashboard() {
                       />
                     </div>
                   </div>
+                  </details>
                 </article>
               );
             })}
           </div>
+        </div>
+
+        </div>
+        <div className="monitor-group" hidden={section !== 2}>
+        <div>
+          <AdminTimelinePanel locale={locale} />
         </div>
 
         <AdminRecentOperationsPanel
@@ -1003,11 +986,16 @@ export function AdminDashboard() {
             savedFiles: dictionary.admin.savedFiles,
           }}
         />
-        <details className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-white">
-            {locale.startsWith("en") ? "Evaluation history, workspace access and audit" : "评测历史、工作区权限与审计"}
-          </summary>
+        </div>
+        <div className="monitor-group" hidden={section !== 3}>
+        <nav aria-label={ui("管理入口", "Management", "管理入口", "관리", "管理")} className="flex flex-wrap gap-2">
+          <AdminFeatureHandoffPanel locale={locale} route="/models" feature="models" />
+          <AdminFeatureHandoffPanel locale={locale} route="/retrieval" feature="retrieval" />
+          <AdminFeatureHandoffPanel locale={locale} route="/fine-tune" feature="fine-tune" />
+        </nav>
+
           <div className="mt-4 flex flex-col gap-4">
+            <DeferredSection title={ui("评测进度与覆盖范围", "Evaluation progress and coverage", "評測進度與覆蓋範圍", "평가 진행률 및 범위", "評価の進捗と範囲")}>
             <AdminBenchmarkHandoffPanel
               locale={locale}
               progress={benchmarkProgress}
@@ -1017,8 +1005,12 @@ export function AdminDashboard() {
               releaseEvidenceCount={data?.releaseEvidence.length || 0}
             />
             <AdminBenchmarkCoverageGovernancePanel locale={locale} />
+            </DeferredSection>
+            <DeferredSection title={ui("工作区与访问权限", "Workspace and access", "工作區與訪問權限", "작업 공간 및 접근 권한", "ワークスペースとアクセス権")}>
             <WorkspaceGovernancePanel locale={locale} />
 
+            </DeferredSection>
+            <DeferredSection title={ui("兼容性与历史数据", "Compatibility and archives", "兼容性與歷程資料", "호환성 및 이전 데이터", "互換性と履歴データ")}>
             <AdminCompatibilitySunsetPanel
               locale={locale}
               usage={data?.adminCompatibilityUsage}
@@ -1029,6 +1021,8 @@ export function AdminDashboard() {
               onArchiveHistoricalUsage={handleArchiveHistoricalCompatibilityUsage}
             />
 
+            </DeferredSection>
+            <DeferredSection title={ui("服务商与连接状态", "Providers and connections", "服務商與連線狀態", "공급자 및 연결 상태", "プロバイダーと接続状況")}>
             <ProviderOpsAdminShell
               locale={locale}
               summary={data?.providerOpsEvidenceSummary}
@@ -1042,6 +1036,8 @@ export function AdminDashboard() {
               onRefresh={loadDashboard}
             />
 
+            </DeferredSection>
+            <DeferredSection title={ui("发布验收记录", "Release checks", "發布驗收記錄", "출시 검증 기록", "リリース検証履歴")}>
             <AdminBenchmarkReleaseEvidencePanel
               locale={locale}
               entries={data?.releaseEvidence || []}
@@ -1053,6 +1049,8 @@ export function AdminDashboard() {
             />
 
 
+            </DeferredSection>
+            <DeferredSection title={ui("评测历史与备注", "Evaluation history and notes", "評測歷程與備注", "평가 기록 및 메모", "評価履歴とメモ")}>
             <AdminBenchmarkHistoryPanel
               locale={locale}
               title={uiText.benchmarkHistory}
@@ -1149,6 +1147,8 @@ export function AdminDashboard() {
                 )}
             </AdminBenchmarkHistoryPanel>
 
+            </DeferredSection>
+            <DeferredSection title={ui("评测热力图", "Evaluation heatmap", "評測熱力圖", "평가 히트맵", "評価ヒートマップ")}>
             <AdminBenchmarkHeatmapPanel
               locale={locale}
               rows={data?.benchmarkHeatmap || []}
@@ -1183,9 +1183,10 @@ export function AdminDashboard() {
                 tokensPerSecond: uiText.tokensPerSecond,
               }}
             />
+            </DeferredSection>
           </div>
-        </details>
+        </div>
       </div>
-    </section>
+    </main>
   );
 }

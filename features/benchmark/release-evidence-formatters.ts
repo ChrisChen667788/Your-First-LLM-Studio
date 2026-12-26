@@ -1,16 +1,19 @@
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { preferredLocale } from "@/lib/i18n";
 import type { AgentBenchmarkReleaseEvidence } from "@/lib/agent/types";
 
 export function formatBenchmarkReportMatchSource(
   locale: string,
   value: AgentBenchmarkReleaseEvidence["matchSource"] | undefined,
 ) {
+  const t = interfaceText(preferredLocale(null, [locale]));
   if (value === "exact-run-id") {
-    return locale.startsWith("en") ? "Exact run" : "精确 run";
+    return t("匹配运行编号", "Exact run", "符合執行編號", "실행 ID 일치", "実行 ID 一致");
   }
   if (value === "full-history") {
-    return locale.startsWith("en") ? "Full history fallback" : "全历史回退";
+    return t("全部历史记录", "Full history fallback", "完整歷程", "전체 기록", "全履歴");
   }
-  return locale.startsWith("en") ? "Recent window" : "最近窗口";
+  return t("最近记录", "Recent window", "最近記錄", "최근 기록", "最近の記録");
 }
 
 export function benchmarkReportMatchSourceClass(

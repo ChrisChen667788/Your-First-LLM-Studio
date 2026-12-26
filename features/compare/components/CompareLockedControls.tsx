@@ -1,5 +1,6 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import type {
   AgentProviderProfile,
   AgentThinkingMode,
@@ -51,6 +52,7 @@ export function CompareLockedControls({
   onProviderProfileChange,
   onThinkingModeChange,
 }: CompareLockedControlsProps) {
+  const ui = useInterfaceText();
   return (
     <section className="rounded-3xl border border-white/10 bg-black/20 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -67,6 +69,7 @@ export function CompareLockedControls({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            aria-pressed={enableTools}
             onClick={() => onEnableToolsChange(!enableTools)}
             className={`rounded-full border px-3 py-1.5 text-[11px] transition ${
               enableTools
@@ -78,6 +81,7 @@ export function CompareLockedControls({
           </button>
           <button
             type="button"
+            aria-pressed={enableRetrieval}
             onClick={() => onEnableRetrievalChange(!enableRetrieval)}
             className={`rounded-full border px-3 py-1.5 text-[11px] transition ${
               enableRetrieval
@@ -92,7 +96,7 @@ export function CompareLockedControls({
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="space-y-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3">
           <span className="text-[11px] font-medium text-slate-400">
-            {locale.startsWith("en") ? "Context" : "上下文长度"}
+            {ui("上下文长度", "Context", "上下文長度", "컨텍스트 길이", "コンテキスト長")}
           </span>
           <select
             value={contextWindow}
@@ -110,7 +114,7 @@ export function CompareLockedControls({
         </label>
         <label className="space-y-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3">
           <span className="text-[11px] font-medium text-slate-400">
-            {locale.startsWith("en") ? "Profile" : "服务策略"}
+            {ui("服务策略", "Profile", "服務策略", "서비스 정책", "サービスポリシー")}
           </span>
           <select
             value={providerProfile}
@@ -130,7 +134,7 @@ export function CompareLockedControls({
         </label>
         <label className="space-y-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3 sm:col-span-2">
           <span className="text-[11px] font-medium text-slate-400">
-            {locale.startsWith("en") ? "Thinking" : "思考模式"}
+            {ui("思考模式", "Thinking", "思考模式", "추론 모드", "思考モード")}
           </span>
           <select
             value={thinkingMode}

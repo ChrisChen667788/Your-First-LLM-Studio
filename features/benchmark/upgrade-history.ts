@@ -13,21 +13,39 @@ import type { SeenGroup } from "./upgrade-planner";
 type Arg = string | number | null;
 type Statement = {
   run(...args: Arg[]): void;
+  iterate?(...args: Arg[]): Iterable<Record<string, unknown>>;
   all(...args: Arg[]): Record<string, unknown>[];
   get(...args: Arg[]): Record<string, unknown> | undefined;
 };
-type Database = { prepare(sql: string): Statement; exec(sql: string): void; close(): void };
+type Database = {
+  prepare(sql: string): Statement;
+  exec(sql: string): void;
+  close(): void;
+  function(name: string, options: { deterministic: boolean; directOnly: boolean }, fn: (value: string | null) => string | null): void;
+};
 const runtimeRequire = createRequire(import.meta.url);
 const legacyPath = () => getLocalAgentDataPath("benchmark-upgrades-v1.json");
 const dbPath = () => getLocalAgentDataPath("benchmark-upgrades-v2.sqlite");
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
-type Summary = { id: string; label: string; createdAt: string };
+export type HistoryStatus = "all" | "pending" | "draft" | "done" | "reuse";
+type Summary = {
+  id: string; label: string; createdAt: string;
+  // Only requested by the local history picker. Keep the original API compact.
+  state?: Exclude<HistoryStatus, "all">;
+  project?: string | null;
+  lineage?: string | null;
+  baseline?: string | null;
+  candidate?: string | null;
+};
 export type RecentComparison = Summary & {
   project: string; lineage: string; runId: string; baseline: string; candidate: string;
 };
 export type HistoryPage = { interrupted?: Summary[]; recent?: RecentComparison[]; sessions: Summary[]; nextCursor: string | null };
-type Options = { recent?: boolean; limit?: number; cursor?: string; projectId?: string; query?: string };
+type Options = { model?: string; state?: string; recent?: boolean; limit?: number; cursor?: string; projectId?: string; seriesOf?: string; query?: string };
+
+// Fold user-facing text only. Project and lineage ownership must remain exact.
+const searchable = (text: string | null) => text?.normalize("NFKC").toLowerCase() ?? null;
 
 function invalid(): never {
   throw new DurableJsonStoreError("store_corrupt", dbPath(), "换模历史记录不完整，请检查备份。");
@@ -64,6 +82,21 @@ export function exposedGroups(rows: UpgradeSession[]): SeenGroup[] {
     }
   }
   return [...seen.values()];
+}
+
+// The picker suggests a draft only. The persisted run, answer log and model
+// identities still have to pass returnDraft and the dispatch checks.
+const completed = "c.pending=0 AND json_extract(s.jobs,'$.evaluation.status')='completed'";
+const reusable = `${completed} AND s.parent IS NULL AND s.project > '' AND c.lineage > ''
+  AND c.baseline > '' AND c.candidate > '' AND json_extract(s.jobs,'$.evaluation.runId') > ''`;
+const cardStatus = `CASE WHEN c.pending=1 THEN 'pending' WHEN ${reusable} THEN 'reuse'
+  WHEN ${completed} THEN 'done' ELSE 'draft' END`;
+
+// Do not add a local directory, endpoint, query string or credentials to the
+// picker. Only the leaf of an absolute model path is useful for identification.
+function displayModel(value: string | null | undefined) {
+  if (!value || /:\/\/|[?@#\x00-\x1F]/.test(value)) return null;
+  return (/^(?:[~./]|[A-Za-z]:|\\)/.test(value) ? value.split(/[\\/]/).pop() : value) || null;
 }
 
 export class History {
@@ -157,51 +190,86 @@ export class History {
   // Project only a few labels from the latest completed runs. Never read the
   // answer store or send a worksheet to the history list.
   private recent() {
-    const rows = this.db.prepare(`WITH latest AS (
-      SELECT id, label, createdAt, project, seq, json_extract(jobs,'$.evaluation.runId') AS runId
-      FROM summaries WHERE project IS NOT NULL AND parent IS NULL
-        AND json_extract(jobs,'$.evaluation.status')='completed'
-      ORDER BY seq DESC LIMIT 8
-    ) SELECT l.id, l.label, l.createdAt, l.project, l.runId,
-      c.lineage, c.baseline, c.candidate FROM latest l JOIN cards c ON c.id=l.id WHERE c.lineage IS NOT NULL
-      ORDER BY seq DESC`).all() as RecentComparison[];
+    // Stop at three distinct series rather than discarding older projects
+    // when the latest eight comparisons all belong to the same series.
+    const statement = this.db.prepare(`SELECT s.id, s.label, s.createdAt, s.project,
+      json_extract(s.jobs,'$.evaluation.runId') AS runId, c.lineage, c.baseline, c.candidate
+      FROM summaries s JOIN cards c ON c.id=s.id WHERE ${reusable} ORDER BY s.seq DESC`);
     const scopes = new Set<string>();
-    return rows.filter(row => {
+    const recent: RecentComparison[] = [];
+    for (const value of statement.iterate?.() ?? statement.all()) {
+      const row = value as RecentComparison;
       const key = JSON.stringify([row.project, row.lineage]);
-      if (scopes.has(key) || !row.lineage || !row.runId || !row.baseline || !row.candidate) return false;
+      const baseline = displayModel(row.baseline), candidate = displayModel(row.candidate);
+      if (scopes.has(key) || !baseline || !candidate) continue;
       scopes.add(key);
-      return true;
-    }).slice(0, 3);
+      recent.push({ ...row, baseline, candidate });
+      if (recent.length === 3) break;
+    }
+    return recent;
   }
 
-  page({limit = 5, cursor, projectId, query, recent}: Options): HistoryPage {
+  page({limit = 5, cursor, projectId, query, recent, state, model, seriesOf}: Options): HistoryPage {
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("每页可读取 1 至 50 条。");
+    if (state !== undefined && !["all", "draft", "pending", "done", "reuse"].includes(state))
+      throw new Error("请核对评测状态。");
+    const detailed = state !== undefined || !!model || seriesOf !== undefined;
+    const from = detailed ? "summaries s JOIN cards c ON c.id=s.id" : "summaries s";
     const clauses = ["1=1"];
     const args: Arg[] = [];
+    if (seriesOf !== undefined) {
+      // Use the summary index only. A series nickname by itself is not an
+      // owner, and two legacy rows with no lineage must never match each other.
+      const owner = this.db.prepare(`SELECT s.project,c.lineage FROM summaries s JOIN cards c ON s.id=c.id
+        WHERE s.id=? AND s.project > '' AND c.lineage > ''`).get(seriesOf);
+      if (!owner) throw new Error("无法确定原评测所属的项目和题包系列。");
+      clauses.push("s.project=? AND c.lineage=?");
+      args.push(String(owner.project), String(owner.lineage));
+    }
     if (projectId !== undefined) {
       if (!projectId.trim() || projectId.length > 256) throw new Error("请核对项目编号。");
-      clauses.push("project=?");
+      clauses.push("s.project=?");
       args.push(projectId);
     }
+    if (query || model) this.db.function("picker_text", { deterministic: true, directOnly: true }, searchable);
     if (query) {
       if (query.length > 200) throw new Error("搜索内容过长。");
-      clauses.push("instr(lower(label),lower(?))>0");
-      args.push(query);
+      clauses.push("instr(picker_text(s.label),?)>0");
+      args.push(searchable(query));
+    }
+    if (state === "pending") clauses.push("c.pending=1");
+    if (state === "done") clauses.push(completed);
+    if (state === "reuse") clauses.push(reusable);
+    if (state === "draft") clauses.push(cardStatus + "='draft'");
+    if (model) {
+      if (model.length > 200) throw new Error("搜索内容过长。");
+      // Search only what is displayed. Guessing a directory name must not
+      // identify a project that used a model stored below that directory.
+      this.db.function("picker_model", { deterministic: true, directOnly: true }, value =>
+        searchable(displayModel(value)));
+      const needle = searchable(model);
+      clauses.push("(instr(picker_model(c.baseline),?)>0 OR instr(picker_model(c.candidate),?)>0 OR instr(picker_text(c.lineage),?)>0)");
+      args.push(needle, needle, needle);
     }
     // Anchor the next page to the original record, not a mutable offset.
     if (cursor !== undefined) {
-      const anchor = this.db.prepare("SELECT seq FROM summaries WHERE id=? AND " + clauses.join(" AND "))
+      const anchor = this.db.prepare(`SELECT s.seq FROM ${from} WHERE s.id=? AND ` + clauses.join(" AND "))
         .get(cursor, ...args);
       if (!anchor) throw new Error("历史位置已失效，请重新读取第一页。");
-      clauses.push("seq<?");
+      clauses.push("s.seq<?");
       args.push(Number(anchor.seq));
     }
-    const sessions = this.db.prepare("SELECT id,createdAt,label FROM summaries WHERE " +
-      clauses.join(" AND ") + " ORDER BY seq DESC LIMIT ?").all(...args, limit + 1) as Summary[];
+    const extra = detailed ? `,s.project,c.lineage,c.baseline,c.candidate,${cardStatus} AS state` : "";
+    const sessions = this.db.prepare(`SELECT s.id,s.createdAt,s.label${extra} FROM ${from} WHERE ` +
+      clauses.join(" AND ") + " ORDER BY s.seq DESC LIMIT ?").all(...args, limit + 1) as Summary[];
     const more = sessions.length > limit;
     if (more) sessions.pop();
+    if (detailed) for (const row of sessions) {
+      row.baseline = displayModel(row.baseline);
+      row.candidate = displayModel(row.candidate);
+    }
     const page: HistoryPage = { sessions, nextCursor: more ? sessions[limit - 1].id : null };
-    if (recent && !cursor && !projectId && !query) {
+    if (recent && !cursor && !projectId && !seriesOf && !query && !model && (!state || state === "all")) {
       page.recent = this.recent();
       const unfinished = this.db.prepare(`SELECT s.id,s.label,s.createdAt FROM cards c JOIN summaries s
         ON s.id=c.id WHERE c.pending=1 ORDER BY s.seq DESC LIMIT 3`).all() as Summary[];

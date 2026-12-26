@@ -1,3 +1,7 @@
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { useState } from "react";
+import { ConversationIcon, ExpandEditor } from "@/components/agent/ConversationControls";
+
 type ComparePromptMeta = {
   label: string;
   description: string;
@@ -24,65 +28,49 @@ export function ComparePromptEditor({
   onInputChange,
   onSystemPromptChange,
 }: ComparePromptEditorProps) {
+  const ui = useInterfaceText();
+  const english = locale.startsWith("en");
+  const [expanded, setExpanded] = useState(false);
   return (
-    <section className="rounded-3xl border border-white/10 bg-black/20 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-            {copy.promptFrame}
-          </p>
-          <p className="ui-pretty mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-            {locale.startsWith("en")
-              ? "All models receive the same prompt. Remove sensitive details before using remote services."
-              : "所有模型将收到同一条指令。使用远端服务前请移除敏感信息。"}
-          </p>
-        </div>
-        <div className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-slate-300">
-          {selectedIntentMeta.label} · {selectedOutputShapeMeta.label}
-        </div>
+    <section className="cc-task">
+      <div className="cc-row">
+        <h2>
+          <ConversationIcon name="chat" size={18} />
+          {ui("共同任务", "Shared task", "共同任務", "공통 작업", "共通タスク")}
+        </h2>
+        <small>
+          {selectedIntentMeta.label} · {selectedOutputShapeMeta.label} · {input.length}{" "}
+          {ui("字符", "chars", "字元", "자", "文字")}
+        </small>
       </div>
-      <div className="mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-xs uppercase tracking-[0.18em] text-slate-500">
-            {copy.promptInput}
-          </label>
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] text-slate-400">
-            {input.length} {locale.startsWith("en") ? "chars" : "字符"}
-          </span>
-        </div>
+      <div className="cc-write" data-expanded={expanded}>
+        <ExpandEditor expanded={expanded} onToggle={() => setExpanded(!expanded)} english={english} />
         <textarea
+          dir="auto"
           aria-label={copy.promptInput}
           value={input}
           onChange={(event) => onInputChange(event.target.value)}
-          rows={4}
-          className="mt-2 min-h-[120px] w-full resize-y rounded-3xl border border-white/10 bg-black/25 px-4 py-4 font-mono text-sm leading-7 text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400/40 focus:bg-black/35"
+          placeholder={ui("输入问题或粘贴需要处理的文本", "Enter the task for all selected models", "輸入問題或貼上需要處理的文本", "질문을 입력하거나 텍스트를 붙여 넣으세요", "質問を入力するかテキストを貼り付けてください")}
+          rows={expanded ? 13 : 6}
         />
-        <details
-          className="mt-3 rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-3"
-        >
-          <summary className="cursor-pointer">
-            <span className="inline-flex flex-wrap items-center gap-3">
-              <span className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                {copy.systemFrame}
-              </span>
-              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] text-slate-400">
-                {systemPrompt.trim()
-                  ? `${systemPrompt.length} ${locale.startsWith("en") ? "chars" : "字符"}`
-                  : locale.startsWith("en")
-                    ? "optional"
-                    : "可选"}
-              </span>
-            </span>
-          </summary>
-          <textarea
-            aria-label={copy.systemFrame}
-            value={systemPrompt}
-            onChange={(event) => onSystemPromptChange(event.target.value)}
-            rows={5}
-            className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-3 font-mono text-xs leading-6 text-slate-200 outline-none transition focus:border-cyan-400/40"
-          />
-        </details>
       </div>
+      <details className="cc-disclosure">
+        <summary>
+          {ui("系统提示词", "System prompt", "系統提示詞", "시스템 프롬프트", "システムプロンプト")}
+          <span>
+            {systemPrompt.trim()
+              ? systemPrompt.length + (ui(" 字符", " chars", " 字元", "자", " 文字"))
+              : ui("可选", "Optional", "可選", "선택 사항", "任意")}
+          </span>
+        </summary>
+        <textarea
+          dir="auto"
+          aria-label={copy.systemFrame}
+          value={systemPrompt}
+          onChange={(event) => onSystemPromptChange(event.target.value)}
+          rows={4}
+        />
+      </details>
     </section>
   );
 }

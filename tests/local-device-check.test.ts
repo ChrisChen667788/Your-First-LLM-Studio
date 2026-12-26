@@ -41,6 +41,9 @@ async function serve(t: TestContext, respond: Respond, inventory?: (path: string
   return { config, calls: () => calls };
 }
 
+// Loopback scheduling tests must not depend on the CI host’s current memory pressure.
+const normalPressure = () => ({ sensor: "darwin-vm", level: "normal" } as const);
+
 function reply(res: ServerResponse, amount: number) {
   res.setHeader("content-type", "application/x-ndjson");
   res.write(JSON.stringify({ model: endpointModel, message: { content: "" }, done: false }) + "\n");
@@ -112,7 +115,7 @@ test("SSE ignores roles, private reasoning and keepalives and distinguishes buff
 
 test("fixed arrivals account for full queue, wait, unsent requests and drain", async t => {
   const service = await serve(t, (res, amount, i) => setTimeout(() => reply(res, amount), i > 4 ? 260 : 0));
-  const { summary, details } = await check(service.config("--levels", "1", "--rate", "20", "--queue", "1"));
+  const { summary, details } = await check(service.config("--levels", "1", "--rate", "20", "--queue", "1"), undefined, normalPressure);
   const open = summary.stages[1];
   assert.equal(open.mode, "rate");
   assert.equal(open.succeeded, 2);
@@ -181,7 +184,7 @@ test("on HTTP overload no queued work escapes; a clean run can start in a new wi
     reply(res, amount);
   });
   const cfg = service.config("--levels", "1", "--rate", "20", "--requests", "8", "--queue", "2");
-  const { summary, details } = await check(cfg);
+  const { summary, details } = await check(cfg, undefined, normalPressure);
   const r = await parseSummary(summary);
   const s = r.stages[1];
   assert.equal(service.calls(), 10);
@@ -197,7 +200,7 @@ test("on HTTP overload no queued work escapes; a clean run can start in a new wi
   await assert.rejects(readDetails(receiptFile(details), r));
   s.failure!.status = "timeout";
   await assert.rejects(parseSummary(r));
-  const repeat = await parseSummary((await check(cfg)).summary);
+  const repeat = await parseSummary((await check(cfg, undefined, normalPressure)).summary);
   assert.notEqual(repeat.runId, r.runId);
   assert.equal(repeat.stopped, null);
   assert.equal(repeat.stages[1].scheduleMs, 400);
@@ -615,4 +618,101 @@ test("fixed local launcher refuses to infer with missing pressure, unverified ca
  remote=true;
  assert.equal((await parseSummary((await check(cfg,undefined,normal)).summary)).stopped,"artifact-mismatch");
  assert.equal(service.calls(),0);
+});
+
+test("OpenAI event boundaries include bare CR and split CRLF, final usage is not answer text", async t => {
+  const service = await serve(t, (res, amount) => {
+    const frame = (content: string, reason: string | null) => "data: " + JSON.stringify({
+      model: endpointModel, choices: [{ delta: { content }, finish_reason: reason }],
+    });
+    res.setHeader("content-type", "text/event-stream");
+    res.write(": ping\r\r" + frame('{"amount":', null) + "\r");
+    setTimeout(() => res.end("\n\r\n" + frame(amount + "}", "stop") + "\r\r" +
+      'data: {"choices":[],"usage":{"prompt_tokens":42}}\r\rdata: [DONE]\r\r'), 5);
+  });
+  const result = await check(service.config("--api", "openai", "--levels", "1"), undefined, normalPressure);
+  const r = await parseSummary(result.summary);
+  assert.equal(r.stages[0].correctTimely, 4);
+  assert.equal(r.stages[0].promptTokensMin, 42);
+  await readDetails(receiptFile(result.details), r);
+});
+
+test("ambiguous events cannot qualify a plausible JSON payload as a successful task", async t => {
+  for (const field of [{ role: "user" }, { tool_calls: [{}] }, { refusal: "declined" }, { function_call: {} }]) {
+    const service = await serve(t, (res, amount) => {
+      res.setHeader("content-type", "text/event-stream");
+      res.end("data: " + JSON.stringify({ model: endpointModel,
+        choices: [{ delta: { ...field, content: JSON.stringify({ amount }) }, finish_reason: "stop" }] }) +
+        "\n\ndata: [DONE]\n\n");
+    });
+    const { summary } = await check(service.config("--api", "openai"), undefined, normalPressure);
+    assert.equal(summary.warmup.status, "invalid-payload");
+    assert.equal(service.calls(), 1);
+  }
+  const relay = await serve(t, (res, amount) => {
+    res.setHeader("content-type", "text/event-stream");
+    res.end("data: " + JSON.stringify({ model: endpointModel, message: { content: JSON.stringify({ amount }) } }) +
+      "\n\ndata: [DONE]\n\n");
+  });
+  const { summary } = await check(relay.config(), undefined, normalPressure);
+  assert.equal(summary.warmup.status, "incomplete");
+});
+
+test("fragmented repeated thinking does not start visible timing or leak into private answers", async t => {
+  const service = await serve(t, (res, amount, index) => {
+    const frame = (content: string, done = false) =>
+      JSON.stringify({ model: endpointModel, message: { content }, done }) + "\n";
+    res.setHeader("content-type", "application/x-ndjson");
+    res.write([" ", "<th", "ink>hidden", "</thi", "nk>", "  <", "think>not public</think> "].map(x => frame(x)).join(""));
+    setTimeout(() => res.end(frame(JSON.stringify({ amount: index ? 0 : amount }), true)), 30);
+  });
+  const { summary, details } = await check(service.config("--requests", "1", "--levels", "1",
+    "--details", "not-written", "--failure-answers"), undefined, normalPressure);
+  const [row] = (await readDetails(receiptFile(details), await parseSummary(summary)))[0];
+  assert.ok(row.firstVisibleMs! - row.firstDeltaMs! > 10);
+  assert.equal(summary.warmup.reasoningObserved, true);
+  assert.equal(row.answer, '{"amount":0}');
+  assert.doesNotMatch(JSON.stringify(details), /hidden|not public/);
+});
+
+test("scheduled load requires a passing last closed window and a fresh pressure check", async t => {
+  const wrong = await serve(t, (res, amount, i) => reply(res, i === 3 ? 0 : amount));
+  const options = ["--levels", "1,2", "--requests", "2", "--rate", "20"];
+  const bad = await check(wrong.config(...options), undefined, normalPressure);
+  const missed = await parseSummary(bad.summary);
+  assert.equal(missed.stopped, "window-below-target");
+  assert.equal(missed.stages.length, 2);
+  assert.equal(wrong.calls(), 5);
+  const healthy = await serve(t, reply);
+  const warn = () => healthy.calls() >= 5 ? { sensor: "darwin-vm", level: "warning" } as const : normalPressure();
+  const blocked = await parseSummary((await check(healthy.config(...options), undefined, warn)).summary);
+  assert.equal(blocked.stopped, "unsafe-escalation");
+  assert.equal(blocked.stages.length, 2);
+  assert.equal(healthy.calls(), 5);
+  await assert.rejects(parseSummary({ ...blocked, stopped: "window-below-target" }));
+  const resumed = await parseSummary((await check(healthy.config(...options), undefined, normalPressure)).summary);
+  assert.equal(resumed.stopped, null);
+  assert.equal(resumed.stages.at(-1)?.mode, "rate");
+});
+
+test("private details reconcile timing, stream observations and origin with the selected summary", async t => {
+  const service = await serve(t, reply);
+  const { summary, details } = await check(service.config("--levels", "1", "--requests", "1"), undefined, normalPressure);
+  const r = await parseSummary(summary);
+  const original = JSON.stringify(details);
+  await readDetails(receiptFile(details), r);
+  const duplicate = original.replace('"firstVisibleMs":', '"firstVisibleMs":null,"firstVisibleMs":');
+  await assert.rejects(readDetails(new File([duplicate], "duplicate.json"), r));
+  for (const change of [{ source: "replay" }, { firstVisibleMs: null }, { elapsedMs: 8000 },
+    { waiting: true }, { queueMs: 3000 }, { promptTokens: 333 }]) {
+    const altered = JSON.parse(original);
+    Object.assign(altered.stages[0].rows[0], change);
+    await assert.rejects(readDetails(receiptFile(altered), r));
+  }
+  for (const change of [{ p50Ms: 0 }, { firstVisibleP50Ms: 0 }, { queueP50Ms: 234 }]) {
+    const edited = structuredClone(r);
+    Object.assign(edited.stages[0], change);
+    await assert.rejects(readDetails(receiptFile(details), edited));
+  }
+  assert.equal(JSON.stringify(details), original);
 });

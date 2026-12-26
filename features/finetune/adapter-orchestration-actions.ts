@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback } from "react";
+import { trainingText } from "./localized-copy";
+import { useCallback, useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type {
   AgentBenchmarkResponse,
@@ -72,7 +73,7 @@ export function useFineTuneAdapterOrchestrationActions({
   setMessageTone,
   messages,
 }: FineTuneAdapterOrchestrationOptions) {
-  const isEnglish = locale.startsWith("en");
+  const t = useMemo(() => trainingText(locale), [locale]);
 
   const ensureAdapterRuntimeAttached = useCallback(
     async (adapterId: string): Promise<FineTuneAdapterRuntimeAttachment> => {
@@ -103,7 +104,7 @@ export function useFineTuneAdapterOrchestrationActions({
       try {
         const result = await ensureAdapterRuntimeAttached(adapterId);
         setMessage(
-          `${messages.runtimeAttachSuccess}${result.attachedTargetLabel ? ` ${isEnglish ? "Target:" : "目标："} ${result.attachedTargetLabel}` : ""}`,
+          `${messages.runtimeAttachSuccess}${result.attachedTargetLabel ? ` ${t("目标", "Target", "目標", "대상", "対象")} ${result.attachedTargetLabel}` : ""}`,
         );
         setMessageTone("success");
       } catch (error) {
@@ -119,7 +120,7 @@ export function useFineTuneAdapterOrchestrationActions({
     },
     [
       ensureAdapterRuntimeAttached,
-      isEnglish,
+      t,
       messages.runtimeAttachSuccess,
       setActionPending,
       setMessage,
@@ -144,9 +145,9 @@ export function useFineTuneAdapterOrchestrationActions({
         setSummary(payload.summary);
         await loadTargetCatalog(true);
         setMessage(
-          `${messages.runtimeDetachSuccess}${payload.detached?.releasedRuntime ? ` ${isEnglish ? "Loaded model released." : "已同步释放当前加载模型。"} ` : ""}${
+          `${messages.runtimeDetachSuccess}${payload.detached?.releasedRuntime ? ` ${t("已释放当前模型。", "Loaded model released.", "已釋放目前模型。", "로드한 모델을 해제했습니다.", "読み込んだモデルを解放しました。")} ` : ""}${
             payload.detached?.attachment?.label
-              ? `${isEnglish ? "Target:" : "目标："} ${payload.detached.attachment.label}`
+              ? `${t("目标", "Target", "目標", "대상", "対象")} ${payload.detached.attachment.label}`
               : ""
           }`,
         );
@@ -163,7 +164,7 @@ export function useFineTuneAdapterOrchestrationActions({
       }
     },
     [
-      isEnglish,
+      t,
       loadTargetCatalog,
       messages.runtimeDetachSuccess,
       setActionPending,
@@ -217,7 +218,7 @@ export function useFineTuneAdapterOrchestrationActions({
           ? ` ${plan.referenceTargetLabel}`
           : "";
         setMessage(
-          `${messages.handoffBenchmarkSuccess}${peerSuffix ? ` ${isEnglish ? "Reference:" : "参考目标："}${peerSuffix}` : ""}`,
+          `${messages.handoffBenchmarkSuccess}${peerSuffix ? ` ${t("参考目标", "Reference", "參考目標", "참조 대상", "比較対象")}${peerSuffix}` : ""}`,
         );
         setMessageTone("success");
       } catch (error) {
@@ -231,7 +232,7 @@ export function useFineTuneAdapterOrchestrationActions({
     },
     [
       attachAdapterForHandoff,
-      isEnglish,
+      t,
       messages.handoffBenchmarkSuccess,
       messages.handoffMissingContext,
       setActionPending,
@@ -267,7 +268,7 @@ export function useFineTuneAdapterOrchestrationActions({
           sourceSurface: "fine-tune-handoff",
         });
         setMessage(
-          `${messages.handoffCompareSuccess} ${payload.results.filter((lane) => lane.ok).length}/${payload.results.length} ${isEnglish ? "lanes returned output." : "个 lane 返回了结果。"}`,
+          `${messages.handoffCompareSuccess} ${payload.results.filter((lane) => lane.ok).length}/${payload.results.length} ${t("项对比已返回结果。", "lanes returned output.", "項對比已傳回結果。", "개 비교 결과를 받았습니다.", "件の比較結果を取得しました。")}`,
         );
         setMessageTone("success");
       } catch (error) {
@@ -281,7 +282,7 @@ export function useFineTuneAdapterOrchestrationActions({
     },
     [
       attachAdapterForHandoff,
-      isEnglish,
+      t,
       messages.handoffCompareSuccess,
       messages.handoffMissingContext,
       setActionPending,

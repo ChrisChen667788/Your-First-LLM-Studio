@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { upgradeReportFixture } from "./fixtures/upgrade-report";
+import { upgradeReportFixture, scoreFrozenFixture } from "./fixtures/upgrade-report";
 import { buildUpgradePairs } from "@/features/benchmark/upgrade-report";
 import { calibration, contrast, controlGap } from "@/features/benchmark/controlled-comparison";
 import { citationOutcome, matchedCitationPack } from "@/features/benchmark/long-context";
@@ -39,6 +39,7 @@ function batch(window = 4096, quant = false) {
       });
     }
   }
+  scoreFrozenFixture(input);
   input.frozen = {
     identities: [input.log.results[0].modelIdentity!, input.log.results[1].modelIdentity!],
     maxTokens: 128,

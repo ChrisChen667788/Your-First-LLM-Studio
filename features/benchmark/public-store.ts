@@ -115,31 +115,40 @@ async function transfer(file: string, s: PublicShard, signal: AbortSignal) {
     await discard(work);
     offset = 0;
   }
+  // Some mirrors ignore Range. Preserve the old partial until the complete
+  // response passes verification, even when the replacement disconnects sooner.
+  // The import staging path is protected by the same per-shard lock.
+  let staging = work;
   try {
     if (offset < s.bytes) {
       requireSpace(parent, s.bytes - offset);
       const stream = await openPublicDownload(s, offset, signal);
       try {
         if (directoryIdentity(parent) !== initial) throw new PublicPackError("storage_unavailable");
+        if (offset && !stream.resumedBytes) staging = file + ".import";
         offset = stream.resumedBytes;
         requireSpace(parent, s.bytes - offset);
-        if ((await writeFrom(work, offset, stream.chunks, s.bytes)) !== s.bytes)
+        if ((await writeFrom(staging, offset, stream.chunks, s.bytes)) !== s.bytes)
           throw new PublicPackError("upstream");
       } finally {
         await stream.cancel();
       }
     }
-    const cached = await publish(work, file, s, initial);
+    const cached = await publish(staging, file, s, initial);
+    if (staging !== work) await discard(work);
     return { ok: true as const, cached, resumedBytes: offset };
   } catch (error) {
     // Keep a bounded prefix on disconnect or ENOSPC. A wrong hash or invalid range cannot be resumed.
     if (
+      staging === work &&
       error instanceof PublicPackError &&
       ["integrity", "resume_mismatch"].includes(error.code) &&
       directoryIdentity(parent) === initial
     )
       await discard(work);
     throw error;
+  } finally {
+    if (staging !== work && directoryIdentity(parent) === initial) await discard(staging);
   }
 }
 
@@ -237,8 +246,11 @@ export async function withPublicFiles<T>(
       return result;
     }
     return withPackLock(file, async () => {
+      const before = stamp(file);
       if (!(await matches(file, shard, true))) throw new PublicPackError("damaged");
-      return withNext(index + 1);
+      const result = await withNext(index + 1);
+      if (before !== stamp(file)) throw new PublicPackError("damaged");
+      return result;
     });
   }
   return withNext(0);

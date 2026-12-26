@@ -38,12 +38,13 @@ function validEndpointStore(value: unknown): value is UserManagedEndpoint[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
   return value.every(entry => {
-    if (!entry || !Array.isArray(entry.models) || !entry.models.every(validModelId) ||
-        new Set(entry.models).size !== entry.models.length ||
+    if (!entry || !Array.isArray(entry.models) || !entry.models.every(validModelId)) return false;
+    const models = new Set(entry.models);
+    if (models.size !== entry.models.length ||
         (entry.service !== undefined && !["ollama", "lm-studio", "compatible"].includes(entry.service)) ||
         (entry.excluded !== undefined && (!Number.isSafeInteger(entry.excluded) || entry.excluded < 0)) ||
         (entry.artifacts !== undefined && (!Array.isArray(entry.artifacts) ||
-          !entry.artifacts.every((a: CatalogArtifact) => validArtifact(a) && entry.models.includes(a.model)) ||
+          !entry.artifacts.every((a: CatalogArtifact) => validArtifact(a) && models.has(a.model)) ||
           new Set(entry.artifacts.map((a: CatalogArtifact) => a.model)).size !== entry.artifacts.length)) ||
         (entry.revision !== undefined && typeof entry.revision !== "string") || seen.has(entry.baseUrl)) return false;
     try {
@@ -59,9 +60,11 @@ export function readUserManagedEndpoints() {
 }
 
 export function listUserManagedTargets(endpoints = readUserManagedEndpoints()): AgentTarget[] {
-  return endpoints.flatMap(({ baseUrl, models, artifacts, service }) =>
-    models.map(model => {
-      const artifact = artifacts?.find(row => row.model === model);
+  return endpoints.flatMap(({ baseUrl, models, artifacts, service }) => {
+    const byModel = new Map(artifacts?.map(row => [row.model, row]));
+    const host = new URL(baseUrl).host;
+    return models.map(model => {
+      const artifact = byModel.get(model);
       const native = service && service !== "compatible";
       // Freeze the variant and the loaded context if one was observable.
       // Never treat a catalog maximum as the context used for a generation.
@@ -80,28 +83,34 @@ export function listUserManagedTargets(endpoints = readUserManagedEndpoints()): 
         ...(artifact?.sourceRepoId && { sourceRepoId: artifact.sourceRepoId }),
         ...(artifact?.artifactRevision && { artifactRevision: artifact.artifactRevision }),
         ...(artifact?.quantizationLabel && { quantizationLabel: artifact.quantizationLabel }),
-        providerLabel: `${provider} · ${new URL(baseUrl).host}`,
+        providerLabel: `${provider} · ${host}`,
         description: "Text evaluation on a user-managed local inference service.",
         transport: "openai-compatible", execution: "local", runtimeOwnership: "user-managed",
         modelEnv: "", modelDefault: model, baseUrlEnv: "", baseUrlDefault: baseUrl,
         supportsTools: false, recommendedContext: "Service setting", memoryProfile: "User-managed",
         sourceLabel: "User-managed endpoint", notes: [],
       } satisfies CatalogTarget;
-    }),
-  );
+    });
+  });
 }
 
-export async function discoverUserManagedEndpoint(value: unknown, protocol?: unknown) {
+function checkRevision(entry: UserManagedEndpoint | undefined, revision: unknown) {
+  if (revision !== undefined && (!entry || (entry.revision ?? null) !== revision))
+    throw new EndpointRefreshConflict("This saved connection changed. Reopen the catalog and check the current models.");
+}
+
+export async function discoverUserManagedEndpoint(value: unknown, protocol?: unknown, revision?: unknown) {
   const baseUrl = normalizeUserManagedBase(value);
   const before = readUserManagedEndpoints().find(endpoint => endpoint.baseUrl === baseUrl);
+  checkRevision(before, revision);
   const service = catalogService(baseUrl, protocol ?? before?.service);
   const snapshot = { baseUrl, service, ...await readServiceCatalog(baseUrl, service) };
   updateJsonFileDurably(storePath(), emptyEndpoints, endpoints => {
     const current = endpoints.find(endpoint => endpoint.baseUrl === baseUrl);
-    if (Boolean(current) !== Boolean(before) || current?.revision !== before?.revision) {
-      if (current && current.service === service && current.excluded === snapshot.excluded &&
+    if (current && current.service === service && current.excluded === snapshot.excluded &&
           JSON.stringify(current.models) === JSON.stringify(snapshot.models) &&
           JSON.stringify(current.artifacts) === JSON.stringify(snapshot.artifacts)) return endpoints;
+    if (Boolean(current) !== Boolean(before) || current?.revision !== before?.revision) {
       throw new EndpointRefreshConflict("This connection changed during discovery. Refresh its catalog to try again.");
     }
     return [...endpoints.filter(endpoint => endpoint.baseUrl !== baseUrl), { ...snapshot, revision: randomUUID() }];
@@ -111,26 +120,32 @@ export async function discoverUserManagedEndpoint(value: unknown, protocol?: unk
 
 // Recheck a native tag immediately before dispatch. Discovery metadata is a
 // guard against a changed selection, never a substitute for generation evidence.
-export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: string, model: string, signal?: AbortSignal) {
+export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: string, model: string, signal?: AbortSignal, checkUnpinned = false) {
   const service = target.catalogService;
   if (!service) {
     if (catalogService(baseUrl, undefined) !== "compatible")
       throw new EndpointRefreshConflict("Refresh this service before using the saved connection.");
     return;
   }
-  if (service === "compatible" && !target.artifactRevision && !target.quantizationLabel && !target.sourceRepoId) return;
+  if (!checkUnpinned && service === "compatible" && !target.artifactRevision && !target.quantizationLabel && !target.sourceRepoId) return;
   const live = await readServiceCatalog(baseUrl, service, signal);
   const observed = live.artifacts?.find(item => item.model === model);
   // A model not yet loaded at discovery may have been auto-loaded since then.
   // Preserve the original lack of evidence until the user refreshes the catalog.
   if (observed && target.loadedContext === undefined) delete observed.loadedContext;
-  const selected = listUserManagedTargets([{ baseUrl, service, ...live }]).find(row => row.id === target.id);
-  if (selected?.modelDefault !== model || selected.artifactRevision !== target.artifactRevision ||
+  // A request targets one model. Avoid rehashing every other entry on each prompt.
+  const selected = live.models.includes(model)
+    ? listUserManagedTargets([{ baseUrl, service, models: [model], artifacts: observed ? [observed] : [] }])[0]
+    : undefined;
+  if (selected?.id !== target.id || selected.modelDefault !== model || selected.artifactRevision !== target.artifactRevision ||
       selected.quantizationLabel !== target.quantizationLabel || selected.sourceRepoId !== target.sourceRepoId)
     throw new EndpointRefreshConflict("Model, quantization or loaded context changed. Refresh the service and select the model again.");
 }
 
-export function removeUserManagedEndpoint(value: unknown) {
+export function removeUserManagedEndpoint(value: unknown, _protocol?: unknown, revision?: unknown) {
   const baseUrl = normalizeUserManagedBase(value);
-  updateJsonFileDurably(storePath(), emptyEndpoints, entries => entries.filter(entry => entry.baseUrl !== baseUrl), validEndpointStore);
+  updateJsonFileDurably(storePath(), emptyEndpoints, entries => {
+    checkRevision(entries.find(entry => entry.baseUrl === baseUrl), revision);
+    return entries.filter(entry => entry.baseUrl !== baseUrl);
+  }, validEndpointStore);
 }

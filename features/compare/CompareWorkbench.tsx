@@ -1,10 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
-import {
-  getCompareWorkbenchCopy,
-  MAX_COMPARE_LANES,
-} from "@/features/compare/workbench-copy";
+import { normalizeLocale } from "@/lib/i18n";
+import { useId, useMemo, useRef, useState } from "react";
+import { getCompareWorkbenchCopy, MAX_COMPARE_LANES } from "@/features/compare/workbench-copy";
 import { OUTPUT_SHAPE_META } from "@/features/compare/workbench-options";
 import {
   CompareRecipeMatrix,
@@ -89,12 +87,8 @@ export type CompareWorkbenchProps = {
   onRunCompare: () => void;
   onRerunLane: (targetId: string) => void;
   onSetBaseLane: (targetId: string) => void;
-  onCompareReviewSummaryToneChange: (
-    value: AgentCompareReviewSummaryTone,
-  ) => void;
-  onCompareReviewSummaryDetailChange: (
-    value: AgentCompareReviewSummaryDetail,
-  ) => void;
+  onCompareReviewSummaryToneChange: (value: AgentCompareReviewSummaryTone) => void;
+  onCompareReviewSummaryDetailChange: (value: AgentCompareReviewSummaryDetail) => void;
   onSendToBenchmark: () => void;
   onExportMarkdown: () => void;
   onCompareBenchmarkUseOutputContractChange: (value: boolean) => void;
@@ -132,19 +126,16 @@ export function CompareWorkbench(props: CompareWorkbenchProps) {
     enableTools,
     compareRecoveryNotice,
   } = props;
-  const localeKey = locale.startsWith("en") ? "en" : "zh";
+  const language = normalizeLocale(locale);
+  const localeKey = language === "zh-CN" ? "zh" : language;
   const copy = getCompareWorkbenchCopy(locale);
 
   const compareTargets = useMemo(
     () => targets.filter((target) => compareTargetIds.includes(target.id)),
     [compareTargetIds, targets],
   );
-  const selectedOutputShapeMeta =
-    OUTPUT_SHAPE_META[compareOutputShape][localeKey];
-  const compareContextValidated = getCompareContextValidatedHelper(
-    locale,
-    contextWindow,
-  );
+  const selectedOutputShapeMeta = OUTPUT_SHAPE_META[compareOutputShape][localeKey];
+  const compareContextValidated = getCompareContextValidatedHelper(locale, contextWindow);
 
   const fairnessFingerprint = [
     formatContextWindowLabel(contextWindow),
@@ -157,72 +148,56 @@ export function CompareWorkbench(props: CompareWorkbenchProps) {
 
   const hasEnoughTargets = compareTargets.length >= 2;
 
+  const setupId = useId();
+  const workspace = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
+  const reviewing = !editing && Boolean(props.compareResult || props.comparePending);
+  function reveal(section: "setup" | "run" | "results") {
+    setEditing(section === "setup");
+    requestAnimationFrame(() => {
+      const next = workspace.current?.querySelector<HTMLElement>(
+        section === "setup" ? ".cc-task textarea" : ".cc-" + section,
+      );
+      if (!next) return;
+      next.focus({ preventScroll: true });
+      const anchor = section === "setup" ? next.closest(".cc-task") : next;
+      anchor?.scrollIntoView({ block: section === "setup" ? "nearest" : "start" });
+    });
+  }
+
   return (
-    <div className="min-h-[620px] bg-[linear-gradient(180deg,rgba(15,23,42,0.18),rgba(2,6,23,0.12))]">
-      <div className="space-y-5 px-5 py-5">
-        <section className="border-b border-white/10 pb-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-3xl">
-              <h3 className="ui-balance text-2xl font-semibold text-white">
-                {copy.title}
-              </h3>
-              {copy.subtitle ? (
-                <p className="ui-pretty mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-                  {copy.subtitle}
-                </p>
-              ) : null}
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-right">
-              <p className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                {copy.fairnessFingerprint}
-              </p>
-              <p className="ui-safe-break mt-2 text-sm font-medium text-white">
-                {fairnessFingerprint}
-              </p>
-            </div>
-          </div>
-          {compareRecoveryNotice ? (
-            <div
-              className={`mt-4 rounded-2xl border px-4 py-3 text-sm leading-6 ${
-                compareRecoveryNotice.tone === "success"
-                  ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-100"
-                  : compareRecoveryNotice.tone === "warning"
-                    ? "border-amber-300/20 bg-amber-300/10 text-amber-100"
-                    : "border-cyan-400/20 bg-cyan-400/10 text-cyan-100"
-              }`}
-            >
-              {compareRecoveryNotice.message}
-            </div>
-          ) : null}
-        </section>
-
-        <div className="grid gap-5">
-          <div className="space-y-5">
-            <CompareRecipeMatrix
-              {...props}
-              selectedTargetCount={compareTargets.length}
-            />
-
-            <CompareComposer
-              {...props}
-              copy={copy}
-              compareContextValidated={compareContextValidated}
-              fairnessFingerprint={fairnessFingerprint}
-            />
-
-            <CompareReviewDrawer {...props} copy={copy} />
-          </div>
-
-          <CompareWorkbenchSidebar
-            {...props}
-            copy={copy}
-            compareTargets={compareTargets}
-            maxCompareLanes={MAX_COMPARE_LANES}
-            hasEnoughTargets={hasEnoughTargets}
-            compareContextValidated={compareContextValidated}
-          />
-        </div>
+    <div ref={workspace} className="cc-compare" data-review={reviewing}>
+      {compareRecoveryNotice && (
+        <p role="status" className="cc-notice" data-tone={compareRecoveryNotice.tone}>
+          {compareRecoveryNotice.message}
+        </p>
+      )}
+      <div id={setupId} hidden={reviewing} className="cc-setup">
+        <CompareComposer
+          {...props}
+          copy={copy}
+          compareContextValidated={compareContextValidated}
+          fairnessFingerprint={fairnessFingerprint}
+        />
       </div>
+      <CompareWorkbenchSidebar
+        {...props}
+        copy={copy}
+        compareTargets={compareTargets}
+        maxCompareLanes={MAX_COMPARE_LANES}
+        hasEnoughTargets={hasEnoughTargets}
+        compareContextValidated={compareContextValidated}
+        setupId={setupId}
+        reviewing={reviewing}
+        onEditSetup={() => reveal("setup")}
+        onShowAnswers={() => reveal("results")}
+        onRunCompare={() => {
+          props.onRunCompare();
+          reveal("run");
+        }}
+      />
+      {props.compareResult && <CompareReviewDrawer {...props} copy={copy} />}
+      <CompareRecipeMatrix {...props} selectedTargetCount={compareTargets.length} />
     </div>
   );
 }

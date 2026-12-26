@@ -1,5 +1,6 @@
 "use client";
 
+import { interfaceText } from "./workspace-routes";
 import {
   createContext,
   useCallback,
@@ -69,3 +70,9 @@ export function useLocale() {
 }
 
 export { APP_LOCALES, LOCALE_LABELS };
+
+/** A stable formatter for effects, callbacks and inline five-language labels. */
+export function useInterfaceText() {
+  const { locale } = useLocale();
+  return useMemo(() => interfaceText(locale), [locale]);
+}

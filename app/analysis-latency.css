@@ -1,0 +1,174 @@
+/* A report may sit in a split workspace. Use the available pane width. */
+.latency-report {
+  min-width: 0;
+  color: var(--body);
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.latency-report h2 { display: flex; align-items: center; gap: 8px }
+.latency-report h2 svg { color: var(--blue) }
+.latency-toolbar {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.latency-toolbar > * { min-width: 0; max-width: 100% }
+.latency-toolbar select { min-height: 34px; padding: 5px 9px }
+.latency-toolbar b { font-weight: 600; color: var(--ink) }
+.latency-toolbar .analysis-note { flex: 1 1 240px }
+.latency-outcome > p { margin-block-start: 6px }
+.latency-crossing {
+  color: var(--warning);
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  background: var(--warning-bg);
+}
+.latency-overview, .latency-warmup {
+  display: grid;
+  background: var(--soft);
+  border-radius: var(--radius-control);
+}
+.latency-warmup { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.latency-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--tint) }
+:is(.latency-overview, .latency-warmup) > div { padding: 10px 14px; position: relative }
+:is(.latency-overview, .latency-warmup) > div + div::before {
+  content: "";
+  position: absolute;
+  inset: 16% auto 16% 0;
+  border-inline-start: 1px solid var(--line);
+}
+:is(.latency-overview, .latency-warmup) dt {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+.latency-warmup dd { font-size: 14px; color: var(--ink); font-weight: 550 }
+.latency-overview dt span { margin-inline-start: 3px; color: var(--blue); font-weight: 600 }
+.latency-overview dd { font-size: 20px; color: var(--ink); font-weight: 600; letter-spacing: -.02em }
+.latency-overview small { font-size: 13px; color: var(--quiet); font-weight: 500; letter-spacing: 0 }
+.latency-panel > * + * { margin-top: 12px }
+.latency-table, .latency-events table {
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: end;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.latency-table { table-layout: fixed }
+.latency-table th:first-child { width: 33%; text-align: start }
+.latency-table tbody th { font-weight: 500 }
+.latency-table td > span[aria-hidden] { display: none }
+.latency-table tr[data-phase="service"] > * { border-top: 1px solid var(--control) }
+.latency-table tr[data-phase="total"] { color: var(--ink) }
+.latency-table tr[data-phase="total"] > * { font-weight: 600 }
+.latency-unavailable { color: var(--quiet); font-weight: 400 }
+.latency-table tbody :is(th, td), .latency-events tbody :is(th, td) {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.latency-table tr[data-phase="tail"] > * { border-bottom: 0 }
+.latency-events {
+  max-height: min(52vh, 32rem);
+  overflow: auto;
+  scroll-padding-block: 48px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  background: var(--paper);
+}
+.latency-events thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+}
+.latency-events tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--line);
+}
+.latency-events thead tr > th:first-child { z-index: 3 }
+.latency-events tbody th { z-index: 1; background: var(--paper); color: var(--ink); font-weight: 600 }
+.latency-events tbody tr:focus { outline: 2px solid var(--blue); outline-offset: -2px }
+.latency-events tbody tr:focus-within > * { background: var(--selected) }
+.latency-events [data-status="good"] { color: var(--good) }
+.latency-events [data-status="bad"] { color: var(--bad) }
+.latency-events [data-status="warn"] { color: var(--warning) }
+.latency-events summary { color: var(--blue); cursor: pointer }
+.latency-events details[open] p {
+  max-width: min(64cqi, 30rem);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.latency-file:focus-within, .latency-events:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.latency-feedback {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-radius: var(--radius-control);
+}
+.latency-feedback svg { margin-top: 2px }
+.latency-tasks { border-top: 1px solid var(--line); padding-top: 10px }
+.latency-tasks > summary { font-weight: 550; cursor: pointer; color: var(--blue); padding-block: 6px }
+.latency-tasks > .latency-toolbar [role="status"] { margin-inline-end: auto; color: var(--quiet) }
+@container (max-width: 600px) {
+  .latency-warmup { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .latency-warmup > div:nth-child(odd)::before { display: none }
+  .latency-panel .latency-table, .latency-table tbody { display: block }
+  .latency-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .latency-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px;
+    border-top: 1px solid var(--line);
+    padding-block: 9px;
+  }
+  .latency-table tbody tr > :is(th:first-child, td) { width: auto; border: 0; padding: 0 }
+  .latency-table tbody th { grid-column: span 2; color: var(--ink) }
+  .latency-table td > span[aria-hidden] { display: block; font-size: 12px; color: var(--quiet); font-weight: 400 }
+  .latency-table td:nth-child(2) > span[aria-hidden] { display: inline; margin-inline-end: 4px }
+  .latency-table td:nth-child(3) { text-align: start }
+  .latency-table td:nth-child(4) { text-align: center }
+}
+@container (max-width: 345px) {
+  .latency-overview { grid-template-columns: 1fr }
+  .latency-overview > div + div::before { inset: 0 12px auto; border-top: 1px solid var(--line) }
+  :is(.latency-overview, .latency-warmup) > div { padding: 8px 10px }
+  .latency-overview dd { font-size: 18px }
+  .latency-table tbody tr { grid-template-columns: minmax(0, 1fr); gap: 4px }
+  .latency-table tbody th { grid-column: auto; font-weight: 600 }
+  .latency-table tbody td { display: flex; justify-content: space-between; gap: 6px; text-align: end }
+  .latency-table tbody td > span[aria-hidden] { flex: none; text-align: start }
+  .latency-toolbar :is(button, label, select) { width: 100%; min-height: 44px }
+}
+@media (pointer: coarse) {
+  .latency-report :is(.analysis-action, select, summary) { min-height: 44px }
+}
+/* These hidden labels are text, not the progress tracks of the device summary. */
+.device-check .latency-table tbody span[aria-hidden] { background: transparent }
+.latency-report .latency-toolbar select {
+  color: var(--ink);
+  border-color: var(--control);
+  background-color: var(--paper);
+}

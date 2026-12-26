@@ -151,3 +151,23 @@ test("a remote stop after headers cancels the pending reader without a retry", {
   assert.equal(mock.count(), 1);
   assert.equal(cancelled, 1);
 });
+
+test("nested reasoning tags split at any boundary never expose hidden text or start visible timing", async t => {
+  const mock = transport(t);
+  const hidden = "<think>outer<think>private</think>still hidden<thinking>more</thinking></think>";
+  for (let i=0;i<=hidden.length;i++) {
+    mock.respond(() => sse(delta(hidden.slice(0,i)) + delta(hidden.slice(i)) + finish + done));
+    const reply = await runners.local();
+    assert.equal(reply.ok,true);
+    assert.equal(reply.outputText,"");
+    assert.equal(reply.firstVisibleTokenLatencyMs,null);
+  }
+  mock.respond(() => sse(delta(hidden) + delta("7","stop") + done));
+  assert.equal((await runners.local()).outputText, "7");
+  mock.respond(() => sse(delta("7<think>incomplete","stop") + done));
+  assert.equal((await runners.local()).ok,false);
+  mock.respond(() => sse(delta("<think>budget exhausted","length") + done));
+  assert.equal((await runners.local()).finishReason, "length");
+  mock.respond(() => sse(delta("<think>".repeat(65),"stop") + done));
+  assert.equal((await runners.local()).ok,false);
+});

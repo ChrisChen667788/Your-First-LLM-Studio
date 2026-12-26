@@ -1,5 +1,7 @@
 "use client";
 
+import { diagnosticValue, DiagnosticRecords, DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useState } from "react";
 
 type Payload = {
@@ -17,7 +19,6 @@ type Payload = {
 };
 
 export function ReleaseAuthorityDecisionLedgerPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -49,31 +50,24 @@ export function ReleaseAuthorityDecisionLedgerPanel({ locale }: { locale: string
     <section className="border border-fuchsia-300/30 bg-slate-950/70 p-4">
       <div>
         <p className="text-xs font-semibold uppercase text-fuchsia-300">
-          V2.0.2 RELEASE AUTHORITY DECISION LEDGER
-        </p>
+          {diagnosticText(locale, "captionReleaseDecisionsUpper")} </p>
         <h2 className="mt-2 text-xl font-semibold text-white">
-          {en
-            ? "Read an independent decision without executing it locally"
-            : "读取独立发布决定，但不在本地执行"}
+          {diagnosticText(locale, "readAnIndependentDecisionWithout")}
         </h2>
         <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-          {en
-            ? "A decision must be separately signed, trust-pinned, fresh, rollback-bound, and tied to the verified evidence digest. This screen is a decision projection, not a production switch."
-            : "决定必须使用独立签名与信任锚、保持时效、绑定回滚计划，并关联已验证的凭证摘要；本页面只投影决定，不是生产开关。"}
+          {diagnosticText(locale, "aDecisionMustBeSeparately")}
         </p>
       </div>
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Stat label="DECISION" value={payload?.decisionStatus || "missing"} />
-        <Stat label="AUTHORIZATION" value={payload?.authorizationStatus || "not-authorized"} />
-        <Stat label="PRODUCTION" value={payload?.productionStatus || "blocked"} />
-        <Stat label="CHECKS" value={payload ? `${passed}/${total}` : "--"} />
+        <Stat label={diagnosticValue(locale, "DECISION")} value={diagnosticValue(locale, payload?.decisionStatus || "missing")} />
+        <Stat label={diagnosticValue(locale, "AUTHORIZATION")} value={diagnosticValue(locale, payload?.authorizationStatus || "not-authorized")} />
+        <Stat label={diagnosticValue(locale, "PRODUCTION")} value={diagnosticValue(locale, payload?.productionStatus || "blocked")} />
+        <Stat label={diagnosticValue(locale, "CHECKS")} value={payload ? `${passed}/${total}` : "--"} />
       </div>
-      <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      <DiagnosticRecords locale={locale}><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {Object.entries(payload?.checks || {}).map(([label, value]) => (
           <div
             key={label}
@@ -89,10 +83,10 @@ export function ReleaseAuthorityDecisionLedgerPanel({ locale }: { locale: string
             </p>
           </div>
         ))}
-      </div>
+      </div></DiagnosticRecords>
       {payload?.blockers.slice(0, 3).map((blocker) => (
         <p key={blocker} className="mt-3 text-xs leading-5 text-fuchsia-100">
-          HOLD · {blocker}
+          {diagnosticText(locale, "captionOnHoldUpper")} {blocker}
         </p>
       ))}
     </section>

@@ -219,3 +219,106 @@ test("a killed process with spilled dirty pages leaves no partial comparison or 
   assert.equal(check.status,0,check.stderr);
   assert.equal(JSON.parse(check.stdout).comparisons,2);
 });
+
+test("recent projects survive more than eight consecutive freezes in another series", async t => {
+  isolated(t);
+  const {withHistory} = await import("@/features/benchmark/upgrade-history");
+  const rows = [fixture("one"), fixture("two"), ...Array.from({length: 12}, () => fixture("three"))];
+  rows.push(fixture("incomplete"));
+  for (const row of rows) row.plan.manifestDigest = "fixture";
+  rows.at(-1)!.jobs.evaluation!.retryable = true;
+  withHistory("write", h => rows.forEach(r => h.put(r)));
+  const page = withHistory("read", h => h.page({ recent: true }));
+  assert.deepEqual(page.recent?.map(item => item.id), [rows[13].id, rows[1].id, rows[0].id]);
+  assert.equal(page.interrupted?.[0].id, rows.at(-1)!.id);
+});
+
+test("model and series filters stay literal, scoped and independent from private answers and file paths", async t => {
+  isolated(t);
+  const {GET} = await import("@/app/api/benchmarks/upgrade/route");
+  const {withHistory} = await import("@/features/benchmark/upgrade-history");
+  const first = fixture("one", "a");
+  const second = fixture("two", "b");
+  first.identities[1].requestedModel = "/Users/private-folder/CAFÉ-Q5_K";
+  second.identities[0].requestedModel = "file:///private/location?password=never";
+  second.plan.input.pack.scope!.lineageId = "winter-2026";
+  first.plan.manifestDigest = second.plan.manifestDigest = "fixture";
+  withHistory("write", h => [first,second].forEach(row => h.put(row)));
+  const find = (query: string) => GET(request(query)).json();
+  const result = await find("&model=cafe%CC%81-q5_&projectId=one&q=pack%20a");
+  assert.deepEqual(result.sessions.map((r: {id:string}) => r.id), [first.id]);
+  assert.equal(result.sessions[0].candidate, "CAFÉ-Q5_K");
+  assert.equal((await find("&model=WINTER")).sessions[0].id, second.id);
+  assert.equal((await find("&model=OLD")).sessions[0].id, first.id);
+  for (const token of ["private-folder", "password", "%25", "secret", "WINTER&projectId=one"])
+    assert.equal((await find("&model=" + token)).sessions.length, 0);
+  assert.doesNotMatch(JSON.stringify(await find("&state=all&recent=1")), /Users|private-folder|secret|password|location|jobs|prompt/);
+  assert.doesNotMatch(JSON.stringify(await find("")), /candidate|baseline|lineage|state/);
+  assert.equal(GET(request("&model=" + "x".repeat(201))).status,400);
+});
+
+test("the picker pages unfinished work and suppresses direct reuse for drafts, retries, legacy and supplement runs", async t => {
+  isolated(t);
+  const {GET} = await import("@/app/api/benchmarks/upgrade/route");
+  const {withHistory} = await import("@/features/benchmark/upgrade-history");
+  const [draft, legacy, supplement, ready, ...pending] = Array.from({length: 10}, () => fixture("one"));
+  for (const row of [draft, supplement, ready, ...pending]) row.plan.manifestDigest="fixture";
+  draft.jobs={};
+  supplement.plan.input.supplementOf=ready.id;
+  pending.forEach((item, index) => { item.jobs.evaluation!.status = index % 2 ? "stopped" : "failed"; });
+  pending[1].jobs.evaluation!.status="running";
+  Object.assign(pending[0].jobs.evaluation!, {status:"completed", retryable:true});
+  withHistory("write",h => [draft,legacy,supplement,ready,...pending].forEach(row=>h.put(row)));
+  const page = (state:string) => GET(request("&state=" + state)).json();
+  const ids = async (state: string) => (await page(state)).sessions.map((row:{id:string})=>row.id);
+  assert.deepEqual(await ids("draft"), [draft.id]);
+  assert.deepEqual(await ids("reuse"), [ready.id]);
+  assert.deepEqual(await ids("done"), [ready.id,supplement.id,legacy.id]);
+  const a = await page("pending");
+  assert.equal(a.sessions.length,5);
+  assert.deepEqual(await ids("pending&cursor=" + a.nextCursor),[pending[0].id]);
+  assert.equal(GET(request("&state=done&cursor=" + a.nextCursor)).status,400);
+  assert.equal(GET(request("&state=")).status,400);
+  assert.equal(GET(request("&state=other")).status,400);
+});
+
+test("series navigation uses the exact owning project and series, including page anchors", async t => {
+  isolated(t);
+  const { GET } = await import("@/app/api/benchmarks/upgrade/route");
+  const { withHistory } = await import("@/features/benchmark/upgrade-history");
+  const rows = Array.from({ length: 7 }, () => fixture("work"));
+  for (const entry of rows) entry.plan.manifestDigest = "fixture";
+  const other = fixture("Work");
+  other.plan.manifestDigest = "fixture";
+  const original = fixture("work");
+  original.plan.manifestDigest = "fixture";
+  original.plan.input.pack.scope!.lineageId = "line2";
+  const legacy = fixture("work");
+  withHistory("write", h => [...rows, other, original, legacy].forEach(row => h.put(row)));
+  const view = "&recent=1&seriesOf=" + rows[0].id;
+  const page = await GET(request(view)).json();
+  const older = await GET(request(view + "&cursor=" + page.nextCursor)).json();
+  assert.deepEqual([...page.sessions, ...older.sessions].map(r => r.id), [...rows].reverse().map(r => r.id));
+  assert.equal(page.recent, undefined);
+  assert.equal(GET(request(view + "&cursor=" + other.id)).status, 400);
+  for (const bad of [legacy.id, randomUUID(), "", "unbound"]) {
+    assert.equal(GET(request("&seriesOf=" + bad)).status, 400);
+  }
+});
+
+test("pack, series and model search fold width and combining marks without folding identifiers", async t => {
+  isolated(t);
+  const { GET } = await import("@/app/api/benchmarks/upgrade/route");
+  const { withHistory } = await import("@/features/benchmark/upgrade-history");
+  const row = fixture("Work", "CAFE\u0301・ﾁｰﾑ");
+  row.plan.manifestDigest = "fixture";
+  row.plan.input.pack.scope!.lineageId = "ＢＵＤＧＥＴ-É";
+  row.identities[1].requestedModel = "/Users/private/モデル3Ｂ";
+  withHistory("write", h => h.put(row));
+  for (const filter of ["&q=café・チーム", "&model=budget-e\u0301", "&model=モデル３b"]) {
+    assert.deepEqual((await GET(request(filter)).json()).sessions.map((s: {id:string}) => s.id), [row.id]);
+  }
+  assert.equal((await GET(request("&q=%25")).json()).sessions.length, 0);
+  assert.equal((await GET(request("&model=private")).json()).sessions.length, 0);
+  assert.equal((await GET(request("&projectId=Ｗｏｒｋ")).json()).sessions.length, 0);
+});

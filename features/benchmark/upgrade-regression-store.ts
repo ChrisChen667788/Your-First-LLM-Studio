@@ -39,7 +39,8 @@ export function changeRegression(id: string, active: boolean) {
 }
 export function storeRegression(item: UpgradePoolCase, observation: Omit<RegressionObservation, "at">, owner?: UpgradeScope) {
   const scope = owner && parseUpgradeScope(owner);
-  const key = JSON.stringify([scope, item.scenario, item.sourceGroupId, item.prompt, item.jsonRule ?? item.choiceRule ?? null, ...(item.language?[item.language]:[])]);
+  const key = JSON.stringify([scope, item.scenario, item.sourceGroupId, item.prompt, item.jsonRule ?? item.choiceRule ?? null,
+    ...(item.language ? [item.language] : []), ...(item.contextProbe ? [item.contextProbe] : [])]);
   let id = createHash("sha256").update(key).digest("hex");
   updateJsonFileDurably<StoredRegression[]>(
     path(),

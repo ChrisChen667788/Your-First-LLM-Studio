@@ -1,3 +1,7 @@
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { useState } from "react";
+import { CatalogSearch, ConversationIcon, type ModelScope } from "@/components/agent/ConversationControls";
+import { UpgradeCandidateLink } from "@/features/benchmark/UpgradeCandidateLink";
 import { getLocalizedTargetDescription, normalizeLocale } from "@/lib/i18n";
 import type { AgentTarget } from "@/lib/agent/types";
 
@@ -22,106 +26,133 @@ export function CompareLaneMatrix({
   maxCompareLanes,
   onToggleCompareTarget,
 }: CompareLaneMatrixProps) {
+  const ui = useInterfaceText();
+  const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<ModelScope>("all");
+  const english = locale.startsWith("en");
+  const query = search.trim().toLowerCase();
+  const filtered = targets.filter(
+    (target) =>
+      (scope === "all" || target.execution === scope) &&
+      [target.label, target.providerLabel, target.id, target.modelDefault].some((item) =>
+        item?.toLowerCase().includes(query),
+      ),
+  );
+  const selected = targets.filter((target) => compareTargetIds.includes(target.id));
+  const atLimit = selected.length >= maxCompareLanes;
+  const local = selected.filter((target) => target.execution === "local");
+
   return (
-    <section className="rounded-3xl border border-white/10 bg-black/20 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-            {copy.targets}
-          </p>
-          <p className="mt-2 text-sm leading-6 text-slate-400">
-            {copy.targetsHint}
-          </p>
+    <section className="cc-matrix cc-card">
+      <div className="cc-row">
+        <h2>
+          <ConversationIcon name="models" size={18} />
+          {ui("选择模型", "Choose models", "選擇模型", "모델 선택", "モデルを選択")}
+        </h2>
+        <small role="status" className="cc-counter">
+          {ui("已选", "Selected", "已選", "선택됨", "選択済み")} {selected.length} / {maxCompareLanes}
+        </small>
+      </div>
+      <CatalogSearch
+        english={english}
+        search={search}
+        targets={targets}
+        scope={scope}
+        onSearch={setSearch}
+        onScope={setScope}
+      />
+      {selected.some((target) => !filtered.includes(target)) && (
+        <button
+          type="button"
+          className="cc-filter-reset"
+          onClick={() => {
+            setScope("all");
+            setSearch("");
+          }}
+        >
+          {ui("有已选模型被筛除，查看全部", "Some selected models are hidden. Show all", "有已選模型被篩除，檢視全部", "필터로 숨겨진 모델이 있습니다. 모두 보기", "選択したモデルの一部が非表示です。すべて表示")}
+          <ConversationIcon name="close" size={14} />
+        </button>
+      )}
+      <div className="cc-candidates">
+        <div className="cc-model-list" tabIndex={0} role="group" aria-label={ui("对比模型", "Comparison models", "對比模型", "모델 비교", "モデルを比較")}>
+          {filtered.map((target) => {
+            const checked = compareTargetIds.includes(target.id);
+            const pinned = target.id === selectedTargetId;
+            const context =
+              target.recommendedContext === "Server-side" && !english
+                ? ui("服务端设置", "Server-side", "伺服器端設定", "서버 설정", "サーバー設定")
+                : target.recommendedContext;
+            return (
+              <label
+                key={target.id}
+                className="cc-model"
+                data-selected={checked}
+                title={getLocalizedTargetDescription(normalizeLocale(locale), target.id, target.description)}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  aria-label={target.label}
+                  disabled={pinned || (!checked && atLimit)}
+                  onChange={() => onToggleCompareTarget(target.id)}
+                />
+                <span className="cc-model-info">
+                  <strong>{target.label}</strong>
+                  <small>
+                    {target.providerLabel} · {context}
+                  </small>
+                </span>
+                <span className="cc-tag">
+                  {pinned && <ConversationIcon name="lock" size={13} />}
+                  {pinned && (ui("固定 · ", "Pinned · ", "固定 · ", "고정 · ", "固定 · "))}
+                  {target.execution === "local" ? copy.local : copy.remote}
+                </span>
+              </label>
+            );
+          })}
+          {!filtered.length && (
+            <p className="cc-empty" role="status">
+              <ConversationIcon name="search" size={21} />
+              {targets.length ? (
+                <>
+                  {ui("没有匹配的模型。", "No matching models.", "沒有匹配的模型。", "일치하는 모델이 없습니다.", "該当するモデルがありません。")}
+                  <button
+                    type="button"
+                    className="cc-link"
+                    onClick={() => {
+                      setSearch("");
+                      setScope("all");
+                    }}
+                  >
+                    {ui("查看全部", "Show all", "檢視全部", "모두 보기", "すべて表示")}
+                  </button>
+                </>
+              ) : english ? (
+                "No models found."
+              ) : (
+                "暂无可选模型。"
+              )}
+            </p>
+          )}
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <span className="ui-chip-wrap rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-[11px] text-cyan-100">
-          {copy.targetMatrixCurrent}:{" "}
-          {targets.find((target) => target.id === selectedTargetId)?.label ||
-            "—"}
-        </span>
-        <span className="ui-chip-wrap rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-slate-200">
-          {copy.targetMatrixCapacity}: {compareTargetIds.length}/
-          {maxCompareLanes}
-        </span>
-      </div>
-      <div className="mt-4 max-h-[460px] overflow-auto rounded-2xl border border-white/10 bg-slate-950/60">
-        <div className="min-w-0 lg:min-w-[580px]">
-          <div className="hidden grid-cols-[36px_minmax(220px,1.35fr)_minmax(170px,0.62fr)_108px] items-center gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-3 text-[11px] uppercase tracking-[0.18em] text-slate-500 lg:grid">
-            <span />
-            <span>{copy.targetMatrixTarget}</span>
-            <span>{copy.targetMatrixContext}</span>
-            <span>{copy.targetMatrixStatus}</span>
-          </div>
-          <div className="divide-y divide-white/10">
-            {targets.map((target) => {
-              const checked = compareTargetIds.includes(target.id);
-              const pinned = target.id === selectedTargetId;
-              return (
-                <label
-                  key={target.id}
-                  className={`grid cursor-pointer gap-3 px-4 py-4 transition lg:grid-cols-[36px_minmax(220px,1.35fr)_minmax(170px,0.62fr)_108px] lg:items-center ${
-                    checked
-                      ? "bg-cyan-400/10"
-                      : "bg-slate-950/70 hover:bg-white/[0.05]"
-                  } ${pinned ? "ring-inset ring-1 ring-cyan-300/20" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    aria-label={target.label}
-                    disabled={pinned || (!checked && compareTargetIds.length >= maxCompareLanes)}
-                    onChange={() => onToggleCompareTarget(target.id)}
-                    className="mt-1 rounded border-white/20 bg-slate-950 lg:mt-0 disabled:cursor-not-allowed"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="line-clamp-1 text-sm font-medium text-white">
-                        {target.label}
-                      </p>
-                      <span
-                        className={`rounded-full px-2 py-[3px] text-[10px] uppercase tracking-[0.18em] ${
-                          target.execution === "local"
-                            ? "bg-emerald-400/10 text-emerald-200"
-                            : "bg-violet-400/10 text-violet-200"
-                        }`}
-                      >
-                        {target.execution === "local" ? copy.local : copy.remote}
-                      </span>
-                      {pinned ? (
-                        <span className="rounded-full bg-cyan-400/10 px-2 py-[3px] text-[10px] uppercase tracking-[0.18em] text-cyan-100">
-                          {copy.currentTarget}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-2 line-clamp-2 text-xs leading-6 text-slate-400">
-                      {getLocalizedTargetDescription(normalizeLocale(locale), target.id, target.description)}
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {target.providerLabel}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:hidden">
-                      {copy.targetMatrixContext}
-                    </p>
-                    <p className="mt-1 lg:mt-0">{target.recommendedContext === "Server-side" && locale.startsWith("zh") ? "由服务端设置" : target.recommendedContext}</p>
-                    {target.execution === "local" && target.runtimeOwnership !== "user-managed" ? (
-                      <p className="mt-1 text-[11px] leading-5 text-emerald-200/85">
-                        {compareContextValidated}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center lg:justify-end">
-                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-slate-200">
-                      {locale.startsWith("en") ? (checked ? "Selected" : "Not selected") : (checked ? "已选择" : "未选择")}
-                    </span>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        </div>
+      {atLimit && (
+        <small>{ui("已达上限。取消勾选后可更换模型。", "Uncheck a model to choose another.", "已達上限。取消勾選後可更換模型。", "한도에 도달했습니다. 선택을 해제하고 다른 모델을 선택하세요.", "上限です。選択を解除して別のモデルを選んでください。")}</small>
+      )}
+      {local.some((target) => target.runtimeOwnership !== "user-managed") && (
+        <small className="cc-context-hint">{compareContextValidated}</small>
+      )}
+      <div className="cc-links cc-handoffs">
+        <a className="cc-link" href="/models">
+          {ui("管理模型", "Manage models", "管理模型", "모델 관리", "モデル管理")} <ConversationIcon name="open" size={14} />
+        </a>
+        {local.map((target) => (
+          <span key={target.id}>
+            {local.length > 1 && <small>{target.label}</small>}
+            <UpgradeCandidateLink from="compare" target={target} english={english} />
+          </span>
+        ))}
       </div>
     </section>
   );

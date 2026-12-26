@@ -1,3 +1,5 @@
+import { interfaceText } from "@/components/layout/workspace-routes";
+import type { AppLocale } from "@/lib/i18n";
 import type { AgentTarget } from "@/lib/agent/types";
 
 export type EntrySource = "models" | "compare" | "history";
@@ -21,10 +23,11 @@ export function upgradeHref(entry?: UpgradeEntry, id?: string, resume = false) {
   return "/benchmarks/upgrade" + (query.size ? "?" + query : "");
 }
 
-export function entryLabel(source: EntrySource, en: boolean) {
-  if (source === "models") return en ? "Models" : "模型管理";
-  if (source === "compare") return en ? "Side-by-side comparison" : "并排对比";
-  return en ? "History" : "历史评测";
+export function entryLabel(source: EntrySource, en: boolean, locale?: AppLocale) {
+  const t = interfaceText(locale ?? (en ? "en" : "zh-CN"));
+  if (source === "models") return t("模型管理", "Models", "模型管理", "모델 관리", "モデル管理");
+  if (source === "compare") return t("并排对比", "Side-by-side comparison", "並排對比", "나란히 비교", "並べて比較");
+  return t("历史评测", "History", "評測歷程", "평가 기록", "評価履歴");
 }
 
 // A catalog lookup hint only. Never forward a prompt, raw model ID, path or

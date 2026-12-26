@@ -1,3 +1,5 @@
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { normalizeLocale } from "@/lib/i18n";
 import type {
   AgentConnectionCheckResponse,
   AgentRuntimeStatus,
@@ -27,27 +29,27 @@ export function describeRuntimePhase(
       };
     case "busy":
       return {
-        label: locale.startsWith("en") ? "Busy" : "处理中",
+        label: interfaceText(normalizeLocale(locale))("处理中", "Busy", "處理中", "처리 중", "処理中"),
         className: "bg-amber-400/15 text-amber-200",
       };
     case "loading":
       return {
-        label: locale.startsWith("en") ? "Loading" : "加载中",
+        label: interfaceText(normalizeLocale(locale))("加载中", "Loading", "載入中", "로드 중", "読み込み中"),
         className: "bg-amber-400/15 text-amber-200",
       };
     case "recovering":
       return {
-        label: locale.startsWith("en") ? "Recovering" : "恢复中",
+        label: interfaceText(normalizeLocale(locale))("恢复中", "Recovering", "復原中", "복구 중", "復旧中"),
         className: "bg-cyan-400/15 text-cyan-200",
       };
     case "error":
       return {
-        label: locale.startsWith("en") ? "Error" : "异常",
+        label: interfaceText(normalizeLocale(locale))("异常", "Error", "異常", "오류", "エラー"),
         className: "bg-rose-400/15 text-rose-200",
       };
     default:
       return {
-        label: locale.startsWith("en") ? "Offline" : "离线",
+        label: interfaceText(normalizeLocale(locale))("离线", "Offline", "離線", "오프라인", "オフライン"),
         className: "bg-rose-400/15 text-rose-200",
       };
   }
@@ -161,20 +163,20 @@ export function getLoadRiskBadge(target: AgentTarget, locale: string) {
 
   if (target.loadGuardrailLevel === "blocked") {
     return {
-      label: locale.startsWith("en") ? "Blocked load" : "阻止加载",
+      label: interfaceText(normalizeLocale(locale))("阻止加载", "Blocked load", "阻止載入", "로드 차단", "読み込み不可"),
       className: "bg-rose-400/15 text-rose-200 border border-rose-400/20",
     };
   }
 
   if (target.loadGuardrailLevel === "caution") {
     return {
-      label: locale.startsWith("en") ? "Use with care" : "谨慎加载",
+      label: interfaceText(normalizeLocale(locale))("谨慎加载", "Use with care", "謹慎載入", "로드 주의", "読み込み注意"),
       className: "bg-amber-400/15 text-amber-200 border border-amber-400/20",
     };
   }
 
   return {
-    label: locale.startsWith("en") ? "Recommended" : "建议加载",
+    label: interfaceText(normalizeLocale(locale))("建议加载", "Recommended", "建議載入", "로드 권장", "推奨"),
     className:
       "bg-emerald-400/15 text-emerald-200 border border-emerald-400/20",
   };

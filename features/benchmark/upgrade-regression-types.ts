@@ -36,6 +36,7 @@ export type StoredRegression = RegressionEntry & { observations: RegressionObser
 export function sameRegressionMaterial(a: UpgradePoolCase, b: UpgradePoolCase) {
   return (
     a.prompt === b.prompt &&
+    a.contextProbe === b.contextProbe &&
     JSON.stringify(a.language) === JSON.stringify(b.language) &&
     a.scenario === b.scenario &&
     a.sourceGroupId === b.sourceGroupId &&

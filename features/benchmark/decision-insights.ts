@@ -9,24 +9,24 @@ import type {
 import { canChoose } from "./blind-review";
 
 export const reasons = {
-  pass: ["通过", "Pass"],
-  parse: ["JSON 格式", "Invalid JSON"],
-  keys: ["字段名或集合", "Keys"],
-  type: ["字段类型", "Field type"],
-  value: ["字段值", "Field value"],
-  amount: ["金额", "Amount"],
-  label: ["选项格式", "Choice format"],
-  choice: ["选项错误", "Wrong choice"],
-  wrong: ["规则未通过", "Rule failure"],
-  clipped: ["输入或输出不完整", "Clipped"],
-  timeout: ["超时", "Timeout"],
-  oom: ["内存不足", "Out of memory"],
-  cancelled: ["取消", "Cancelled"],
-  failed: ["请求失败", "Request failed"],
-  skipped: ["未派发", "Not sent"],
-  missing: ["缺答卷", "Missing"],
-  unknown: ["待核实", "Unverified"],
-  preference: ["人工偏好", "Human preference"],
+  pass: ["通过", "Pass", "通過", "통과", "合格"],
+  parse: ["JSON 格式", "Invalid JSON", "JSON 格式", "JSON 형식", "JSON 書式"],
+  keys: ["字段名或集合", "Keys", "欄位名稱或集合", "필드 이름 또는 집합", "フィールド名または集合"],
+  type: ["字段类型", "Field type", "欄位型別", "필드 형식", "フィールド型"],
+  value: ["字段值", "Field value", "欄位值", "필드 값", "フィールド値"],
+  amount: ["金额", "Amount", "金額", "금액", "金額"],
+  label: ["选项格式", "Choice format", "選項格式", "선택지 형식", "選択肢の形式"],
+  choice: ["选项错误", "Wrong choice", "選項錯誤", "잘못된 선택", "選択ミス"],
+  wrong: ["规则未通过", "Rule failure", "規則未通過", "규칙 미통과", "ルール不合格"],
+  clipped: ["输入或输出不完整", "Clipped", "輸入或輸出不完整", "입출력 불완전", "入出力が不完全"],
+  timeout: ["超时", "Timeout", "逾時", "시간 초과", "タイムアウト"],
+  oom: ["内存不足", "Out of memory", "記憶體不足", "메모리 부족", "メモリ不足"],
+  cancelled: ["取消", "Cancelled", "取消", "취소", "キャンセル"],
+  failed: ["请求失败", "Request failed", "請求失敗", "요청 실패", "リクエスト失敗"],
+  skipped: ["未派发", "Not sent", "未派發", "전송 안 됨", "未送信"],
+  missing: ["缺答卷", "Missing", "缺答卷", "답변 누락", "未回答"],
+  unknown: ["待核实", "Unverified", "待核實", "미확인", "未確認"],
+  preference: ["人工偏好", "Human preference", "人工偏好", "직접 선택", "人の好み"],
 } as const;
 export type Reason = keyof typeof reasons;
 
@@ -83,11 +83,11 @@ export function taskLanguages(input: UpgradeReportInput) {
 }
 
 export const outcomes = {
-  improved: ["改善", "Improved"],
-  tied: ["打平", "Tied"],
-  regressed: ["退步", "Regressed"],
-  "both-failed": ["双方未通过", "Both failed"],
-  unknown: ["待核实", "Unverified"],
+  improved: ["改善", "Improved", "改善", "개선", "改善"],
+  tied: ["打平", "Tied", "平手", "동점", "同点"],
+  regressed: ["退步", "Regressed", "退步", "악화", "悪化"],
+  "both-failed": ["双方未通过", "Both failed", "雙方未通過", "모두 미통과", "両方不合格"],
+  unknown: ["待核实", "Unverified", "待核實", "미확인", "未確認"],
 } as const;
 
 type RowInsight = {

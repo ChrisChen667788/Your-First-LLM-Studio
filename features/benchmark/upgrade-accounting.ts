@@ -14,7 +14,7 @@ export function ruleGrade(pair: UpgradePair, side: UpgradeSide): (typeof grades)
   if (pair.preference) return "preference";
   const s = pair[side];
   const verified = side === "baseline" ? pair.baselineVerified : pair.candidateVerified;
-  if (!verified || !s?.ok || s.dispatched === false || s.skipped || s.evaluation?.status !== "scored" || typeof s.passed !== "boolean")
+  if (!verified || !s?.ok || s.dispatchUnknown || s.dispatched === false || s.skipped || s.evaluation?.status !== "scored" || typeof s.passed !== "boolean")
     return "unverified";
   return s.passed ? "pass" : "wrong";
 }

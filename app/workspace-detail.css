@@ -1,0 +1,469 @@
+/* The selected surface stays mounted, including inputs, scrollable lists and charts. */
+html:has([data-studio-focus]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.desk .workbench .pane-focus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--body);
+  font-size: 13px;
+  font-weight: 540;
+  border-radius: var(--radius-control);
+}
+.desk .workbench .pane-focus:is(:hover, [aria-expanded="true"]) {
+  color: var(--blue);
+  background: var(--selected);
+  border-color: var(--select-line);
+}
+[data-studio-focus]::backdrop {
+  background: rgba(7, 16, 34, 0.39);
+  backdrop-filter: blur(5px);
+}
+.desk .workbench [data-studio-focus] {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  margin: auto;
+  width: calc(100vw - 48px);
+  max-width: 1920px;
+  max-height: none;
+  height: calc(100dvh - 48px);
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  align-self: auto;
+  box-sizing: border-box;
+  background: var(--paper);
+  color: var(--body);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-feature);
+  box-shadow:
+    0 18px 68px #09102c38,
+    0 2px 8px #09102c1c;
+  padding: 0 24px 22px;
+  scroll-padding-block: 86px 28px;
+}
+.desk .workbench [data-studio-focus] > :first-child {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: 0 -24px 18px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  padding: 15px 24px;
+}
+.desk .workbench .plot-inspector[data-studio-focus] {
+  padding: 0;
+}
+.desk .workbench .plot-inspector[data-studio-focus] > .plot-bar {
+  margin: 0;
+}
+.plot-inspector[data-studio-focus] .metric-plot {
+  height: clamp(108px, 15vh, 232px);
+}
+.plot-inspector[data-studio-focus] .metric-card:has(.plot-legend) .metric-plot {
+  height: clamp(144px, 21vh, 350px);
+}
+.desk .workbench .loss-chart[data-studio-focus] .loss-plot {
+  height: clamp(200px, 51vh, 840px);
+}
+.desk .workbench .loss-chart[data-studio-focus] .loss-title {
+  justify-content: start;
+}
+.desk .workbench .loss-title .pane-focus {
+  margin-inline-start: 2px;
+}
+.activity-log > div:first-child,
+.kb-search-head,
+.activity-log h2 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.activity-log > div:first-child > div,
+.kb-search-head > p {
+  margin-inline-end: auto;
+}
+.kb-search-head > p,
+.activity-log h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.activity-log > div:first-child h2 svg {
+  color: var(--blue);
+}
+.desk .kb-grid aside[data-studio-focus] {
+  display: block;
+  max-width: 1080px;
+}
+.desk .kb-grid aside[data-studio-focus] .kb-result-set article {
+  padding: 16px 18px;
+}
+.desk .kb-grid aside[data-studio-focus] .kb-result-set article p {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.desk .workbench .mw-library[data-studio-focus] {
+  max-width: 1550px;
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+}
+.desk .workbench .mw-library[data-studio-focus] .mw-library-tools {
+  flex-wrap: wrap;
+}
+.desk .workbench .plot-bar .plot-stepper {
+  margin-inline-start: auto;
+}
+.desk .workbench .plot-bar strong {
+  padding-inline-end: 4px;
+}
+@media (max-width: 650px) {
+  .desk .workbench [data-studio-focus] {
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: 0 14px 20px;
+    scroll-padding-block-start: 132px;
+  }
+  .desk .workbench [data-studio-focus] > :first-child {
+    margin: 0 -14px 12px;
+    padding: 9px 14px;
+  }
+  .desk .workbench .pane-focus {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  .pane-focus span {
+    display: none;
+  }
+  .desk .workbench .plot-bar .plot-stepper {
+    order: 3;
+    width: 100%;
+    margin: auto;
+    justify-content: space-between;
+  }
+  .desk .workbench .plot-stepper button {
+    min-height: 42px;
+    min-width: 42px;
+  }
+}
+@media (max-height: 480px) {
+  .desk .workbench [data-studio-focus] > :first-child {
+    position: relative;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-studio-focus]:popover-open {
+    animation: panel-focus-in 0.16s cubic-bezier(0.2, 0, 0, 1);
+  }
+  @keyframes panel-focus-in {
+    from {
+      opacity: 0;
+      transform: scale(0.986);
+    }
+  }
+}
+
+/* Keep labels and tool glyphs on one baseline. The small loading ring appears only on slower navigation. */
+.nav-glyph {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+}
+.nav-glyph[data-loading="true"]:after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--select-line);
+  border-block-start-color: var(--blue);
+  background: var(--paper);
+  animation:
+    rail-loading 0.85s linear 0.18s infinite,
+    rail-intro 0.18s linear;
+}
+@keyframes rail-intro {
+  0%,
+  99% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes rail-loading {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-glyph[data-loading="true"]:after {
+    animation: none;
+    border-style: dotted;
+  }
+}
+.desk-rail .nav-group a[aria-current] {
+  background: linear-gradient(108deg, var(--selected), color-mix(in srgb, var(--selected) 71%, var(--paper)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.nav-group a:active .nav-glyph {
+  color: var(--blue);
+}
+.desk .workbench .mw-tabs > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.desk .workbench .mw-tabs svg {
+  flex: none;
+}
+.mw-tabs button span {
+  margin-inline-start: 0;
+}
+.mw-model-row:has(.mw-identity[aria-expanded="true"]) {
+  background: var(--tint);
+}
+.desk .workbench .mw-spec-sheet {
+  box-shadow: inset 3px 0 var(--select-line);
+}
+.desk .workbench .mw-identity svg:last-child {
+  flex-shrink: 0;
+}
+.desk .workbench .mw-record:is(:hover, :focus-within) .mw-identity > svg:last-child {
+  color: var(--blue);
+}
+.desk .workbench .mw-record .mw-identity code {
+  font-variant-ligatures: none;
+}
+.desk .workbench .mw-library-tools .mw-action {
+  gap: 6px;
+}
+.desk .workbench .mw-identity strong {
+  text-wrap: pretty;
+}
+.desk .workbench :is(.mw-identity, .kb-select) {
+  scroll-margin-block: 84px;
+}
+.desk .workbench .activity-log > div:first-child {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.desk .workbench .activity-log > div:first-child > div {
+  flex: 1 1 260px;
+}
+.desk .workbench .activity-log > div:first-child h2 {
+  font-size: 16px;
+}
+.activity-rows [data-event] .event-glyph {
+  outline: 4px solid var(--paper);
+  z-index: 1;
+}
+.desk[data-route="history"] .activity-log .activity-rows {
+  gap: 0;
+}
+.desk[data-route="history"] .activity-log .activity-rows > div[data-event] {
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  box-shadow: none;
+}
+.desk[data-route="history"] .activity-log .activity-rows > [data-event]:not(:last-child):before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: -32px;
+  left: 35px;
+  width: 1px;
+  background: var(--line);
+  z-index: 1;
+}
+.desk[data-route="history"] .activity-rows > [data-event]:focus-within {
+  background: var(--tint);
+}
+.desk .kb-search-head {
+  margin-block-end: 8px;
+}
+.desk .workbench .kb-result-set .kb-outdated {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.kb-outdated svg {
+  flex: none;
+  margin-top: 2px;
+}
+.kb-outdated bdi {
+  display: block;
+  font-weight: 580;
+}
+.desk .workbench .kb-result-set .kb-reference {
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+.desk .workbench .kb-result-set .kb-score {
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+.desk .workbench .kb-result-set article {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 14px;
+}
+.desk .workbench .kb-result-set article pre {
+  border-inline-start: 2px solid var(--select-line);
+  margin-block: 9px 0;
+  padding-inline-start: 10px;
+  color: var(--body);
+}
+.desk .kb-grid aside [aria-keyshortcuts]:is(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.workspace-recovery {
+  margin: clamp(26px, 12vh, 160px) auto;
+  padding: clamp(20px, 4vw, 36px);
+  max-width: 510px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  box-shadow: var(--surface-shadow);
+}
+.workspace-recovery > svg {
+  color: var(--warning);
+}
+.workspace-recovery h1 {
+  font-weight: 640;
+  font-size: 22px;
+  margin: 14px 0 8px;
+}
+.workspace-recovery p {
+  color: var(--body);
+  line-height: 1.7;
+  font-size: 14px;
+}
+.workspace-recovery > div,
+.workspace-recovery :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workspace-recovery > div {
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  font-size: 14px;
+}
+.workspace-recovery a {
+  color: var(--blue);
+}
+@media (max-width: 760px) {
+  .desk .workbench .mw-tabs > :is(button, a) {
+    gap: 4px;
+  }
+  .desk .workbench .mw-tabs svg {
+    display: none;
+  }
+  .desk[data-route="history"] .activity-log .activity-rows > [data-event]:not(:last-child):before {
+    display: none;
+  }
+  .desk .workbench .activity-log > div:first-child > div {
+    flex: 1 1 100%;
+  }
+}
+
+/* Keep the controls and headings at full size while tightening the body rows. */
+.desk .workbench button.row-density {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--body);
+}
+.desk .workbench button.row-density:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--select-line);
+  background: var(--selected);
+  color: var(--blue);
+}
+.desk .workbench button.row-density[aria-pressed="true"] {
+  box-shadow: var(--ring-inset);
+}
+.mw-library:has(.row-density[aria-pressed="true"]) .mw-record .mw-model-row {
+  padding-block: 8px;
+  border-color: var(--hairline);
+}
+.mw-library:has(.row-density[aria-pressed="true"]) .mw-model-row .mw-identity {
+  grid-template-columns: 34px minmax(0, auto) 15px;
+  gap: 10px;
+}
+.mw-library:has(.row-density[aria-pressed="true"]) .mw-identity .mw-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control);
+}
+.mw-library .mw-record:focus-within {
+  background-color: var(--tint);
+  box-shadow: inset 3px 0 var(--blue);
+}
+.desk[data-route="history"] .activity-log:has(.row-density[aria-pressed="true"]) .activity-rows > div[data-event] {
+  padding-block: 9px;
+}
+.activity-log:has(.row-density[aria-pressed="true"]) [data-event] > :is(p,details) {
+  margin-block-start: 3px;
+}
+.activity-log:has(.row-density[aria-pressed="true"]) [data-event] .event-glyph {
+  top: 10px;
+}
+.device-check .window-grid:has(.row-density[aria-pressed="true"]) .window-scroll tbody th label {
+  min-height: 29px;
+  padding-block: 2px;
+}
+.device-check .window-scroll table tbody tr:focus-within > th:first-child {
+  box-shadow: inset 3px 0 var(--blue);
+}
+.device-check .window-scroll tbody tr[data-checked="true"] > th:first-child {
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .desk .workbench button.row-density { min-width: 42px; min-height: 42px }
+  .device-check .window-grid:has(.row-density[aria-pressed="true"]) .window-scroll tbody th label { min-height: 37px }
+}
+@media (forced-colors: active) {
+  .desk .workbench button.row-density[aria-pressed="true"] { border: 2px solid Highlight }
+  .mw-library .mw-record:focus-within,
+  .device-check .window-scroll tbody tr:focus-within > th:first-child { outline: 2px solid Highlight; outline-offset: -2px }
+}

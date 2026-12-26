@@ -91,11 +91,13 @@ export type FineTuneTrainingArgGroup = {
   items: FineTuneTrainingArgItem[];
 };
 
+type PresetCopy = { zh: string; en: string; "zh-TW": string; ko: string; ja: string };
+
 export type CommunityDatasetPreset = {
   id: string;
-  label: { en: string; zh: string };
-  description: { en: string; zh: string };
-  bestFor: { en: string; zh: string };
+  label: PresetCopy;
+  description: PresetCopy;
+  bestFor: PresetCopy;
   source: "Bundled" | "Hugging Face" | "ModelScope" | "GitHub";
   sourceUrl: string;
   docsUrl?: string;
@@ -107,10 +109,10 @@ export type CommunityDatasetPreset = {
   bootstrapRows: number;
   recommendedSamples: number;
   recommendedEpochs: number;
-  recommendedSteps: { en: string; zh: string };
-  difficulty: { en: string; zh: string };
+  recommendedSteps: PresetCopy;
+  difficulty: PresetCopy;
   license: string;
-  recipeNotes: { en: string; zh: string };
+  recipeNotes: PresetCopy;
 };
 
 export type PresetDatasetSaveMetadata = Record<string, unknown> & {

@@ -1,5 +1,11 @@
 "use client";
 
+import { metricLabel } from "@/features/finetune/report-copy";
+import { trainingStatus } from "@/features/finetune/training-status";
+import { useTrainingText } from "@/features/finetune/use-training-text";
+import { useId, useMemo } from "react";
+import { PanelFocus } from "@/components/layout/PanelFocus";
+import { StudioIcon } from "@/components/layout/StudioIcon";
 import type { AgentFineTuneJob } from "@/lib/agent/types";
 import { buildTrainingChart, getFineTuneOverlayJobs } from "@/features/finetune/training-curve-model";
 import type {
@@ -15,48 +21,28 @@ type FineTuneTrainingCurveCardProps = {
   isEnglish: boolean;
   chartRange: TrainingChartRangePreset;
   smoothingMode: TrainingChartSmoothingMode;
-  selectedOverlayJobIds: string[];
+  selectedOverlayJobIds?: string[];
   hoverPoint: TrainingChartHoverState;
   formatNumber: (value?: number | null, digits?: number) => string;
   onChartRangeChange: (range: TrainingChartRangePreset) => void;
   onSmoothingModeChange: (mode: TrainingChartSmoothingMode) => void;
-  onToggleOverlayJob: (jobId: string) => void;
+  onToggleOverlayJob: (jobId: string, defaults: string[]) => void;
   onHoverPointChange: (point: TrainingChartHoverState) => void;
 };
 
-const TRAINING_CHART_RANGE_PRESETS: TrainingChartRangePreset[] = [
-  "all",
-  "first-300",
-  "last-300",
-  "last-100",
-];
+const TRAINING_CHART_RANGE_PRESETS: TrainingChartRangePreset[] = ["all", "first-300", "last-300", "last-100"];
 
 function formatRatio(value?: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "--";
-  return `${value.toFixed(2)}x`;
+  return `${value.toFixed(value > 0 && value < 0.1 ? 4 : 2)}×`;
 }
 
-function getChartRangeLabel(
-  range: TrainingChartRangePreset,
-  isEnglish: boolean,
-) {
-  if (isEnglish) {
-    if (range === "all") return "All";
-    if (range === "first-300") return "First 300";
-    if (range === "last-300") return "Last 300";
-    return "Last 100";
-  }
-  if (range === "all") return "全量";
-  if (range === "first-300") return "前 300";
-  if (range === "last-300") return "后 300";
-  return "后 100";
-}
+
 
 export function FineTuneTrainingCurveCard({
   job,
   jobs,
   text,
-  isEnglish,
   chartRange,
   smoothingMode,
   selectedOverlayJobIds,
@@ -67,34 +53,75 @@ export function FineTuneTrainingCurveCard({
   onToggleOverlayJob,
   onHoverPointChange,
 }: FineTuneTrainingCurveCardProps) {
-  if (!job.curve?.length) return null;
-
-  const overlayCandidates = getFineTuneOverlayJobs(job, jobs);
-  const selectedOverlayJobs = selectedOverlayJobIds.length
-    ? overlayCandidates.filter((candidate) =>
-        selectedOverlayJobIds.includes(candidate.id),
-      )
-    : overlayCandidates.slice(0, 4);
-  const chart = buildTrainingChart(
-    job,
-    chartRange,
-    selectedOverlayJobs,
-    smoothingMode,
+  const t = useTrainingText();
+  const hintId = useId();
+  const overlayCandidates = useMemo(() => getFineTuneOverlayJobs(job, jobs), [job, jobs]);
+  const selectedOverlayJobs = useMemo(
+    () =>
+      selectedOverlayJobIds
+        ? overlayCandidates.filter((candidate) => selectedOverlayJobIds.includes(candidate.id))
+        : overlayCandidates,
+    [selectedOverlayJobIds, overlayCandidates],
+  );
+  const chart = useMemo(
+    () => buildTrainingChart(job, chartRange, selectedOverlayJobs, smoothingMode),
+    [job, chartRange, selectedOverlayJobs, smoothingMode],
+  );
+  const points = useMemo(
+    () => (chart ? [...chart.trainPoints, ...chart.validPoints].sort((a, b) => a.step - b.step) : []),
+    [chart],
   );
   if (!chart) return null;
-
-  const visibleHoverPoint =
-    hoverPoint &&
-    hoverPoint.step >= chart.visibleStartStep &&
-    hoverPoint.step <= chart.visibleEndStep
-      ? hoverPoint
-      : null;
+  const activeIndex = hoverPoint
+    ? points.findIndex((p) => p.step === hoverPoint.step && p.split === hoverPoint.split)
+    : -1;
+  const index = activeIndex < 0 ? points.length - 1 : activeIndex;
+  const current = points[index];
+  const formatStep = (step: number) => (t("第 " + step + " 步", "Step " + step, "第 " + step + " 步", step + "스텝", "ステップ " + step));
+  const selectedLabel =
+    (current.split === "train" ? text.chartSplitTrain : text.chartSplitValid) +
+    " · " +
+    formatStep(current.step) +
+    " · " +
+    formatNumber(current.rawLoss, 4) +
+    " / " +
+    formatRatio(current.normalizedLoss);
+  const xPos = (x: number) => ((x - chart.plot.left) / chart.plotWidth) * 100 + "%";
+  const yPos = (y: number) => ((y - chart.plot.top) / chart.plotHeight) * 100 + "%";
+  const viewBox = [chart.plot.left, chart.plot.top, chart.plotWidth, chart.plotHeight].join(" ");
+  const metrics = [
+    { label: text.chartSplitTrain, kind: "train", first: chart.firstTrain, last: chart.latestTrain },
+    { label: text.chartSplitValid, kind: "valid", first: chart.firstValid, last: chart.latestValid },
+  ];
+  const ticks = chart.xTicks;
+  function selectIndex(next: number) {
+    const point = points[Math.max(0, Math.min(points.length - 1, next))];
+    if (point !== hoverPoint) onHoverPointChange(point);
+  }
+  // Use the rendered bounds rather than SVG units so touch and pointer hit testing
+  // follow the curve even when the plot changes aspect ratio.
+  function sampleAt(event: React.PointerEvent<HTMLDivElement>) {
+    if (!chart) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    let distance = Infinity,
+      nearest = 0;
+    points.forEach((point, i) => {
+      const dx = event.clientX - bounds.left - ((point.x - chart.plot.left) / chart.plotWidth) * bounds.width;
+      const dy = event.clientY - bounds.top - ((point.y - chart.plot.top) / chart.plotHeight) * bounds.height;
+      const d = dx * dx + dy * dy;
+      if (d < distance) {
+        nearest = i;
+        distance = d;
+      }
+    });
+    selectIndex(nearest);
+  }
   const overlayRows = [
     {
       id: job.id,
       label: text.currentRun,
       status: job.status,
-      latestStep: chart.latestTrain?.step ?? chart.latestValid?.step,
+      latestStep: chart.visibleEndStep,
       train: chart.latestTrain,
       valid: chart.latestValid,
       current: true,
@@ -140,523 +167,246 @@ export function FineTuneTrainingCurveCard({
   };
 
   return (
-    <div
-      data-finetune-training-curve={job.id}
-      className="mt-3 rounded-2xl border border-white/10 bg-black/20 p-3"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-            {text.trainingCurve}
-          </p>
-          <p className="mt-2 text-xs leading-6 text-slate-400">
-            {text.normalizedLossHint}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-slate-500">
-          <span>
-            {text.rawLoss}: train {formatNumber(job.progress?.latestTrainLoss)}{" "}
-            · val {formatNumber(job.progress?.latestValLoss)}
-          </span>
-        </div>
-      </div>
-
-      <div className="mt-3 rounded-2xl border border-white/10 bg-slate-950/80 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
-              {text.chartRange}
-            </span>
-            <div className="inline-flex flex-wrap rounded-full border border-white/10 bg-white/[0.04] p-1">
-              {TRAINING_CHART_RANGE_PRESETS.map((range) => (
-                <button
-                  key={`${job.id}:${range}`}
-                  type="button"
-                  onClick={() => onChartRangeChange(range)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                    chartRange === range
-                      ? "bg-cyan-400/15 text-cyan-100"
-                      : "text-slate-300 hover:bg-white/[0.08]"
-                  }`}
-                >
-                  {getChartRangeLabel(range, isEnglish)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-slate-300">
-            {text.chartWindow}: {chart.visibleStartStep} -{" "}
-            {chart.visibleEndStep}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
-              {isEnglish ? "Trend" : "趋势"}
-            </span>
-            <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-1">
-              {(["raw", "smooth-5"] as const).map((mode) => (
-                <button
-                  key={`${job.id}:smooth:${mode}`}
-                  type="button"
-                  onClick={() => onSmoothingModeChange(mode)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                    smoothingMode === mode
-                      ? "bg-violet-400/15 text-violet-100"
-                      : "text-slate-300 hover:bg-white/[0.08]"
-                  }`}
-                >
-                  {mode === "raw"
-                    ? isEnglish
-                      ? "Raw"
-                      : "原始"
-                    : isEnglish
-                      ? "Smooth 5"
-                      : "平滑 5"}
-                </button>
-              ))}
-            </div>
+    <section data-finetune-training-curve={job.id} className="loss-chart">
+      <header className="loss-title">
+        <h3>
+          <StudioIcon name="device" />
+          {text.trainingCurve}
+        </h3>
+        <span>
+          {text.chartWindow} · {chart.visibleStartStep} – {chart.visibleEndStep}
+        </span>
+        <button type="button" onClick={exportChartEvidence} className="mw-action">
+          <StudioIcon name="restore" size={15} />
+          {t("导出图表证据", "Export chart evidence", "匯出圖表證據", "차트 기록 내보내기", "グラフの記録を出力")}
+        </button>
+          <PanelFocus panel=".loss-chart" title={text.trainingCurve} />
+      </header>
+      <div className="loss-options">
+        <div className="loss-choice" role="group" aria-label={text.chartRange}>
+          {TRAINING_CHART_RANGE_PRESETS.map((range) => (
             <button
               type="button"
-              onClick={exportChartEvidence}
-              className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/15"
+              key={range}
+              onClick={() => onChartRangeChange(range)}
+              aria-pressed={chartRange === range}
             >
-              {isEnglish ? "Export chart evidence" : "导出图表证据"}
+              {({all: text.chartRangeAll, "first-300": text.chartRangeFirst300, "last-300": text.chartRangeLast300, "last-100": text.chartRangeLast100})[range]}
             </button>
-          </div>
+          ))}
         </div>
-
-        {overlayCandidates.length ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-semibold text-slate-200">
-              {text.overlayRuns}: {chart.overlaySeries.length}
-            </span>
-            {overlayCandidates.slice(0, 6).map((candidate) => (
-              <label
-                key={`overlay-choice:${candidate.id}`}
-                className={`inline-flex max-w-[220px] items-center gap-1.5 truncate rounded-full border px-2.5 py-1 ${
-                  selectedOverlayJobs.some((entry) => entry.id === candidate.id)
-                    ? "border-cyan-300/25 bg-cyan-300/[0.08] text-cyan-100"
-                    : "border-white/10 bg-black/20 text-slate-300"
-                }`}
-                title={candidate.adapterName || candidate.id}
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedOverlayJobs.some(
-                    (entry) => entry.id === candidate.id,
-                  )}
-                  onChange={() => onToggleOverlayJob(candidate.id)}
-                />
-                <span className="truncate">
-                  {candidate.adapterName || candidate.id}
-                </span>
-              </label>
-            ))}
-            <span>{text.overlayRunsHint}</span>
-          </div>
-        ) : null}
-
-        <div className="relative mt-3 rounded-2xl border border-white/10 bg-slate-950/90 p-3">
-          {visibleHoverPoint ? (
-            <div
-              className="pointer-events-none absolute z-20 min-w-[160px] rounded-2xl border border-white/10 bg-slate-950/96 px-3 py-3 text-[11px] leading-5 text-slate-100 shadow-[0_18px_48px_rgba(2,6,23,0.45)]"
-              style={{
-                left: `${(visibleHoverPoint.x / chart.width) * 100}%`,
-                top: `${(visibleHoverPoint.y / chart.height) * 100}%`,
-                transform:
-                  visibleHoverPoint.x > chart.width * 0.72
-                    ? "translate(-104%, -112%)"
-                    : "translate(10px, -112%)",
-              }}
+        <div className="loss-choice" role="group" aria-label={t("趋势", "Trend", "趨勢", "추세", "傾向")}>
+          {(["raw", "smooth-5"] as const).map((mode) => (
+            <button
+              type="button"
+              key={mode}
+              onClick={() => onSmoothingModeChange(mode)}
+              aria-pressed={smoothingMode === mode}
             >
-              <p
-                className={`font-semibold ${
-                  visibleHoverPoint.split === "train"
-                    ? "text-cyan-100"
-                    : "text-violet-100"
-                }`}
-              >
-                {visibleHoverPoint.split === "train"
-                  ? text.chartSplitTrain
-                  : text.chartSplitValid}
-              </p>
-              <div className="mt-2 space-y-1 text-slate-300">
-                <p>
-                  {text.chartStep}: {visibleHoverPoint.step}
-                </p>
-                <p>
-                  {text.lossAxis}:{" "}
-                  {formatRatio(visibleHoverPoint.normalizedLoss)}
-                </p>
-                <p>
-                  {text.rawLoss}: {formatNumber(visibleHoverPoint.rawLoss)}
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          <svg
-            viewBox={`0 0 ${chart.width} ${chart.height}`}
-            className="h-52 w-full"
-          >
-            <rect
-              x={chart.plot.left}
-              y={chart.plot.top}
-              width={chart.plotWidth}
-              height={chart.plotHeight}
-              rx="10"
-              fill="rgba(2,6,23,0.72)"
-              stroke="rgba(255,255,255,0.08)"
-            />
-            {chart.yTicks.map((tick) => (
-              <g key={`y:${tick.value}`}>
-                <line
-                  x1={chart.plot.left}
-                  x2={chart.width - chart.plot.right}
-                  y1={tick.y}
-                  y2={tick.y}
-                  stroke="rgba(148,163,184,0.16)"
-                  strokeDasharray="3 5"
-                />
-                <text
-                  x={chart.plot.left - 8}
-                  y={tick.y + 3}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[9px]"
-                >
-                  {formatRatio(tick.value)}
-                </text>
-              </g>
-            ))}
-            {chart.xTicks.map((tick) => (
-              <g key={`x:${tick.step}`}>
-                <line
-                  x1={tick.x}
-                  x2={tick.x}
-                  y1={chart.plot.top}
-                  y2={chart.plot.top + chart.plotHeight}
-                  stroke="rgba(148,163,184,0.1)"
-                />
-                <text
-                  x={tick.x}
-                  y={chart.plot.top + chart.plotHeight + 20}
-                  textAnchor="middle"
-                  className="fill-slate-500 text-[9px]"
-                >
-                  {tick.step}
-                </text>
-              </g>
-            ))}
-            <text
-              x={chart.plot.left}
-              y={chart.height - 4}
-              className="fill-slate-500 text-[9px]"
-            >
-              {text.stepAxis}
-            </text>
-            <text
-              x="9"
-              y={chart.plot.top + 6}
-              transform={`rotate(-90 9 ${chart.plot.top + 6})`}
-              className="fill-slate-500 text-[9px]"
-            >
-              {text.lossAxis}
-            </text>
-            {visibleHoverPoint ? (
-              <line
-                x1={visibleHoverPoint.x}
-                x2={visibleHoverPoint.x}
-                y1={chart.plot.top}
-                y2={chart.plot.top + chart.plotHeight}
-                stroke="rgba(148,163,184,0.35)"
-                strokeDasharray="4 4"
-              />
-            ) : null}
-            {chart.saveMarkers.map((marker) => (
-              <g key={`save-marker:${marker.step}`}>
-                <line
-                  x1={marker.x}
-                  x2={marker.x}
-                  y1={chart.plot.top}
-                  y2={chart.plot.top + chart.plotHeight}
-                  stroke="rgba(250,204,21,0.34)"
-                  strokeDasharray="2 5"
-                />
-                <circle
-                  cx={marker.x}
-                  cy={marker.y}
-                  r="3"
-                  fill="rgb(250 204 21)"
-                />
-              </g>
-            ))}
-            {chart.evalMarkers.map((marker) => (
-              <circle
-                key={`eval-marker:${marker.step}`}
-                cx={marker.x}
-                cy={marker.y}
-                r="2.4"
-                fill="rgb(167 139 250)"
-                opacity="0.75"
-              />
-            ))}
-            {chart.overlaySeries.map((series, index) => (
-              <g key={`overlay:${series.jobId}`} opacity={0.34 - index * 0.06}>
-                {series.trainPath ? (
-                  <path
-                    d={series.trainPath}
-                    fill="none"
-                    stroke="rgb(34 211 238)"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray="5 6"
-                  />
-                ) : null}
-                {series.validPath ? (
-                  <path
-                    d={series.validPath}
-                    fill="none"
-                    stroke="rgb(167 139 250)"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray="2 6"
-                  />
-                ) : null}
-                {series.latestTrain ? (
-                  <circle
-                    cx={series.latestTrain.x}
-                    cy={series.latestTrain.y}
-                    r="2.6"
-                    fill="rgb(34 211 238)"
-                  />
-                ) : null}
-                {series.latestValid ? (
-                  <circle
-                    cx={series.latestValid.x}
-                    cy={series.latestValid.y}
-                    r="2.6"
-                    fill="rgb(167 139 250)"
-                  />
-                ) : null}
-              </g>
-            ))}
-            <path
-              d={chart.trainPath}
-              fill="none"
-              stroke="rgb(34 211 238)"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d={chart.validPath}
-              fill="none"
-              stroke="rgb(167 139 250)"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            {chart.bestMarker ? (
-              <g>
-                <line
-                  x1={chart.bestMarker.x}
-                  x2={chart.bestMarker.x}
-                  y1={chart.plot.top}
-                  y2={chart.plot.top + chart.plotHeight}
-                  stroke="rgba(16,185,129,0.55)"
-                  strokeDasharray="5 4"
-                />
-                <path
-                  d={`M ${chart.bestMarker.x.toFixed(1)} ${(chart.bestMarker.y - 6).toFixed(1)} L ${(chart.bestMarker.x + 6).toFixed(1)} ${chart.bestMarker.y.toFixed(1)} L ${chart.bestMarker.x.toFixed(1)} ${(chart.bestMarker.y + 6).toFixed(1)} L ${(chart.bestMarker.x - 6).toFixed(1)} ${chart.bestMarker.y.toFixed(1)} Z`}
-                  fill="rgb(16 185 129)"
-                  stroke="rgba(209,250,229,0.9)"
-                  strokeWidth="1"
-                />
-                <text
-                  x={Math.min(chart.bestMarker.x + 8, chart.width - 80)}
-                  y={Math.max(chart.plot.top + 12, chart.bestMarker.y - 8)}
-                  className="fill-emerald-100 text-[9px]"
-                >
-                  best {formatNumber(chart.bestMarker.value)}
-                </text>
-              </g>
-            ) : null}
-            {chart.trainPoints.map((point) => (
-              <g key={`train:${point.step}:${point.loss}`}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r="3.2"
-                  fill="rgb(34 211 238)"
-                />
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r="10"
-                  fill="transparent"
-                  tabIndex={0}
-                  onMouseEnter={() => onHoverPointChange(point)}
-                  onFocus={() => onHoverPointChange(point)}
-                  onMouseLeave={() => onHoverPointChange(null)}
-                  onBlur={() => onHoverPointChange(null)}
-                />
-              </g>
-            ))}
-            {chart.validPoints.map((point) => (
-              <g key={`valid:${point.step}:${point.loss}`}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r="3.2"
-                  fill="rgb(167 139 250)"
-                />
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r="10"
-                  fill="transparent"
-                  tabIndex={0}
-                  onMouseEnter={() => onHoverPointChange(point)}
-                  onFocus={() => onHoverPointChange(point)}
-                  onMouseLeave={() => onHoverPointChange(null)}
-                  onBlur={() => onHoverPointChange(null)}
-                />
-              </g>
-            ))}
-            {chart.latestTrain ? (
-              <text
-                x={Math.min(chart.latestTrain.x + 6, chart.width - 74)}
-                y={chart.latestTrain.y - 6}
-                className="fill-cyan-100 text-[9px]"
-              >
-                train {formatRatio(chart.latestTrain.normalizedLoss)}
-              </text>
-            ) : null}
-            {chart.latestValid ? (
-              <text
-                x={Math.min(chart.latestValid.x + 6, chart.width - 66)}
-                y={chart.latestValid.y + 14}
-                className="fill-violet-100 text-[9px]"
-              >
-                val {formatRatio(chart.latestValid.normalizedLoss)}
-              </text>
-            ) : null}
-          </svg>
-
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-            <span className="inline-flex items-center gap-1 rounded-full border border-yellow-300/20 bg-yellow-300/[0.08] px-2 py-0.5 text-yellow-100">
-              <span className="h-2 w-2 rounded-full bg-yellow-300" />
-              {isEnglish ? "save" : "保存"} {chart.saveMarkers.length}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-violet-300/20 bg-violet-300/[0.08] px-2 py-0.5 text-violet-100">
-              <span className="h-2 w-2 rounded-full bg-violet-300" />
-              eval {chart.evalMarkers.length}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-2 py-0.5 text-emerald-100">
-              <span className="h-2 w-2 rotate-45 bg-emerald-300" />
-              {chart.bestMarker
-                ? `${isEnglish ? "best" : "最佳"} ${chart.bestMarker.step}`
-                : isEnglish
-                  ? "best --"
-                  : "最佳 --"}
-            </span>
-            {job.bestCheckpoint?.path ? (
-              <span
-                className="max-w-full truncate rounded-full border border-white/10 bg-black/20 px-2 py-0.5 text-slate-300"
-                title={job.bestCheckpoint.path}
-              >
-                {job.bestCheckpoint.path}
-              </span>
-            ) : null}
-          </div>
-
-          <div className="mt-2 grid gap-2 text-[11px] text-slate-400 sm:grid-cols-2">
-            <p>
-              train {text.lossDelta}:{" "}
-              <span className="text-cyan-100">
-                {chart.firstTrain && chart.latestTrain
-                  ? `${formatRatio(chart.firstTrain.normalizedLoss)} -> ${formatRatio(chart.latestTrain.normalizedLoss)}`
-                  : "--"}
-              </span>
-              <span className="ml-2 text-slate-500">
-                ({text.rawLoss}:{" "}
-                {chart.firstTrain && chart.latestTrain
-                  ? `${formatNumber(chart.firstTrain.rawLoss)} -> ${formatNumber(chart.latestTrain.rawLoss)}`
-                  : "--"}
-                )
-              </span>
-            </p>
-            <p>
-              val {text.lossDelta}:{" "}
-              <span className="text-violet-100">
-                {chart.firstValid && chart.latestValid
-                  ? `${formatRatio(chart.firstValid.normalizedLoss)} -> ${formatRatio(chart.latestValid.normalizedLoss)}`
-                  : "--"}
-              </span>
-              <span className="ml-2 text-slate-500">
-                ({text.rawLoss}:{" "}
-                {chart.firstValid && chart.latestValid
-                  ? `${formatNumber(chart.firstValid.rawLoss)} -> ${formatNumber(chart.latestValid.rawLoss)}`
-                  : "--"}
-                )
-              </span>
-            </p>
-          </div>
-
-          {chart.overlaySeries.length ? (
-            <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.035] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                  {text.overlayRunTable}
-                </p>
-                <span className="rounded-full border border-cyan-300/15 bg-cyan-300/[0.08] px-2 py-0.5 text-[10px] text-cyan-100">
-                  {overlayRows.length} {isEnglish ? "runs" : "次 run"}
-                </span>
-              </div>
-              <div className="mt-2 overflow-x-auto">
-                <div className="min-w-[520px] space-y-1 text-[11px]">
-                  {overlayRows.map((row) => (
-                    <div
-                      key={`overlay-row:${row.id}`}
-                      className={`grid grid-cols-[1.4fr_.8fr_.8fr_.8fr_.8fr] items-center gap-2 rounded-xl border px-2.5 py-2 ${
-                        row.current
-                          ? "border-cyan-300/18 bg-cyan-300/[0.07] text-cyan-50"
-                          : "border-white/10 bg-black/20 text-slate-300"
-                      }`}
-                    >
-                      <span
-                        className="truncate font-semibold"
-                        title={row.label}
-                      >
-                        {row.label}
-                      </span>
-                      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-center text-[10px] uppercase tracking-[0.12em] text-slate-400">
-                        {row.status}
-                      </span>
-                      <span className="text-slate-400">
-                        {text.chartStep}: {row.latestStep ?? "--"}
-                      </span>
-                      <span className="text-cyan-100">
-                        train{" "}
-                        {row.train
-                          ? formatRatio(row.train.normalizedLoss)
-                          : "--"}
-                      </span>
-                      <span className="text-violet-100">
-                        val{" "}
-                        {row.valid
-                          ? formatRatio(row.valid.normalizedLoss)
-                          : "--"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : null}
+              {mode === "raw" ? (t("原始", "Raw", "原始", "원본", "元の値")) : t("平滑 5", "Smooth 5", "平滑 5", "이동 평균 5", "移動平均 5")}
+            </button>
+          ))}
         </div>
       </div>
-    </div>
+      {overlayCandidates.length > 0 && (
+        <div className="loss-options">
+          <span>{t("叠加历史任务", "Compare runs", "疊加歷史任務", "이전 작업 겹쳐 보기", "過去のジョブを重ねる")}</span>
+          {overlayCandidates.map((candidate) => (
+            <label key={candidate.id} title={candidate.id}>
+              <input
+                type="checkbox"
+                checked={selectedOverlayJobs.includes(candidate)}
+                onChange={() =>
+                  onToggleOverlayJob(
+                    candidate.id,
+                    overlayCandidates.map((entry) => entry.id),
+                  )
+                }
+              />
+              {candidate.adapterName || candidate.id}
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="loss-metrics">
+        {metrics.map((m) => (
+          <div key={m.kind} data-series={m.kind}>
+            <span>
+              <i />
+              {m.label} Loss
+            </span>
+            <strong>{formatNumber(m.last?.rawLoss, 4)}</strong>
+            {m.first && m.last && (
+              <small>
+                {formatNumber(m.first.rawLoss, 4)} → {formatNumber(m.last.rawLoss, 4)}
+              </small>
+            )}
+          </div>
+        ))}
+        <div data-series="best">
+          <span>
+            <i />
+            {t("最佳检查点", "Best checkpoint", "最佳檢查點", "최적 체크포인트", "最良チェックポイント")}
+          </span>
+          <strong>{job.bestCheckpoint ? formatStep(job.bestCheckpoint.step) : "—"}</strong>
+          {job.bestCheckpoint && (
+            <small>
+              {metricLabel(t, job.bestCheckpoint.metric)} · {formatNumber(job.bestCheckpoint.value, 4)}
+            </small>
+          )}
+        </div>
+      </div>
+      <div className="loss-guide" id={hintId}>
+        <span>
+          {text.normalizedLossHint}
+          {smoothingMode === "smooth-5" && (t(" · 读数为原始采样值", " · Raw sample values", " · 讀數為原始採樣值", " · 표시는 원래 샘플 값", " · 表示値は元のサンプル値"))}
+        </span>
+        <span>
+          {activeIndex >= 0
+            ? selectedLabel
+            : t("移动指针、轻点或按方向键查看数值", "Hover, tap or use arrow keys", "移動指針、輕點或按方向鍵檢視數值", "포인터, 탭 또는 방향키로 값 확인", "ポインター、タップ、矢印キーで値を確認")}
+        </span>
+      </div>
+      <div className="loss-frame">
+        <div
+          className="loss-plot"
+          role="slider"
+          tabIndex={0}
+          aria-describedby={hintId}
+          aria-label={t("查看损失采样点", "Inspect loss sample", "檢視損失採樣點", "손실 샘플 확인", "損失のサンプルを確認")}
+          aria-valuemin={1}
+          aria-valuemax={points.length}
+          aria-valuenow={index + 1}
+          aria-valuetext={selectedLabel}
+          onKeyDown={(event) => {
+            const next: Record<string, number> = {
+              ArrowRight: index + 1,
+              ArrowUp: index + 1,
+              ArrowLeft: index - 1,
+              ArrowDown: index - 1,
+              Home: 0,
+              End: points.length - 1,
+              PageUp: index + 10,
+              PageDown: index - 10,
+            };
+            if (Object.hasOwn(next, event.key)) {
+              event.preventDefault();
+              selectIndex(next[event.key]);
+            }
+          }}
+          onFocus={() => selectIndex(index)}
+          onBlur={() => onHoverPointChange(null)}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse" && document.activeElement !== e.currentTarget)
+              onHoverPointChange(null);
+          }}
+          onPointerDown={(e) => {
+            e.currentTarget.focus({ preventScroll: true });
+            sampleAt(e);
+          }}
+          onPointerMove={sampleAt}
+        >
+          {chart.yTicks.map((tick) => (
+            <div key={tick.y} className="loss-grid" style={{ top: yPos(tick.y) }}>
+              <span>{formatRatio(tick.value)}</span>
+            </div>
+          ))}
+          {ticks.map((tick, i) => (
+            <span
+              key={tick.step}
+              data-compact={i === 0 || i === Math.floor(ticks.length / 2) || i === ticks.length - 1}
+              className="loss-tick"
+              style={{ left: xPos(tick.x) }}
+            >
+              {tick.step}
+            </span>
+          ))}
+          <svg aria-hidden="true" viewBox={viewBox} preserveAspectRatio="none">
+            {chart.saveMarkers.map((m, i) => (
+              <line
+                key={i}
+                x1={m.x}
+                x2={m.x}
+                y1={chart.plot.top}
+                y2={chart.plot.top + chart.plotHeight}
+                stroke="var(--control)"
+                strokeDasharray="3 5"
+              />
+            ))}
+            {chart.overlaySeries.map((series) => (
+              <g key={series.jobId} opacity=".58">
+                <path d={series.trainPath} stroke="var(--train)" strokeDasharray="5 4" />
+                <path d={series.validPath} stroke="var(--valid)" strokeDasharray="3 5" />
+              </g>
+            ))}
+            <path d={chart.trainPath} stroke="var(--train)" strokeWidth="2.2" />
+            <path d={chart.validPath} stroke="var(--valid)" strokeWidth="2.2" strokeDasharray="7 4" />
+          </svg>
+          {chart.validPathPoints.map((pt, i) => (
+            <i key={i} data-series="valid" style={{ left: xPos(pt.x), top: yPos(pt.y) }} />
+          ))}
+          {chart.bestMarker && (
+            <i data-series="best" style={{ left: xPos(chart.bestMarker.x), top: yPos(chart.bestMarker.y) }} />
+          )}
+          {activeIndex >= 0 && (
+            <>
+              <b className="loss-cursor" style={{ left: xPos(current.x) }} />
+              <i
+                data-series={current.split}
+                className="loss-cursor-point"
+                style={{ left: xPos(current.x), top: yPos(current.y) }}
+              />
+            </>
+          )}
+        </div>
+      </div>
+      <div className="loss-note">
+        <span>
+          {text.chartStep} · {chart.visibleStartStep} – {chart.visibleEndStep}
+        </span>
+        <span>
+          {t("保存", "Saves", "儲存", "저장", "保存")} {chart.saveMarkers.length} · {t("验证", "Evaluations", "驗證", "검증", "検証")}{" "}
+          {chart.evalMarkers.length}
+        </span>
+        {chart.overlaySeries.length > 0 && (
+          <span>{t("浅色虚线为历史任务", "Faded lines show past runs", "淺色虛線為歷史任務", "옅은 점선은 이전 작업입니다", "薄い破線は過去のジョブです")}</span>
+        )}
+      </div>
+      {job.bestCheckpoint?.path && (
+        <details className="loss-path">
+          <summary>{t("最佳检查点路径", "Best checkpoint path", "最佳檢查點路徑", "최적 체크포인트 경로", "最良チェックポイントのパス")}</summary>
+          <code>{job.bestCheckpoint.path}</code>
+        </details>
+      )}
+      {chart.overlaySeries.length > 0 && (
+        <div className="loss-table">
+          <table>
+            <caption>{text.overlayRunTable}</caption>
+            <thead>
+              <tr>
+                <th>{t("任务", "Task", "任務", "작업", "ジョブ")}</th>
+                <th>{t("状态", "Status", "狀態", "상태", "状態")}</th>
+                <th>{text.chartStep}</th>
+                <th>{text.chartSplitTrain}</th>
+                <th>{text.chartSplitValid}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {overlayRows.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row" title={row.id}>
+                    {row.label}
+                  </th>
+                  <td>{trainingStatus(t, row.status)}</td>
+                  <td>{row.latestStep ?? "—"}</td>
+                  <td>{formatRatio(row.train?.normalizedLoss)}</td>
+                  <td>{formatRatio(row.valid?.normalizedLoss)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

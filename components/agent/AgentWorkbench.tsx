@@ -1,19 +1,13 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useAgentChatSessionState } from "@/features/agent/chat-session-state";
 import { getAgentWorkbenchCopy } from "@/features/agent/workbench-copy";
 import {
   buildAgentConversationSelectors,
   countSelectedCompareLanes,
 } from "@/features/agent/conversation-selectors";
-import {
-  buildAgentSessionSyncLabel,
-} from "@/features/agent/session-sync-status";
+import { buildAgentSessionSyncLabel } from "@/features/agent/session-sync-status";
 import { useAgentSessionCommandActions } from "@/features/agent/session-command-actions";
 import { useAgentSessionApplyActions } from "@/features/agent/session-apply-actions";
 import { useAgentCopyReplayState } from "@/features/agent/copy-replay-state";
@@ -29,7 +23,7 @@ import {
 } from "@/features/agent/session-hydration";
 import { useAgentSessionServerSync } from "@/features/agent/session-server-sync";
 import { useAgentSessionSidebarSelectors } from "@/features/agent/session-sidebar-selectors";
-import { AgentWorkbenchLayout } from "@/features/agent/workbench-layout";
+import { AgentRestoring, AgentWorkbenchLayout } from "@/features/agent/workbench-layout";
 import {
   buildAgentComposerProps,
   buildAgentGetCodeProps,
@@ -150,7 +144,7 @@ export function AgentWorkbench({
     setServerSnapshotUpdatedAt,
     sessionSyncConflict,
     setSessionSyncConflict,
-  } = useAgentChatSessionState(initialMode);
+  } = useAgentChatSessionState(initialMode, starterPrompts[0]);
   const agentTargets = availableTargets;
   const {
     getCodeOpen,
@@ -566,7 +560,7 @@ export function AgentWorkbench({
     setConnectionCheckError("");
     setPrewarmMessage("");
     setRuntimeLogExcerpt("");
-  }, [selectedTargetId]);
+  }, [selectedTargetId, setConnectionCheckError, setPrewarmMessage, setRuntimeLogExcerpt]);
 
   useEffect(() => {
     const next = clampContextWindowForTarget(selectedTargetId, contextWindow, {
@@ -576,7 +570,7 @@ export function AgentWorkbench({
     if (next !== contextWindow) {
       setContextWindow(next);
     }
-  }, [contextWindow, enableRetrieval, enableTools, selectedTargetId]);
+  }, [contextWindow, enableRetrieval, enableTools, selectedTargetId, setContextWindow]);
 
   useAgentLocaleDefaultSync({
     locale,
@@ -1104,5 +1098,8 @@ export function AgentWorkbench({
     getCodeProps,
   });
 
+  // A late session restore can replace the selected provider and the draft.
+  // Keep the composer out of the tab order until restoration has settled.
+  if (!preferencesReady) return <AgentRestoring locale={locale} />;
   return <AgentWorkbenchLayout {...workbenchLayoutProps} />;
 }

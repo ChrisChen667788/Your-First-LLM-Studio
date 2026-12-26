@@ -324,3 +324,82 @@ test("a missing cache mount mid-transfer cannot create a replacement cache tree"
   globalThis.fetch = async () => new Response(payload);
   assert.equal((await install()).cached, false);
 });
+
+test("a second disconnect after Range is ignored keeps the earlier checkpoint for a later 206", async t => {
+  const { folder } = isolate(t);
+  const bytes = Buffer.from(payload);
+  globalThis.fetch = async () => new Response(bytes.subarray(0, 8));
+  await assert.rejects(install(), failure("upstream"));
+  const partial = path.join(folder, readdirSync(folder).find(n => n.endsWith(".part"))!);
+  for (const [body, reason] of [[bytes.subarray(0, 2), "upstream"], [Buffer.alloc(bytes.length), "integrity"]] as const) {
+    globalThis.fetch = async () => new Response(body);
+    await assert.rejects(install(), failure(reason));
+    assert.deepEqual(readFileSync(partial), bytes.subarray(0, 8));
+    assert.deepEqual(readdirSync(folder), [path.basename(partial)]);
+  }
+  globalThis.fetch = async (_, init) => {
+    assert.equal(new Headers(init?.headers).get("range"), "bytes=8-");
+    return new Response(bytes.subarray(8), {
+      status: 206, headers: { "content-range": `bytes 8-${bytes.length-1}/${bytes.length}` },
+    });
+  };
+  assert.equal((await install()).resumedBytes, 8);
+  assert.deepEqual((await publicPackStatus([fixtureShard])).installed, [fixtureShard.id]);
+});
+
+test("coverage accepts only pinned local files from one family and rejects operator text or raw URLs", async t => {
+  const {folder, unexpected} = isolate(t);
+  for (const [ids, code] of [
+    [[], 400],
+    [["unregistered"], 404],
+    [[fixtureShard.id,fixtureShard.id], 400],
+    [[fixtureShard.id,"mmmlu-ja"], 400],
+    [["mmmlu-ja"], 404],
+  ] as const) assert.equal((await rawRequest({action:"coverage", ids})).status, code);
+  for (const extra of [{seed:"private"}, {file:"x"}, {url:"https://example.com"}])
+    assert.equal((await rawRequest({action:"coverage",ids:[fixtureShard.id], ...extra})).status,400);
+  assert.equal(unexpected.mock.callCount(),0);
+  assert.equal(existsSync(folder),false);
+});
+
+test("a writable pack replaced during a coverage read cannot return stale counts", async t => {
+  isolate(t);
+  await importPublicPack(fixtureShard,new Response(payload).body!);
+  await assert.rejects(withPublicFiles([fixtureShard], async ([ref]) => {
+    writeFileSync(ref.path, payload.replace("Evaluation","evaluatioN"));
+    return 1;
+  }), failure("damaged"));
+});
+
+test("preview reads only the local pin, emits no task text, and conflicts cannot select a different draw", async t => {
+  const {folder, unexpected} = isolate(t);
+  const { location } = await import("@/features/benchmark/public-store-files");
+  const original = publicShards.find(s => s.id === "mmmlu-ja")!;
+  const saved = { ...original };
+  const csv = ",Question,A,B,C,D,Answer,Subject\n1,private-marker,a,b,c,d,B,anatomy\n2,example,a,b,c,d,A,marketing";
+  Object.assign(original,{rows:2,invalid:0,bytes:Buffer.byteLength(csv),sha256:sha(csv)});
+  t.after(() => { Object.assign(original, saved); });
+  fs.mkdirSync(folder,{recursive:true});
+  const file = location(folder,original);
+  writeFileSync(file,csv);
+  const input = {action:"preview", ids:[original.id], count:2, seed:"keep-me-local", strategy:"balanced"};
+  for (const patch of [{expectedDraw:sha("a")}, {strategy:"oops"}, {subject:"marketing"},
+    {ids:["belebele-ja"]}, {address:"x"}, {subject:"invalid", strategy:undefined}, {count:0}])
+    assert.equal((await rawRequest({...input,...patch})).status,400);
+  const result = await rawRequest(input);
+  assert.equal(result.status,200);
+  const preview = await result.json();
+  assert.equal(preview.sources,2);
+  assert.doesNotMatch(JSON.stringify(preview),/private-marker|keep-me-local|prompt|\.csv/);
+  const actual = {...input,action:"sample",expectedDraw:preview.draw};
+  assert.equal((await rawRequest({...actual,expectedDraw:"123"})).status,400);
+  const changed = await rawRequest({...actual,seed:"another"});
+  assert.equal(changed.status,409);
+  assert.equal((await changed.json()).code,"draw_changed");
+  const selected = await rawRequest(actual);
+  assert.equal(selected.status,200);
+  assert.equal((await selected.json()).pack.cases.length,2);
+  writeFileSync(file,csv.replace("example","example!"));
+  assert.equal((await rawRequest(input)).status,409);
+  assert.equal(unexpected.mock.callCount(),0);
+});

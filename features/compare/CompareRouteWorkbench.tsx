@@ -1,5 +1,6 @@
 "use client";
 
+import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import {
   useCallback,
   useEffect,
@@ -8,7 +9,9 @@ import {
   useState,
 } from "react";
 import { useEvaluationTargets } from "@/features/benchmark/use-evaluation-targets";
-import { useLocale } from "@/components/layout/LocaleProvider";
+import { StudioIcon } from "@/components/layout/StudioIcon";
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { StudioSelect } from "@/components/layout/StudioSelect";
 import { agentTargets as builtinAgentTargets } from "@/lib/agent/catalog";
 import {
   getDefaultSystemPromptForLocale,
@@ -87,8 +90,9 @@ export function CompareRouteWorkbench({
 }: {
   sourceSurface?: AgentCompareSourceSurface;
 }) {
+  const ui = useInterfaceText();
   const { locale } = useLocale();
-  const { targets, loaded, error: catalogError, refresh } = useEvaluationTargets();
+  const { targets, loaded, error: catalogError, refresh, refreshing } = useEvaluationTargets();
   const agentTargets = loaded ? targets : builtinAgentTargets;
   const [selectedTargetId, setSelectedTargetId] = useState(getInitialTargetId);
   const activateCompareMode = useCallback((_mode: "compare") => {}, []);
@@ -486,36 +490,75 @@ export function CompareRouteWorkbench({
   });
 
   const pinnedMissing = loaded && !validTargetIds.includes(selectedTargetId);
-  const english = locale.startsWith("en");
+  const t = interfaceText(locale);
+  const unavailable = !loaded || pinnedMissing;
+  const [checked, setChecked] = useState(false);
   return (
     <>
-      {catalogError && <p role="alert" className="px-5 py-2 text-sm text-amber-100">
-        {english ? "Could not refresh the model catalog." : "未能刷新模型目录。"}
-        <button type="button" onClick={refresh} className="ml-2 underline">{english ? "Retry" : "重试"}</button>
-      </p>}
-      {pinnedMissing && <p role="alert" className="px-5 py-2 text-sm text-amber-100">
-        {english ? "The pinned model is unavailable. Select an installed model to continue." : "固定模型不可用，请重新选择。"}
-      </p>}
       {unavailableLanes.length > 0 && <p role="status" className="px-5 py-2 text-sm text-amber-100">
-        {english ? "Models removed from this comparison" : "本次已跳过不可用的模型"} · {unavailableLanes.join("、")}
+        {ui("本次已跳过不可用的模型", "Models removed from this comparison", "本次已跳過不可用的模型", "사용할 수 없는 모델은 제외했습니다", "利用できないモデルを除外しました")} · {unavailableLanes.join("、")}
       </p>}
-      <label className="flex flex-wrap items-center gap-3 border-b border-white/10 px-5 py-3 text-sm text-slate-200">
-        {locale.startsWith("en") ? "Pinned comparison model" : "固定模型"}
-        <select className="max-w-full rounded-xl bg-slate-900 px-3 py-2" value={selectedTargetId} disabled={!loaded || comparePending}
-          onChange={(event) => {
-            const next = event.target.value;
-            setUnavailableLanes([]);
-            setCompareTargetIds((current) => [next, ...current.filter((id) => id !== selectedTargetId && id !== next)].slice(0, MAX_COMPARE_LANES));
-            setSelectedTargetId(next);
-          }}>
-          {pinnedMissing && <option value={selectedTargetId} disabled>{selectedTargetId}</option>}
-          {agentTargets.map((target) => <option value={target.id} key={target.id}>{target.label} · {target.providerLabel}</option>)}
-        </select>
-      </label>
-      {includesUserEndpoint && <p className="px-5 py-2 text-sm text-amber-100">{locale.startsWith("en")
-        ? "A user-managed endpoint is selected. All models will run the same text task with tools off."
-        : "已选择自管服务。所有模型将关闭工具，仅比较文本回答。"}</p>}
-      <fieldset disabled={!loaded || pinnedMissing} className="min-w-0">
+      <header className="cc-top">
+        <div>
+          <h1>{ui("模型对比", "Compare models", "模型對比", "모델 비교", "モデル比較")}</h1>
+          <small className="cc-compare-hint">
+            {ui(
+              `用同一个问题，对比 2–${MAX_COMPARE_LANES} 个模型的回答。`,
+              `Compare answers to the same task from 2–${MAX_COMPARE_LANES} models.`,
+              `用同一個問題，比較 2–${MAX_COMPARE_LANES} 個模型的回答。`,
+              `같은 질문으로 모델 2~${MAX_COMPARE_LANES}개의 답변을 비교하세요.`,
+              `同じ質問で 2～${MAX_COMPARE_LANES} 個のモデルの回答を比較します。`,
+            )}
+          </small>
+        </div>
+        <label>
+          {ui("固定模型", "Pinned comparison model", "固定模型", "고정 모델", "固定モデル")}
+          <StudioSelect aria-describedby={pinnedMissing ? "pin-help" : undefined} value={selectedTargetId} disabled={!loaded || comparePending || !validTargetIds.length}
+            onChange={(event) => {
+              const next = event.target.value;
+              setChecked(false);
+              setUnavailableLanes([]);
+              setCompareTargetIds((current) => [next, ...current.filter((id) => id !== selectedTargetId && id !== next)].slice(0, MAX_COMPARE_LANES));
+              setSelectedTargetId(next);
+            }}>
+            {pinnedMissing && <option value={selectedTargetId} disabled>
+              {t("选择固定模型", "Choose a model", "選擇固定模型", "고정 모델 선택", "固定モデルを選択")}
+            </option>}
+            {agentTargets.map((target) => <option value={target.id} key={target.id}>{target.label} · {target.providerLabel}</option>)}
+          </StudioSelect>
+        </label>
+      </header>
+      {(catalogError || pinnedMissing) && (
+        <section className="pin-recovery" aria-busy={refreshing}>
+          <StudioIcon name="alert" size={18} />
+          <div>
+            <strong role="alert">
+              {catalogError
+                ? t("无法刷新模型目录", "Could not refresh the model catalog", "無法重新整理模型目錄", "모델 목록을 새로 고칠 수 없습니다", "モデル一覧を更新できません")
+                : t("固定模型不可用", "The pinned model is unavailable", "固定模型無法使用", "고정 모델을 사용할 수 없습니다", "固定モデルを利用できません")}
+            </strong>
+            <p id="pin-help">
+              {pinnedMissing && <bdi>{selectedTargetId}</bdi>}
+              {t("请在模型库连接本地服务后重新检测，或从列表选择其他模型。", "Connect a local service in Models and check again, or choose another model from the list.", "請在模型庫連接本機服務後重新偵測，或從清單選擇其他模型。", "모델에서 로컬 서비스에 연결한 후 다시 확인하거나 목록에서 다른 모델을 선택하세요.", "モデル画面でローカルサービスに接続して再確認するか、一覧から別のモデルを選んでください。")}
+            </p>
+            <span role="status">{checked && !refreshing && !catalogError && pinnedMissing &&
+              t("已检查，仍未找到该模型。", "Checked. This model is still unavailable.", "已檢查，仍未找到此模型。","확인했지만 모델을 찾을 수 없습니다.","再確認しましたが、モデルが見つかりません。")}</span>
+          </div>
+          <div className="pin-actions">
+            <a href="/models" target="_blank" rel="noopener">
+              {t("打开模型库", "Open Models", "開啟模型庫", "모델 열기", "モデルを開く")}<StudioIcon name="open" size={14}/>
+            </a>
+            <button type="button" disabled={refreshing} onClick={()=>{ setChecked(true);refresh(); }}>
+              <StudioIcon name="refresh" size={15}/>
+              {refreshing ? t("检测中…","Checking…","偵測中…","확인 중…","確認中…") : catalogError
+                ? t("重试","Retry","重試","다시 시도","再試行")
+                : t("重新检测","Check again","重新偵測","다시 확인","再確認")}
+            </button>
+          </div>
+        </section>
+      )}
+      {includesUserEndpoint && <p className="px-5 py-2 text-sm text-amber-100">{ui("已选择自管服务。所有模型将关闭工具，仅比较文本回答。", "A user-managed endpoint is selected. All models will run the same text task with tools off.", "已選擇自管服務。所有模型將關閉工具，僅比較文本回答。", "직접 관리하는 서비스가 선택되어 모든 모델의 도구를 끄고 텍스트만 비교합니다.", "自己管理のサービスを選択したため、全モデルでツールをオフにしてテキストのみを比較します。")}</p>}
+      <fieldset disabled={unavailable} className="min-w-0">
         <CompareWorkbenchShell {...compareWorkbenchShellProps} />
       </fieldset>
     </>

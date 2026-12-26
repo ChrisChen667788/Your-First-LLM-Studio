@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText } from "./diagnostic-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ReleaseTrainMilestone,
@@ -28,30 +30,27 @@ function compactScope(milestone: ReleaseTrainMilestone) {
 }
 
 export function ReleaseTrainPanel({ locale }: ReleaseTrainPanelProps) {
-  const en = locale.startsWith("en");
   const [payload, setPayload] = useState<ReleaseTrainResponse | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   const text = useMemo(
     () => ({
-      eyebrow: en ? "Release train" : "版本列车",
-      title: en ? "Product release roadmap" : "产品版本路线图",
-      subtitle: en
-        ? "A live contract spanning the completed foundation, current gates, and post-v1 product train. Each card carries scope, acceptance, evidence, and the next implementation slice."
-        : "覆盖既有基础、当前门槛和 post-v1 产品列车的实时契约。每个版本都带范围、验收、证据与下一段实现切片。",
-      refresh: en ? "Refresh" : "刷新",
-      loading: en ? "Loading..." : "加载中...",
-      active: en ? "Active" : "进行中",
-      complete: en ? "Complete" : "已完成",
-      planned: en ? "Planned" : "计划中",
-      blocked: en ? "Blocked" : "阻塞",
-      evidence: en ? "Evidence needed" : "待补证据",
-      acceptance: en ? "Acceptance" : "验收",
-      next: en ? "Next slice" : "下一刀",
-      empty: en ? "No release train is available." : "暂无版本列车数据。",
+      eyebrow: diagnosticText(locale, "releaseTrain"),
+      title: diagnosticText(locale, "productReleaseRoadmap"),
+      subtitle: diagnosticText(locale, "aLiveContractSpanningThe"),
+      refresh: diagnosticText(locale, "refresh"),
+      loading: diagnosticText(locale, "loadingLabel"),
+      active: diagnosticText(locale, "active"),
+      complete: diagnosticText(locale, "complete"),
+      planned: diagnosticText(locale, "planned"),
+      blocked: diagnosticText(locale, "blocked"),
+      evidence: diagnosticText(locale, "evidenceNeeded"),
+      acceptance: diagnosticText(locale, "acceptance"),
+      next: diagnosticText(locale, "nextSlice"),
+      empty: diagnosticText(locale, "noReleaseTrainIsAvailable"),
     }),
-    [en],
+    [locale],
   );
 
   const statusLabel = useCallback(
@@ -104,10 +103,10 @@ export function ReleaseTrainPanel({ locale }: ReleaseTrainPanelProps) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300">
-            {en ? "Release" : "发布"} {payload?.activeVersion || "--"}
+            {diagnosticText(locale, "release")} {payload?.activeVersion || "--"}
           </span>
           <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-100">
-            {en ? "Development" : "开发"} {payload?.developmentVersion || "--"}
+            {diagnosticText(locale, "development")} {payload?.developmentVersion || "--"}
           </span>
           <button
             type="button"
@@ -120,9 +119,7 @@ export function ReleaseTrainPanel({ locale }: ReleaseTrainPanelProps) {
       </div>
 
       {error ? (
-        <p className="mt-4 rounded-2xl border border-rose-300/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
 
       <div className="mt-4 grid gap-3 xl:grid-cols-5">

@@ -1,5 +1,6 @@
 "use client";
 
+import { versionText, VersionSource } from "./VersionPanelText";
 import { useCallback, useEffect, useState } from "react";
 
 type Version = {
@@ -29,7 +30,7 @@ type Payload = {
 };
 
 export function V1102V1200SourceTrainPanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
+  const { tr, term } = versionText(locale);
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -50,11 +51,7 @@ export function V1102V1200SourceTrainPanel({ locale }: { locale: string }) {
       }
       setPayload(body.evidence || body);
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Future source train request failed.",
-      );
+      setError(caught instanceof Error ? caught.message : "Future source train request failed.");
     } finally {
       setPending(false);
     }
@@ -68,18 +65,24 @@ export function V1102V1200SourceTrainPanel({ locale }: { locale: string }) {
     <section className="min-w-0 border border-violet-300/20 bg-slate-950/75 p-4 backdrop-blur">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase text-violet-300">
-            V1.10.2–V1.12.0 SOURCE TRAIN
-          </p>
+          <p className="text-xs font-semibold uppercase text-violet-300">V1.10.2–V1.12.0</p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en
-              ? "Ten product-control contracts, without false production promotion"
-              : "十轮产品控制契约，不虚报生产晋级"}
+            {tr(
+              "十个版本的控制接口",
+              "Control interfaces across ten versions",
+              "十個版本的控制接口",
+              "버전 10개의 제어 인터페이스",
+              "10 バージョンの制御インターフェース",
+            )}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "Runtime recovery, workspace provenance, protected Agent actions, workflow debugging, trusted artifacts, governed RAG, reproducible training, quality policy, and the enterprise control plane are read together. A source contract never substitutes for an external receipt."
-              : "运行时恢复、工作区溯源、受保护 Agent 动作、工作流调试、可信产物、受治理 RAG、可复现训练、质量策略和企业控制面统一读取；源码契约不能替代外部回执。"}
+            {tr(
+              "检查环境恢复、工作区来源、代理权限、工作流调试、产物、检索、训练、质量和企业管理。外部环境仍需独立验收。",
+              "Check recovery, workspace history, agent permissions, debugging, artifacts, retrieval, training, quality and administration. Verify external systems separately.",
+              "檢查環境復原、工作區來源、代理權限、工作流偵錯、產物、檢索、訓練、品質和企業管理。外部環境仍需獨立驗收。",
+              "복구, 작업 공간 기록, 에이전트 권한, 디버깅, 결과물, 검색, 학습, 품질 및 관리를 검토합니다. 외부 환경은 별도로 검증하세요.",
+              "復元、作業履歴、エージェント権限、デバッグ、成果物、検索、学習、品質、管理を確認します。外部環境は別途検証してください。",
+            )}
           </p>
         </div>
         <button
@@ -89,19 +92,15 @@ export function V1102V1200SourceTrainPanel({ locale }: { locale: string }) {
           className="shrink-0 border border-violet-300/25 bg-violet-400/10 px-4 py-2 text-sm font-semibold text-violet-50 hover:bg-violet-400/20 disabled:opacity-60"
         >
           {pending
-            ? en
-              ? "Recording..."
-              : "记录中..."
-            : en
-              ? "Record source gate"
-              : "记录源码门禁"}
+            ? tr("记录中…", "Recording…", "記錄中…", "기록 중…", "記録中…")
+            : tr("记录源码检查", "Record source checks", "記錄源碼檢查", "소스 검사 기록", "ソース検査を記録")}
         </button>
       </div>
 
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
+        <VersionSource locale={locale} problem>
           {error}
-        </p>
+        </VersionSource>
       ) : null}
 
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
@@ -112,40 +111,44 @@ export function V1102V1200SourceTrainPanel({ locale }: { locale: string }) {
           ["PRODUCTION", payload?.productionStatus || "hold"],
         ].map(([label, value]) => (
           <article key={label} className="border border-white/10 bg-black/25 p-3">
-            <p className="text-[10px] uppercase text-slate-500">{label}</p>
-            <p className="mt-1 text-sm font-semibold text-white">{value}</p>
+            <p className="text-[10px] uppercase text-slate-500">{term(String(label))}</p>
+            <p className="mt-1 text-sm font-semibold text-white">{term(String(value))}</p>
           </article>
         ))}
       </div>
 
-      <div className="mt-4 grid gap-3 xl:grid-cols-2">
-        {payload?.versions.map((version) => (
-          <article
-            key={version.version}
-            className="min-w-0 border border-white/10 bg-black/25 p-3"
-          >
-            <p className="text-sm font-semibold text-white">
-              {version.version} · {version.label}
-            </p>
-            <p className="mt-1 text-xs text-violet-200">
-              SOURCE PASS · LOCAL {version.localStatus.toUpperCase()} · EXTERNAL HOLD
-            </p>
-            <p className="mt-3 text-xs leading-5 text-slate-300">
-              {version.sourceContracts.join(" · ")}
-            </p>
-            <p className="mt-3 text-xs leading-5 text-slate-400">
-              {version.localEvidence}
-            </p>
-            <p className="mt-2 text-xs leading-5 text-amber-200">
-              {version.externalBlocker}
-            </p>
-          </article>
-        ))}
-      </div>
+      <details className="mt-3 min-w-0 border-t border-white/10 pt-2">
+        <summary className="cursor-pointer py-2 text-sm font-medium text-cyan-200">
+          {tr(
+            "检查明细与原始记录",
+            "Checks and source records",
+            "檢查明細與原始記錄",
+            "검사 세부 정보 및 원본 기록",
+            "検査の詳細と元の記録",
+          )}
+        </summary>
+        <div className="mt-4 grid gap-3 xl:grid-cols-2">
+          {payload?.versions.map((version) => (
+            <article key={version.version} className="min-w-0 border border-white/10 bg-black/25 p-3">
+              <p className="text-sm font-semibold text-white">
+                {version.version} · {version.label}
+              </p>
+              <p className="mt-1 text-xs text-violet-200">
+                {" "}
+                {term("SOURCE PASS · LOCAL")} {term(String(version.localStatus.toUpperCase()))}{" "}
+                {term("· EXTERNAL HOLD")}
+              </p>
+              <VersionSource locale={locale}>
+                {[version.sourceContracts.join(" · "), version.localEvidence, version.externalBlocker]
+                  .filter(Boolean)
+                  .join("\n")}
+              </VersionSource>
+            </article>
+          ))}
+        </div>
+      </details>
 
-      <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-5 text-amber-100">
-        {payload?.disclosure || "Loading future source-train boundary..."}
-      </p>
+      <VersionSource locale={locale}>{payload?.disclosure}</VersionSource>
     </section>
   );
 }

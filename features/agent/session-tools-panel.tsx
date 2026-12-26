@@ -1,5 +1,6 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { createSessionTitle } from "./session-model";
 import type {
   AgentSessionExportScope,
@@ -101,29 +102,12 @@ export function AgentSessionToolsPanel({
   onBulkClearSessions,
   onStartNewSession,
 }: AgentSessionToolsPanelProps) {
-  const isEnglish = locale.startsWith("en");
+  const ui = useInterfaceText();
 
   return (
-    <details className="rounded-2xl border border-white/10 bg-white/5 p-4">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-        <div>
-          <p className="text-xs uppercase tracking-[0.22em] text-slate-500">
-            {uiText.sessions}
-          </p>
-          <p className="mt-2 text-sm leading-6 text-slate-400">
-            {uiText.sessionSaved}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
-            {savedSessions.length}
-          </span>
-          <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200">
-            {uiText.newSession}
-          </span>
-        </div>
-      </summary>
-      <div className="mt-4 space-y-2">
+    <section className="cc-stack cc-history">
+      <button type="button" className="cc-button" onClick={onStartNewSession}>{uiText.newSession}</button>
+      <div className="space-y-2">
         <div className="rounded-2xl border border-cyan-400/20 bg-cyan-400/10 px-3 py-3">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] uppercase tracking-[0.22em] text-cyan-300">
@@ -153,24 +137,22 @@ export function AgentSessionToolsPanel({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-amber-100">
-                    {isEnglish
-                      ? "Server snapshot is newer than this tab"
-                      : "服务端快照比当前标签页更新"}
+                    {ui("服务端快照比当前标签页更新", "Server snapshot is newer than this tab", "伺服器端快照比當前分頁更新", "서버에 더 최근의 기록이 있습니다", "サーバーに新しい履歴があります")}
                   </p>
                   <p className="mt-1 leading-5 text-amber-100/85">
                     {sessionSyncConflict.summary}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.18em] text-amber-100/80">
                     <span className="rounded-full border border-amber-300/20 bg-black/20 px-2 py-1">
-                      {isEnglish ? "Local sessions" : "本地会话"} ·{" "}
+                      {ui("本地会话", "Local sessions", "本地會話", "로컬 대화", "ローカルの会話")} ·{" "}
                       {sessionSyncConflict.localSessionCount}
                     </span>
                     <span className="rounded-full border border-amber-300/20 bg-black/20 px-2 py-1">
-                      {isEnglish ? "Server sessions" : "服务端会话"} ·{" "}
+                      {ui("服务端会话", "Server sessions", "伺服器端會話", "서버 대화", "サーバーの会話")} ·{" "}
                       {sessionSyncConflict.serverSessionCount}
                     </span>
                     <span className="rounded-full border border-amber-300/20 bg-black/20 px-2 py-1 normal-case tracking-normal">
-                      {isEnglish ? "Server updated" : "服务端更新时间"} ·{" "}
+                      {ui("服务端更新时间", "Server updated", "伺服器端更新時間", "서버 업데이트 시간", "サーバー更新日時")} ·{" "}
                       {new Date(
                         sessionSyncConflict.serverUpdatedAt,
                       ).toLocaleString()}
@@ -183,16 +165,14 @@ export function AgentSessionToolsPanel({
                     onClick={() => void onReloadServerSessionSnapshot()}
                     className="rounded-full border border-amber-300/30 bg-black/20 px-3 py-1.5 text-[11px] font-semibold text-amber-50 transition hover:bg-black/30"
                   >
-                    {isEnglish ? "Reload server copy" : "加载服务端副本"}
+                    {ui("加载服务端副本", "Reload server copy", "載入伺服器端副本", "서버 사본 불러오기", "サーバー版を読み込む")}
                   </button>
                   <button
                     type="button"
                     onClick={() => void onForceOverwriteServerSessionSnapshot()}
                     className="rounded-full border border-amber-300/30 bg-amber-200/15 px-3 py-1.5 text-[11px] font-semibold text-amber-50 transition hover:bg-amber-200/25"
                   >
-                    {isEnglish
-                      ? "Overwrite server with local"
-                      : "用本地覆盖服务端"}
+                    {ui("用本地覆盖服务端", "Overwrite server with local", "用本地覆蓋伺服器端", "로컬 내용으로 서버 덮어쓰기", "ローカル版でサーバーを上書き")}
                   </button>
                 </div>
               </div>
@@ -224,31 +204,13 @@ export function AgentSessionToolsPanel({
             </div>
           ) : null}
         </div>
-        <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-2">
-            <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
-                {uiText.sessionTargetFilter} · {activeSessionTargetLabel}
-              </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
-                {uiText.sessionExportScope} ·{" "}
-                {sessionExportScope === "visible"
-                  ? uiText.exportVisibleSessions
-                  : uiText.exportPinnedSessions}
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-500">
-              {uiText.sessions} · {exportableSessions.length}/
-              {savedSessions.length}
-            </span>
-          </div>
-          <input
+          <input type="search" aria-label={uiText.sessionSearch}
             value={sessionSearch}
             onChange={(event) => onSessionSearchChange(event.target.value)}
             placeholder={uiText.sessionSearch}
             className="w-full rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500"
           />
-          <select
+          <select aria-label={uiText.sessionTargetFilter}
             value={sessionTargetFilter}
             onChange={(event) => onSessionTargetFilterChange(event.target.value)}
             className="mt-3 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none"
@@ -262,55 +224,6 @@ export function AgentSessionToolsPanel({
               </option>
             ))}
           </select>
-          <select
-            value={sessionExportScope}
-            onChange={(event) =>
-              onSessionExportScopeChange(
-                event.target.value as AgentSessionExportScope,
-              )
-            }
-            className="mt-3 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none"
-          >
-            <option value="visible">
-              {uiText.sessionExportScope} · {uiText.exportVisibleSessions}
-            </option>
-            <option value="pinned">
-              {uiText.sessionExportScope} · {uiText.exportPinnedSessions}
-            </option>
-          </select>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onExportSessions("markdown")}
-              disabled={!exportableSessions.length}
-              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-            >
-              {uiText.exportSessionsMarkdown}
-            </button>
-            <button
-              type="button"
-              onClick={() => onExportSessions("json")}
-              disabled={!exportableSessions.length}
-              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-            >
-              {uiText.exportSessionsJson}
-            </button>
-            <button
-              type="button"
-              onClick={() => onBulkClearSessions("unpinned")}
-              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-            >
-              {uiText.clearUnpinnedSessions}
-            </button>
-            <button
-              type="button"
-              onClick={() => onBulkClearSessions("all")}
-              className="rounded-full border border-rose-400/30 bg-rose-400/10 px-3 py-1.5 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-400/20"
-            >
-              {uiText.clearAllSessions}
-            </button>
-          </div>
-        </div>
         <div className="max-h-[42vh] overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-3">
             {sessionGroups.length ? (
@@ -383,13 +296,76 @@ export function AgentSessionToolsPanel({
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onStartNewSession}
-        className="mt-4 w-full rounded-full border border-white/10 bg-white/5 px-3 py-2 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
-      >
-        {uiText.newSession}
-      </button>
-    </details>
+      <details className="cc-disclosure">
+        <summary>{ui("导出或清理历史", "Export or clear history", "匯出或清理歷程", "기록 내보내기 및 정리", "履歴の書き出しと整理")}</summary>
+        <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-2">
+            <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
+                {uiText.sessionTargetFilter} · {activeSessionTargetLabel}
+              </span>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
+                {uiText.sessionExportScope} ·{" "}
+                {sessionExportScope === "visible"
+                  ? uiText.exportVisibleSessions
+                  : uiText.exportPinnedSessions}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {uiText.sessions} · {exportableSessions.length}/
+              {savedSessions.length}
+            </span>
+          </div>
+          <select aria-label={uiText.sessionExportScope}
+            value={sessionExportScope}
+            onChange={(event) =>
+              onSessionExportScopeChange(
+                event.target.value as AgentSessionExportScope,
+              )
+            }
+            className="mt-3 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none"
+          >
+            <option value="visible">
+              {uiText.sessionExportScope} · {uiText.exportVisibleSessions}
+            </option>
+            <option value="pinned">
+              {uiText.sessionExportScope} · {uiText.exportPinnedSessions}
+            </option>
+          </select>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onExportSessions("markdown")}
+              disabled={!exportableSessions.length}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+            >
+              {uiText.exportSessionsMarkdown}
+            </button>
+            <button
+              type="button"
+              onClick={() => onExportSessions("json")}
+              disabled={!exportableSessions.length}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+            >
+              {uiText.exportSessionsJson}
+            </button>
+            <button
+              type="button"
+              onClick={() => onBulkClearSessions("unpinned")}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+            >
+              {uiText.clearUnpinnedSessions}
+            </button>
+            <button
+              type="button"
+              onClick={() => onBulkClearSessions("all")}
+              className="rounded-full border border-rose-400/30 bg-rose-400/10 px-3 py-1.5 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-400/20"
+            >
+              {uiText.clearAllSessions}
+            </button>
+          </div>
+        </div>
+      </details>
+    </section>
   );
 }

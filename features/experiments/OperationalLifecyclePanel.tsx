@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticFailure } from "./DiagnosticRecords";
+import { diagnosticText, type DiagnosticKey } from "./diagnostic-text";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -46,50 +48,32 @@ type TrainId = "operations" | "lifecycle" | "autonomy" | "interoperability";
 const TRAINS: Record<TrainId, {
   endpoint: string;
   range: string;
-  labelEn: string;
-  labelZh: string;
-  descriptionEn: string;
-  descriptionZh: string;
+  label: DiagnosticKey;
+  description: DiagnosticKey;
 }> = {
   operations: {
     endpoint: "/api/experiments/ai-operations-intelligence",
     range: "V2.4.0-V2.4.9",
-    labelEn: "AI operations intelligence",
-    labelZh: "AI 运行智能",
-    descriptionEn:
-      "Runtime, providers, SLO, token cost, benchmark, retrieval, Agent, Workflow, and Fine-tune signals are read from their owning modules before independent review.",
-    descriptionZh:
-      "从各自 feature owner 读取 Runtime、Provider、SLO、Token 成本、Benchmark、Retrieval、Agent、Workflow 与 Fine-tune 信号，再等待独立复核。",
+    label: "trainAiOperationsIntelligence",
+    description: "trainAiOperationsIntelligenceDetail",
   },
   lifecycle: {
     endpoint: "/api/experiments/deployment-lifecycle-assurance",
     range: "V2.5.0-V2.5.4",
-    labelEn: "Deployment lifecycle assurance",
-    labelZh: "部署生命周期签收",
-    descriptionEn:
-      "Portability, data sovereignty, customer keys, continuity, exit, and independent closure remain explicit deployment lifecycle gates.",
-    descriptionZh:
-      "部署可移植性、数据主权、客户密钥、连续性、退出演练与独立闭环保持为明确门禁。",
+    label: "trainDeploymentLifecycleAssurance",
+    description: "trainDeploymentLifecycleAssuranceDetail",
   },
   autonomy: {
     endpoint: "/api/experiments/governed-autonomy-readiness",
     range: "V2.6.0-V2.6.9",
-    labelEn: "Governed autonomy readiness",
-    labelZh: "受治理自治就绪度",
-    descriptionEn:
-      "Model choice, provider routing, grounded context, tool permissions, approvals, replay, quality, adapters, and audit provenance are projected as one fail-closed policy chain.",
-    descriptionZh:
-      "把模型选择、Provider 路由、Grounded Context、工具权限、审批、回放、质量、Adapter 与审计谱系投影为一条 fail-closed 策略链。",
+    label: "trainGovernedAutonomyReadiness",
+    description: "trainGovernedAutonomyReadinessDetail",
   },
   interoperability: {
     endpoint: "/api/experiments/open-ecosystem-interoperability",
     range: "V2.7.0-V2.7.4",
-    labelEn: "Open ecosystem interoperability",
-    labelZh: "开放生态互操作",
-    descriptionEn:
-      "OpenAI-compatible clients, MCP extensions, portable model artifacts, and workspace identity contracts remain testable without claiming external deployment authority.",
-    descriptionZh:
-      "OpenAI-compatible 客户端、MCP 扩展、可移植模型产物和 Workspace Identity 合同可被持续验证，但不冒充外部部署授权。",
+    label: "trainOpenEcosystemInteroperability",
+    description: "trainOpenEcosystemInteroperabilityDetail",
   },
 };
 
@@ -101,7 +85,6 @@ function sourceTone(status: SourceSignal["status"] | undefined) {
 }
 
 export function OperationalLifecyclePanel({ locale }: { locale: string }) {
-  const en = locale.startsWith("en");
   const [active, setActive] = useState<TrainId>("operations");
   const [payloads, setPayloads] = useState<Partial<Record<TrainId, TrainPayload>>>({});
   const [error, setError] = useState("");
@@ -142,14 +125,12 @@ export function OperationalLifecyclePanel({ locale }: { locale: string }) {
     <section className="min-w-0 border border-cyan-300/20 bg-slate-950/80 p-4 backdrop-blur">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase text-cyan-300">V2.4.0-V2.7.4 OPERATIONAL ASSURANCE</p>
+          <p className="text-xs font-semibold uppercase text-cyan-300">{diagnosticText(locale, "captionOperationalAssuranceUpper")} </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
-            {en ? "Local operational truth, external production authority" : "本地运行事实，外部生产授权"}
+            {diagnosticText(locale, "localOperationalTruthExternalProduction")}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-            {en
-              ? "The source layer reads real module-owned signals without mutation. Operations, lifecycle, governed autonomy, and interoperability remain separate from signed external production authority."
-              : "源码层只读真实 feature-owned 信号，不产生副作用；运行、生命周期、受治理自治和互操作证据继续与外部签名生产授权严格分离。"}
+            {diagnosticText(locale, "theSourceLayerReadsReal")}
           </p>
         </div>
         <button
@@ -157,7 +138,7 @@ export function OperationalLifecyclePanel({ locale }: { locale: string }) {
           onClick={() => void load()}
           className="border border-cyan-300/25 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-50 hover:bg-cyan-400/20"
         >
-          {en ? "Refresh signals" : "刷新信号"}
+          {diagnosticText(locale, "refreshSignals")}
         </button>
       </div>
 
@@ -176,16 +157,14 @@ export function OperationalLifecyclePanel({ locale }: { locale: string }) {
               }`}
             >
               <span className="block truncate">{option.range}</span>
-              <span className="mt-1 block truncate font-normal">{en ? option.labelEn : option.labelZh}</span>
+              <span className="mt-1 block truncate font-normal">{diagnosticText(locale, option.label)}</span>
             </button>
           );
         })}
       </div>
 
       {error ? (
-        <p className="mt-4 border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">
-          {error}
-        </p>
+        <DiagnosticFailure locale={locale} message={error} />
       ) : null}
 
       <div className="mt-4 border border-white/10 bg-black/25 p-4">
@@ -193,16 +172,16 @@ export function OperationalLifecyclePanel({ locale }: { locale: string }) {
           <div>
             <p className="text-[10px] font-semibold uppercase text-cyan-300">{train.range}</p>
             <h3 className="mt-1 text-base font-semibold text-white">
-              {en ? train.labelEn : train.labelZh}
+              {diagnosticText(locale, train.label)}
             </h3>
             <p className="mt-2 max-w-4xl text-xs leading-5 text-slate-400">
-              {en ? train.descriptionEn : train.descriptionZh}
+              {diagnosticText(locale, train.description)}
             </p>
           </div>
           <div className="grid grid-cols-3 gap-4 text-right text-xs">
-            <div><p className="text-slate-500">LOCAL</p><p className="mt-1 font-semibold text-white">{statusLine}</p></div>
-            <div><p className="text-slate-500">SIGNED</p><p className="mt-1 font-semibold text-white">{payload ? `${payload.summary.verifiedVersions}/${payload.summary.requiredVersions}` : "--"}</p></div>
-            <div><p className="text-slate-500">PRODUCTION</p><p className="mt-1 font-semibold text-amber-100">BLOCKED</p></div>
+            <div><p className="text-slate-500">{diagnosticText(locale, "captionLocalUpper")} </p><p className="mt-1 font-semibold text-white">{statusLine}</p></div>
+            <div><p className="text-slate-500">{diagnosticText(locale, "captionSignedUpper")} </p><p className="mt-1 font-semibold text-white">{payload ? `${payload.summary.verifiedVersions}/${payload.summary.requiredVersions}` : "--"}</p></div>
+            <div><p className="text-slate-500">{diagnosticText(locale, "captionProductionUpper")} </p><p className="mt-1 font-semibold text-amber-100">{diagnosticText(locale, "captionBlockedUpper")} </p></div>
           </div>
         </div>
 
@@ -222,7 +201,7 @@ export function OperationalLifecyclePanel({ locale }: { locale: string }) {
                       {source?.status || "loading"}
                     </span>
                     <span className="text-[10px] font-semibold uppercase text-amber-100">
-                      signed {version.evidenceStatus}
+                      {diagnosticText(locale, "captionSigned")} {version.evidenceStatus}
                     </span>
                   </div>
                 </div>
@@ -232,7 +211,7 @@ export function OperationalLifecyclePanel({ locale }: { locale: string }) {
                 <p className="mt-2 text-xs leading-5 text-slate-500">{blocker}</p>
                 {source?.evidenceUri ? (
                   <Link href={source.evidenceUri} className="mt-3 inline-flex text-xs font-semibold text-cyan-200 hover:text-cyan-100">
-                    {en ? "Open source evidence" : "打开源码证据"}
+                    {diagnosticText(locale, "openSourceEvidence")}
                   </Link>
                 ) : null}
               </article>

@@ -3,11 +3,10 @@ import { readBenchmarkAnswerLog } from "@/lib/agent/log-store";
 import type { AgentBenchmarkSample } from "@/lib/agent/types";
 import { createHash } from "node:crypto";
 import { readUpgrade, upgradeId } from "./upgrade-store";
-import { buildUpgradePairs } from "./upgrade-report";
+import { buildUpgradePairs, outputAvailable } from "./upgrade-report";
 import { reportInput } from "./upgrade-session";
 import { storeRegression } from "./upgrade-regression-store";
-import { BENCHMARK_OUTPUT_LIMIT, normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
-import { isClippedAnswer } from "./answer-completeness";
+import { normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
 
 function bounded(value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim() || value.length > max)
@@ -17,13 +16,7 @@ function bounded(value: unknown, max: number) {
 function complete(
   sample: AgentBenchmarkSample | undefined,
 ): sample is AgentBenchmarkSample & { outputText: string } {
-  return Boolean(
-    sample?.ok &&
-    !sample.skipped &&
-    sample.outputText?.trim() &&
-    !isClippedAnswer(sample) &&
-    (sample.outputTruncated === false || sample.outputText.length < BENCHMARK_OUTPUT_LIMIT),
-  );
+  return outputAvailable(sample);
 }
 export function collectHistoricalFailure(body: Record<string, unknown>) {
   const log = readBenchmarkAnswerLog(bounded(body.logId, 180));

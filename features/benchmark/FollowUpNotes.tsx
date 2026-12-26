@@ -1,4 +1,5 @@
 "use client";
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { LocalFilePicker } from "@/components/layout/LocalFilePicker";
 
 import { useEffect, useState } from "react";
@@ -28,41 +29,37 @@ import {
 const style = "max-w-full rounded-lg border border-white/20 bg-slate-900 px-3 py-2 disabled:opacity-50";
 const outcomes = Object.keys(followUpLabels) as FollowUpResult[];
 
-const outcomesEn: Record<FollowUpResult, string> = {
-  self: "Returned on my own",
-  reminded: "Returned after a reminder",
-  assisted: "Someone ran it for me",
-  declined: "Had a chance, did not reuse",
-  none: "No chance to switch",
-  lost: "Unable to reach",
-};
-const feedbackEn: Record<Feedback, string> = {
-  changed: "Changed my choice",
-  confirmed: "Confirmed my choice",
-  unrelated: "No impact on my choice",
-  untested: "Did not retest",
-  find: "Could not find the report",
-  open: "Could not open the report",
-  update: "Updating tasks was too hard",
-  explain: "Unclear recommendation",
-  setup: "Setup problem",
-  time: "No time",
-  interrupted: "Interrupted before finishing",
-  abandoned: "Stopped by choice",
-  other: "Other",
-};
-
 export function FollowUpNotes({
   marker,
   detail,
-  isEnglish = false,
 }: {
   marker?: ReturnMarker | null;
   detail?: UpgradeDetail | null;
-  isEnglish?: boolean;
 }) {
-  const t = (zh: string, en: string) => (isEnglish ? en : zh);
-  const labels = isEnglish ? outcomesEn : followUpLabels;
+  const ui = useInterfaceText();
+  const labels: Record<FollowUpResult, string> = {
+    self: ui(followUpLabels.self, "Returned on my own", "主動重用", "스스로 재사용", "自分から再利用"),
+    reminded: ui(followUpLabels.reminded, "Returned after a reminder", "提醒後重用", "알림 후 재사용", "通知後に再利用"),
+    assisted: ui(followUpLabels.assisted, "Someone ran it for me", "他人代為執行", "다른 사람이 대신 실행", "代理で実行"),
+    declined: ui(followUpLabels.declined, "Had a chance, did not reuse", "有機會但未重用", "기회가 있었지만 미사용", "機会はあったが再利用せず"),
+    none: ui(followUpLabels.none, "No chance to switch", "沒有換模機會", "교체 기회 없음", "切替機会なし"),
+    lost: ui(followUpLabels.lost, "Unable to reach", "未能聯絡", "연락 불가", "連絡不能"),
+  };
+  const feedbackNames: Record<Feedback, string> = {
+    changed: ui(feedbackLabels.changed, "Changed my choice", "舊錯改變了選擇", "이전 오답으로 선택 변경", "過去の誤答により選択を変更"),
+    confirmed: ui(feedbackLabels.confirmed, "Confirmed my choice", "舊錯印證了原先的選擇", "이전 오답으로 선택 확인", "過去の誤答により選択を確認"),
+    unrelated: ui(feedbackLabels.unrelated, "No impact on my choice", "舊錯沒有影響選擇", "선택에 영향 없음", "選択に影響なし"),
+    untested: ui(feedbackLabels.untested, "Did not retest", "這次沒有復測舊錯", "이전 오답 재평가 안 함", "過去の誤答は再評価せず"),
+    find: ui(feedbackLabels.find, "Could not find the report", "找不到上次的報告", "이전 보고서를 찾지 못함", "前回のレポートが見つからない"),
+    open: ui(feedbackLabels.open, "Could not open the report", "無法開啟舊報告", "이전 보고서 열기 실패", "前回のレポートを開けない"),
+    update: ui(feedbackLabels.update, "Updating tasks was too hard", "維護題組太麻煩", "문제 갱신이 어려움", "課題の更新が難しい"),
+    explain: ui(feedbackLabels.explain, "Unclear recommendation", "上次的結論難理解", "이전 결론이 불분명함", "前回の結論がわかりにくい"),
+    setup: ui(feedbackLabels.setup, "Setup problem", "模型或環境尚未設好", "모델 또는 환경 설정 미완료", "モデルまたは環境の設定に問題"),
+    time: ui(feedbackLabels.time, "No time", "沒時間復測", "시간 부족", "再評価の時間がない"),
+    interrupted: ui(feedbackLabels.interrupted, "Interrupted before finishing", "復測中斷，未能完成", "재평가 중단", "再評価が途中で中断"),
+    abandoned: ui(feedbackLabels.abandoned, "Stopped by choice", "開始後主動放棄", "시작 후 스스로 중단", "開始後に自分で中止"),
+    other: ui(feedbackLabels.other, "Other", "其他原因", "기타", "その他"),
+  };
   const [selected, select] = useState<Awaited<ReturnType<typeof readObservation>>>();
   const first = selected?.first ?? marker?.first;
   const pair = selected ? ("pair" in selected ? selected.pair : undefined) : marker?.pair;
@@ -71,7 +68,7 @@ export function FollowUpNotes({
   const options = feedbackOptions(result);
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof returnSummary>>>();
   const [confirmed, setConfirmed] = useState(false);
-  const decision = summary && reuseDecision(summary, confirmed, isEnglish);
+  const decision = summary && reuseDecision(summary, confirmed, ui);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -140,14 +137,8 @@ export function FollowUpNotes({
     } catch {
       setError(
         mode === "single"
-          ? t(
-              "请选首次记录或复访记录，单个文件不超过 8 KiB。",
-              "Select one first-use or follow-up file, up to 8 KiB.",
-            )
-          : t(
-              "文件格式、大小或结果有冲突。每人只保留一份最终记录，每次最多 100 份，每份不超过 8 KiB。",
-              "Invalid or conflicting records. Keep one final version per person, up to 100 files of 8 KiB each.",
-            ),
+          ? ui("请选首次记录或复访记录，单个文件不超过 8 KiB。", "Select one first-use or follow-up file, up to 8 KiB.", "請選首次記錄或復訪記錄，單個檔案不超過 8 KiB。", "첫 기록 또는 재방문 기록을 선택하세요. 파일당 최대 8 KiB입니다.", "初回または再訪記録を選択してください。各ファイルは8 KiBまでです。")
+          : ui("文件格式、大小或结果有冲突。每人只保留一份最终记录，每次最多 100 份，每份不超过 8 KiB。", "Invalid or conflicting records. Keep one final version per person, up to 100 files of 8 KiB each.", "檔案格式、大小或結果有衝突。每人只保留一份最終記錄，每次最多 100 份，每份不超過 8 KiB。", "기록 형식, 크기 또는 결과가 충돌합니다. 참여자별 최종 기록 하나, 한 번에 최대 100개, 파일당 8 KiB까지입니다.", "形式、サイズまたは結果に矛盾があります。1人1件の最終記録、1回100件、各8 KiBまでです。"),
       );
     } finally {
       setBusy(false);
@@ -182,10 +173,7 @@ export function FollowUpNotes({
     } catch {
       setApproved(undefined);
       setError(
-        t(
-          "导出失败，请核对本机记录、选择及下载权限后再试。",
-          "Check the local record, your decision and download permission, then try again.",
-        ),
+        ui("导出失败，请核对本机记录、选择及下载权限后再试。", "Check the local record, your decision and download permission, then try again.", "匯出失敗，請核對本機記錄、選擇及下載權限後再試。", "내보내지 못했습니다. 로컬 기록, 선택 및 다운로드 권한을 확인하세요.", "出力できません。ローカル記録、選択内容、ダウンロード権限を確認してください。"),
       );
     } finally {
       setBusy(false);
@@ -197,17 +185,14 @@ export function FollowUpNotes({
       className="rounded-xl border border-white/10 p-3 text-sm"
     >
       <summary className="cursor-pointer text-slate-300">
-        {t("记录第二次换模", "Record a second comparison")}
+        {ui("记录第二次换模", "Record a second comparison", "記錄第二次換模", "두 번째 모델 교체 기록", "2回目のモデル切替を記録")}
       </summary>
       <div className="mt-3 space-y-3">
         <p>
-          {t(
-            "仅在本机处理。导出含匿名编号、首次体验、复访结果及选填反馈。实测摘要不含题目或原答。",
-            "Processed locally. Exports include an anonymous ID, first-use record, follow-up and optional feedback. Summaries exclude tasks and answers.",
-          )}
+          {ui("仅在本机处理。导出含匿名编号、首次体验、复访结果及选填反馈。实测摘要不含题目或原答。", "Processed locally. Exports include an anonymous ID, first-use record, follow-up and optional feedback. Summaries exclude tasks and answers.", "僅在本機處理。匯出含匿名編號、首次體驗、復訪結果及選填反饋。實測摘要不含題目或原答。", "이 기기에서만 처리합니다. 내보내기에는 익명 ID, 첫 사용, 재방문 결과와 선택적 의견이 포함됩니다. 요약에는 문제와 답변을 포함하지 않습니다.", "ローカルでのみ処理します。匿名 ID、初回利用、再訪結果、任意の意見を出力します。実測概要に課題や元の回答は含みません。")}
         </p>
         <LocalFilePicker
-          label={t("导入一份首次或复访记录", "Import one first-use or follow-up file")}
+          label={ui("导入一份首次或复访记录", "Import one first-use or follow-up file", "匯入一份首次或復訪記錄", "첫 사용 또는 재방문 기록 한 개 가져오기", "初回または再訪記録を1件読み込む")}
           disabled={busy}
           onFiles={(files) => load(files, "single")}
         />
@@ -222,73 +207,70 @@ export function FollowUpNotes({
               setError("");
             }}
           >
-            {t("改用本机记录", "Use local record")}
+            {ui("改用本机记录", "Use local record", "改用本機記錄", "로컬 기록 사용", "ローカル記録を使用")}
           </button>
         )}
         {first && (
           <p className="text-xs text-slate-400">
             {pair
-              ? t(
+              ? ui(
                   "已关联两份报告，共同实测 " + pair.common + " 题。是否主动复用由参与者说明。",
                   "Two reports share " + pair.common + " measured tasks. Initiative is self-reported.",
+                  `已關聯兩份報告，共同實測 ${pair.common} 題。是否主動重用由參與者說明。`,
+                  `두 보고서에서 ${pair.common}문제를 공통으로 평가했습니다. 자발적 재사용 여부는 참여자가 직접 보고합니다.`,
+                  `2件のレポートで${pair.common}問を共通で実測しました。自発性は自己申告です。`,
                 )
-              : t("仅记录自报结果，尚无关联的运行凭据。", "Self-report only. No paired run record.")}
+              : ui("仅记录自报结果，尚无关联的运行凭据。", "Self-report only. No paired run record.", "僅記錄自報結果，尚無關聯的執行憑據。", "직접 보고한 결과만 기록되며 연결된 실행 증빙은 없습니다.", "自己申告のみで実行記録は未連携です。")}
           </p>
         )}
         {pair && coverage && (
           <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
             <p>
-              {pair.before.pack === pair.after.pack ? t("沿用原包", "Same pack") : t("同系列修订", "Revised pack")}
+              {pair.before.pack === pair.after.pack ? ui("沿用原包", "Same pack", "沿用原包", "기존 묶음 재사용", "元のセットを再利用") : ui("同系列修订", "Revised pack", "同系列修訂", "동일 시리즈 수정본", "同じシリーズの改訂版")}
               {" · "}
-              {t("共同私题", "Shared personal tasks")} {coverage.privateCommon}
+              {ui("共同私题", "Shared personal tasks", "共同私題", "공통 개인 문제", "共通の個人課題")} {coverage.privateCommon}
               {" · "}
               {coverage.required
-                ? t("可核实的必测旧错", "Required retests verified") +
+                ? ui("可核实的必测旧错", "Required retests verified", "可覈實的必測舊錯", "검증 가능한 필수 오답", "確認可能な必須の過去の誤答") +
                   " " +
                   coverage.covered +
                   " / " +
                   coverage.required
-                : t("无适用旧错", "No applicable failures")}
+                : ui("无适用旧错", "No applicable failures", "無適用舊錯", "해당 오답 없음", "該当する誤答なし")}
             </p>
             {selected ? (
-              <p>{t("重新导出导入文件时不附个人决定。", "Imported decisions are omitted on re-export.")}</p>
+              <p>{ui("重新导出导入文件时不附个人决定。", "Imported decisions are omitted on re-export.", "重新匯出匯入檔案時不附個人決定。", "가져온 파일을 다시 내보낼 때 개인 결정은 포함하지 않습니다.", "読み込んだファイルを再出力する場合、個人の決定は含みません。")}</p>
             ) : choices.length ? (
               <label className="block">
-                {t("自愿关联本轮最终决定", "Optionally link a final decision")}
+                {ui("自愿关联本轮最终决定", "Optionally link a final decision", "自願關聯本輪最終決定", "이번 최종 결정 연결(선택)", "今回の最終決定を関連付ける（任意）")}
                 <select
                   className={style + " block mt-1"}
                   disabled={busy}
                   value={approved?.index ?? ""}
                   onChange={(e) => setApproved(choices.find((c) => String(c.index) === e.target.value))}
                 >
-                  <option value="">{t("不关联", "Do not link")}</option>
+                  <option value="">{ui("不关联", "Do not link", "不關聯", "연결 안 함", "関連付けない")}</option>
                   {choices.map((c) => (
                     <option key={c.index} value={c.index}>
                       {c.scenario} ·{" "}
                       {c.choice === 1
-                        ? t("换用候选", "Switch")
+                        ? ui("换用候选", "Switch", "換用候選", "후보로 교체", "候補に切り替え")
                         : c.choice === 2
-                          ? t("保留当前", "Keep current")
-                          : t("两者都不用", "Neither")}
-                      {c.pairId && t(" · 已指定影响题", " · Task selected")}
+                          ? ui("保留当前", "Keep current", "保留當前", "현재 모델 유지", "現状を維持")
+                          : ui("两者都不用", "Neither", "兩者都不用", "둘 다 사용하지 않음", "どちらも使わない")}
+                      {c.pairId && ui(" · 已指定影响题", " · Task selected", " · 已指定影響題", " · 결정에 영향을 준 문제 지정됨", " · 決定に影響した課題を指定済み")}
                     </option>
                   ))}
                 </select>
               </label>
             ) : (
               <p>
-                {t(
-                  "在本次报告中，为有共同私题的场景保存最终决定后，可自愿关联。",
-                  "Open the second report and save a final decision for a scenario with a shared personal task to link it.",
-                )}
+                {ui("在本次报告中，为有共同私题的场景保存最终决定后，可自愿关联。", "Open the second report and save a final decision for a scenario with a shared personal task to link it.", "在本次報告中，為有共同私題的場景儲存最終決定後，可自願關聯。", "공통 개인 문제가 있는 시나리오에서 최종 결정을 저장한 후 연결할 수 있습니다.", "共通の個人課題がある場面で最終決定を保存後、任意で関連付けられます。")}
               </p>
             )}
             {approved && (
               <p className="text-xs text-slate-300">
-                {t(
-                  "只导出已作决定和是否指定影响题。选项、场景与题号不会导出。选择「不关联」即可撤回本次授权。",
-                  "Only the presence of a decision and of a selected task are shared. The choice, scenario and task ID stay local. Select Do not link to withdraw.",
-                )}
+                {ui("只导出已作决定和是否指定影响题。选项、场景与题号不会导出。选择「不关联」即可撤回本次授权。", "Only the presence of a decision and of a selected task are shared. The choice, scenario and task ID stay local. Select Do not link to withdraw.", "只匯出已作決定和是否指定影響題。選項、場景與題號不會匯出。選擇「不關聯」即可撤回本次授權。", "결정 여부와 영향 문제 지정 여부만 내보냅니다. 선택, 시나리오, 문제 번호는 제외합니다. 연결 안 함을 선택해 동의를 철회할 수 있습니다.", "決定と影響課題指定の有無のみ出力します。選択内容、場面、問題番号は除外します。「関連付けない」で同意を撤回できます。")}
               </p>
             )}
           </div>
@@ -296,11 +278,11 @@ export function FollowUpNotes({
         {first && (
           <div className="flex flex-wrap items-center gap-3">
             <span>
-              {first.kind === "participant" ? t("参与者", "Participant") : t("内部演练", "Internal rehearsal")} ·{" "}
+              {first.kind === "participant" ? ui("参与者", "Participant", "參與者", "참여자", "参加者") : ui("内部演练", "Internal rehearsal", "內部演練", "내부 연습", "内部練習")} ·{" "}
               {first.participant.slice(0, 8)}
             </span>
             <label>
-              {t("复访结果", "Follow-up outcome")}{" "}
+              {ui("复访结果", "Follow-up outcome", "復訪結果", "재방문 결과", "再訪結果")}{" "}
               <select
                 className={style}
                 value={result}
@@ -310,7 +292,7 @@ export function FollowUpNotes({
                   setFeedback("");
                 }}
               >
-                <option value="">{pair ? t("未说明", "Not stated") : t("请选择", "Choose")}</option>
+                <option value="">{pair ? ui("未说明", "Not stated", "未說明", "미기재", "記載なし") : ui("请选择", "Choose", "請選擇", "선택하세요", "選択してください")}</option>
                 {outcomes
                   .filter((k) => !pair || ["self", "reminded", "assisted"].includes(k))
                   .map((k) => (
@@ -323,145 +305,134 @@ export function FollowUpNotes({
             {options && (
               <label>
                 {result === "declined"
-                  ? t("未复用的原因", "Reason for not returning")
-                  : t("旧错的影响", "Effect of past failures")}
-                {t("（可选）", " (optional)")}{" "}
+                  ? ui("未复用的原因", "Reason for not returning", "未復用的原因", "재사용하지 않은 이유", "再利用しなかった理由")
+                  : ui("旧错的影响", "Effect of past failures", "舊錯的影響", "이전 오답의 영향", "過去の誤答の影響")}
+                {ui("（可选）", " (optional)", "（可選）", "(선택)", "（任意）")}{" "}
                 <select
                   className={style}
                   value={feedback}
                   disabled={busy}
                   onChange={(e) => setFeedback(e.target.value as Feedback | "")}
                 >
-                  <option value="">{t("不填写", "Skip")}</option>
-                  {Object.entries(options).map(([key, label]) => (
+                  <option value="">{ui("不填写", "Skip", "不填寫", "입력 안 함", "記入しない")}</option>
+                  {Object.entries(options).map(([key]) => (
                     <option key={key} value={key}>
-                      {isEnglish ? feedbackEn[key as Feedback] : label}
+                      {feedbackNames[key as Feedback]}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             <button type="button" className={style} disabled={(!result && !pair) || busy} onClick={download}>
-              {pair ? t("导出复用凭据", "Export linked runs") : t("导出复访记录", "Export follow-up")}
+              {pair ? ui("导出复用凭据", "Export linked runs", "匯出復用憑據", "재사용 증빙 내보내기", "再利用の記録を出力") : ui("导出复访记录", "Export follow-up", "匯出復訪記錄", "재방문 기록 내보내기", "再訪記録を出力")}
             </button>
           </div>
         )}
         {first && (
           <p className="text-xs text-slate-400">
             {first.seconds.length < 4
-              ? t(
-                  "首次记录缺少「首次比较」这一步。请导入完成比较后的记录，才能计入换模机会。",
-                  "Import a completed first comparison to count a switch opportunity.",
-                )
-              : t(
-                  "收到提醒前已经自己打开旧报告，才算主动复用。遇到新候选却没回来，也请记录。",
-                  "Only count a return as voluntary if it happened before a reminder. Record missed opportunities too.",
-                )}
+              ? ui("首次记录缺少「首次比较」这一步。请导入完成比较后的记录，才能计入换模机会。", "Import a completed first comparison to count a switch opportunity.", "首次記錄缺少「首次比較」這一步。請匯入完成比較後的記錄，才能計入換模機會。", "첫 비교 기록이 없습니다. 비교를 마친 기록을 가져와야 모델 교체 기회에 포함됩니다.", "初回比較の記録がありません。完了した記録を読み込むと切替機会に含まれます。")
+              : ui("收到提醒前已经自己打开旧报告，才算主动复用。遇到新候选却没回来，也请记录。", "Only count a return as voluntary if it happened before a reminder. Record missed opportunities too.", "收到提醒前已經自己打開舊報告，才算主動復用。遇到新候選卻沒回來，也請記錄。", "알림 전에 직접 이전 보고서를 연 경우만 자발적 재사용입니다. 새 후보가 있어도 다시 방문하지 않았다면 그 사실도 기록하세요.", "通知前に自分から旧レポートを開いた場合のみ自主的な再利用です。新たな候補があっても再訪しなかった場合も記録してください。")}
           </p>
         )}
         <div className="space-y-2 border-t border-white/10 pt-3">
           <LocalFilePicker
-            label={t("汇总首次与复访记录", "Summarize first-use and follow-up files")}
+            label={ui("汇总首次与复访记录", "Summarize first-use and follow-up files", "匯總首次與復訪記錄", "첫 사용 및 재방문 기록 집계", "初回と再訪の記録を集計")}
             disabled={busy}
             multiple
             onFiles={(files) => load(files, "batch")}
           />
           <p className="text-xs text-slate-400">
-            {t(
+            {ui(
               "同一次汇总请选齐所有文件。按匿名编号去重，排除内部演练，无机会和失访单列。至少核实 " +
                 minimumOpportunities +
                 " 人后再看复用率。",
               "Select the entire batch. IDs are deduplicated and rehearsals excluded. Confirm at least " +
                 minimumOpportunities +
                 " real opportunities to see rates.",
+                  `請一次選取所有檔案。依匿名編號去重並排除內部演練，無機會和失聯另列。核實至少 ${minimumOpportunities} 人後顯示重用率。`,
+                  `전체 파일을 함께 선택하세요. 익명 ID 중복과 내부 연습을 제외합니다. 실제 교체 기회가 있는 ${minimumOpportunities}명 이상을 확인해야 비율이 표시됩니다.`,
+                  `全ファイルを一括選択してください。匿名 ID の重複と内部練習を除外し、機会なし・連絡不能を分けます。最低${minimumOpportunities}人の切替機会を確認すると率を表示します。`,
             )}
           </p>
           {summary && decision && (
             <div role="status" className="space-y-2">
               <strong>
                 {!summary.opportunities ? (
-                  t(
-                    "暂无可确认的换模机会，无法计算复用率。",
-                    "No confirmed opportunity to switch. No rate available.",
-                  )
+                  ui("暂无可确认的换模机会，无法计算复用率。", "No confirmed opportunity to switch. No rate available.", "暫無可確認的換模機會，無法計算復用率。", "교체 기회가 확인되지 않아 재사용률을 계산할 수 없습니다.", "切替機会を確認できず、再利用率は算出できません。")
                 ) : decision.rate === null ? (
                   <>
-                    {t("有换模机会", "Opportunities")} {summary.opportunities}
-                    {t(" 人", "")}
+                    {ui("有换模机会", "Opportunities", "有換模機會", "모델 교체 기회 있음", "切替機会あり")} {summary.opportunities}
+                    {ui(" 人", "", " 人", "명", "人")}
                   </>
                 ) : (
                   <>
-                    {t("自报主动复用", "Voluntary returns")} {summary.totals.self} / {summary.opportunities}
-                    {t(" 人（", " (")}
-                    {(decision.rate * 100).toFixed(1)}%{t("）", ")")}
+                    {ui("自报主动复用", "Voluntary returns", "自報主動復用", "자발적 재사용(자가 보고)", "自主的な再利用（自己申告）")} {summary.totals.self} / {summary.opportunities}
+                    {ui(" 人（", " (", " 人（", "명(", "人（")}
+                    {(decision.rate * 100).toFixed(1)}%{ui("）", ")", "）", ")", "）")}
                   </>
                 )}
               </strong>
               {decision.remaining > 0 ? (
                 <p>
-                  {t(
+                  {ui(
                     "还需 " + decision.remaining + " 人有换模机会。继续收集，暂不判断。",
                     decision.remaining + " more opportunities needed.",
+                  `還需 ${decision.remaining} 人有換模機會。繼續收集，暫不判斷。`,
+                  `교체 기회가 있는 ${decision.remaining}명이 더 필요합니다.`,
+                  `切替機会がある人があと${decision.remaining}人必要です。`,
                   )}
                 </p>
               ) : (
                 <label className="block">
                   <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
-                  {t(
+                  {ui(
                     "已核实这 " + summary.opportunities + " 人各自有真实换模机会，无重复参与者",
                     "I confirmed " + summary.opportunities + " distinct people with real opportunities to switch.",
+                  `已核實這 ${summary.opportunities} 人各自有真實換模機會，沒有重複參與者`,
+                  `중복 없는 참여자 ${summary.opportunities}명에게 실제 교체 기회가 있었음을 확인했습니다.`,
+                  `重複のない${summary.opportunities}人に実際の切替機会があったことを確認しました。`,
                   )}
                 </label>
               )}
               {decision.action && <p>{decision.action}</p>}
               {!!summary.incomplete && (
                 <p>
-                  {t("首次比较记录不全，暂不计入", "Incomplete first comparisons excluded")} · {summary.incomplete}
+                  {ui("首次比较记录不全，暂不计入", "Incomplete first comparisons excluded", "首次比較記錄不全，暫不計入", "첫 비교 기록 불완전으로 제외", "初回比較の記録不足で除外")} · {summary.incomplete}
                 </p>
               )}
               {summary.opportunities > 0 && (
                 <>
                   <p>
-                    {isEnglish
-                      ? "Two recorded runs " +
-                        summary.linked +
-                        " · Self-reported voluntary returns among them " +
-                        summary.linkedSelf +
-                        " · Self-report only " +
-                        (summary.totals.self - summary.linkedSelf)
-                      : "有运行凭据 " +
-                        summary.linked +
-                        " 人，其中自报主动复用 " +
-                        summary.linkedSelf +
-                        " 人。仅自报主动复用 " +
-                        (summary.totals.self - summary.linkedSelf) +
-                        " 人。"}
+                    {ui("有运行凭据", "Two recorded runs", "有執行記錄", "실행 기록 있음", "実行記録あり")} {summary.linked}{ui(" 人", "", " 人", "명", "人")} ·{" "}
+                    {ui("其中自报主动复用", "Voluntary returns among them", "其中自報主動重用", "그중 자발적 재사용", "うち自主的な再利用")} {summary.linkedSelf}{ui(" 人", "", " 人", "명", "人")} ·{" "}
+                    {ui("仅自报主动复用", "Self-report only", "僅自報主動重用", "자가 보고만", "自己申告のみ")} {summary.totals.self - summary.linkedSelf}{ui(" 人", "", " 人", "명", "人")}{" "}
                     {summary.unknownOrigin > 0 &&
-                      t(
+                      ui(
                         "有 " + summary.unknownOrigin + " 人未说明复用方式，计入换模机会，未计入主动复用。",
                         " Unknown initiative " + summary.unknownOrigin + " counts as opportunities only.",
+                  `有 ${summary.unknownOrigin} 人未說明重用方式，只計入換模機會。`,
+                  `재사용 방식 미기재 ${summary.unknownOrigin}명은 교체 기회에만 포함됩니다.`,
+                  `再利用方法が未記載の${summary.unknownOrigin}人は切替機会のみに含めます。`,
                       )}
                   </p>
                   <p className="font-medium">
-                    {t("严格完成", "Verified completions")} {summary.strict}
+                    {ui("严格完成", "Verified completions", "嚴格完成", "전체 조건 충족", "全条件を達成")} {summary.strict}
                     {decision.strictRate != null
                       ? " / " + summary.opportunities + " (" + (decision.strictRate * 100).toFixed(1) + "%)"
-                      : t(" 人", "")}
+                      : ui(" 人", "", " 人", "명", "人")}
                   </p>
                   <p>
-                    {t("其中无适用旧错", "No applicable failures")} {summary.noFailures} ·{" "}
-                    {t("指定了影响题", "Selected a task")} {summary.withSample}
+                    {ui("其中无适用旧错", "No applicable failures", "其中無適用舊錯", "해당 오답 없음", "うち該当する誤答なし")} {summary.noFailures} ·{" "}
+                    {ui("指定了影响题", "Selected a task", "指定了影響題", "영향 문제 지정", "影響した課題を指定")} {summary.withSample}
                   </p>
                   <p>
-                    {t("旧错覆盖不全", "Incomplete retests")} {summary.incompleteCoverage} ·{" "}
-                    {t("未关联最终决定", "No linked decision")} {summary.withoutDecision} ·{" "}
-                    {t("凭据不足", "Unknown evidence")} {summary.unknownEvidence}
+                    {ui("旧错覆盖不全", "Incomplete retests", "舊錯覆蓋不全", "이전 오답 일부 누락", "過去の誤答に漏れあり")} {summary.incompleteCoverage} ·{" "}
+                    {ui("未关联最终决定", "No linked decision", "未關聯最終決定", "최종 결정 미연결", "最終決定の関連付けなし")} {summary.withoutDecision} ·{" "}
+                    {ui("凭据不足", "Unknown evidence", "憑據不足", "증빙 부족", "証拠不足")} {summary.unknownEvidence}
                   </p>
                   <p className="text-xs text-slate-400">
-                    {t(
-                      "严格完成只统计主动复用、新候选、共同私题双侧实测、必测旧错都有可判原答，且自愿关联最终决定的人。未关联不代表放弃。",
-                      "A verified completion requires a voluntary return, a new candidate, fresh paired personal tasks, all required retests and an opt-in final decision. Missing consent does not imply abandonment.",
-                    )}
+                    {ui("严格完成只统计主动复用、新候选、共同私题双侧实测、必测旧错都有可判原答，且自愿关联最终决定的人。未关联不代表放弃。", "A verified completion requires a voluntary return, a new candidate, fresh paired personal tasks, all required retests and an opt-in final decision. Missing consent does not imply abandonment.", "嚴格完成只統計主動復用、新候選、共同私題雙側實測、必測舊錯都有可判原答，且自願關聯最終決定的人。未關聯不代表放棄。", "자발적 재사용, 새 후보, 공통 개인 문제의 양측 실측, 필수 오답의 판정 가능한 원본 답변, 최종 결정 연결에 모두 해당하는 경우에만 집계합니다. 미연결은 포기를 뜻하지 않습니다.", "自主的な再利用、新候補、共通の個人課題の両側実測、必須誤答の判定可能な元回答、最終決定への任意の関連付けをすべて満たす場合のみ数えます。未連携は断念を意味しません。")}
                   </p>
                 </>
               )}
@@ -471,7 +442,7 @@ export function FollowUpNotes({
                     <dt>{labels[k]}</dt>
                     <dd>
                       {summary.totals[k]}
-                      {t(" 人", "")}
+                      {ui(" 人", "", " 人", "명", "人")}
                     </dd>
                   </div>
                 ))}
@@ -479,18 +450,18 @@ export function FollowUpNotes({
               {Object.keys(summary.reasons).length > 0 && (
                 <ul className="text-sm">
                   {Object.entries(feedbackLabels).map(
-                    ([key, label]) =>
+                    ([key]) =>
                       summary.reasons[key as Feedback] && (
                         <li key={key}>
-                          {isEnglish ? feedbackEn[key as Feedback] : label} · {summary.reasons[key as Feedback]}
-                          {t(" 人", "")}
+                          {feedbackNames[key as Feedback]} · {summary.reasons[key as Feedback]}
+                          {ui(" 人", "", " 人", "명", "人")}
                         </li>
                       ),
                   )}
                 </ul>
               )}
               <p>
-                {t(
+                {ui(
                   "参与者 " +
                     summary.participants +
                     " 人 · 待复访 " +
@@ -504,13 +475,13 @@ export function FollowUpNotes({
                     summary.pending +
                     " · Rehearsals " +
                     summary.internal,
+                  `參與者 ${summary.participants} 人 · 待復訪 ${summary.pending} 人 · 內部演練 ${summary.internal} 人`,
+                  `참여자 ${summary.participants}명 · 재방문 대기 ${summary.pending}명 · 내부 연습 ${summary.internal}명`,
+                  `参加者${summary.participants}人 · 再訪待ち${summary.pending}人 · 内部練習${summary.internal}人`,
                 )}
               </p>
               <p className="text-xs text-slate-400">
-                {t(
-                  "提醒后复用、他人代跑和有机会未使用都计入分母。文件校验无法确认身份或判断参与者是否主动复用。",
-                  "Reminded, assisted and missed opportunities count. Files cannot verify identity or initiative.",
-                )}
+                {ui("提醒后复用、他人代跑和有机会未使用都计入分母。文件校验无法确认身份或判断参与者是否主动复用。", "Reminded, assisted and missed opportunities count. Files cannot verify identity or initiative.", "提醒後復用、他人代跑和有機會未使用都計入分母。檔案驗證無法確認身份或判斷參與者是否主動復用。", "알림 후 재사용, 대리 실행, 기회가 있어도 미사용한 경우를 분모에 포함합니다. 파일 검증으로 신원이나 자발적 재사용 여부는 확인할 수 없습니다.", "通知後の再利用、代理実行、機会があっても使わなかった場合も分母に含めます。ファイル検証だけでは本人や自発性は確認できません。")}
               </p>
             </div>
           )}
@@ -522,13 +493,10 @@ export function FollowUpNotes({
             rel="noopener noreferrer"
             className="underline underline-offset-4"
           >
-            {t("反馈第二次换模的经历", "Share your second comparison experience")} ↗
+            {ui("反馈第二次换模的经历", "Share your second comparison experience", "反饋第二次換模的經歷", "두 번째 모델 교체 의견 보내기", "2回目のモデル切替について意見を送る")} ↗
           </a>
           <p className="text-xs text-slate-400">
-            {t(
-              "GitHub 回复公开可见。只需描述任务类型、是否回看旧报告以及原因。请勿附上导出文件、编号或原答。",
-              "GitHub replies are public. Describe the task and whether you reopened the report. Keep files, IDs and answers private.",
-            )}
+            {ui("GitHub 回复公开可见。只需描述任务类型、是否回看旧报告以及原因。请勿附上导出文件、编号或原答。", "GitHub replies are public. Describe the task and whether you reopened the report. Keep files, IDs and answers private.", "GitHub 回復公開可見。只需描述任務類型、是否回看舊報告以及原因。請勿附上匯出檔案、編號或原答。", "GitHub 답변은 공개됩니다. 작업 유형, 이전 보고서를 다시 보았는지와 이유만 적으세요. 파일, 번호, 원본 답변은 올리지 마세요.", "GitHub での返信は公開されます。課題の種類、旧レポートを再確認したか、その理由のみ記載し、出力ファイル、番号、原回答は添付しないでください。")}
           </p>
         </div>
         {error && <p role="alert">{error}</p>}

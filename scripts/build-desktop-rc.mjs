@@ -1,3 +1,4 @@
+import { desktopServerSource, writeDesktopInterface, writeInstallGuide } from "./desktop-interface.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -132,6 +133,7 @@ function writeAppBundle(serverRoot) {
   const appDir = path.join(resourcesDir, "app");
   const runtimeDir = path.join(resourcesDir, "runtime");
   mkdirSync(macosDir, { recursive: true });
+  writeDesktopInterface(resourcesDir);
   cpSync(serverRoot, appDir, { recursive: true, dereference: true });
   const sourceNodeModules = path.join(serverRoot, "node_modules");
   const bundledNodeModules = path.join(appDir, "node_modules");
@@ -152,6 +154,12 @@ function writeAppBundle(serverRoot) {
 
   const standaloneDist = path.join(appDir, distDirName);
   mkdirSync(standaloneDist, { recursive: true });
+  const server = path.join(appDir, "server.js");
+  writeFileSync(server, desktopServerSource(readFileSync(server, "utf8")));
+  // A previously launched standalone server can have generated pages in these folders.
+  for (const cache of ["server/route-cache", "cache"]) {
+    rmSync(path.join(standaloneDist, cache), { recursive: true, force: true });
+  }
   cpSync(path.join(distDir, "static"), path.join(standaloneDist, "static"), { recursive: true });
   if (existsSync(path.join(root, "public"))) cpSync(path.join(root, "public"), path.join(appDir, "public"), { recursive: true });
   const marker = "preview-" + buildId + ".txt";
@@ -186,6 +194,9 @@ function writeAppBundle(serverRoot) {
   <key>CFBundleExecutable</key><string>first-llm-studio</string>
   <key>CFBundleIdentifier</key><string>cn.firstllm.studio${preview?".preview":""}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleIconFile</key><string>Studio.icns</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  ${preview ? '<key>StudioBuild</key><string>' + buildId + '</string>' : ""}
   <key>CFBundleName</key><string>First LLM Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${preview ? sourceVersion : "1.1.0"}</string>
@@ -200,7 +211,9 @@ function writeAppBundle(serverRoot) {
   run("/usr/bin/xcrun", [
     "clang",
     ...(preview ? ['-DSTUDIO_PREVIEW_MARKER="' + marker + '"'] : []),
+    ...(preview ? ["-framework", "AppKit", "-fobjc-arc", path.join(root, "scripts", "desktop-window.m")] : []),
     "-Os",
+    "-framework", "CoreFoundation",
     "-arch", "arm64",
     "-mmacosx-version-min=13.0",
     path.join(root, "scripts", "desktop-launcher.c"),
@@ -229,13 +242,7 @@ async function main() {
   cpSync(appPath, path.join(dmgStage, path.basename(appPath)), { recursive: true });
   if (preview) {
     symlinkSync("/Applications", path.join(dmgStage, "Applications"));
-    writeFileSync(path.join(dmgStage, "开始使用.txt"), [
-      "First LLM Studio  ·  Apple Silicon  ·  本地预览  " + buildId,
-      "将应用拖到 Applications，再从应用程序打开。此预览仅作本地临时签名，未公证。",
-      "第一次打开可先看离线示例。实测时启动已有的 Ollama 或 LM Studio 本机服务，",
-      "在换模评测中连接服务，选两款已安装的模型。内置 Node，无需另装 Python 即可使用兼容服务。",
-      "模型和 MLX 环境需自行准备。答卷保存在本机。升级前请导出私有归档并保留旧包。"
-    ].join("\n"));
+    writeInstallGuide(dmgStage, buildId);
   }
   run("/usr/bin/hdiutil", ["create", "-quiet", "-fs", "HFS+", "-volname", "First LLM Studio", "-srcfolder", dmgStage, dmgPath]);
   rmSync(dmgStage, { recursive: true, force: true });

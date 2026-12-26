@@ -117,33 +117,33 @@ function originHint(a: Receipt, b: Receipt) {
 
 // Inputs must have passed parseDeviceReceipt; neither the same label nor an
 // operator declaration can override a failed recipe or artifact check.
-export function compareDevices(a: Receipt, b: Receipt, origin: DeviceOrigin = "unspecified") {
-  const blocked = comparisonBlockers(a, b);
+export function compareDevices(a: Receipt, b: Receipt, origin: DeviceOrigin = "unspecified", message: (text: string) => string = text => text) {
+  const blocked = comparisonBlockers(a, b, message);
   const warnings: string[] = [];
   const gaps: string[] = [];
   const { different, complete } = hardwareDetails(a, b);
   if (origin === "same" && different)
-    gaps.push("已选同机复测，但芯片或内存记录不同。请核对来源和设备配置。");
+    gaps.push(message("已选同机复测，但芯片或内存记录不同。请核对来源和设备配置。"));
   if (origin === "distinct" && !complete)
-    gaps.push("设备信息不足，跨机复测需核对两端的芯片和内存。");
+    gaps.push(message("设备信息不足，跨机复测需核对两端的芯片和内存。"));
   for (const [i, r] of [a, b].entries()) {
     const side = i === 0 ? "A" : "B";
     const incomplete = windowCheck(r);
-    if (incomplete) blocked.push(side + " · " + incomplete + "。");
+    if (incomplete) blocked.push(side + " · " + message(incomplete) + message("。"));
     const missing = goalGap(r);
-    if (missing) gaps.push(side + " · " + missing);
-    if (r.stages.some(firstMissing)) warnings.push(side + " · 缺少完整首字计时的档位显示为未测。");
-    if (!r.pressure || r.pressure.missing) warnings.push(side + " · 内存压力数据不完整。");
-    if (r.stages.some((s) => !s.sources)) warnings.push(side + " · 旧摘要未注明首字计时来源。");
+    if (missing) gaps.push(side + " · " + message(missing));
+    if (r.stages.some(firstMissing)) warnings.push(side + message(" · 缺少完整首字计时的档位显示为未测。"));
+    if (!r.pressure || r.pressure.missing) warnings.push(side + message(" · 内存压力数据不完整。"));
+    if (r.stages.some((s) => !s.sources)) warnings.push(side + message(" · 旧摘要未注明首字计时来源。"));
   }
   if (a.controller.platform !== b.controller.platform || a.controller.release !== b.controller.release)
-    warnings.push("操作系统或版本不同。");
+    warnings.push(message("操作系统或版本不同。"));
   if (a.controller.node !== b.controller.node || a.controller.arch !== b.controller.arch)
-    warnings.push("Node 版本或运行架构不同。");
-  if (a.modelHash !== b.modelHash) warnings.push("模型名称摘要不同，请核对本地别名。");
+    warnings.push(message("Node 版本或运行架构不同。"));
+  if (a.modelHash !== b.modelHash) warnings.push(message("模型名称摘要不同，请核对本地别名。"));
   if ([a, b].some((r) => !r.residencyBeforeWarmup || r.residencyBeforeWarmup === "unknown"))
-    warnings.push("预热前的模型驻留状态不完整。");
-  else if (a.residencyBeforeWarmup !== b.residencyBeforeWarmup) warnings.push("预热前的模型驻留状态不同。");
+    warnings.push(message("预热前的模型驻留状态不完整。"));
+  else if (a.residencyBeforeWarmup !== b.residencyBeforeWarmup) warnings.push(message("预热前的模型驻留状态不同。"));
   const protocol = origin === "protocol";
   const comparable = !blocked.length && !protocol;
   const goalReady = comparable && !gaps.length;
@@ -165,7 +165,7 @@ export function compareDevices(a: Receipt, b: Receipt, origin: DeviceOrigin = "u
         const summarize = (r: Receipt) => loadSummary(r.stages.slice(i, i + r.recipe.windows));
         return [
           {
-            label: s.rate === null ? s.level + " 个在途" : s.rate + " 次/秒",
+            label: s.rate === null ? s.level + message(" 个在途") : s.rate + message(" 次/秒"),
             first: summarize(a),
             second: summarize(b),
           },
