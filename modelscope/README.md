@@ -38,11 +38,11 @@ In **Benchmarks → Compare an upgrade** (`/benchmarks/upgrade`), import your ta
 
 ## What’s new on main
 
-- **Count every planned task.** A correct reply and a timeout mean 1 of 2 tasks passed. The report, shared summary and CI show the same counts and keep failed waits visible.
-- **Review MATH-500 by problem.** Inspect changed answers, missing results and mismatched scoring rules before comparing totals.
-- **Fixed a first-request failure after MLX LoRA warm-up.** Recheck affected tasks and compare JSON structure, field values and strict passes separately.
+- **Run the same tasks again.** Reuse the last comparison, carry forward failures and see which results came from fresh tasks. Estimate the calls needed to fill gaps.
+- **Check what changed.** Compare the original answers, time to first text and total wait. Retest a different context limit on the same input.
+- **Verify a LoRA adapter.** Compare the base model, the adapter and the model after unloading. Check field values separately from JSON formatting.
 
-[Release notes](../CHANGELOG.md) · [Report screenshots](../docs/decision-report-2026-12-13.md) · [Test your hardware](../docs/device-feedback.md) · [Share feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19)
+[Release notes](../CHANGELOG.md) · [10 local screenshots](../docs/local-evaluation-2026-12-26.md) · [Test your hardware](../docs/device-feedback.md) · [Share feedback](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19)
 
 Source baseline `1.5.1` · [Public release v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac preview v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
 
@@ -127,6 +127,14 @@ Metrics, digests, dimensions, and evidence boundaries: [`v3.1.4-high-resolution-
 
 ## Screenshots
 
+**Would you wait 2.737 seconds longer for a complete answer?**
+
+Both models found the right sentence. Only 4B returned both required fields. The next record exposed a mistake they shared. Qwen3.5 0.8B vs 4B on one M1 Max, 32 GiB.
+
+[![Side-by-side JSON answers on the same record](../docs/assets/local-evaluation-2026-12-26/answers-en.png)](../docs/local-evaluation-2026-12-26.md)
+
+[See all 10 captures, test conditions and follow-up checks](../docs/local-evaluation-2026-12-26.md) · 2026-12-26
+
 <details>
 <summary>Local load check</summary>
 
@@ -136,7 +144,7 @@ Metrics, digests, dimensions, and evidence boundaries: [`v3.1.4-high-resolution-
 
 </details>
 
-The 2026-10-06 gallery is a `1920 x 1200` capture of the current standalone UI with isolated data and machine paths redacted. It shows controls and empty/starter states, not new completed runs. [Manifest and boundaries](../docs/assets/product-tour/2026-10-06/manifest.json).
+The 2026-10-06 gallery is a `1920 x 1200` capture of the standalone UI with isolated data and machine paths redacted. It shows controls and empty/starter states, not new completed runs. [Manifest and boundaries](../docs/assets/product-tour/2026-10-06/manifest.json).
 
 ![Current isolated Agent workbench](../docs/assets/product-tour/2026-10-06/agent.png)
 ![Current isolated Compare Studio](../docs/assets/product-tour/2026-10-06/compare.png)
@@ -172,11 +180,11 @@ The 2026-10-06 gallery is a `1920 x 1200` capture of the current standalone UI w
 
 ## 最近更新 · 主分支源码
 
-- **超时也计入结果。** 两题中一题答对、一题超时，严格通过率是 1/2。报告、分享摘要和自动检查都保留失败等待时间。
-- **逐题看模型输在哪。** 在 MATH-500 报告中筛选退步和缺答，核对原答。题面或评分规则不一致时，暂停给出换用建议。
-- **修复 MLX 加载 LoRA 后首题偶发失败。** 重新测试时，可分别核对 JSON 格式、金额等业务值和严格通过数。
+- **换模型时沿用上次题单。** 旧错例、新私题和公开题分开看。缺少新材料时，先算出补测需要多少次调用。
+- **查清哪道题改变了结果。** 并排看原答、首字和整题等待。只调上下文窗口时，逐题核对模型实际读到了什么。
+- **验证 LoRA 的收益。** 对照基座、挂载和卸载后的回答，区分格式错误和业务值错误。
 
-[重要更新与版本选择](../CHANGELOG.md) · [实测截图](../docs/decision-report-2026-12-13.md) · [在自己的设备上复测](../docs/device-feedback.md) · [反馈与贡献者署名](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19)
+[重要更新与版本选择](../CHANGELOG.md) · [10 张实机截图](../docs/local-evaluation-2026-12-26.md) · [在自己的设备上复测](../docs/device-feedback.md) · [反馈与贡献者署名](https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/19)
 
 源码基线 `1.5.1` · [正式发布 v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · [Mac 预览版 v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2)
 
@@ -257,7 +265,15 @@ v0.4.2 公开基线继续保留 v0.4.1 引入的真实本地 Qwen3 4B LoRA 训�
 
 ## 截图
 
-2026-10-06 当前图库从使用隔离数据的独立构建抓取，尺寸为 `1920 x 1200`，UI 文本中的本机路径已脱敏。画面展示控制项与空白/入门状态，不代表新完成的运行。[清单与边界](../docs/assets/product-tour/2026-10-06/manifest.json)。
+**多等 2.737 秒，换来一个完整答案，值得吗？**
+
+同一份交接记录，两个模型都找到了原句，只有 4B 返回了要求的两个字段。下一题里，两边都把器材室当成了档案室。实测设备为 M1 Max 32 GiB，模型为 Qwen3.5 0.8B 和 4B。
+
+[![同一条交接记录的原答、字段差异和等待时间](../docs/assets/local-evaluation-2026-12-26/case-3-zh.png)](../docs/local-evaluation-2026-12-26.md)
+
+[查看 10 张实机截图、测试条件和复测步骤](../docs/local-evaluation-2026-12-26.md) · 2026-12-26
+
+2026-10-06 界面导览从使用隔离数据的独立构建抓取，尺寸为 `1920 x 1200`，UI 文本中的本机路径已脱敏。画面展示控制项与空白/入门状态，不代表新完成的运行。[清单与边界](../docs/assets/product-tour/2026-10-06/manifest.json)。
 
 ![当前隔离环境的 Agent 工作台](../docs/assets/product-tour/2026-10-06/agent.png)
 ![当前隔离环境的 Compare Studio](../docs/assets/product-tour/2026-10-06/compare.png)

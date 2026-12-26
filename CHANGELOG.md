@@ -6,6 +6,18 @@ For the latest evaluation features, run from source and record the commit. The l
 
 ## 尚未发布 · main
 
+### 2026-12-26 · 换模复测 / Model retesting
+
+- 从模型管理或并排对比回到上次评测。先复测旧错，再用新材料确认。跨环境恢复时，先核对配置差异与私题范围。
+- 可用中英等多语种题包做同题对照。公开题、历史错例和新留出题分列，避免把同一份材料的多种变体当作多份独立证据。
+- 将上下文窗口、按时答对数和 LoRA 卸载复原放回具体样本中核对。历史索引写入遇到锁冲突时，仍可读取原始记录。
+
+Resume a comparison, retest saved failures and check fresh examples separately. Compare context settings, correct answers within a deadline and LoRA results before and after unloading.
+
+[实机图解 / 10 screenshots](./docs/local-evaluation-2026-12-26.md) · [续测与恢复 / Resume and restore](./docs/continuation-w06-2026-12-20.md) · [W07–W14 开发与验证 / Development notes](./docs/continuation-w07-w14-2026-12-26.md)
+
+### 2026-12-13 · 逐题核对 / Per-task diagnostics
+
 **曾因超时或 LoRA 调用失败而放弃一个模型？** 先打开原报告，检查哪些题实际答错、哪些根本没拿到回答，再决定是否重跑。
 
 - **修复 MLX 预热后第一题偶发失败。** 加载、生成和释放模型现在使用同一工作线程。遇到过 `There is no Stream` 的用户，请重启更新后的本机网关，再用原设置重测。历史失败记录会保留。
