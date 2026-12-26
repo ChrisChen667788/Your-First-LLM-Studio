@@ -1,3 +1,9 @@
+import { openUpgradeCheckpoints, recoveryReview } from "./upgrade-checkpoints";
+import { timingProbe } from "./public-instructions";
+import { readBenchmarkAnswerLog } from "@/lib/agent/log-store";
+import { buildBenchmarkRunPayload } from "./run-payload";
+import { appendBenchmarkRunLog } from "./run-log";
+import { createUpgradeAttempts } from "./upgrade-attempts";
 import { createManagedBenchmarkPromptSet } from "@/lib/agent/benchmark-prompt-set-store";
 import { createBenchmarkRunLifecycleRuntime, buildBenchmarkRunErrorResponse } from "./run-lifecycle";
 import { executeBenchmarkRunRequest } from "./run-execution";
@@ -13,8 +19,24 @@ import { getEvaluationTarget, resolveEvaluationTarget } from "./evaluation-targe
 import { guardUpgradeStorage } from "./upgrade-recovery";
 import type { UpgradeStage } from "./upgrade-session";
 
-export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?: string) {
+export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?: string, failuresOnly = false, reviewedBaseline?: string) {
+  if (failuresOnly && (stage !== "evaluation" || !previousRunId))
+    throw new UpgradeConflict("请选择一次正式评测。");
   const initial = readUpgradeSession(id);
+  // A lost response must not create another request, including a catalog probe.
+  const recorded=initial.jobs[stage];
+  if (recorded && (!previousRunId || recorded.previousRuns?.includes(previousRunId))) return readUpgrade(id);
+  if (previousRunId && recorded?.runId === previousRunId) {
+    const review = recoveryReview(initial,stage);
+    if (!review) throw new UpgradeConflict("缺少可核实的恢复记录，请重新读取。 Check the original run first.");
+    if (failuresOnly && (!review.counts.failed || review.counts.unknown))
+      throw new UpgradeConflict("部分请求无法核实，请先核对原运行。 Review unconfirmed calls before retrying.");
+    if (!review.calls && !review.counts.rescore && review.counts.unknown && (!review.counts.reuse || readBenchmarkAnswerLog(previousRunId)))
+      throw new UpgradeConflict("没有可安全重试的请求。 No safe requests to retry.");
+  }
+  if (initial.baselineChanged && !initial.jobs[stage] &&
+      (!initial.recovery || reviewedBaseline !== initial.recovery.fingerprint))
+    throw new UpgradeConflict("同名模型已变化，请核对本次基线。 Check the changed baseline before running.");
   if (!initial.jobs[stage] || previousRunId === initial.jobs[stage]?.runId)
     await prepareUpgradeTargets(
       [initial.plan.baselineId, initial.plan.candidateId],
@@ -37,6 +59,7 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
           try {
             const res = await fetch(resolved.resolvedBaseUrl.replace(/\/$/, "") + "/models", {
               signal: AbortSignal.timeout(5000),
+              redirect:"error",
               cache: "no-store",
             });
             const records = res.ok ? (await res.json()).data : null;
@@ -59,6 +82,10 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
       }
     }
   }
+  const current = initial.jobs[stage];
+  const previousLog = previousRunId && current?.runId === previousRunId
+    ? readBenchmarkAnswerLog(previousRunId) : undefined;
+  const attempts = stage === "evaluation" ? createUpgradeAttempts(initial, previousLog, failuresOnly) : undefined;
   const { session, claimed } = claimUpgrade(id, stage, previousRunId);
   if (!claimed) return readUpgrade(id);
   const { plan, settings } = session;
@@ -73,7 +100,7 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
             sourceGroupId: "timing-probe",
             scenario: "速度校准",
             source: "内置校准题",
-            prompt: "用一句简短的中文介绍春天。",
+            prompt: timingProbe(plan.selected),
           },
         ]
       : plan.selected;
@@ -90,10 +117,11 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
     const outcome = await executeBenchmarkRunRequest({
       lifecycle,
       executionBudget: {
-        deadlineMs,
+        deadlineMs, attempts,
         ...(session.recovery
           ? {
               recovery: {
+                checkpoints: openUpgradeCheckpoints(session,stage),
                 namespace: "upgrade-" + id + "-" + stage,
                 fingerprint: session.recovery.fingerprint,
                 checkStorage: guardUpgradeStorage(
@@ -138,15 +166,27 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
       Boolean(exhausted) ||
         payload.results.reduce((n, g) => n + g.samples.filter((s) => s.ok && !s.skipped).length, 0) <
           (pilot ? 2 : plan.totalCalls),
+      runId,
     );
   } catch (error) {
     const result = buildBenchmarkRunErrorResponse({ runtime: lifecycle, error });
     const message = "error" in result.payload ? result.payload.error : result.payload.warning;
+    // The normal completion path never receives the interrupted group's samples.
+    // Save a partial log, including the cancelled request, to preserve its wait.
+    if (attempts && lifecycle.responseContext && !readBenchmarkAnswerLog(runId)) {
+      try {
+        const partial = buildBenchmarkRunPayload(lifecycle.responseContext, attempts.combine([]));
+        appendBenchmarkRunLog({ ...partial, ok: false, warning: message });
+      } catch {
+        finishUpgrade(id, stage, "failed", "未能完整保存中断时的答卷，请检查原卷与可用空间。",true,runId);
+        return readUpgrade(id);
+      }
+    }
     finishUpgrade(
       id,
       stage,
       error instanceof Error && error.name === "BenchmarkControlError" ? "stopped" : "failed",
-      message,
+      message, true, runId,
     );
   } finally {
     lifecycle.cleanup();

@@ -17,6 +17,11 @@ export function readMlxMeasurement(value: unknown): BenchmarkRuntimeEvidence {
     if (typeof n === "number" && Number.isFinite(n) && n > 0 &&
         (field === "nativeDecodeTokensPerSecond" || Number.isSafeInteger(n))) evidence[field] = n;
   }
+  for (const [key, field] of [["weights_sha256", "weightsSha256"], ["tokenizer_sha256", "tokenizerSha256"], ["input_ids_sha256", "inputIdsSha256"]] as const) {
+    const digest = data[key];
+    if (typeof digest === "string" && /^[0-9a-f]{64}$/.test(digest)) evidence[field] = digest;
+  }
+  if (data.residency === "cold" || data.residency === "resident") evidence.residency = data.residency;
   if (typeof data.input_truncated === "boolean") evidence.inputTruncated = data.input_truncated;
   return evidence;
 }
@@ -31,16 +36,16 @@ function mean(values: number[]) {
 
 export function estimateUpgradePerformance(result: AgentBenchmarkResult, callsPerTarget: number) {
   const samples = result.samples.filter(s => !s.resumedFromCheckpoint);
-  const counts = requestAccounting(samples);
+  const counts = requestAccounting(result.samples);
   const ok = samples.filter(s => callState(s) === "completed");
   const times = observations(ok.map(s => s.latencyMs));
   const memory = observations(samples.map(s => s.runtimeEvidence?.mlxPeakBytes));
   const { failed, skipped, oom, unknown } = counts;
   const overhead = result.loadEvidence?.preparationMs;
-  const canEstimate = times.length > 0 && times.length === ok.length && !failed && !skipped && !unknown && Number.isSafeInteger(callsPerTarget) && callsPerTarget > 0;
+  const canEstimate = !counts.priorCount && times.length > 0 && times.length === ok.length && !failed && !skipped && !unknown && Number.isSafeInteger(callsPerTarget) && callsPerTarget > 0;
   const hardware = samples.find(s => s.runtimeEvidence?.weightFileBytes || s.runtimeEvidence?.totalParameters)?.runtimeEvidence;
   return {
-    measured: samples.length, succeeded: ok.length, failed, skipped, oom, unknown,
+    measured: samples.length + (counts.priorCount ?? 0), succeeded: counts.completed, failed, skipped, oom, unknown,
     meanResponseMs: mean(times),
     successfulRequestMs: counts.successfulRequestMs,
     failedRequestMs: counts.failedRequestMs,

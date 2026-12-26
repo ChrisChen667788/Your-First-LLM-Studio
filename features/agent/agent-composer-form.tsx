@@ -24,6 +24,7 @@ type AgentComposerFormText = {
   activeLabel: string;
   contextWindow: string;
   enableRetrieval: string;
+  enableHostedSearch: string;
   enterHint: string;
   prewarmAllModels: string;
   prewarmModel: string;
@@ -54,6 +55,7 @@ type AgentComposerFormProps = {
   turnsLength: number;
   enableTools: boolean;
   enableRetrieval: boolean;
+  enableHostedSearch: boolean;
   contextWindow: number;
   contextWindowOptions: number[];
   agentTargets: AgentTarget[];
@@ -69,10 +71,13 @@ type AgentComposerFormProps = {
   prewarmMessage: string;
   runtimeActionPending: AgentRuntimeActionPending;
   onSubmit: FormEventHandler<HTMLFormElement>;
+  onStop: () => void;
+  decisionPending: boolean;
   onComposerKeyDown: KeyboardEventHandler<HTMLTextAreaElement>;
   onInputChange: (value: string) => void;
   onEnableToolsChange: (enabled: boolean) => void;
   onEnableRetrievalChange: (enabled: boolean) => void;
+  onEnableHostedSearchChange: (enabled: boolean) => void;
   onContextWindowChange: (value: number) => void;
   onExportTurns: (format: "markdown" | "json") => void;
   onStartNewSession: () => void;
@@ -92,6 +97,7 @@ export function AgentComposerForm({
   turnsLength,
   enableTools,
   enableRetrieval,
+  enableHostedSearch,
   contextWindow,
   contextWindowOptions,
   agentTargets,
@@ -107,10 +113,13 @@ export function AgentComposerForm({
   prewarmMessage,
   runtimeActionPending,
   onSubmit,
+  onStop,
+  decisionPending,
   onComposerKeyDown,
   onInputChange,
   onEnableToolsChange,
   onEnableRetrievalChange,
+  onEnableHostedSearchChange,
   onContextWindowChange,
   onExportTurns,
   onStartNewSession,
@@ -146,6 +155,17 @@ export function AgentComposerForm({
             />
             {uiText.enableRetrieval}
           </label>
+          {selectedTarget.id === "deepseek-api" ? (
+            <label className="flex items-center gap-2 text-sm text-amber-100" title={uiText.enableHostedSearch}>
+              <input
+                type="checkbox"
+                checked={enableHostedSearch}
+                onChange={(event) => onEnableHostedSearchChange(event.target.checked)}
+                className="rounded border-amber-300/30 bg-slate-950"
+              />
+              {uiText.enableHostedSearch}
+            </label>
+          ) : null}
           <label className="flex items-center gap-2 text-sm text-slate-300">
             <span>{uiText.contextWindow}</span>
             <select
@@ -285,8 +305,7 @@ export function AgentComposerForm({
                   ? ` · ${uiText.runtimeLoadingElapsed} ${Math.max(1, Math.round(runtimeStatus.loadingElapsedMs / 1000))}s`
                   : ""}
               </p>
-              {selectedTarget.id === "local-qwen3-4b-4bit" ||
-              selectedTarget.id === "local-qwen35-4b-4bit" ? (
+              {selectedTarget.id === "local-qwen35-4b-4bit" ? (
                 <p className="mt-1 text-amber-50/90">
                   {uiText.runtimeDowngradeHint}
                 </p>
@@ -319,7 +338,7 @@ export function AgentComposerForm({
                       : "内存风险提醒"
                     : locale.startsWith("en")
                       ? "Load budget looks healthy"
-                      : "加载预算健康"}
+                      : "预计内存充足"}
                 : {runtimeStatus.resourceGuardrailSummary}
               </p>
               {typeof runtimeStatus.estimatedPeakMemoryMb === "number" &&
@@ -361,11 +380,13 @@ export function AgentComposerForm({
           {dictionary.common.model} {selectedTarget.modelEnv}
         </div>
         <button
-          type="submit"
-          disabled={pending}
-          className="rounded-full bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
+          type={pending || decisionPending ? "button" : "submit"}
+          onClick={pending || decisionPending ? onStop : undefined}
+          aria-label={pending || decisionPending ? (locale.startsWith("en") ? "Stop" : "停止") : uiText.submit}
+          title={pending || decisionPending ? (locale.startsWith("en") ? "Stop" : "停止") : uiText.submit}
+          className="min-w-20 rounded-full bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300"
         >
-          {pending ? uiText.submitting : uiText.submit}
+          {pending || decisionPending ? <span aria-hidden className="inline-block h-3 w-3 rounded-sm bg-current" /> : uiText.submit}
         </button>
       </div>
     </form>

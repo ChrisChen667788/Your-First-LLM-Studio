@@ -167,32 +167,7 @@ export function captureUpgradeRecovery(
     Buffer.byteLength(JSON.stringify(plan)) * 3;
   if (storeDisk.freeBytes < bytes)
     throw new UpgradeRecoveryConflict("答卷盘可用空间不足。请释放空间后重试。");
-  const descriptors = targets.map((t) => {
-    const local = installedFiles(t.runtimeOwnership === "user-managed" ? undefined : t.sourcePath);
-    let adapter: string | undefined;
-    if (t.adapterPath) {
-      try {
-        adapter = installedAdapter(t.adapterPath);
-      } catch {
-        throw new UpgradeRecoveryConflict("适配器权重缺失，无法验证冻结配置。");
-      }
-      if (t.adapterDigest && t.adapterDigest !== adapter)
-        throw new UpgradeRecoveryConflict("适配器已变化，请刷新模型目录并新建比较。");
-    }
-    return {
-      targetId: t.id,
-      ...local,
-      adapter,
-      runtime: t.runtimeFingerprint,
-      canReuse: Boolean(
-        local.files &&
-        local.template &&
-        t.runtimeFingerprint &&
-        t.artifactRevision &&
-        (!t.adapterId || adapter === t.adapterDigest),
-      ),
-    };
-  });
+  const descriptors = describeRecoveryTargets(targets);
   const fingerprint = digest({
     version: 1,
     plan: plan.selected,
@@ -205,6 +180,7 @@ export function captureUpgradeRecovery(
       profile: "balanced",
       sampling: "runtime-default",
       jsonEvaluatorVersion: PERSONAL_JSON_EVALUATOR_VERSION,
+      ...(plan.selected.some(row=>row.choiceRule) && {choiceEvaluatorVersion:"choice-v1", timingProbeVersion:"synthetic-median-v1"}),
     },
     targets: targets.map((t) => [
       t.id,
@@ -237,4 +213,33 @@ export function guardUpgradeStorage(manifest: UpgradeRecoveryManifest, targets: 
     if (stats.bavail * stats.bsize < manifest.requiredBytes)
       throw new UpgradeRecoveryConflict("答卷盘空间不足，本次运行已停止，可释放空间后继续。");
   };
+}
+
+export function describeRecoveryTargets(targets: ResolvedTarget[]) {
+  return targets.map((t) => {
+    const local = installedFiles(t.runtimeOwnership === "user-managed" ? undefined : t.sourcePath);
+    let adapter: string | undefined;
+    if (t.adapterPath) {
+      try {
+        adapter = installedAdapter(t.adapterPath);
+      } catch {
+        throw new UpgradeRecoveryConflict("适配器权重缺失，无法验证冻结配置。");
+      }
+      if (t.adapterDigest && t.adapterDigest !== adapter)
+        throw new UpgradeRecoveryConflict("适配器已变化，请刷新模型目录并新建比较。");
+    }
+    return {
+      targetId: t.id,
+      ...local,
+      adapter,
+      runtime: t.runtimeFingerprint,
+      canReuse: Boolean(
+        local.files &&
+        local.template &&
+        t.runtimeFingerprint &&
+        t.artifactRevision &&
+        (!t.adapterId || adapter === t.adapterDigest),
+      ),
+    };
+  });
 }

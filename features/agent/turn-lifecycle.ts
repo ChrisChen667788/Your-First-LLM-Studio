@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type {
   Dispatch,
   FormEvent,
@@ -19,7 +20,7 @@ import {
   type AgentTurn,
 } from "@/features/agent/session-model";
 import type { AgentReplayTargetMode } from "@/features/agent/copy-replay-state";
-import { parseToolOutput, readStringField } from "@/features/compare/review";
+import { canResumeToolRun, mergeToolDecision } from "./tool-operation-view";
 import type {
   AgentProviderProfile,
   AgentTarget,
@@ -49,6 +50,8 @@ export type TurnLifecycleInput = {
   enableTools: boolean;
   enableRetrieval: boolean;
   setEnableRetrieval: Dispatch<SetStateAction<boolean>>;
+  enableHostedSearch: boolean;
+  setEnableHostedSearch: Dispatch<SetStateAction<boolean>>;
   contextWindow: number;
   providerProfile: AgentProviderProfile;
   setProviderProfile: Dispatch<SetStateAction<AgentProviderProfile>>;
@@ -71,6 +74,7 @@ type RunPromptOptions = {
   targetId?: string;
   enableTools?: boolean;
   enableRetrieval?: boolean;
+  enableHostedSearch?: boolean;
   providerProfile?: AgentProviderProfile;
   thinkingMode?: AgentThinkingMode;
   historyTurns?: AgentTurn[];
@@ -79,7 +83,12 @@ type RunPromptOptions = {
 };
 
 export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
   async function runPrompt(nextPrompt: string, options?: RunPromptOptions) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     const effectiveTargetId = options?.targetId || input.selectedTargetId;
     const effectiveTarget =
       input.agentTargets.find((target) => target.id === effectiveTargetId) ||
@@ -87,6 +96,8 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
     const effectiveEnableTools = options?.enableTools ?? input.enableTools;
     const effectiveEnableRetrieval =
       options?.enableRetrieval ?? input.enableRetrieval;
+    const effectiveEnableHostedSearch = effectiveTargetId === "deepseek-api" &&
+      (options?.enableHostedSearch ?? input.enableHostedSearch);
     const effectiveProviderProfile =
       options?.providerProfile ?? input.providerProfile;
     const effectiveThinkingMode = options?.thinkingMode ?? input.thinkingMode;
@@ -112,6 +123,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
 
     try {
       await streamAgentPrompt({
+        signal: controller.signal,
         request: {
           targetId: effectiveTargetId,
           input: nextPrompt,
@@ -119,6 +131,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
           systemPrompt: input.systemPrompt,
           enableTools: effectiveEnableTools,
           enableRetrieval: effectiveEnableRetrieval,
+          enableHostedSearch: effectiveEnableHostedSearch,
           contextWindow: input.contextWindow,
           providerProfile: effectiveProviderProfile,
           thinkingMode: effectiveThinkingMode,
@@ -139,12 +152,14 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
         },
       });
     } catch (error) {
+      if (controller.signal.aborted) return;
       input.setError(error instanceof Error ? error.message : "Unknown error");
       input.setInput(nextPrompt);
       input.setTurns((currentTurns) =>
         currentTurns.filter((turn) => turn.id !== turnId),
       );
     } finally {
+      active.current = null;
       input.setPending(false);
     }
   }
@@ -161,6 +176,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
       if (turn.providerProfile) input.setProviderProfile(turn.providerProfile);
       if (turn.thinkingMode) input.setThinkingMode(turn.thinkingMode);
       input.setEnableRetrieval(Boolean(turn.retrieval));
+      input.setEnableHostedSearch(false);
     }
     input.setInput(turn.prompt);
     input.setError("");
@@ -205,6 +221,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
       targetId: replayTargetId,
       enableTools: input.enableTools,
       enableRetrieval: replayRetrieval,
+      enableHostedSearch: false,
       providerProfile: replayProfile,
       thinkingMode: replayThinkingMode,
       historyTurns: includeHistory ? input.turns.slice(0, turnIndex) : [],
@@ -234,7 +251,11 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
     sourceToolRun: AgentToolRun,
     options?: { approvalContext?: boolean },
   ) {
-    if (input.pending || input.toolDecisionBusyKey) return;
+    if (input.pending || input.toolDecisionBusyKey || active.current) return;
+    if (!canResumeToolRun(sourceToolRun)) return;
+    const readOnly = options?.approvalContext || ["write_file", "apply_patch", "execute_command"].includes(sourceToolRun.name);
+    const controller = new AbortController();
+    active.current = controller;
     const resumePrompt = [
       "Continue the current task from this point.",
       "",
@@ -248,7 +269,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
       "Tool result:",
       sourceToolRun.output,
       "",
-      "Use more tools if needed. Otherwise finish the task succinctly.",
+      readOnly ? "Summarize the result only. Do not call tools." : "Use more tools if needed. Otherwise finish the task succinctly.",
     ].join("\n");
     const priorTurns = input.turns.slice(0, turnIndex + 1);
     const useOriginalTarget = input.replayTargetMode === "original";
@@ -266,13 +287,14 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
           input: resumePrompt,
           messages: flattenTurns(priorTurns),
           systemPrompt: input.systemPrompt,
-          enableTools: true,
+          enableTools: !readOnly,
           enableRetrieval: input.enableRetrieval,
           contextWindow: input.contextWindow,
           providerProfile: input.providerProfile,
           thinkingMode: input.thinkingMode,
         },
         input.text.resumeFailed,
+        controller.signal,
       );
       input.setTurns((currentTurns) => [
         ...currentTurns,
@@ -280,7 +302,9 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
           id: `${Date.now()}-resume`,
           targetId: turnTargetId,
           prompt: resumePrompt,
-          displayPrompt: `$ resume after approved tool::${sourceToolRun.name}`,
+          displayPrompt: input.locale.startsWith("en")
+            ? (readOnly ? "Summarize tool result" : "Continue from tool result")
+            : (readOnly ? "总结执行结果" : "从工具结果继续"),
           response:
             data.content || data.warning || input.text.noAssistantContent,
           providerLabel: data.providerLabel,
@@ -300,15 +324,18 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
           memorySummary: data.memorySummary,
           retrieval: data.retrieval,
           verification: data.verification,
+          usage: data.usage,
           toolRuns: data.toolRuns,
           warning: data.warning,
         },
       ]);
     } catch (error) {
+      if (controller.signal.aborted) return;
       input.setError(
         error instanceof Error ? error.message : input.text.resumeFailed,
       );
     } finally {
+      active.current = null;
       input.setPending(false);
     }
   }
@@ -332,14 +359,25 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
     toolName: string,
     toolInput: Record<string, unknown>,
     confirmationToken: string,
-    action: "approve" | "reject",
+    action: "approve" | "reject" | "status",
   ) {
     const busyKey = `${turnId}:${toolRunIndex}:${action}`;
-    if (input.toolDecisionBusyKey) return;
+    if (input.toolDecisionBusyKey || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     input.setToolDecisionBusyKey(busyKey);
     input.setError("");
+    const updateCard = (result: AgentToolRun | null) => {
+      input.setTurns(turns => turns.map(turn => {
+        if (turn.id !== turnId || (turn.localFallbackTargetId || turn.targetId) !== turnTargetId) return turn;
+        const toolRuns = turn.toolRuns.map((run, index) =>
+          index === toolRunIndex ? mergeToolDecision(run, confirmationToken, result) : run);
+        return { ...turn, toolRuns };
+      }));
+    };
     try {
       const data = await submitAgentToolDecision({
+        signal: controller.signal,
         targetId: turnTargetId,
         toolName,
         toolInput,
@@ -347,33 +385,20 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
         action,
         requestFailed: input.text.toolDecisionFailed,
       });
-      const decisionStatus = readStringField(
-        parseToolOutput(data.toolRun.output),
-        "status",
-      );
-      input.setTurns((currentTurns) =>
-        currentTurns.map((turn) =>
-          turn.id !== turnId
-            ? turn
-            : { ...turn, toolRuns: [...turn.toolRuns, data.toolRun] },
-        ),
-      );
-      if (action === "reject" || decisionStatus !== "confirmation_required") {
-        input.setToolDecisionStatusByToken((current) => ({
-          ...current,
-          [confirmationToken]: action === "approve" ? "approved" : "rejected",
-        }));
-      }
-    } catch (error) {
-      input.setError(
-        error instanceof Error ? error.message : input.text.toolDecisionFailed,
-      );
+      updateCard(data.toolRun);
+    } catch {
+      updateCard(null);
+      input.setError(input.locale.startsWith("en")
+        ? "No receipt. Check the result before requesting another action."
+        : "未收到执行回执。请先查询结果，避免重复操作。");
     } finally {
+      active.current = null;
       input.setToolDecisionBusyKey("");
     }
   }
 
   return {
+    handleStop: () => active.current?.abort(),
     runPrompt,
     handleSubmit,
     handlePrepareReplayTurn,

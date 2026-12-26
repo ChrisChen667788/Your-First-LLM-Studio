@@ -35,7 +35,7 @@ function makeInput(): UpgradePlanInput {
   const q = upgradeReportFixture(3, true);
   return {
     pack: { label: "隔离换模回归", cases: q.cases.map((c) => ({ ...c, source: "合成测试材料" })) },
-    baselineId: "local-qwen3-0.6b",
+    baselineId: "local-qwen35-0.8b-4bit",
     candidateId: "local-qwen35-4b-4bit",
     mode: "stratified",
     holdoutPercent: 100,
@@ -189,7 +189,9 @@ test("archived votes and policy revisions remain bound to their original complet
     (await post("vote", id, { vote: { pairId: "foreign", choice: "candidate", reason: "" } })).status,
     400,
   );
-  const vote = { pairId: pair.id, choice: "candidate", reason: "口吻更自然" };
+  const unchecked = { pairId: pair.id, choice: "candidate", reason: "口吻更自然" };
+  assert.equal((await post("vote", id, { vote: unchecked })).status, 400);
+  const vote = { ...unchecked, check: { left: "baseline", baseline: "pass", candidate: "pass" } };
   assert.equal((await post("vote", id, { vote })).status, 200);
   assert.equal((await post("vote", id, { vote })).status, 200);
   assert.equal(store.readUpgrade(id).session.votes.length, 1);
@@ -201,7 +203,7 @@ test("archived votes and policy revisions remain bound to their original complet
     .json();
   assert.deepEqual(archivedProgress, { jobs: store.readUpgrade(id).session.jobs, progress: null });
   assert.equal(original.report.scenarios[0].reviewed, 1);
-  assert.deepEqual(original.votes, [vote]);
+  assert.deepEqual(original.votes, [{ ...vote, swap: { original: "candidate", left: "baseline" } }]);
   assert.equal(
     (await post("vote", id, { vote: { ...vote, choice: "skip", reason: "待复核" } })).status,
     200,

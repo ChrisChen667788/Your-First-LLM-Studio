@@ -57,7 +57,7 @@ export function AgentGetCodePanel({
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
                 {isEn
                   ? "Copy a working request with the same target mix, prompt, and locked controls we are using right now."
-                  : "直接复制一份可运行请求，带上当前这次实验正在使用的目标、提示词和锁定控制项。"}
+                  : "调用示例包含当前模型、提示词和参数。分享前请检查敏感信息。"}
               </p>
             </div>
             <button

@@ -39,7 +39,12 @@ test("an explicit gateway takes precedence over the workspace file and never res
   t.after(clearProviderEnvCache);
   process.chdir(root);
   clearProviderEnvCache();
-  const id = "local-qwen3-0.6b";
+  const id = "local-qwen35-0.8b-4bit";
+  assert.equal(resolveTargetWithMode(id).sourceRepoId, "mlx-community/Qwen3.5-0.8B-4bit");
+  assert.equal(resolveTargetWithMode("local-qwen35-4b-4bit").sourceRepoId, "mlx-community/Qwen3.5-4B-4bit");
+  for (const retired of ["local-qwen3-0.6b", "local-qwen3-4b-4bit"]) {
+    assert.throws(() => resolveTargetWithMode(retired), /Unknown target/);
+  }
   assert.equal(resolveTargetWithMode(id, "standard").resolvedBaseUrl, explicit);
   assert.equal(resolveTargetWithMode(id, "thinking").resolvedBaseUrl, explicit);
   delete process.env.LOCAL_AGENT_BASE_URL;

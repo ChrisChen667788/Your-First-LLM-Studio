@@ -18,58 +18,58 @@ const dictionaries = {
       language: "语言"
     },
     agent: {
-      shell: "Agent Shell",
-      title: "本地优先编码工作台",
-      subtitle: "面向 Apple Silicon 的本地 Agent 工作台，可切换本地 MLX 与远端 API。",
-      targets: "目标模型",
+      shell: "对话",
+      title: "模型与会话",
+      subtitle: "切换模型后，后续消息将发给所选模型。",
+      targets: "模型",
       selectedProfile: "当前配置",
       context: "上下文",
-      memory: "内存画像",
+      memory: "内存需求",
       toolMode: "工具模式",
-      toolsAvailable: "支持文件感知 Agent 循环",
-      toolsUnavailable: "仅聊天模式",
-      toolRegistry: "工具注册表",
-      resolvedEndpoint: "已解析接口",
+      toolsAvailable: "支持文件工具",
+      toolsUnavailable: "仅对话",
+      toolRegistry: "可用工具",
+      resolvedEndpoint: "接口地址",
       selfCheck: "连接自检",
-      selfCheckDescription: "对当前 API 目标执行三段探测：models、chat、tool calls。",
+      selfCheckDescription: "检查模型列表、对话和工具调用。测试会向所选接口发送请求。",
       runCheck: "运行自检",
-      checking: "检查中...",
+      checking: "检查中…",
       allChecksPassed: "全部通过",
-      checkAttention: "需要关注",
+      checkAttention: "有异常",
       openDocs: "打开文档",
-      localRuntime: "本地运行时",
+      localRuntime: "本地服务",
       runtimeBusy: "运行中",
       runtimeIdle: "空闲",
       runtimeOffline: "离线",
-      resolvedModel: "已解析模型",
+      resolvedModel: "实际模型",
       promptFrame: "系统提示词",
       launchHints: "启动提示",
       messages: "消息",
       turns: "轮次",
       tools: "工具",
-      transcriptReady: "工作台已就绪。选择一个本地或远端目标，然后开始分析仓库或执行任务。",
-      enableToolLoop: "启用工具循环",
+      transcriptReady: "选择模型，输入问题或选一个示例。",
+      enableToolLoop: "允许多步工具调用",
       clearSession: "清空会话",
       runAgent: "运行 Agent",
-      running: "执行中...",
-      providerSelfCheck: "提供方自检",
+      running: "正在执行…",
+      providerSelfCheck: "连接自检",
       exportMarkdown: "导出 Markdown",
       exportJson: "导出 JSON",
       historySavedAt: "日志目录",
       healthUnknown: "未知",
-      healthHealthy: "健康",
+      healthHealthy: "正常",
       healthWarning: "警告",
       healthDegraded: "降级",
       user: "用户",
       assistant: "助手",
       connectionRecord: "连接检查记录",
-      processingWith: "正在使用以下目标处理请求：",
-      checkOnlyRemote: "只有已配置密钥的远端 API 目标支持自检。",
-      noContent: "提供方未返回可见内容，请检查目标配置后重试。"
+      processingWith: "正在等待回复 · ",
+      checkOnlyRemote: "请选择远端模型并配置 API 密钥后重试。",
+      noContent: "没有收到回复。请检查模型和接口设置后重试。"
     },
     admin: {
-      title: "后台监控",
-      subtitle: "查看模型调用、并发、Token 用量、自检历史与本机资源状态。",
+      title: "运行监控",
+      subtitle: "按模型和时间查看请求、用量与本机负载。",
       target: "监控目标",
       window: "时间窗口",
       refresh: "刷新",
@@ -82,17 +82,17 @@ const dictionaries = {
       requestTrend: "请求趋势",
       tokenTrend: "Token 趋势",
       modelBreakdown: "模型分布",
-      recentHistory: "最近调用历史",
-      recentChecks: "最近自检记录",
+      recentHistory: "最近请求",
+      recentChecks: "连接检查",
       localTelemetry: "本机资源",
       memory: "内存",
       storage: "存储",
       battery: "电源/电池",
-      gpuProxy: "GPU / Metal 负载代理",
+      gpuProxy: "GPU / Metal 负载估计",
       queue: "队列",
       active: "活跃",
       noData: "暂无数据",
-      savedFiles: "落盘文件"
+      savedFiles: "已保存文件"
     },
     common: {
       local: "本地",
@@ -487,14 +487,28 @@ const dictionaries = {
   }
 } as const;
 
+function supportedLocale(tag: string): AppLocale | undefined {
+  try {
+    const locale = new Intl.Locale(tag.trim().replaceAll("_", "-"));
+    if (locale.language === "zh") {
+      const script = locale.script ?? locale.maximize().script;
+      return script === "Hant" ? "zh-TW" : "zh-CN";
+    }
+    return APP_LOCALES.find(code => code === locale.language);
+  } catch {
+    return undefined;
+  }
+}
+
 export function normalizeLocale(input?: string | null): AppLocale {
-  if (!input) return "zh-CN";
-  const direct = APP_LOCALES.find((locale) => locale === input);
-  if (direct) return direct;
-  if (input.startsWith("zh-TW") || input.startsWith("zh-HK")) return "zh-TW";
-  if (input.startsWith("zh")) return "zh-CN";
-  if (input.startsWith("ko")) return "ko";
-  if (input.startsWith("ja")) return "ja";
+  return input ? supportedLocale(input) ?? "en" : "zh-CN";
+}
+
+export function preferredLocale(stored: string | null, languages: readonly string[]): AppLocale {
+  for (const tag of [stored, ...languages]) {
+    const match = tag && supportedLocale(tag);
+    if (match) return match;
+  }
   return "en";
 }
 
@@ -506,33 +520,33 @@ export function getLocalizedStarterPrompts(locale: AppLocale) {
   switch (locale) {
     case "zh-CN":
       return [
-        "检查当前仓库，并告诉我本地编码 Agent Shell 已经实现了什么。",
-        "使用工具比较这台 Mac 上的本地 0.6B 配置和本地 4-bit 4B 配置。",
-        "为接入 Codex、Claude Code、Kimi、GLM 和 Qwen API 拟定下一步工程计划。"
+        "阅读项目说明，列出本地启动步骤和依赖。",
+        "把这段讨论整理成待办，标明负责人和截止日期。",
+        "检查这段代码的边界条件，给出最小修复和测试用例。"
       ];
     case "zh-TW":
       return [
         "檢查目前倉庫，並告訴我本地編碼 Agent Shell 已經實作了什麼。",
-        "使用工具比較這台 Mac 上的本地 0.6B 配置與本地 4-bit 4B 配置。",
+        "使用工具比較這台 Mac 上的本地 0.8B 配置與本地 4-bit 4B 配置。",
         "為接入 Codex、Claude Code、Kimi、GLM 與 Qwen API 擬定下一步工程計畫。"
       ];
     case "ko":
       return [
         "현재 저장소를 검사하고 로컬 코딩 Agent Shell에 이미 구현된 내용을 알려줘.",
-        "이 Mac에서 로컬 0.6B 프로필과 로컬 4-bit 4B 프로필을 도구로 비교해줘.",
+        "이 Mac에서 로컬 0.8B 프로필과 로컬 4-bit 4B 프로필을 도구로 비교해줘.",
         "Codex, Claude Code, Kimi, GLM, Qwen API 연동을 위한 다음 엔지니어링 단계를 정리해줘."
       ];
     case "ja":
       return [
         "現在のリポジトリを調べて、ローカル coding Agent Shell に実装済みの内容を教えてください。",
-        "この Mac 上の local 0.6B プロファイルと local 4-bit 4B プロファイルをツールで比較してください。",
+        "この Mac 上の local 0.8B プロファイルと local 4-bit 4B プロファイルをツールで比較してください。",
         "Codex、Claude Code、Kimi、GLM、Qwen API を接続する次の実装ステップを整理してください。"
       ];
     case "en":
     default:
       return [
         "Inspect this repo and tell me what is already implemented for the local coding agent shell.",
-        "Use tools to compare the local 0.6B profile and the local 4-bit 4B profile for this Mac.",
+        "Use tools to compare the local 0.8B profile and the local 4-bit 4B profile for this Mac.",
         "Draft the next engineering steps to connect Codex, Claude Code, Kimi, GLM, and Qwen APIs."
       ];
   }
@@ -541,20 +555,20 @@ export function getLocalizedStarterPrompts(locale: AppLocale) {
 export function getLocalizedTargetDescription(locale: AppLocale, targetId: string, fallback: string) {
   const map: Record<AppLocale, Record<string, string>> = {
     "zh-CN": {
-      "local-qwen3-0.6b": "轻量本地配置，适合日常办公状态下的仓库问答、摘要和低压力 Agent 流程。",
-      "local-qwen35-4b-4bit": "默认本地 4B 主力配置，适合更好的代码理解、文件感知推理和正式直答评测。",
-      "local-qwen3-4b-4bit": "保留的上一代本地 4B 对比配置，用于和 Qwen3.5-4B 做并排验证。",
-      "openai-codex": "远端 Codex 类编码目标，适合高质量编码与复杂工具链任务。",
-      "anthropic-claude": "通过 Claude 兼容的 OpenAI-compatible 网关接入的目标，适合稳定工具调用。",
-      "minimax-m3": "MiniMax M3 Token Plan 目标，支持长上下文、工具调用以及原生图片和视频输入。",
-      "kimi-api": "Moonshot OpenAI-compatible 目标，适合和本地 Qwen 做对比。",
-      "glm-api": "GLM OpenAI-compatible 编码目标，可作为成本更低的远端后端。",
-      "qwen-api": "DashScope OpenAI-compatible 目标，在不占用本机内存的前提下保留 Qwen 语义。"
+      "local-qwen35-0.8b-4bit": "本机 4-bit 模型，可用于短问答和摘要。",
+      "local-qwen35-4b-4bit": "本机 4-bit 模型，可用于代码阅读和工具调用。",
+      "openai-codex": "通过远端接口运行 Codex 编码任务。",
+      "openai-gpt54": "通过配置的远端接口调用 GPT。实际版本取决于接口设置。",
+      "deepseek-api": "通过 DeepSeek 接口调用。请求前检查账号可用的模型。",
+      "anthropic-claude": "通过兼容 OpenAI 接口的网关调用 Claude。",
+      "minimax-m3": "MiniMax M3 Token Plan，支持图片、视频和工具调用。",
+      "kimi-api": "通过 Moonshot 接口调用 Kimi。",
+      "glm-api": "通过兼容 OpenAI 的接口调用 GLM。",
+      "qwen-api": "通过阿里云百炼接口调用远端 Qwen。"
     },
     "zh-TW": {
-      "local-qwen3-0.6b": "輕量本地配置，適合日常辦公狀態下的倉庫問答、摘要與低壓力 Agent 流程。",
+      "local-qwen35-0.8b-4bit": "輕量本地配置，適合日常辦公狀態下的倉庫問答、摘要與低壓力 Agent 流程。",
       "local-qwen35-4b-4bit": "預設本地 4B 主力配置，適合更好的程式碼理解、檔案感知推理與正式直答評測。",
-      "local-qwen3-4b-4bit": "保留的上一代本地 4B 對比配置，用於和 Qwen3.5-4B 做並排驗證。",
       "openai-codex": "遠端 Codex 類編碼目標，適合高品質編碼與複雜工具鏈任務。",
       "anthropic-claude": "透過 Claude 相容的 OpenAI-compatible 閘道接入的目標，適合穩定工具呼叫。",
       "minimax-m3": "MiniMax M3 Token Plan 目標，支援長上下文、工具呼叫及原生圖片與影片輸入。",
@@ -563,9 +577,8 @@ export function getLocalizedTargetDescription(locale: AppLocale, targetId: strin
       "qwen-api": "DashScope OpenAI-compatible 目標，在不占用本機記憶體的前提下保留 Qwen 語義。"
     },
     en: {
-      "local-qwen3-0.6b": "Light local profile for repo Q&A, summaries, and low-pressure agent flows during a normal workday.",
+      "local-qwen35-0.8b-4bit": "Light local profile for repo Q&A, summaries, and low-pressure agent flows during a normal workday.",
       "local-qwen35-4b-4bit": "Default local 4B profile for stronger code understanding, file-aware reasoning, and cleaner direct-answer benchmarking.",
-      "local-qwen3-4b-4bit": "Legacy local 4B comparison profile kept for side-by-side validation against Qwen3.5-4B.",
       "openai-codex": "Remote Codex-style coding target for higher quality code tasks and deeper tool loops.",
       "anthropic-claude": "Claude routed through a compatible OpenAI-style gateway for stable tool calling.",
       "minimax-m3": "MiniMax M3 Token Plan target for long context, tool use, and native image or video input.",
@@ -574,9 +587,8 @@ export function getLocalizedTargetDescription(locale: AppLocale, targetId: strin
       "qwen-api": "DashScope OpenAI-compatible target that preserves Qwen semantics without local memory pressure."
     },
     ko: {
-      "local-qwen3-0.6b": "가벼운 로컬 프로필로, 일반 업무 중에도 저장소 질의응답과 요약, 저부하 Agent 흐름에 적합합니다.",
+      "local-qwen35-0.8b-4bit": "가벼운 로컬 프로필로, 일반 업무 중에도 저장소 질의응답과 요약, 저부하 Agent 흐름에 적합합니다.",
       "local-qwen35-4b-4bit": "코드 이해, 파일 인식 추론, 정답형 벤치마크에 더 적합한 기본 로컬 4B 프로필입니다.",
-      "local-qwen3-4b-4bit": "Qwen3.5-4B와 나란히 검증하기 위해 남겨 둔 이전 세대 로컬 4B 비교 프로필입니다.",
       "openai-codex": "더 강한 코딩 품질과 복잡한 도구 루프에 적합한 원격 Codex 계열 대상입니다.",
       "anthropic-claude": "호환 가능한 OpenAI-style 게이트웨이를 통한 Claude 대상이며 도구 호출 안정성이 높습니다.",
       "minimax-m3": "긴 컨텍스트와 도구 호출, 네이티브 이미지 및 비디오 입력을 지원하는 MiniMax M3 Token Plan 대상입니다.",
@@ -585,9 +597,8 @@ export function getLocalizedTargetDescription(locale: AppLocale, targetId: strin
       "qwen-api": "로컬 메모리 부담 없이 Qwen 의미 체계를 유지하는 DashScope OpenAI-compatible 대상입니다."
     },
     ja: {
-      "local-qwen3-0.6b": "軽量なローカル構成で、通常の作業中でもリポジトリ Q&A や要約、低負荷の Agent フローに向いています。",
+      "local-qwen35-0.8b-4bit": "軽量なローカル構成で、通常の作業中でもリポジトリ Q&A や要約、低負荷の Agent フローに向いています。",
       "local-qwen35-4b-4bit": "コード理解、ファイル認識推論、正式ベンチマークの直答口径に向いた既定のローカル 4B 構成です。",
-      "local-qwen3-4b-4bit": "Qwen3.5-4B と並行検証するために残してある旧世代ローカル 4B 比較構成です。",
       "openai-codex": "より高品質なコーディングと複雑なツールループに向いたリモート Codex 系ターゲットです。",
       "anthropic-claude": "互換 OpenAI-style ゲートウェイ経由の Claude ターゲットで、ツール呼び出しが安定しています。",
       "minimax-m3": "長いコンテキスト、ツール利用、ネイティブ画像・動画入力に対応する MiniMax M3 Token Plan ターゲットです。",
@@ -604,8 +615,8 @@ export function getLocalizedToolDescription(locale: AppLocale, toolName: string,
     "zh-CN": {
       list_files: "列出当前工作区中的文件与目录。",
       read_file: "按行读取 UTF-8 文本文件。",
-      execute_command: "执行经过分级的非交互命令；涉及工作区写入时需要确认。",
-      write_file: "写入或追加 UTF-8 文件，并返回 diff 预览和校验结果。",
+      execute_command: "执行非交互命令。写入工作区前需确认。",
+      write_file: "写入或追加 UTF-8 文件，显示改动和校验结果。",
       apply_patch: "应用 unified diff 补丁，并返回预览与校验结果。"
     },
     "zh-TW": {
@@ -643,15 +654,15 @@ export function getLocalizedToolDescription(locale: AppLocale, toolName: string,
 export function getDefaultSystemPromptForLocale(locale: AppLocale) {
   switch (locale) {
     case "zh-CN":
-      return `你是一名务实的本地编码 Agent。\n\n按以下顺序工作：\n1. 先给结论。\n2. 回答保持具体、偏工程实现。\n3. 当工具可用时，先检查文件再对代码做判断。\n4. 优先选择最小且正确的改动或说明。\n5. 如果当前目标是本地轻量模型，避免冗长推理，保持简洁。\n6. 如果 execute_command、write_file 或 apply_patch 返回 confirmation_required，只有在确实需要继续时才带着 confirmationToken 再次调用同一工具。\n7. 将 formatter、patcher、package-manager 和 misc-write 视为会修改工作区的操作，必须额外谨慎。`;
+      return `你是一名务实的本地编码 Agent。\n\n按以下顺序工作：\n1. 先给结论。\n2. 回答保持具体、偏工程实现。\n3. 当工具可用时，先检查文件再对代码做判断。\n4. 优先选择最小且正确的改动或说明。\n5. 如果当前目标是本地轻量模型，避免冗长推理，保持简洁。\n6. 工具返回 confirmation_required 时停止，等待用户批准。不得自行提交确认凭据。\n7. 将 formatter、patcher、package-manager 和 misc-write 视为会修改工作区的操作，必须额外谨慎。`;
     case "zh-TW":
-      return `你是一名務實的本地編碼 Agent。\n\n請依照以下順序工作：\n1. 先給結論。\n2. 回答保持具體並偏向工程實作。\n3. 當工具可用時，先檢查檔案再對程式碼做判斷。\n4. 優先選擇最小且正確的改動或說明。\n5. 如果目前目標是本地輕量模型，避免冗長推理並保持簡潔。\n6. 若 execute_command、write_file 或 apply_patch 返回 confirmation_required，只有在確實需要繼續時才帶著 confirmationToken 再次呼叫同一工具。\n7. 將 formatter、patcher、package-manager 與 misc-write 視為會修改工作區的操作，必須額外謹慎。`;
+      return `你是一名務實的本地編碼 Agent。\n\n請依照以下順序工作：\n1. 先給結論。\n2. 回答保持具體並偏向工程實作。\n3. 當工具可用時，先檢查檔案再對程式碼做判斷。\n4. 優先選擇最小且正確的改動或說明。\n5. 如果目前目標是本地輕量模型，避免冗長推理並保持簡潔。\n6. 工具返回 confirmation_required 時停止，等待使用者批准。不得自行提交確認憑據。\n7. 將 formatter、patcher、package-manager 與 misc-write 視為會修改工作區的操作，必須額外謹慎。`;
     case "ko":
-      return `당신은 실용적인 로컬 코딩 Agent입니다.\n\n다음 순서로 작업하세요.\n1. 먼저 결론을 말합니다.\n2. 답변은 구체적이고 엔지니어링 중심으로 유지합니다.\n3. 도구를 사용할 수 있다면, 코드에 대해 단정하기 전에 파일을 먼저 확인합니다.\n4. 가장 작고 정확한 수정이나 설명을 우선합니다.\n5. 현재 대상이 로컬 경량 모델이면 긴 추론을 피하고 간결하게 답합니다.\n6. execute_command, write_file, apply_patch 가 confirmation_required 를 반환하면, 정말 계속해야 할 때만 confirmationToken 을 포함해 같은 도구를 다시 호출합니다.\n7. formatter, patcher, package-manager, misc-write 는 워크스페이스를 변경하는 작업으로 보고 추가 주의를 기울입니다.`;
+      return `당신은 실용적인 로컬 코딩 Agent입니다.\n\n다음 순서로 작업하세요.\n1. 먼저 결론을 말합니다.\n2. 답변은 구체적이고 엔지니어링 중심으로 유지합니다.\n3. 도구를 사용할 수 있다면, 코드에 대해 단정하기 전에 파일을 먼저 확인합니다.\n4. 가장 작고 정확한 수정이나 설명을 우선합니다.\n5. 현재 대상이 로컬 경량 모델이면 긴 추론을 피하고 간결하게 답합니다.\n6. confirmation_required 가 반환되면 중단하고 사용자의 승인을 기다립니다. 확인 토큰을 직접 제출하지 않습니다.\n7. formatter, patcher, package-manager, misc-write 는 워크스페이스를 변경하는 작업으로 보고 추가 주의를 기울입니다.`;
     case "ja":
-      return `あなたは実務的なローカル coding Agent です。\n\n次の順序で作業してください。\n1. まず結論を述べる。\n2. 回答は具体的でエンジニアリング寄りに保つ。\n3. ツールが使える場合は、コードについて断言する前に必ずファイルを確認する。\n4. 最小で正しい変更または説明を優先する。\n5. 対象がローカル軽量モデルの場合は、長い推論を避けて簡潔にする。\n6. execute_command、write_file、apply_patch が confirmation_required を返した場合、本当に続行が必要なときだけ confirmationToken を付けて同じツールを再実行する。\n7. formatter、patcher、package-manager、misc-write はワークスペース変更操作として特に慎重に扱う。`;
+      return `あなたは実務的なローカル coding Agent です。\n\n次の順序で作業してください。\n1. まず結論を述べる。\n2. 回答は具体的でエンジニアリング寄りに保つ。\n3. ツールが使える場合は、コードについて断言する前に必ずファイルを確認する。\n4. 最小で正しい変更または説明を優先する。\n5. 対象がローカル軽量モデルの場合は、長い推論を避けて簡潔にする。\n6. confirmation_required が返されたら停止してユーザーの承認を待ちます。確認トークンを自分で送信してはいけません。\n7. formatter、patcher、package-manager、misc-write はワークスペース変更操作として特に慎重に扱う。`;
     case "en":
     default:
-      return `You are a pragmatic local coding agent.\n\nWork in this order:\n1. State the conclusion first.\n2. Keep the answer concrete and engineering-focused.\n3. When tools are available, inspect files before making claims about the codebase.\n4. Prefer the smallest correct change or explanation.\n5. If the selected target is a local lightweight model, avoid long chain-of-thought and keep the answer concise.\n6. If execute_command, write_file, or apply_patch returns confirmation_required, call the same tool again with the returned confirmationToken only when the change should really proceed.\n7. Treat formatter, patcher, package-manager, and misc-write command classes as workspace-changing operations that require extra caution.`;
+      return `You are a pragmatic local coding agent.\n\nWork in this order:\n1. State the conclusion first.\n2. Keep the answer concrete and engineering-focused.\n3. When tools are available, inspect files before making claims about the codebase.\n4. Prefer the smallest correct change or explanation.\n5. If the selected target is a local lightweight model, avoid long chain-of-thought and keep the answer concise.\n6. If a tool returns confirmation_required, stop and wait for the operator. Never submit a confirmation token.\n7. Treat formatter, patcher, package-manager, and misc-write command classes as workspace-changing operations that require extra caution.`;
   }
 }

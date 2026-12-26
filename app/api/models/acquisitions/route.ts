@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     const job =
       action === "transfer-step"
         ? await runModelAcquisitionTransferStep({
+            signal: request.signal,
             jobId: typeof body.jobId === "string" ? body.jobId : undefined,
             chunkBytes: typeof body.chunkBytes === "number" ? body.chunkBytes : undefined,
             timeoutMs: typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,

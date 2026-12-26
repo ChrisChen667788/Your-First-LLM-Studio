@@ -1,20 +1,10 @@
 "use client";
 
+import { useLocale } from "@/components/layout/LocaleProvider";
+import { workflowText } from "./workflow-copy";
 import { useCallback, useEffect, useState } from "react";
 
-type Evidence = {
-  localStatus: "pass" | "hold";
-  productionStatus: "hold";
-  execution: { id: string; status: string; graphId: string; graphVersion: number } | null;
-  graph: { digest: string; immutablePublishedVersion: boolean } | null;
-  node: { id: string; label: string; kind: string; sideEffect: string; resumePolicy: string } | null;
-  cards: Record<"input" | "output" | "error", { state: string; digest: string | null; display: string }>;
-  trace: Array<{ eventId: string; type: string; at: string; nodeId: string | null; output: { display: string }; error: { display: string } }>;
-  recovery: { canResume: boolean; canContinue: boolean; canForkReplay: boolean; reason: string };
-  replayBoundary: { replay: { id: string; replayExecutionId: string; copiedSideEffects: boolean } | null; stateDiff: { id: string; status: string; checks: Record<string, boolean> } | null };
-  checks: Record<string, boolean>;
-  blockers: string[];
-};
+import type { WorkflowDebuggerClosureState as Evidence } from "./debugger-closure-evidence";
 
 function tone(status: string) {
   return status === "pass"
@@ -25,65 +15,178 @@ function tone(status: string) {
 export function WorkflowDebuggerClosurePanel({
   executionId,
   onChanged,
+  onSelect,
+  disabled,
 }: {
   executionId?: string;
-  onChanged?: () => void;
+  onChanged?: (id?: string) => void;
+  onSelect?: (id: string) => void;
+  disabled?: boolean;
 }) {
+  const { locale } = useLocale();
+  const en = locale === "en";
+  const t = (zh: string, english: string) => (en ? english : zh);
+  const tr = (value: string) => workflowText(value, en);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    const search = executionId ? `?executionId=${encodeURIComponent(executionId)}` : "";
-    const response = await fetch(`/api/workflows/debugger-closure${search}`, { cache: "no-store" });
-    const payload = await response.json() as Evidence & { error?: string };
-    if (!response.ok) throw new Error(payload.error || "Workflow debugger evidence could not be loaded.");
-    setEvidence(payload);
-  }, [executionId]);
+  const load = useCallback(
+    async (id = executionId) => {
+      const search = id ? `?executionId=${encodeURIComponent(id)}` : "";
+      const response = await fetch(`/api/workflows/debugger-closure${search}`, { cache: "no-store" });
+      const payload = (await response.json()) as Evidence & { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Workflow debugger evidence could not be loaded.");
+      setEvidence(payload);
+    },
+    [executionId],
+  );
 
-  useEffect(() => { void load().catch((caught) => setError(caught instanceof Error ? caught.message : "Debugger evidence failed.")); }, [load]);
+  useEffect(() => {
+    if (executionId)
+      void load().catch((caught) => setError(caught instanceof Error ? caught.message : "Debugger evidence failed."));
+  }, [load, executionId]);
 
-  const perform = useCallback(async (path: string, body?: Record<string, unknown>) => {
-    setPending(true); setError("");
-    try {
-      const response = await fetch(path, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body || {}),
-      });
-      const payload = await response.json() as { ok?: boolean; error?: string; evidence?: Evidence };
-      if (!response.ok || payload.ok === false) throw new Error(payload.error || "Debugger action failed.");
-      if (payload.evidence && "localStatus" in payload.evidence) setEvidence(payload.evidence);
-      await load();
-      onChanged?.();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Debugger action failed.");
-    } finally {
-      setPending(false);
-    }
-  }, [load, onChanged]);
+  const perform = useCallback(
+    async (path: string, body?: Record<string, unknown>) => {
+      setPending(true);
+      setError("");
+      try {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body || {}),
+        });
+        const payload = (await response.json()) as { ok?: boolean; error?: string; evidence?: Evidence; replay?: { id: string } };
+        if (!response.ok || payload.ok === false) throw new Error(payload.error || "Debugger action failed.");
+        if (payload.evidence && "localStatus" in payload.evidence) setEvidence(payload.evidence);
+        else if (evidence?.execution?.id || executionId) await load(evidence?.execution?.id);
+        onChanged?.(payload.replay?.id || payload.evidence?.execution?.id || executionId);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Debugger action failed.");
+      } finally {
+        setPending(false);
+      }
+    },
+    [load, onChanged, executionId, evidence?.execution?.id],
+  );
 
-  return <section className="mt-4 border border-violet-300/20 bg-violet-400/[0.035] p-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-[10px] font-semibold uppercase text-violet-200">WORKFLOW DEBUGGER · v1.10.5</p><p className="mt-1 text-xs text-slate-400">日志/错误定位到节点、不可变图版本与回放边界；执行内容仅显示脱敏卡片。</p></div>
-      <div className="flex items-center gap-2"><span className={`border px-2 py-1 text-[10px] font-semibold uppercase ${tone(evidence?.localStatus || "hold")}`}>local {evidence?.localStatus || "hold"}</span><span className="border border-amber-300/30 bg-amber-400/10 px-2 py-1 text-[10px] font-semibold uppercase text-amber-100">prod hold</span></div>
-    </div>
-
-    {evidence?.execution && evidence.node ? <>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="border border-white/10 bg-black/20 p-2"><p className="text-[10px] uppercase text-slate-500">Node locator</p><p className="mt-1 text-xs text-slate-100">{evidence.node.label} · {evidence.node.id}</p><p className="mt-1 text-[10px] text-slate-500">{evidence.node.kind} · {evidence.node.sideEffect} · {evidence.node.resumePolicy}</p></div>
-        <div className="border border-white/10 bg-black/20 p-2"><p className="text-[10px] uppercase text-slate-500">Immutable graph</p><p className="mt-1 truncate font-mono text-[10px] text-slate-200" title={evidence.graph?.digest}>{evidence.graph?.digest || "unavailable"}</p><p className="mt-1 text-[10px] text-slate-500">{evidence.graph?.immutablePublishedVersion ? "published version" : "draft/local version"}</p></div>
-        <div className="border border-white/10 bg-black/20 p-2"><p className="text-[10px] uppercase text-slate-500">Replay boundary</p><p className="mt-1 text-xs text-slate-100">{evidence.replayBoundary.replay ? "side effects omitted" : "no matching fork"}</p><p className="mt-1 font-mono text-[10px] text-slate-500">{evidence.replayBoundary.stateDiff?.id || "state diff pending"}</p></div>
-        <div className="border border-white/10 bg-black/20 p-2"><p className="text-[10px] uppercase text-slate-500">Controlled recovery</p><p className="mt-1 text-xs text-slate-200">{evidence.recovery.reason}</p></div>
+  const current = evidence?.execution;
+  return (
+    <section id="workflow-debugger" className="mt-4 border-t border-white/10 pt-4 text-xs leading-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium text-slate-100">{t("调试记录", "Debugger")}</h3>
+        {current && (
+          <span className={`rounded-md border px-2 py-1 ${tone(evidence.localStatus)}`}>
+            {t("本机", "Local")} · {tr(evidence.localStatus)}
+          </span>
+        )}
       </div>
-
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">{(["input", "output", "error"] as const).map((kind) => <div key={kind} className={`border p-2 ${kind === "error" ? "border-rose-300/20 bg-rose-400/5" : "border-white/10 bg-black/20"}`}><p className="text-[10px] uppercase text-slate-500">{kind} · {evidence.cards[kind].state}</p><p className="mt-1 text-[11px] text-slate-200">{evidence.cards[kind].display}</p><p className="mt-1 truncate font-mono text-[10px] text-slate-500">{evidence.cards[kind].digest || "no digest"}</p></div>)}</div>
-
-      <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={pending || !evidence.recovery.canResume} onClick={() => void perform("/api/workflows", { action: "dispatch", executionId: evidence.execution?.id, event: { type: "resume" } })} className="border border-cyan-300/30 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-40">受控恢复</button><button type="button" disabled={pending || !evidence.recovery.canContinue} onClick={() => void perform("/api/workflows", { action: "dispatch", executionId: evidence.execution?.id, event: { type: "continue" } })} className="border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">继续断点</button><button type="button" disabled={pending || !evidence.recovery.canForkReplay} onClick={() => void perform("/api/workflows/replay", { sourceExecutionId: evidence.execution?.id })} className="border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">派生回放</button></div>
-      <div className="mt-3 grid gap-1 border-t border-white/10 pt-3">{evidence.trace.slice(0, 5).map((event) => <div key={event.eventId} className="flex flex-wrap justify-between gap-2 text-[10px]"><span className="text-slate-300">{event.type} · {event.nodeId || "state"}</span><span className="text-slate-600">{new Date(event.at).toLocaleTimeString()}</span></div>)}</div>
-    </> : <p className="mt-3 text-xs text-amber-100">尚无可定位执行。可先生成本地调试演练回执，演练内容会被完全脱敏。</p>}
-
-    <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3"><button type="button" disabled={pending} onClick={() => void perform("/api/workflows/debugger-closure")} className="border border-violet-300/30 bg-violet-400/10 px-3 py-2 text-xs font-semibold text-violet-100 disabled:opacity-40">生成本地调试演练</button>{error ? <p className="self-center text-xs text-rose-200">{error}</p> : null}</div>
-    {evidence?.blockers.slice(0, 2).map((blocker) => <p key={blocker} className="mt-2 text-[10px] text-slate-500">HOLD · {blocker}</p>)}
-  </section>;
+      {current && evidence ? (
+        <>
+          <p className="mt-2 break-all text-slate-400">
+            {current.graphId} · v{current.graphVersion} · {tr(current.status)}
+            {current.deployment && ` · ${current.deployment.slug} / r${current.deployment.revision}`}
+          </p>
+          <p className="mt-2 text-slate-200">
+            {evidence.node && `${tr(evidence.node.label)} · `}{current.nodeId}
+            {current.status === "failed" && evidence.cards.error.digest &&
+              <span className="ml-2 text-amber-200">{t("错误摘要", "Error digest")} · {evidence.cards.error.digest.slice(7, 19)}</span>}
+          </p>
+          <p className="my-1 text-slate-400">
+            {t(`已完成 ${current.completed} 个节点，登记 ${current.confirmed} 次写入或外部操作。`,
+              `${current.completed} nodes completed, ${current.confirmed} write or external receipts recorded.`)}
+          </p>
+          {(current.status === "failed" || current.status === "paused-breakpoint" || current.status === "completed" || !evidence.node) &&
+            <p className="mt-1 text-slate-300">{tr(evidence.recovery.reason)}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {current.resumedFrom && (
+              <button type="button" disabled={pending || disabled} onClick={() => onSelect?.(current.resumedFrom!)}
+                className="rounded-md border border-white/10 px-3 py-2 text-cyan-100 disabled:opacity-40">
+                {t("查看原运行", "View source run")} · {current.resumedFrom.slice(-8)}
+              </button>
+            )}
+            {evidence.replayBoundary.replay && (
+              <button type="button" disabled={pending || disabled} onClick={() => onSelect?.(evidence.replayBoundary.replay!.replayExecutionId)}
+                className="rounded-md border border-cyan-300/30 px-3 py-2 text-cyan-100 disabled:opacity-40">
+                {t("查看恢复记录", "Open recovery run")} · {evidence.replayBoundary.replay.replayExecutionId.slice(-8)}
+              </button>
+            )}
+            {evidence.recovery.canForkReplay && (
+              <button type="button" disabled={disabled || pending}
+                onClick={() => void perform("/api/workflows/replay", {
+                  sourceExecutionId: current.id, expectedCheckpoint: current.checkpointDigest,
+                })}
+                className="rounded-md border border-cyan-300/30 bg-cyan-400/10 px-3 py-2 text-cyan-100 disabled:opacity-40">
+                {evidence.recovery.canResume ? t("从失败节点恢复", "Recover at failed node") : t("仅重放输出", "Replay output only")}
+              </button>
+            )}
+          </div>
+          <details className="mt-3">
+            <summary className="cursor-pointer text-slate-300">
+              {t("节点、回放与脱敏日志", "Node, replay and redacted logs")}
+            </summary>
+            <div className="mt-2 space-y-1 break-words text-slate-400">
+              <p className="break-all">{current.id}</p>
+              <p className="break-all">{t("检查点", "Checkpoint")} · {current.checkpointDigest || "—"}</p>
+              {evidence.node && <p>{tr(evidence.node.kind)} · {tr(evidence.node.sideEffect)} · {tr(evidence.node.resumePolicy)}</p>}
+              <p className="break-all">
+                {evidence.graph?.immutablePublishedVersion ? t("已发布", "Published") : t("本地版本", "Local version")} ·{" "}
+                {evidence.graph?.digest || t("无校验值", "No digest")}
+              </p>
+              <p>
+                {!evidence.replayBoundary.replay
+                  ? t("暂无回放", "No replay")
+                  : evidence.replayBoundary.replay.copiedSideEffects === false
+                    ? t("回放已跳过写入和外部操作", "Replay skipped writes and external actions")
+                    : t("请核对回放中的写入和外部操作", "Review writes and external actions")}
+              </p>
+              <p className="break-all">
+                {evidence.replayBoundary.stateDiff?.id || t("暂无状态差异记录", "No state comparison")}
+              </p>
+              {(["input", "output", "error"] as const).map((kind) => {
+                const card = evidence.cards[kind];
+                return (
+                  <p key={kind} title={card.display} className="break-all">
+                    {tr(kind)} · {en ? card.display : tr(card.state)} {card.digest}
+                  </p>
+                );
+              })}
+              {evidence.trace.slice(0, 5).map((event) => (
+                <p key={event.eventId}>
+                  {new Date(event.at).toLocaleTimeString()} · {tr(event.type)} · {event.nodeId || tr("state")}
+                </p>
+              ))}
+              <p>
+                {t("生产环境", "Production")} · {tr(evidence.productionStatus)}
+              </p>
+              {evidence.blockers.map((blocker) => (
+                <p key={blocker}>{tr(blocker)}</p>
+              ))}
+            </div>
+          </details>
+        </>
+      ) : (
+        <p className="mt-2 text-slate-400">
+          {t(
+            "暂无调试记录。可运行本机示例，查看失败节点和恢复方式。",
+            "No debug record. Run the local example to inspect a failed node and recovery options.",
+          )}
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={disabled || pending}
+        onClick={() => void perform("/api/workflows/debugger-closure")}
+        className="mt-3 rounded-md border border-white/10 bg-white/5 px-3 py-2 text-slate-200 disabled:opacity-40"
+      >
+        {t("运行调试示例", "Run debug example")}
+      </button>
+      {error && (
+        <p role="alert" className="mt-2 text-rose-200">
+          {tr(error)}
+        </p>
+      )}
+    </section>
+  );
 }

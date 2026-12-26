@@ -21,7 +21,7 @@ output/
 *.pid
 *.sample.txt
 tsconfig.tsbuildinfo
-scripts/__pycache__
+__pycache__/
 data/agent-observability/*
 !data/agent-observability/.gitkeep
 data/hf-cache/

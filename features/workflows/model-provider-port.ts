@@ -17,7 +17,7 @@ function resolveWorkflowTargetId(graph: WorkflowGraph, node: WorkflowNode) {
     "";
   if (configured && getServerAgentTarget(configured)) return configured;
   const fallback =
-    process.env.WORKFLOW_DEFAULT_TARGET_ID || "local-qwen3-0.6b";
+    process.env.WORKFLOW_DEFAULT_TARGET_ID || "local-qwen35-0.8b-4bit";
   if (!getServerAgentTarget(fallback)) {
     throw new Error(`Workflow model target is unavailable: ${fallback}`);
   }

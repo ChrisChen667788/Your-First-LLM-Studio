@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -12,7 +13,7 @@ import {
   APP_LOCALES,
   LOCALE_LABELS,
   getDictionary,
-  normalizeLocale,
+  preferredLocale,
   type AppLocale
 } from "@/lib/i18n";
 
@@ -28,23 +29,32 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<AppLocale>("zh-CN");
 
   useEffect(() => {
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem("agent-ui-locale") : null;
-    const nextLocale = normalizeLocale(stored || (typeof navigator !== "undefined" ? navigator.language : "zh-CN"));
-    setLocaleState(nextLocale);
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem("agent-ui-locale");
+    } catch { /* Storage may be disabled in a private window. */ }
+    setLocaleState(preferredLocale(stored, navigator.languages?.length ? navigator.languages : [navigator.language]));
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    window.localStorage.setItem("agent-ui-locale", locale);
   }, [locale]);
+
+  // Never persist the server default over an explicit choice during hydration.
+  const setLocale = useCallback((next: AppLocale) => {
+    setLocaleState(next);
+    try {
+      window.localStorage.setItem("agent-ui-locale", next);
+    } catch { /* The language can still be changed for the active tab. */ }
+  }, []);
 
   const value = useMemo(
     () => ({
       locale,
-      setLocale: setLocaleState,
+      setLocale,
       dictionary: getDictionary(locale)
     }),
-    [locale]
+    [locale, setLocale]
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

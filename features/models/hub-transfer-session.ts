@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "crypto";
-import { execFileSync } from "child_process";
+import { readArtifactHttp } from "./artifact-http";
 import os from "os";
+import { statSync } from "node:fs";
+import { assertModelFilesReady, canonicalDestination, fileStamp, storageIdentity } from "./transfer-integrity";
 import path from "path";
 import {
   readJsonFileDurably,
@@ -9,6 +11,7 @@ import {
 import { withDurableFileLock } from "@/features/persistence/durable-json-store";
 import {
   createModelAcquisitionJob,
+  sha256File,
   readModelAcquisitionRegistry,
   runModelAcquisitionTransferStep,
   updateModelAcquisitionJob,
@@ -66,17 +69,26 @@ type HubTransferReceipt = {
   authentication: HubAuthentication;
   manifestDigest: string;
   checks: Record<string, boolean>;
-  totals: { files: number; completed: number; bytes: number; verifiedChecksums: number };
+  inventoryError?: string;
+  totals: { files: number; completed: number; bytes: number; verifiedChecksums: number; upstreamMatches?: number };
   files: Array<{
     path: string;
     bytes: number;
     expectedSha256?: string;
     verifiedSha256?: string;
     checksumMatched: boolean;
+    integrity?: "matched" | "local" | "changed" | "unavailable";
+    localSha256?: string;
     completedFile?: string;
   }>;
   blockers: string[];
 };
+export function upstreamDigest(entry: { lfs?: {oid?:string;sha256?:string}; oid?:string }) {
+  for (const digest of [entry.lfs?.sha256,entry.lfs?.oid,entry.oid]) {
+    if (digest && /^[a-f0-9]{64}$/iu.test(digest)) return digest.toLowerCase();
+  }
+}
+
 type ResolvedManifest = {
   requestedRevision: string;
   resolvedRevision: string;
@@ -158,37 +170,14 @@ function selected(file: string, include: string[], exclude: string[]) {
     !exclude.some((pattern) => globMatch(file, pattern));
 }
 
-function validateToken(token: string) {
-  if (/[\r\n"]/u.test(token)) throw new Error("Hub token contains unsupported characters.");
-}
-
 async function fetchJson<T>(url: string, token: string | undefined, label: string): Promise<T> {
-  if (token) validateToken(token);
-  try {
-    const response = await fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) throw new Error(`${label} returned HTTP ${response.status}.`);
-    return await response.json() as T;
-  } catch (error) {
-    const output = execFileSync(
-      "/usr/bin/curl",
-      ["--config", "-", "--silent", "--show-error", "--fail", "--location", "--max-time", "30", url],
-      {
-        input: token ? `header = "Authorization: Bearer ${token}"\n` : "",
-        encoding: "utf8",
-        timeout: 35_000,
-        maxBuffer: 30 * 1024 * 1024,
-      },
-    );
-    try {
-      return JSON.parse(output) as T;
-    } catch {
-      throw error;
-    }
-  }
+  const { bytes, status } = await readArtifactHttp(url, {
+    source: new URL(url).origin === "https://huggingface.co" ? "hugging-face" : "modelscope",
+    token, maxBytes: 30 * 1024 * 1024, signal: AbortSignal.timeout(30_000),
+  });
+  if (status !== 200) throw new Error(`${label} returned a partial response.`);
+  try { return JSON.parse(bytes.toString("utf8")) as T; }
+  catch { throw new Error(`${label} returned invalid JSON.`); }
 }
 
 function authenticationSubject(payload: unknown) {
@@ -227,7 +216,7 @@ async function resolveHuggingFaceFiles(repository: string, requestedRevision: st
     "Hugging Face revision",
   );
   const resolvedRevision = required(info.sha, "Hugging Face immutable revision");
-  const entries = await fetchJson<Array<{ type?: string; path?: string; size?: number; oid?: string }>>(
+  const entries = await fetchJson<Array<{ type?: string; path?: string; size?: number; oid?: string; lfs?:{oid?:string;sha256?:string} }>>(
     `https://huggingface.co/api/models/${repository}/tree/${encodeURIComponent(resolvedRevision)}?recursive=true&expand=false`,
     token,
     "Hugging Face manifest",
@@ -241,7 +230,7 @@ async function resolveHuggingFaceFiles(repository: string, requestedRevision: st
         path: entry.path as string,
         size: typeof entry.size === "number" ? entry.size : null,
         oid: entry.oid,
-        expectedSha256: /^[a-f0-9]{64}$/iu.test(entry.oid || "") ? entry.oid?.toLowerCase() : undefined,
+        expectedSha256: upstreamDigest(entry),
         url: `https://huggingface.co/${repository}/resolve/${encodeURIComponent(resolvedRevision)}/${encodeRemotePath(entry.path as string)}`,
       })),
   };
@@ -301,6 +290,10 @@ export async function createHubTransferSession(input: {
   const chosen = manifest.files.filter((file) =>
     (!explicitFiles.size || explicitFiles.has(file.path)) && selected(file.path, include, exclude),
   );
+  if ([...explicitFiles].some(key => !chosen.some(file => file.path === key)))
+    throw Error("所选分片缺失或被过滤，请重新核对文件列表。");
+  if (new Set(chosen.map(f=>path.normalize(f.path).normalize("NFC").toLowerCase())).size !== chosen.length)
+    throw Error("下载清单包含重复文件名。");
   if (!chosen.length) throw new Error("No repository files matched the transfer selection.");
   if (chosen.length > 2_000) throw new Error("Transfer selection exceeds the 2,000-file safety limit.");
   const files = chosen.map((file) => {
@@ -355,7 +348,13 @@ export function readHubTransferSessions() {
     ...session,
     files: session.files.map((file) => ({ ...file, job: file.jobId ? jobs.get(file.jobId) || null : null })),
   }));
-  const receipts = readReceipts();
+  // A historical local-only checksum must never count as upstream verification.
+  const receipts = readReceipts().map(receipt => {
+    if (typeof receipt.totals.upstreamMatches === "number" && typeof receipt.checks?.inventoryComplete === "boolean") return receipt;
+    return { ...receipt, status: "hold" as const,
+      files: receipt.files.map(file=>({...file,checksumMatched:false})),
+      blockers: [...receipt.blockers, "请重新校验旧记录中的文件和来源摘要。"] };
+  });
   return {
     ok: true as const,
     schemaVersion: HUB_TRANSFER_SESSION_SCHEMA_VERSION,
@@ -391,6 +390,8 @@ async function runHubTransferSessionStepUnlocked(sessionId: string, chunkBytes?:
     return job && !["completed", "cancelled"].includes(job.status);
   });
   if (!nextFile?.jobId) {
+    if (session.files.some(file => registry.jobs.find(job=>job.id===file.jobId)?.status!=="completed"))
+      throw Error("有分片已取消或缺少下载记录。");
     return { completed: true, session: readHubTransferSessions().sessions.find((entry) => entry.id === sessionId) };
   }
   const currentJob = registry.jobs.find((candidate) => candidate.id === nextFile.jobId);
@@ -425,37 +426,64 @@ export async function runHubTransferSessionStep(sessionId: string, chunkBytes?: 
   );
 }
 
-export function finalizeHubTransferSession(sessionId: string, requireAuthentication = true) {
+export async function finalizeHubTransferSession(sessionId: string, requireAuthentication = true) {
   const session = readSessions().find((candidate) => candidate.id === sessionId);
   if (!session) throw new Error("Hub transfer session was not found.");
   const jobs = new Map(readModelAcquisitionRegistry().jobs.map((job) => [job.id, job]));
   const resolvedRevision = session.resolvedRevision || session.revision;
   const authentication = session.authentication || { mode: "anonymous", tokenConfigured: false, verified: false };
-  const files = session.files.map((file) => {
+  const files: HubTransferReceipt["files"] = [];
+  // Stream one shard at a time. The job digest alone says nothing about the current disk.
+
+  for (const file of session.files) {
     const job = file.jobId ? jobs.get(file.jobId) : undefined;
-    const expectedSha256 = file.expectedSha256 || job?.expectedSha256;
+    const expectedSha256 = file.expectedSha256?.toLowerCase();
     const verifiedSha256 = job?.verifiedSha256;
-    return {
-      path: file.path,
-      bytes: job?.bytesDownloaded || 0,
-      expectedSha256,
-      verifiedSha256,
-      checksumMatched: Boolean(
-        verifiedSha256 && (!expectedSha256 || expectedSha256.toLowerCase() === verifiedSha256.toLowerCase()),
-      ),
-      completedFile: job?.completedFile,
-      status: job?.status,
-    };
-  });
+    let localSha256: string | undefined;
+    const destination = path.resolve(session.destination, file.path);
+    if (job?.status === "completed" && job.completedFile === destination &&
+        destination.startsWith(path.resolve(session.destination)+path.sep) &&
+        job.revision === resolvedRevision && job.source === session.provider &&
+        job.modelId === session.repository+":"+file.path) {
+      try {
+        const stamp=fileStamp(destination);
+        if (job.storageId === storageIdentity(destination) && job.canonicalPath === canonicalDestination(destination) &&
+            job.bytesDownloaded===statSync(destination).size && (job.bytesTotal == null || job.bytesDownloaded === job.bytesTotal) &&
+            (file.size===null || job.bytesDownloaded===file.size)) {
+          const digest=await sha256File(destination);
+          if (fileStamp(destination)===stamp) localSha256=digest;
+        }
+      } catch { /* A missing or disconnected file cannot be credited. */ }
+    }
+    const checksumMatched=!!localSha256 && localSha256===verifiedSha256 && localSha256===expectedSha256;
+    files.push({path:file.path,bytes:job?.bytesDownloaded||0,expectedSha256,verifiedSha256,
+      completedFile:job?.completedFile,checksumMatched,localSha256,
+      integrity:!localSha256?"unavailable":checksumMatched?"matched":!expectedSha256 && verifiedSha256===localSha256?"local":"changed"});
+  }
+  const upstreamMatches = files.filter(file=>file.checksumMatched).length;
+  const allCompleted = files.length > 0 && files.every((file) => Boolean(file.localSha256));
+  let inventoryError: string | undefined;
+  if (allCompleted) {
+    try {
+      assertModelFilesReady(session.destination, files.map(file => ({ relative: file.path, bytes: file.bytes })));
+    } catch (error) {
+      inventoryError = error instanceof Error ? error.message : "无法核对分片清单。";
+    }
+  }
   const checks = {
     immutableRevision: /^[a-f0-9]{40}$/iu.test(resolvedRevision),
     multiFile: files.length >= 2,
     authenticationVerified: !requireAuthentication || authentication.verified,
-    allCompleted: files.every((file) => file.status === "completed" && Boolean(file.completedFile)),
-    checksumsMaterialized: files.every((file) => /^[a-f0-9]{64}$/iu.test(file.verifiedSha256 || "")),
+    allCompleted,
+    inventoryComplete: allCompleted && !inventoryError,
+    checksumsMaterialized: files.every(file => !!file.localSha256 && file.localSha256 === file.verifiedSha256),
     expectedChecksumsMatched: files.every((file) => file.checksumMatched),
     destinationBound: files.every((file) => file.completedFile && path.resolve(file.completedFile).startsWith(`${path.resolve(session.destination)}${path.sep}`)),
-    manifestBound: /^[a-f0-9]{64}$/u.test(session.manifestDigest || ""),
+    manifestBound: session.manifestDigest === sha256(JSON.stringify({
+      provider:session.provider,repository:session.repository,requestedRevision:session.requestedRevision,
+      resolvedRevision,authentication:{verified:authentication.verified,subjectDigest:authentication.subjectDigest},
+      files:session.files.map(({path,size,oid,expectedSha256,url})=>({path,size,oid,expectedSha256,url})),
+    })),
   };
   const blockers = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => `Hub receipt check failed: ${name}.`);
   const receipt: HubTransferReceipt = {
@@ -472,13 +500,15 @@ export function finalizeHubTransferSession(sessionId: string, requireAuthenticat
     authentication,
     manifestDigest: session.manifestDigest || "",
     checks,
+    inventoryError,
     totals: {
       files: files.length,
-      completed: files.filter((file) => file.status === "completed").length,
+      completed: files.filter(file => file.localSha256).length,
       bytes: files.reduce((sum, file) => sum + file.bytes, 0),
-      verifiedChecksums: files.filter((file) => /^[a-f0-9]{64}$/iu.test(file.verifiedSha256 || "")).length,
+      verifiedChecksums: files.filter(file => !!file.localSha256).length,
+      upstreamMatches,
     },
-    files: files.map(({ status: _status, ...file }) => file),
+    files,
     blockers,
   };
   persistReceipt(receipt);

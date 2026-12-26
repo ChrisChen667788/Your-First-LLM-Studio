@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { runLoraRetest } from "./lora-retest-service";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { exportFineTuneJobBundleArchive } from "@/lib/finetune/bundle-service";
@@ -7,6 +8,7 @@ import {
   rerunFineTuneJob,
   startFineTuneJob,
   stageFineTuneJob,
+  preflightFineTuneJobResume,
 } from "@/lib/finetune/job-service";
 import {
   attachFineTuneAdapterRuntime,
@@ -299,6 +301,8 @@ export async function POST(request: Request) {
       benchmarkSuiteId?: string;
       notes?: string;
       recipeId?: string;
+      manifestDigest?: string;
+      resumeManifestDigest?: string;
       kind?:
         | "job-bundle"
         | "job-output"
@@ -342,6 +346,15 @@ export async function POST(request: Request) {
       includeReasoningTrace?: boolean;
       sourceSurface?: AgentFineTuneSourceSurface;
     };
+
+    if (body.action === "retest-lora") {
+      const origin = request.headers.get("origin");
+      if ((origin && new URL(origin).host !== request.headers.get("host")) ||
+          request.headers.get("content-type")?.split(";")[0] !== "application/json")
+        return NextResponse.json({ error: "请在本机 Fine-tune 页面启动复测。" }, { status: 403 });
+      const receipt = await runLoraRetest(body, request.signal);
+      return NextResponse.json({ ok: true, receipt }, { headers: { "Cache-Control": "no-store" } });
+    }
 
     if (body.action === "validate-dataset") {
       const sourcePath =
@@ -551,7 +564,19 @@ export async function POST(request: Request) {
       });
     }
 
+    if (body.action === "resume-preflight") {
+      const jobId = typeof body.id === "string" ? body.id.trim() : "";
+      const manifestDigest = body.manifestDigest;
+      if (!jobId || typeof manifestDigest !== "string" || !/^[a-f0-9]{64}$/u.test(manifestDigest)) {
+        return NextResponse.json({ error: "id and a SHA-256 manifestDigest are required for resume-preflight." }, { status: 400 });
+      }
+      return NextResponse.json({ ok: true, preflight: preflightFineTuneJobResume({ jobId, manifestDigest }) });
+    }
+
     if (body.action === "start-job") {
+      if (body.resumeManifestDigest !== undefined) {
+        return NextResponse.json({ error: "Resume execution is unavailable. Use resume-preflight to inspect pinned artifacts, or rerun-job for fresh training." }, { status: 409 });
+      }
       const jobId = typeof body.id === "string" ? body.id.trim() : "";
       if (!jobId) {
         return NextResponse.json(

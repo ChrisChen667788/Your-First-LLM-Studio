@@ -1,0 +1,57 @@
+import { z } from "zod";
+import { publicShards, publicSubjects } from "./public-catalog";
+
+// This exchanges the exact public question order. Never serialize a user
+// prompt, model, project name, operator ID, address or free-form seed.
+export const publicRecipeSchema = z
+  .object({
+    format: z.literal("first-llm-studio/public-selection/1"),
+    protocol: z.literal("choice-v1"),
+    subject: z.string().max(64).optional(),
+    files: z
+      .array(z.object({ id: z.string().max(64), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict())
+      .min(1)
+      .max(2),
+    items: z
+      .array(
+        z.tuple([
+          z.number().int().min(0).max(1),
+          z.string().regex(/^(?:mmmlu\.[a-z0-9_]{1,60}|belebele\.[a-f0-9]{32})\.\d{1,8}$/),
+        ]),
+      )
+      .min(1)
+      .max(200),
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+export type PublicRecipe = z.infer<typeof publicRecipeSchema>;
+// Display version conflicts without ever making them eligible for execution.
+export function inspectPublicRecipe(value: unknown) {
+  const recipe = publicRecipeSchema.parse(value);
+  const files = recipe.files.map((ref) => {
+    const found = publicShards.find((s) => s.id === ref.id);
+    if (!found) throw new Error("Unrecognized dataset revision.");
+    return found;
+  });
+  if (
+    recipe.subject !== undefined &&
+    (!publicSubjects.includes(recipe.subject) ||
+      recipe.items.some(([, k]) => !k.startsWith("mmmlu." + recipe.subject + ".")))
+  )
+    throw new Error("Invalid subject.");
+  if (
+    new Set(files.map((f) => f.family)).size !== 1 ||
+    new Set(files.map((f) => f.id)).size !== files.length ||
+    new Set(recipe.items.map(([n, key]) => n + ":" + key)).size !== recipe.items.length ||
+    files.some((_, i) => !recipe.items.some(([n]) => i === n)) ||
+    recipe.items.some(([index, key]) => !files[index] || !key.startsWith(files[index].family + "."))
+  )
+    throw new Error("Invalid public selection.");
+  return { files, recipe };
+}
+
+export function readPublicRecipe(value:unknown) {
+  const result=inspectPublicRecipe(value);
+  if(result.files.some((s,i)=>s.sha256!==result.recipe.files[i].sha256))throw Error("Unrecognized dataset revision.");
+  return result;
+}

@@ -4,14 +4,18 @@ import { assertTrustedOperatorRequest, OperatorAuthorizationError } from "@/feat
 import { DurableJsonStoreError } from "@/features/persistence/durable-json-store";
 import { ActivationOperationsError, operationsDigestSchema, operationsIdentitySchema } from "./contracts";
 import { createActivationOperationsService } from "./service";
+import { ActivationIntakeError } from "@/features/evidence/activation-intake/contracts";
 
 const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preflight-rotation"), envelopeDigest: operationsDigestSchema }),
-  z.strictObject({ action: z.literal("admit-rotation"), envelopeDigest: operationsDigestSchema, expectedRevision: z.number().int().nonnegative() }),
+  z.strictObject({ action: z.literal("admit-rotation"), envelopeDigest: operationsDigestSchema, expectedRevision: z.number().int().nonnegative(), expectedStateDigest: operationsDigestSchema }),
+  z.strictObject({ action: z.literal("preflight-decision"), envelopeDigest: operationsDigestSchema }),
   z.strictObject({ action: z.literal("claim-quarantine"), caseId: operationsDigestSchema, expectedRevision: z.number().int().nonnegative() }),
   z.strictObject({ action: z.literal("release-quarantine"), caseId: operationsDigestSchema, expectedRevision: z.number().int().nonnegative() }),
-  z.strictObject({ action: z.literal("admit-decision"), envelopeDigest: operationsDigestSchema, expectedRevision: z.number().int().nonnegative() }),
-  z.strictObject({ action: z.literal("restore"), expectedRevision: z.number().int().nonnegative(), bundle: z.unknown() }),
+  z.strictObject({ action: z.literal("admit-decision"), envelopeDigest: operationsDigestSchema, expectedRevision: z.number().int().nonnegative(), expectedStateDigest: operationsDigestSchema }),
+  z.strictObject({ action: z.literal("preview-restore"), expectedRevision: z.number().int().nonnegative(), bundle: z.unknown() }),
+  z.strictObject({ action: z.literal("restore"), expectedRevision: z.number().int().nonnegative(), expectedStateDigest: operationsDigestSchema, bundle: z.unknown() }),
+  z.strictObject({ action: z.literal("export") }),
 ]);
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -25,8 +29,8 @@ async function readJson(request: Request) {
 }
 
 function failure(error: unknown) {
-  const code = error instanceof ActivationOperationsError ? error.code : error instanceof OperatorAuthorizationError ? "unauthorized" : error instanceof DurableJsonStoreError && error.code === "store_locked" ? "revision-conflict" : "ledger-invalid";
-  const status = error instanceof ActivationOperationsError ? error.status : code === "unauthorized" ? 401 : code === "revision-conflict" ? 409 : 503;
+  const code = error instanceof ActivationOperationsError || error instanceof ActivationIntakeError ? error.code : error instanceof OperatorAuthorizationError ? "unauthorized" : error instanceof DurableJsonStoreError && error.code === "store_locked" ? "revision-conflict" : "ledger-invalid";
+  const status = error instanceof ActivationOperationsError || error instanceof ActivationIntakeError ? error.status : code === "unauthorized" ? 401 : code === "revision-conflict" ? 409 : 503;
   return NextResponse.json({ ok: false, code, error: `Activation operations: ${code}.` }, { status, headers: { "cache-control": "no-store" } });
 }
 
@@ -41,7 +45,17 @@ export function createActivationOperationsHandlers(service = createActivationOpe
     async GET(request: Request) {
       try {
         const url = new URL(request.url);
-        if (url.searchParams.get("export") === "true") { assertTrustedOperatorRequest(request); return NextResponse.json(service.exportBundle(), { headers: { "cache-control": "no-store", "content-disposition": "attachment; filename=activation-operations-export.json" } }); }
+        if (url.searchParams.get("export") === "true") { assertTrustedOperatorRequest(request); return NextResponse.json(service.exportBundle(false), { headers: { "cache-control": "no-store", "content-disposition": "attachment; filename=activation-operations-export.json" } }); }
+        if (url.searchParams.get("view") === "review") {
+          assertTrustedOperatorRequest(request);
+          const query: Record<string, string> = {};
+          for (const [key, value] of url.searchParams) {
+            if (key === "view") continue;
+            if (key in query) throw new ActivationOperationsError("schema-invalid", 400);
+            query[key] = value;
+          }
+          return NextResponse.json(service.review(query), { headers: { "cache-control": "no-store" } });
+        }
         return NextResponse.json(service.summary(), { headers: { "cache-control": "no-store" } });
       } catch (error) { return failure(error); }
     },
@@ -52,12 +66,16 @@ export function createActivationOperationsHandlers(service = createActivationOpe
         const parsed = commandSchema.safeParse(await readJson(request)); if (!parsed.success) throw new ActivationOperationsError("schema-invalid", 400);
         const command = parsed.data;
         if (command.action === "preflight-rotation") return NextResponse.json(service.preflightRotation(command.envelopeDigest));
-        if (command.action === "admit-rotation") return NextResponse.json(service.admitRotation(command.envelopeDigest, command.expectedRevision));
-        if (command.action === "admit-decision") return NextResponse.json(service.admitDecision(command.envelopeDigest, command.expectedRevision));
+        if (command.action === "preflight-decision") return NextResponse.json(service.preflightDecision(command.envelopeDigest));
+        if (command.action === "admit-rotation") return NextResponse.json(service.admitRotation(command.envelopeDigest, command.expectedRevision, command.expectedStateDigest));
+        if (command.action === "admit-decision") return NextResponse.json(service.admitDecision(command.envelopeDigest, command.expectedRevision, command.expectedStateDigest));
+        if (command.action === "export") return NextResponse.json(service.exportBundle(), { headers: { "cache-control": "no-store", "content-disposition": "attachment; filename=activation-operations-export.json" } });
+        if (command.action === "preview-restore") return NextResponse.json(service.previewRestore(command.bundle, command.expectedRevision));
+        if (command.action === "restore") return NextResponse.json(service.restoreBundle(command.bundle, command.expectedRevision, command.expectedStateDigest));
         const ownerId = operatorId(request);
         if (command.action === "claim-quarantine") return NextResponse.json(service.claimQuarantine(command.caseId, ownerId, command.expectedRevision));
         if (command.action === "release-quarantine") return NextResponse.json(service.releaseQuarantine(command.caseId, ownerId, command.expectedRevision));
-        return NextResponse.json(service.restoreBundle(command.bundle, command.expectedRevision));
+        throw new ActivationOperationsError("schema-invalid", 400);
       } catch (error) { return failure(error); }
     },
   };

@@ -64,6 +64,7 @@ export function FineTuneRunModesComposer({
               <button
                 key={tab.key}
                 type="button"
+                aria-pressed={activeFineTuneLabTab === tab.key}
                 onClick={() => onFineTuneLabTabChange(tab.key)}
                 className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                   activeFineTuneLabTab === tab.key
@@ -72,11 +73,6 @@ export function FineTuneRunModesComposer({
                 }`}
               >
                 {tab.label}
-                {tab.key === "train" || tab.key === "evaluate" ? null : (
-                  <span className="ml-2 rounded-full bg-black/25 px-2 py-0.5 text-[10px] text-slate-400">
-                    {text.fineTuneTabPlanned}
-                  </span>
-                )}
               </button>
             ))}
           </div>

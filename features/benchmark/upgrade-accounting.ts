@@ -1,5 +1,5 @@
 import { isInferenceOutOfMemory, isSkippedBenchmarkSample } from "@/lib/agent/metrics";
-import type { AgentBenchmarkSample } from "@/lib/agent/types";
+import type { AgentBenchmarkSample, BenchmarkPriorAttempt } from "@/lib/agent/types";
 import type { UpgradePair, UpgradeReport } from "./upgrade-report";
 
 export const sides = ["baseline", "candidate"] as const;
@@ -21,6 +21,7 @@ export function ruleGrade(pair: UpgradePair, side: UpgradeSide): (typeof grades)
 
 export function callState(s?: AgentBenchmarkSample): CallState {
   if (!s) return "missing";
+  if (s.dispatchUnknown) return "unknown";
   if (s.dispatched === false || s.skipped || (s.dispatched === undefined && isSkippedBenchmarkSample(s))) return "skipped";
   if (s.resumedFromCheckpoint) return s.ok ? "reused" : "unknown";
   if (s.ok) return "completed";
@@ -38,19 +39,44 @@ export function measuredWait(s?: AgentBenchmarkSample, state = callState(s)) {
   return Number.isFinite(s.latencyMs) && s.latencyMs >= 0 ? s.latencyMs : null;
 }
 
+export function isFailedRequest(sample?: AgentBenchmarkSample) {
+  const state = callState(sample);
+  return state === "failed" || state === "timeout" || state === "oom" || state === "cancelled";
+}
+
+// Checkpoint reads and undispatched tasks create no additional request.
+// Keep a legacy request with uncertain dispatch explicit so its wait stays unknown.
+export function priorRequests(sample: AgentBenchmarkSample): BenchmarkPriorAttempt[] {
+  const prior = sample.priorAttempts ?? [];
+  const state = callState(sample);
+  if (state === "missing" || state === "skipped" || state === "reused") return prior;
+  return [...prior, { state, elapsedMs: measuredWait(sample, state) }];
+}
+
 // Sum request durations independently of load time and elapsed wall time.
 // A partial sum cannot stand in for an unknown total.
+type RequestRow = {
+  execution: CallState;
+  elapsedMs: number | null;
+  priorAttempts?: BenchmarkPriorAttempt[];
+};
+function requestRow(sample?: AgentBenchmarkSample): RequestRow {
+  const execution = callState(sample);
+  return { execution, elapsedMs: measuredWait(sample, execution), priorAttempts: sample?.priorAttempts };
+}
 export function requestAccounting(samples: Array<AgentBenchmarkSample | undefined>) {
+  return countRequests(samples.map(requestRow));
+}
+function countRequests(samples: RequestRow[]) {
   let completed = 0, failed = 0, skipped = 0, missing = 0, reused = 0, unknown = 0;
   let timeouts = 0, oom = 0, cancelled = 0;
   let successfulMs = 0, failedMs = 0, timedSuccesses = 0, timedFailures = 0;
-  for (const sample of samples) {
-    const state = callState(sample);
-    if (state === "skipped") { skipped++; continue; }
-    if (state === "missing") { missing++; continue; }
-    if (state === "reused") { reused++; continue; }
-    if (state === "unknown") { unknown++; continue; }
-    const wait = measuredWait(sample, state);
+  let priorCount = 0;
+  function observe(state: CallState, wait: number | null) {
+    if (state === "skipped") { skipped++; return; }
+    if (state === "missing") { missing++; return; }
+    if (state === "reused") { reused++; return; }
+    if (state === "unknown") { unknown++; return; }
     if (state === "completed") {
       completed++;
       if (wait !== null) { successfulMs += wait; timedSuccesses++; }
@@ -62,9 +88,17 @@ export function requestAccounting(samples: Array<AgentBenchmarkSample | undefine
       if (wait !== null) { failedMs += wait; timedFailures++; }
     }
   }
+  for (const sample of samples) {
+    for (const attempt of sample?.priorAttempts ?? []) {
+      priorCount++;
+      observe(attempt.state, attempt.elapsedMs);
+    }
+    observe(sample.execution, sample.elapsedMs);
+  }
   const attempted = completed + failed;
   const incomplete = !!(unknown || missing || failed !== timedFailures || completed !== timedSuccesses);
   return {
+    ...(priorCount && { priorCount }),
     planned: samples.length, attempted, completed, reused, failed, skipped, missing, unknown,
     timeouts, oom, cancelled,
     successfulRequestMs: completed && completed === timedSuccesses ? successfulMs : null,
@@ -73,17 +107,21 @@ export function requestAccounting(samples: Array<AgentBenchmarkSample | undefine
   };
 }
 
-function accountSide(pairs: UpgradePair[], side: UpgradeSide) {
-  const results = pairs.map(pair => ruleGrade(pair, side));
+export function accountRows(rows: Array<RequestRow & { grade: (typeof grades)[number] }>) {
+  const results = rows.map(row => row.grade);
   return {
-    ...requestAccounting(pairs.map(pair => pair[side])),
+    ...countRequests(rows),
     rulePlanned: results.filter(g => g !== "preference").length,
     scored: results.filter(g => g === "pass" || g === "wrong").length,
     strictPassed: results.filter(g => g === "pass").length,
   };
 }
 
-export type SideAccounting = ReturnType<typeof accountSide>;
+function accountSide(pairs: UpgradePair[], side: UpgradeSide) {
+  return accountRows(pairs.map(pair => ({ ...requestRow(pair[side]), grade: ruleGrade(pair, side) })));
+}
+
+export type SideAccounting = ReturnType<typeof accountRows>;
 export type ScenarioAccounting = Record<UpgradeSide, SideAccounting>;
 
 /** Same order as the report. Only counts and measurements cross the export boundary. */

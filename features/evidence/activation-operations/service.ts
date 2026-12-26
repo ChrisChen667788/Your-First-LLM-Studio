@@ -7,6 +7,9 @@ import { ActivationOperationsError, operationsIdentitySchema, operationsStoreSch
 import { buildActivationTrustSnapshot, operationsSha256, requireValidOperationsPolicy, validateActivationTrustSnapshot } from "./canonical";
 import { projectActivationOperations } from "./projection";
 import { createActivationOperationsStore, loadOperationsPolicyFile } from "./store";
+import { buildActivationReview, reviewQuerySchema, type ActivationReview } from "./review";
+import { classifyActivationRecords } from "./record-state";
+import { prepareOperationsRestore } from "./restore";
 
 type LedgerStore = ReturnType<typeof createActivationLedgerStore>;
 type OperationsStore = ReturnType<typeof createActivationOperationsStore>;
@@ -91,13 +94,32 @@ export function createActivationOperationsService(
     const rotation = record.envelope.kind === "rotation" ? record.envelope as RotationEnvelope : null;
     const checks = {
       kind: Boolean(rotation), currentAuthority: Boolean(rotation && rotation.body.predecessorFingerprint === state.context.manifests.find((manifest) => manifest.manifestDigest === rotation.manifestDigest)?.authorityKeyFingerprint),
-      notAlreadyAdmitted: !state.operations.rotations.some((rotation) => rotation.envelopeDigest === envelopeDigest),
+      notAlreadyAdmitted: !state.operations.rotations.some((entry) => entry.envelopeDigest === envelopeDigest || entry.manifestDigest === rotation?.manifestDigest),
       successorTrusted: Boolean(rotation && state.context.trust.keys.some((key) => key.fingerprint === rotation.body.successorFingerprint && key.status === "active")),
     };
-    return { ok: Object.values(checks).every(Boolean), checks, envelopeDigest: verified.digest, trustSnapshotDigest: state.snapshot.snapshotDigest };
+    return { ok: Object.values(checks).every(Boolean), checks, envelopeDigest: verified.digest, trustSnapshotDigest: state.snapshot.snapshotDigest, stateDigest: state.projection.stateDigest, revision: state.operations.revision };
   }
 
-  function admitRotation(envelopeDigest: string, expectedRevision: number) {
+  function preflightDecision(envelopeDigest: string) {
+    const state = readState();
+    const record = findLedgerRecord(state.ledger, envelopeDigest);
+    verifyActivationEnvelope(record.envelope, state.context);
+    const decision = requireDecisionEnvelope(record.envelope);
+    const checks = {
+      current: classifyActivationRecords(state.ledger, state.context, Date.now()).some((entry) => entry.record.digest === envelopeDigest && entry.status === "current"),
+      eligible: Boolean(state.projection.manifests.find((manifest) => manifest.digest === decision.manifestDigest)?.eligibleForReview),
+      unused: !state.operations.decisionAdmissions.some((entry) => entry.requestId === decision.body.requestId),
+    };
+    return { ok: Object.values(checks).every(Boolean), checks, envelopeDigest, stateDigest: state.projection.stateDigest, revision: state.operations.revision };
+  }
+
+  function assertSnapshot(expectedStateDigest: string | undefined) {
+    if (expectedStateDigest && readState().projection.stateDigest !== expectedStateDigest) throw new ActivationOperationsError("revision-conflict", 409);
+  }
+
+  function admitRotation(envelopeDigest: string, expectedRevision: number, expectedStateDigest?: string) {
+    assertSnapshot(expectedStateDigest);
+    if (!preflightRotation(envelopeDigest).ok) throw new ActivationOperationsError("trust-rotation-invalid", 409);
     const state = readState(); const record = findLedgerRecord(state.ledger, envelopeDigest);
     const verified = verifyActivationEnvelope(record.envelope, state.context, Date.now());
     const rotation = requireRotationEnvelope(record.envelope);
@@ -145,7 +167,11 @@ export function createActivationOperationsService(
     return { ok: true as const, revision: result!.revision, summary: summary() };
   }
 
-  function admitDecision(envelopeDigest: string, expectedRevision: number) {
+  function admitDecision(envelopeDigest: string, expectedRevision: number, expectedStateDigest?: string) {
+    assertSnapshot(expectedStateDigest);
+    const checks = preflightDecision(envelopeDigest).checks;
+    if (!checks.unused) throw new ActivationOperationsError("decision-used", 409);
+    if (!checks.current || !checks.eligible) throw new ActivationOperationsError("not-eligible", 409);
     const state = readState(); const record = findLedgerRecord(state.ledger, envelopeDigest);
     const verified = verifyActivationEnvelope(record.envelope, state.context, Date.now());
     const decision = requireDecisionEnvelope(record.envelope);
@@ -162,31 +188,46 @@ export function createActivationOperationsService(
     return { ok: true as const, revision: result!.revision, admission: result!.decisionAdmissions.at(-1), summary: summary() };
   }
 
-  function exportBundle() {
+  function exportBundle(recordReceipt = true) {
     const state = readState();
     const core = { schemaVersion: "evidence.activation-operations-export.v1" as const, capturedAt: new Date().toISOString(), trustSnapshot: state.snapshot, policy: state.policy, ledger: state.ledger, operations: state.operations, projection: state.projection };
     const bundle = { ...core, exportDigest: operationsSha256(JSON.stringify(core)) };
-    operationsStore.update((store) => ({ ...store, revision: store.revision + 1, exportReceipts: [...store.exportReceipts, { id: operationsSha256(`export:${bundle.exportDigest}`), ledgerRevision: state.ledger.revision, operationsRevision: state.operations.revision, trustSnapshotDigest: state.snapshot.snapshotDigest, policyDigest: state.policy.policyDigest, exportDigest: bundle.exportDigest, createdAt: bundle.capturedAt }] }));
+    if (recordReceipt) operationsStore.update((store) => ({ ...store, revision: store.revision + 1, exportReceipts: [...store.exportReceipts, { id: operationsSha256(`export:${bundle.exportDigest}`), ledgerRevision: state.ledger.revision, operationsRevision: state.operations.revision, trustSnapshotDigest: state.snapshot.snapshotDigest, policyDigest: state.policy.policyDigest, exportDigest: bundle.exportDigest, createdAt: bundle.capturedAt }].slice(-100) }));
     return bundle;
   }
 
-  function restoreBundle(input: unknown, expectedRevision: number) {
-    const parsed = operationsStoreSchema.safeParse(input && typeof input === "object" && "operations" in (input as object) ? (input as { operations: unknown }).operations : null);
-    const bundle = input as Partial<ActivationOperationsExport>;
-    if (!bundle || bundle.schemaVersion !== "evidence.activation-operations-export.v1" || !parsed.success || !bundle.ledger || !bundle.trustSnapshot || !bundle.policy) throw new ActivationOperationsError("schema-invalid", 400);
-    const core = { schemaVersion: bundle.schemaVersion, capturedAt: bundle.capturedAt, trustSnapshot: bundle.trustSnapshot, policy: bundle.policy, ledger: bundle.ledger, operations: bundle.operations, projection: bundle.projection };
-    if (bundle.exportDigest !== operationsSha256(JSON.stringify(core))) throw new ActivationOperationsError("ledger-invalid", 400);
-    const state = readState();
-    if (bundle.trustSnapshot.snapshotDigest !== state.snapshot.snapshotDigest || bundle.policy.policyDigest !== state.policy.policyDigest) throw new ActivationOperationsError("policy-invalid", 409);
-    if (!bundle.ledger.records.every((entry) => state.ledger.records.some((current) => current.digest === entry.digest))) throw new ActivationOperationsError("ledger-invalid", 409);
+  function restoreBundle(input: unknown, expectedRevision: number, expectedStateDigest?: string) {
+    assertSnapshot(expectedStateDigest);
+    const prepared = prepareOperationsRestore(input, readState(), expectedRevision);
     let result: ActivationOperationsStore | undefined;
     operationsStore.update((store) => {
       if (store.revision !== expectedRevision) throw new ActivationOperationsError("revision-conflict", 409);
-      const merge = <T extends { id: string }>(current: T[], incoming: T[]) => { const byId = new Map(current.map((entry) => [entry.id, entry])); for (const entry of incoming) { const old = byId.get(entry.id); if (old && JSON.stringify(old) !== JSON.stringify(entry)) throw new ActivationOperationsError("conflict", 409); byId.set(entry.id, entry); } return [...byId.values()]; };
-      result = { ...store, revision: store.revision + 1, rotations: merge(store.rotations, bundle.operations!.rotations), quarantineCases: merge(store.quarantineCases, bundle.operations!.quarantineCases), decisionAdmissions: merge(store.decisionAdmissions, bundle.operations!.decisionAdmissions), exportReceipts: merge(store.exportReceipts, bundle.operations!.exportReceipts) }; return result;
+      result = prepared.candidate; return result;
     });
     return { ok: true as const, revision: result!.revision, merged: true, summary: summary() };
   }
 
-  return { summary, preflightRotation, admitRotation, claimQuarantine, releaseQuarantine, admitDecision, exportBundle, restoreBundle };
+  function review(input: unknown): ActivationReview {
+    const parsed = reviewQuerySchema.safeParse(input);
+    if (!parsed.success) throw new ActivationOperationsError("schema-invalid", 400);
+    const status = summary();
+    if (!status.configured) return { ok: true, configured: false, configurationCode: status.configurationCode,
+      schemaVersion: "evidence.activation-review.v1", revision: status.revision, ledgerRevision: status.ledgerRevision, stateDigest: null,
+      totals: { manifests: 0, eligible: 0, blocked: 0, expired: 0 },
+      page: { offset: parsed.data.offset, limit: parsed.data.limit, total: 0, hasMore: false }, manifests: [], selected: null,
+      distributionStatus: "hold", productionStatus: "blocked" };
+    return buildActivationReview(readState(), parsed.data);
+  }
+  function previewRestore(input: unknown, expectedRevision: number) { return prepareOperationsRestore(input, readState(), expectedRevision).preview; }
+  // Serialize admission with intake writers, using the existing durable ledger lock.
+  function withIntakeLock<T>(action: () => T): T {
+    let result: T;
+    ledgerStore.update((ledger) => { result = action(); return ledger; });
+    return result!;
+  }
+  return { readState, summary, review, preflightRotation, preflightDecision, claimQuarantine, releaseQuarantine, exportBundle, previewRestore,
+    admitRotation: (...args: Parameters<typeof admitRotation>) => withIntakeLock(() => admitRotation(...args)),
+    admitDecision: (...args: Parameters<typeof admitDecision>) => withIntakeLock(() => admitDecision(...args)),
+    restoreBundle: (...args: Parameters<typeof restoreBundle>) => withIntakeLock(() => restoreBundle(...args)),
+  };
 }

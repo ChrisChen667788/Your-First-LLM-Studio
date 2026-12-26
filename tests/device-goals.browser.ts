@@ -35,6 +35,10 @@ test("device goal setup reflects custom limits and requires explicit local execu
   assert.doesNotMatch(actual, /--first-p50-ms/);
   await page.getByLabel("每题最长等待").fill("65000");
   assert.match(await command.innerText(), /--timeout-ms 65000 --max-seconds 1625/);
+  await page.getByLabel(/加长测试/).check();
+  assert.match(await command.innerText(), /--requests 24 --windows 5 .*--max-seconds 1800/);
+  await page.getByText(/1 次预热 \+ 120 次计时请求/).waitFor();
+  await page.getByText(/可能无法测完/).waitFor();
   await page.getByLabel("首字 P50 上限").fill("0");
   await page.getByRole("alert").filter({ hasText: "请检查模型名" }).waitFor();
   assert.ok(await page.getByRole("button", { name: "复制自测命令" }).isDisabled());

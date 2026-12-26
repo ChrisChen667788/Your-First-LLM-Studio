@@ -2,7 +2,11 @@ import { isSkippedBenchmarkSample } from "@/lib/agent/metrics";
 import type { BenchmarkAnswerPage, BenchmarkHistoryListPage, BenchmarkHistoryResponse, BenchmarkHistoryRun } from "@/features/benchmark/contracts";
 import { countBenchmarkRuleVerdicts, benchmarkHistoryAverages } from "@/features/benchmark/history-metrics";
 import { buildBenchmarkReleaseEvidenceSummary } from "@/features/benchmark/release-evidence-summary";
-import { readBenchmarkAnswerLog, readBenchmarkLogs, type StoredBenchmarkLog } from "@/lib/agent/log-store";
+import { readBenchmarkReleaseEvidence } from "@/lib/agent/benchmark-release-evidence-store";
+import type { LogIndex } from "@/lib/agent/benchmark-log-index";
+import { readBenchmarkAnswerLog, withBenchmarkLogIndex, type StoredBenchmarkLog } from "@/lib/agent/log-store";
+import { normalizeChoiceRule, replayChoice, scoreChoice } from "@/lib/agent/benchmark-choice";
+import type { AgentBenchmarkSample, BenchmarkPersonalCase } from "@/lib/agent/types";
 import { rescorePersonalAnswer } from "@/lib/agent/benchmark-personal-json";
 import { getManagedBenchmarkPromptSet } from "@/lib/agent/benchmark-prompt-set-store";
 import { UNASSIGNED_LEGACY_SOURCE_GROUP } from "@/lib/agent/benchmark-personal-cases";
@@ -42,32 +46,79 @@ function summarizeRun(log: StoredBenchmarkLog): BenchmarkHistoryRun {
   };
 }
 
-function listRunsBefore(logs: StoredBenchmarkLog[], endIndex: number): BenchmarkHistoryListPage {
+function listRunsBefore({rows,read}: LogIndex, endIndex: number): BenchmarkHistoryListPage {
   const benchmarkHistory: BenchmarkHistoryRun[] = [];
   for (let i = endIndex - 1; i >= 0; i--) {
-    if (!logs[i].results.length) continue;
+    if (!rows[i].hasResults) continue;
     if (benchmarkHistory.length === 20) {
       return { benchmarkHistory, nextCursor: benchmarkHistory[benchmarkHistory.length - 1].id };
     }
-    benchmarkHistory.push(summarizeRun(logs[i]));
+    benchmarkHistory.push(summarizeRun(read(rows[i])));
   }
   return { benchmarkHistory };
 }
 
 export function readEarlierBenchmarkRuns(beforeId: string): BenchmarkHistoryListPage | undefined {
-  const logs = readBenchmarkLogs();
-  const index = logs.findIndex((log) => log.id === beforeId);
-  return index === -1 ? undefined : listRunsBefore(logs, index);
+  return withBenchmarkLogIndex(index => {
+    const end = index.rows.findIndex(row => row.id === beforeId);
+    return end === -1 ? undefined : listRunsBefore(index, end);
+  });
 }
 
 export function readBenchmarkStudioHistory(): BenchmarkHistoryResponse {
-  const logs = readBenchmarkLogs();
-  const benchmarkReleaseEvidenceSummary = buildBenchmarkReleaseEvidenceSummary({ logs: logs.slice(-1000) });
-  return {
-    generatedAt: benchmarkReleaseEvidenceSummary.generatedAt,
-    ...listRunsBefore(logs, logs.length),
-    benchmarkReleaseEvidenceSummary,
-  };
+  const evidence = readBenchmarkReleaseEvidence();
+  const pinned = new Set(evidence.map(item => item.runId));
+  return withBenchmarkLogIndex(index => {
+    // Keep the release summary's original 1,000-entry horizon, loading only
+    // the last matching attempt per pin. A resumed run may have several IDs.
+    const matches = new Map<string, LogIndex["rows"][number]>();
+    for (const row of index.rows.slice(-1000)) {
+      if (row.runId && pinned.has(row.runId)) matches.set(row.runId, row);
+    }
+    const logs = Array.from(matches.values(), index.read);
+    const benchmarkReleaseEvidenceSummary = buildBenchmarkReleaseEvidenceSummary({ evidence, logs });
+    return {
+      generatedAt: benchmarkReleaseEvidenceSummary.generatedAt,
+      ...listRunsBefore(index, index.rows.length),
+      benchmarkReleaseEvidenceSummary,
+    };
+  });
+}
+
+type ArchivedTask = BenchmarkAnswerPage["questions"][number];
+
+function rescoreArchivedAnswer(
+  sample: AgentBenchmarkSample,
+  task: ArchivedTask,
+  revision?: BenchmarkPersonalCase,
+  ruleSetId?: string,
+) {
+  if (ruleSetId && revision?.prompt !== task.prompt) return undefined;
+  const config = ruleSetId ? ruleSetId + ":" + (task.caseId ?? task.itemId) : task.itemId;
+  if (!task.choiceRule) return revision?.jsonRule && rescorePersonalAnswer(sample, revision.jsonRule, config);
+  if (task.jsonRule || revision?.jsonRule) return undefined;
+  // Never replay another locale, shard or material just because case IDs match.
+  // A user-selected revision may change the gold letter for the same task.
+  if (ruleSetId && (!revision?.choiceRule || revision.sourceGroupId !== task.sourceGroupId ||
+      revision.source !== task.source || revision.scenario !== task.scenario)) return undefined;
+  let frozen, next;
+  try {
+    frozen = normalizeChoiceRule(task.choiceRule);
+    next = revision ? normalizeChoiceRule(revision.choiceRule) : frozen;
+  } catch { return undefined; }
+  if (next.itemKey !== frozen.itemKey || next.shardId !== frozen.shardId || next.locale !== frozen.locale)
+    return undefined;
+  const original = sample.evaluation;
+  if (sample.skipped || sample.dispatched === false || original?.status !== "scored" ||
+      original.evaluatorId !== "choice-v1" || original.evaluatorVersion !== "1" ||
+      original.configId !== task.itemId || original.extractedGold?.length !== 1 ||
+      original.extractedGold[0] !== frozen.answer || typeof sample.passed !== "boolean")
+    return scoreChoice(null, next, config);
+  const replay = replayChoice(sample, frozen, task.itemId);
+  if (replay.passed !== sample.passed ||
+      JSON.stringify(replay.evaluation?.extractedPrediction) !== JSON.stringify(original.extractedPrediction))
+    return scoreChoice(null, next, config);
+  return revision ? replayChoice(sample, next, config) : replay;
 }
 
 export function readBenchmarkAnswerPage(runId: string, offset: number, ruleSetId?: string, originalFailuresOnly = false): BenchmarkAnswerPage | undefined {
@@ -80,7 +131,7 @@ export function readBenchmarkAnswerPage(runId: string, offset: number, ruleSetId
   const failureIds = new Set<string>();
   for (const group of log.results) {
     for (const sample of group.samples) {
-      if (sample.itemId && !isSkippedBenchmarkSample(sample) && (!sample.ok || (sample.passed === false && (!sample.evaluation || sample.evaluation.status === "scored")))) {
+      if (sample.itemId && sample.dispatched !== false && !sample.skipped && !isSkippedBenchmarkSample(sample) && (!sample.ok || (sample.passed === false && (!sample.evaluation || sample.evaluation.status === "scored")))) {
         failureIds.add(sample.itemId);
       }
     }
@@ -105,11 +156,7 @@ export function readBenchmarkAnswerPage(runId: string, offset: number, ruleSetId
   const ruleSet = ruleSetId ? getManagedBenchmarkPromptSet(ruleSetId) : undefined;
   if (ruleSetId && !ruleSet) return undefined;
   const revisions = new Map(ruleSet?.personalCases?.map((row) => [row.caseId, row]));
-  const rulesByItem = new Map(questions.map((q) => {
-    // Five-question logs used the original item ID as the stable case ID.
-    const revision = revisions.get(q.caseId ?? q.itemId);
-    return [q.itemId, revision?.prompt === q.prompt ? revision.jsonRule : undefined];
-  }));
+  const questionsByItem = new Map(questions.map(q => [q.itemId, q]));
   return {
     ...(ruleSetId && { ruleSetId }),
     offset,
@@ -123,15 +170,16 @@ export function readBenchmarkAnswerPage(runId: string, offset: number, ruleSetId
       samples: samples.filter((sample) => sample.itemId && ids.has(sample.itemId))
         .map((sample) => {
           const { itemId, run, ok, runtimeEvidence, outputText, outputPreview, warning, score, passed, evaluation, finishReason, outputTruncated, outputBudgetTokens } = sample;
-          const rule = itemId && rulesByItem.get(itemId);
-          const question = questions.find((q) => q.itemId === itemId);
+          const question = itemId && questionsByItem.get(itemId);
+          // Five-question logs used itemId as their stable case ID.
+          const rescore = question && rescoreArchivedAnswer(sample, question, revisions.get(question.caseId ?? question.itemId), ruleSetId);
           return {
             itemId, run, ok, runtimeEvidence, outputText, outputPreview: outputText ? undefined : outputPreview, warning,
             score, passed, evaluation, finishReason: finishReason || "unknown", outputTruncated, outputBudgetTokens,
-            skipped: isSkippedBenchmarkSample(sample),
+            skipped: sample.dispatched === false || !!sample.skipped || isSkippedBenchmarkSample(sample),
             firstTokenLatencyMs: sample.firstTokenLatencyMs,
             firstVisibleTokenLatencyMs: sample.firstVisibleTokenLatencyMs,
-            ...(rule && question && { rescore: rescorePersonalAnswer(sample, rule, ruleSetId + ":" + (question.caseId ?? question.itemId)) }),
+            ...(rescore && { rescore }),
           };
         }),
     })),

@@ -15,6 +15,8 @@ type PromptCacheEntry = {
   thinkingMode: AgentThinkingMode;
   contextWindow: number;
   retrievalEnabled: boolean;
+  accountScopeDigest: string;
+  promptPrefixDigest: string;
   input: string;
   normalizedInput: string;
   content: string;
@@ -59,7 +61,14 @@ function filterCurrentEntries(entries: PromptCacheEntry[]) {
   const now = Date.now();
   return entries.filter((entry) => {
     const createdAt = new Date(entry.createdAt).getTime();
-    return Number.isFinite(createdAt) && now - createdAt <= CACHE_TTL_MS;
+    return (
+      typeof entry.accountScopeDigest === "string" &&
+      /^[a-f0-9]{64}$/u.test(entry.accountScopeDigest) &&
+      typeof entry.promptPrefixDigest === "string" &&
+      /^[a-f0-9]{64}$/u.test(entry.promptPrefixDigest) &&
+      Number.isFinite(createdAt) &&
+      now - createdAt <= CACHE_TTL_MS
+    );
   });
 }
 
@@ -74,10 +83,15 @@ type CacheLookupOptions = {
   thinkingMode: AgentThinkingMode;
   contextWindow: number;
   retrievalEnabled: boolean;
+  accountScopeDigest?: string;
+  promptPrefixDigest?: string;
   input: string;
 };
 
 export function lookupPromptCache(options: CacheLookupOptions) {
+  const accountScopeDigest = options.accountScopeDigest;
+  const promptPrefixDigest = options.promptPrefixDigest;
+  if (!isDigest(accountScopeDigest) || !isDigest(promptPrefixDigest)) return null;
   const normalizedInput = normalizeInput(options.input);
   if (!normalizedInput) return null;
 
@@ -85,6 +99,8 @@ export function lookupPromptCache(options: CacheLookupOptions) {
     return (
       entry.targetId === options.targetId &&
       entry.resolvedModel === options.resolvedModel &&
+      entry.accountScopeDigest === accountScopeDigest &&
+      entry.promptPrefixDigest === promptPrefixDigest &&
       entry.providerProfile === options.providerProfile &&
       entry.thinkingMode === options.thinkingMode &&
       entry.contextWindow === options.contextWindow &&
@@ -121,6 +137,9 @@ type CacheWriteOptions = CacheLookupOptions & {
 };
 
 export function savePromptCache(options: CacheWriteOptions) {
+  const accountScopeDigest = options.accountScopeDigest;
+  const promptPrefixDigest = options.promptPrefixDigest;
+  if (!isDigest(accountScopeDigest) || !isDigest(promptPrefixDigest)) return;
   const normalizedInput = normalizeInput(options.input);
   if (!normalizedInput || !options.content.trim()) return;
 
@@ -133,6 +152,8 @@ export function savePromptCache(options: CacheWriteOptions) {
     thinkingMode: options.thinkingMode,
     contextWindow: options.contextWindow,
     retrievalEnabled: options.retrievalEnabled,
+    accountScopeDigest,
+    promptPrefixDigest,
     input: options.input,
     normalizedInput,
     content: options.content,
@@ -143,6 +164,8 @@ export function savePromptCache(options: CacheWriteOptions) {
     const existing = filterCurrentEntries(entries).filter((entry) => !(
       entry.targetId === nextEntry.targetId &&
       entry.resolvedModel === nextEntry.resolvedModel &&
+      entry.accountScopeDigest === nextEntry.accountScopeDigest &&
+      entry.promptPrefixDigest === nextEntry.promptPrefixDigest &&
       entry.providerProfile === nextEntry.providerProfile &&
       entry.thinkingMode === nextEntry.thinkingMode &&
       entry.contextWindow === nextEntry.contextWindow &&
@@ -151,4 +174,8 @@ export function savePromptCache(options: CacheWriteOptions) {
     ));
     return [nextEntry, ...existing].slice(0, MAX_CACHE_ENTRIES);
   }, Array.isArray);
+}
+
+function isDigest(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 }

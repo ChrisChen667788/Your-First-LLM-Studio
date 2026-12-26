@@ -25,20 +25,43 @@ export function evaluateConnectorIndexLifecycle(input: {
 }) {
   const active = input.revisions.find((revision) => revision.id === input.activeRevisionId) || null;
   const revisionIds = new Set(input.revisions.map((revision) => revision.id));
+  const revisionsById = new Map(input.revisions.map((revision) => [revision.id, revision]));
+  const indexedIds = new Set(input.indexedDocumentIds);
+  const activeDocumentIds = new Set(active?.documentIds || []);
+  const parentChainAcyclic = input.revisions.every((revision) => {
+    const visited = new Set<string>();
+    let current: CorpusRevision | undefined = revision;
+    while (current) {
+      if (visited.has(current.id)) return false;
+      visited.add(current.id);
+      current = current.parentId ? revisionsById.get(current.parentId) : undefined;
+    }
+    return true;
+  });
   const checks = {
+    uniqueRevisionIds: revisionIds.size === input.revisions.length && input.revisions.every((revision) => Boolean(revision.id.trim())),
     activeRevisionExists: Boolean(active && active.state === "active"),
+    singleActiveRevision: input.revisions.filter((revision) => revision.state === "active").length === 1,
     parentChainResolvable: input.revisions.every(
       (revision) => revision.parentId === null || revisionIds.has(revision.parentId),
     ),
+    parentChainAcyclic,
+    parentConnectorConsistent: input.revisions.every((revision) => !revision.parentId ||
+      revisionsById.get(revision.parentId)?.connectorId === revision.connectorId),
     parserVersionPinned: input.revisions.every((revision) => Boolean(revision.parserVersion.trim())),
     indexVersionPinned: input.revisions.every((revision) => Boolean(revision.indexVersion.trim())),
+    uniqueDocumentIds: input.revisions.every((revision) => new Set(revision.documentIds).size === revision.documentIds.length &&
+      new Set(revision.deletedDocumentIds).size === revision.deletedDocumentIds.length),
+    activeDeletionDisjoint: Boolean(active) && active!.deletedDocumentIds.every((documentId) => !activeDocumentIds.has(documentId)),
     deletionsPropagated:
       Boolean(active) &&
-      active!.deletedDocumentIds.every((documentId) => !input.indexedDocumentIds.includes(documentId)),
+      active!.deletedDocumentIds.every((documentId) => !indexedIds.has(documentId)),
     activeDocumentsIndexed:
       Boolean(active) &&
-      active!.documentIds.every((documentId) => input.indexedDocumentIds.includes(documentId)),
-    rollbackAvailable: Boolean(active?.parentId && revisionIds.has(active.parentId)),
+      active!.documentIds.every((documentId) => indexedIds.has(documentId)),
+    indexMatchesActiveRevision: Boolean(active) && indexedIds.size === input.indexedDocumentIds.length &&
+      indexedIds.size === activeDocumentIds.size && [...indexedIds].every((documentId) => activeDocumentIds.has(documentId)),
+    rollbackAvailable: Boolean(active?.parentId && revisionsById.get(active.parentId)?.connectorId === active.connectorId),
   };
   const withoutDigest = {
     activeRevisionId: input.activeRevisionId,

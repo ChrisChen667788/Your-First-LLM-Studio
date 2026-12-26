@@ -1,5 +1,6 @@
-import { citationPack } from "./long-context";
-import type { UpgradePack } from "./upgrade-planner";
+import { citationPack, matchedCitationPack } from "./long-context";
+import { parseUpgradePack, type UpgradePack } from "./upgrade-planner";
+import demo from "@/public/benchmark-packs/multilingual-parallel-demo.json";
 
 const messageCases = [
   ["晚饭邀约", "朋友问今晚要不要一起吃饭。我想去，但只能七点后到。帮我回一句。", "日常"],
@@ -55,4 +56,17 @@ export const upgradePlannerPresets: UpgradePack[] = [
   },
   citationPack(12),
   citationPack(160),
+  matchedCitationPack(12),
+  matchedCitationPack(160),
 ];
+
+// The locale changes which text is tested only through explicit selection.
+// Every translation of the same example keeps its original exposure group.
+export const parallelDemoPacks = ["en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "ar"].map(language => {
+  const cases = demo.cases.filter(row => row.caseId.startsWith("demo-" + language + "-"));
+  return {
+    id: "parallel-v1-" + language,
+    language,
+    pack: parseUpgradePack({ label: cases[0].scenario + " · Demo", cases }),
+  };
+});

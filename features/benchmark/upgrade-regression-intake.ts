@@ -6,7 +6,8 @@ import { readUpgrade, upgradeId } from "./upgrade-store";
 import { buildUpgradePairs } from "./upgrade-report";
 import { reportInput } from "./upgrade-session";
 import { storeRegression } from "./upgrade-regression-store";
-import { normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
+import { BENCHMARK_OUTPUT_LIMIT, normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
+import { isClippedAnswer } from "./answer-completeness";
 
 function bounded(value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim() || value.length > max)
@@ -18,9 +19,10 @@ function complete(
 ): sample is AgentBenchmarkSample & { outputText: string } {
   return Boolean(
     sample?.ok &&
+    !sample.skipped &&
     sample.outputText?.trim() &&
-    !sample.outputTruncated &&
-    (sample.outputTruncated === false || sample.outputText.length < 12000),
+    !isClippedAnswer(sample) &&
+    (sample.outputTruncated === false || sample.outputText.length < BENCHMARK_OUTPUT_LIMIT),
   );
 }
 export function collectHistoricalFailure(body: Record<string, unknown>) {

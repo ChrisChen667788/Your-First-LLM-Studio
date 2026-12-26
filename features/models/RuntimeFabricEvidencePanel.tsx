@@ -131,8 +131,8 @@ export function RuntimeFabricEvidencePanel() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           models: {
-            mlx: "local-qwen3-0.6b",
-            ollama: "qwen3:0.6b",
+            mlx: "local-qwen35-0.8b-4bit",
+            ollama: "qwen3.5:0.8b",
             "llama.cpp": "qwen3-0.6b-llamacpp",
           },
         }),

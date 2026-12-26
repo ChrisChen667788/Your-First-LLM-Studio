@@ -37,6 +37,11 @@ const KIND_FILTERS: KindFilter[] = [
 ];
 const STATUS_FILTERS: StatusFilter[] = ["all", "active", "success", "failed"];
 
+const EVENT_STATUS: Record<ExperimentEventStatus, string> = {
+  started: "已开始", completed: "已完成", saved: "已保存",
+  failed: "失败", cancelled: "已取消", conflict: "冲突",
+};
+
 function formatDateTime(value?: string) {
   if (!value) return "--";
   try {
@@ -108,10 +113,12 @@ export function ExperimentTimelinePanel({
   const text = useMemo(() => {
     if (locale.startsWith("en")) {
       return {
-        eyebrow: "Unified activity timeline",
-        title: "Unified experiment and operations timeline",
+        loadError: "Could not refresh records. Check the connection and retry.",
+        noRecords: "Run a comparison or evaluation to see its history here.",
+        clearFilters: "Clear filters",
+        title: "Recent activity",
         subtitle:
-          "Track sessions, runs, retrieval, model installs, provider health, artifacts, and upstream/downstream links on one rail.",
+          "Filters apply to the latest 120 entries.",
         refresh: "Refresh",
         loading: "Loading...",
         empty: "No timeline events match the current filters.",
@@ -140,40 +147,44 @@ export function ExperimentTimelinePanel({
       };
     }
     return {
-      eyebrow: "统一活动时间线",
-      title: "统一实验与运维时间线",
+      loadError: "刷新失败，请检查连接后重试。",
+      noRecords: "暂无记录。完成对比或评测后，可在这里查看结果。",
+      clearFilters: "清除筛选",
+      title: "最近活动",
       subtitle:
-        "把 Session、运行、检索、模型安装、Provider Health、产物与上下游关系串成一条可追踪时间线。",
+        "筛选范围为最近 120 条记录。",
       refresh: "刷新",
       loading: "加载中...",
-      empty: "当前筛选下暂无时间线事件。",
+      empty: "没有符合条件的记录。",
       all: "全部",
       active: "运行中",
       success: "成功",
       failed: "需处理",
-      session: "Session",
-      compare: "Compare",
-      benchmark: "Benchmark",
-      finetune: "Fine-tune",
+      session: "会话",
+      compare: "对比",
+      benchmark: "评测",
+      finetune: "微调",
       retrieval: "检索",
       model: "模型",
-      provider: "Provider",
-      targets: "目标",
-      metadata: "运行元数据",
-      artifacts: "产物",
-      links: "上下游关联",
-      retention: "保留策略",
-      applyRetention: "执行保留策略",
-      maxEvents: "近期事件上限",
+      provider: "服务商",
+      targets: "模型",
+      metadata: "运行参数",
+      artifacts: "输出文件",
+      links: "关联任务",
+      retention: "记录保留与清理",
+      applyRetention: "清理记录",
+      maxEvents: "最多保留条数",
       maxAgeDays: "最长保留天数",
-      preserveFailures: "保护失败事件",
-      preserveArtifacts: "保护带产物事件",
-      retentionFailed: "保留策略执行失败。",
+      preserveFailures: "保留失败及冲突记录",
+      preserveArtifacts: "保留关联文件的记录",
+      retentionFailed: "清理失败，请刷新后重试。",
     };
   }, [locale]);
 
+  const en = locale.startsWith("en");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [events, setEvents] = useState<ExperimentEvent[]>([]);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(true);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [retentionPending, setRetentionPending] = useState(false);
@@ -198,12 +209,21 @@ export function ExperimentTimelinePanel({
         throw new Error(payload.error || "Failed to load timeline.");
       }
       setEvents(payload.events || []);
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setPending(false);
     }
   }, []);
 
   const applyRetention = useCallback(async () => {
+    const { maxAgeDays, maxEvents } = retentionPolicy;
+    const confirmation = en
+      ? `Remove unprotected entries older than ${maxAgeDays} days or beyond the latest ${maxEvents}? This affects all entries, including those outside these filters, and cannot be undone.`
+      : `清理超过 ${maxAgeDays} 天或超出最近 ${maxEvents} 条的未保护记录？此操作影响所有记录，包括筛选范围外的记录，且无法撤销。`;
+    if (!window.confirm(confirmation)) return;
+    setRetentionResult(null);
     setRetentionPending(true);
     setRetentionError("");
     try {
@@ -228,7 +248,7 @@ export function ExperimentTimelinePanel({
     } finally {
       setRetentionPending(false);
     }
-  }, [loadTimeline, retentionPolicy, text.retentionFailed]);
+  }, [en, loadTimeline, retentionPolicy, text.retentionFailed]);
 
   useEffect(() => {
     void loadTimeline();
@@ -267,29 +287,28 @@ export function ExperimentTimelinePanel({
     <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div>
-          <p className="text-xs uppercase tracking-[0.28em] text-cyan-300">
-            {text.eyebrow}
-          </p>
-          <h3 className="mt-2 text-xl font-semibold text-white">{text.title}</h3>
+          <h2 className="text-lg font-semibold text-white">{text.title}</h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
             {text.subtitle}
           </p>
         </div>
         <button
           type="button"
+          disabled={pending}
           onClick={() => void loadTimeline()}
           className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10"
         >
-          {pending ? text.loading : text.refresh}
+          {pending && !events.length ? text.loading : text.refresh}
         </button>
       </div>
 
       <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label={en ? "Type" : "类型"} className="flex flex-wrap gap-2">
           {KIND_FILTERS.map((kind) => (
             <button
               key={kind}
               type="button"
+              aria-pressed={kindFilter === kind}
               onClick={() => setKindFilter(kind)}
               className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                 kindFilter === kind
@@ -301,11 +320,12 @@ export function ExperimentTimelinePanel({
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label={en ? "Status" : "状态"} className="flex flex-wrap gap-2">
           {STATUS_FILTERS.map((status) => (
             <button
               key={status}
               type="button"
+              aria-pressed={statusFilter === status}
               onClick={() => setStatusFilter(status)}
               className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                 statusFilter === status
@@ -320,15 +340,17 @@ export function ExperimentTimelinePanel({
       </div>
 
       {showRetention ? (
-        <div className="mt-4 rounded-2xl border border-amber-300/15 bg-amber-400/[0.035] p-4">
+        <details className="mt-4 border-y border-white/10 py-3">
+          <summary className="cursor-pointer text-sm text-slate-300">{text.retention}</summary>
+          <form className="mt-3" onSubmit={(event) => { event.preventDefault(); void applyRetention(); }}>
           <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-200">
-                {text.retention}
+                {en ? "Applies to all records, regardless of filters." : "清理范围包括筛选以外的记录。"}
               </p>
               {retentionResult ? (
                 <p className="mt-2 text-xs text-slate-400">
-                  {retentionResult.beforeCount} → {retentionResult.afterCount} · {retentionResult.removedCount} removed · {retentionResult.protectedCount} protected
+                  {retentionResult.beforeCount} → {retentionResult.afterCount} · {retentionResult.removedCount} {en ? "removed" : "条已清理"} · {retentionResult.protectedCount} {en ? "protected" : "条受保护"}
                 </p>
               ) : null}
               {retentionError ? (
@@ -346,14 +368,16 @@ export function ExperimentTimelinePanel({
               </label>
               <label className="flex items-center gap-2 pb-2 text-xs text-slate-300"><input type="checkbox" checked={retentionPolicy.preserveFailures} onChange={(event) => setRetentionPolicy((current) => ({ ...current, preserveFailures: event.target.checked }))} />{text.preserveFailures}</label>
               <label className="flex items-center gap-2 pb-2 text-xs text-slate-300"><input type="checkbox" checked={retentionPolicy.preserveArtifacts} onChange={(event) => setRetentionPolicy((current) => ({ ...current, preserveArtifacts: event.target.checked }))} />{text.preserveArtifacts}</label>
-              <button type="button" disabled={retentionPending} onClick={() => void applyRetention()} className="rounded-xl border border-amber-300/20 bg-amber-400/10 px-4 py-2 text-sm font-semibold text-amber-50 hover:bg-amber-400/20 disabled:cursor-wait disabled:opacity-60">
+              <button type="submit" disabled={retentionPending} className="rounded-xl border border-amber-300/20 bg-amber-400/10 px-4 py-2 text-sm font-semibold text-amber-50 hover:bg-amber-400/20 disabled:cursor-wait disabled:opacity-60">
                 {retentionPending ? text.loading : text.applyRetention}
               </button>
             </div>
           </div>
-        </div>
+          </form>
+        </details>
       ) : null}
 
+      {loadFailed && <p role="alert" className="mt-3 text-sm text-amber-200">{text.loadError} {events.length > 0 && (en ? "Showing previous results." : "下方为上次加载的记录。")}</p>}
       <div className="mt-5 grid gap-3 xl:grid-cols-2">
         {filteredEvents.length ? (
           filteredEvents.map((event) => {
@@ -361,7 +385,7 @@ export function ExperimentTimelinePanel({
             return (
               <div
                 key={event.id}
-                className="min-w-0 rounded-2xl border border-white/10 bg-black/20 px-4 py-3"
+                className="min-w-0 break-words rounded-xl border border-white/10 bg-black/20 px-4 py-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -373,7 +397,7 @@ export function ExperimentTimelinePanel({
                         event.status,
                       )}`}
                     >
-                      {event.status}
+                      {en ? event.status : EVENT_STATUS[event.status]}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500">
@@ -402,10 +426,8 @@ export function ExperimentTimelinePanel({
                   </div>
                 ) : null}
                 {chips.length ? (
-                  <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.035] p-3">
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                      {text.metadata}
-                    </p>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-xs text-slate-400">{text.metadata}</summary>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {chips.map((chip) => (
                         <span
@@ -416,7 +438,7 @@ export function ExperimentTimelinePanel({
                         </span>
                       ))}
                     </div>
-                  </div>
+                  </details>
                 ) : null}
                 {event.artifacts?.length ? (
                   <div className="mt-3 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3">
@@ -468,9 +490,16 @@ export function ExperimentTimelinePanel({
               </div>
             );
           })
-        ) : (
-          <p className="text-sm text-slate-500">{text.empty}</p>
-        )}
+        ) : !loadFailed ? (
+          <div className="col-span-full py-5 text-center text-sm text-slate-400">
+            <p>{events.length ? text.empty : pending ? text.loading : text.noRecords}</p>
+            {!!events.length && (
+              <button type="button" className="mt-2 text-cyan-200 underline" onClick={() => { setKindFilter("all"); setStatusFilter("all"); }}>
+                {text.clearFilters}
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
   );

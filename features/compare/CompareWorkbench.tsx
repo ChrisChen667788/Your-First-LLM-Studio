@@ -160,7 +160,7 @@ export function CompareWorkbench(props: CompareWorkbenchProps) {
   return (
     <div className="min-h-[620px] bg-[linear-gradient(180deg,rgba(15,23,42,0.18),rgba(2,6,23,0.12))]">
       <div className="space-y-5 px-5 py-5">
-        <section className="rounded-[28px] border border-cyan-400/15 bg-[radial-gradient(circle_at_top_left,rgba(34,211,238,0.16),transparent_36%),linear-gradient(135deg,rgba(15,23,42,0.85),rgba(2,6,23,0.92))] p-5 shadow-[0_30px_70px_rgba(2,6,23,0.35)]">
+        <section className="border-b border-white/10 pb-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-3xl">
               <h3 className="ui-balance text-2xl font-semibold text-white">

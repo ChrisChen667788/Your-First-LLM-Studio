@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { regressionRequest } from "./UpgradeRegressionControl";
 
-export function UpgradeSupplement({ id, parent }: { id: string; parent?: string }) {
+export function UpgradeSupplement({ id, parent, isEnglish = false }: {
+  id: string; parent?: string; isEnglish?: boolean;
+}) {
+  const t = (zh: string, english: string) => isEnglish ? english : zh;
   const router = useRouter();
   const [preview, setPreview] = useState<{
     available: number;
@@ -20,7 +23,7 @@ export function UpgradeSupplement({ id, parent }: { id: string; parent?: string 
   useEffect(() => {
     if (!open) return;
     const ctrl = new AbortController();
-    fetch("/api/benchmarks/regressions?supplementOf=" + id, { signal: ctrl.signal, cache: "no-store" })
+    fetch("/api/benchmarks/regressions?supplementOf=" + encodeURIComponent(id), { signal: ctrl.signal, cache: "no-store" })
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error);
@@ -32,60 +35,68 @@ export function UpgradeSupplement({ id, parent }: { id: string; parent?: string 
           setError("");
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setError(e.message);
+      .catch(() => {
+        if (!ctrl.signal.aborted) setError("load");
       });
     return () => ctrl.abort();
   }, [id, open, revision]);
   return (
     <div className="space-y-2">
       {parent && (
-        <Link className="text-cyan-200 underline" href={"/benchmarks/upgrade?id=" + parent}>
-          查看补测前的原答与判定
+        <Link className="text-cyan-200 underline" href={"/benchmarks/upgrade?id=" + encodeURIComponent(parent)}>
+          {t("查看补测前的原答与判定", "View the original answers and decision")}
         </Link>
       )}
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary className="cursor-pointer text-cyan-200">只追加缺失分层的新材料</summary>
+      <details id="upgrade-supplement" onToggle={(e) => {
+        setOpen(e.currentTarget.open);
+        if (!e.currentTarget.open) { setPreview(undefined); setError(""); }
+      }}>
+        <summary className="cursor-pointer text-cyan-200">{t("只追加缺失分层的新材料", "Add independent tasks to fill gaps")}</summary>
         {preview?.children?.map((r) => (
-          <Link className="block text-cyan-200 underline" key={r.id} href={"/benchmarks/upgrade?id=" + r.id}>
-            {r.label} · {r.id.slice(0, 8)}
+          <Link className="block text-cyan-200 underline" key={r.id} href={"/benchmarks/upgrade?id=" + encodeURIComponent(r.id)}>
+            <bdi>{r.label}</bdi> · {r.id.slice(0, 8)}
           </Link>
         ))}
         {preview?.available ? (
           <>
-            <p>
-              {preview.strata.join("、")} · {preview.available} 题 · {preview.calls}{" "}
-              次新推理。先冻结补测清单，原答仍保存在本次比较。
+            <p className="break-words">
+              <bdi>{preview.strata.join(t("、", ", "))}</bdi> · {preview.available} {t("题", "tasks")} · {preview.calls}{" "}
+              {t("次新推理。保存补测方案后再开始。原答卷保持不变。", "new calls. Save the plan, then start it separately. The original answers stay unchanged.")}
             </p>
             <button
               className="rounded border px-3 py-1"
-              disabled={busy}
+              type="button"
+              disabled={busy || !!error}
               onClick={async () => {
                 key.current ||= crypto.randomUUID();
                 setBusy(true);
                 try {
                   const data = await regressionRequest({ action: "supplement", id: key.current, parent: id });
-                  router.push("/benchmarks/upgrade?id=" + data.id);
-                } catch (e) {
-                  setError(String(e));
+                  router.push("/benchmarks/upgrade?id=" + encodeURIComponent(data.id));
+                } catch {
+                  setError("save");
                 } finally {
                   setBusy(false);
                 }
               }}
             >
-              冻结补测清单
+              {t("保存补测方案", "Save supplemental plan")}
             </button>
           </>
-        ) : (
+        ) : !error && (
           <p>
             {preview
-              ? "题包内没有可追加的独立材料。可新建比较并导入缺失分层的材料。"
-              : "正在检查未运行的独立来源…"}
+              ? t("题包内没有可追加的独立材料。可新建比较并导入缺失分层的材料。", "No independent sources remain in this pack. Add material to a new comparison.")
+              : t("正在检查未运行的独立来源…", "Checking for unused sources…")}
           </p>
         )}
         {error && (
           <p role="alert">
-            {error} <button onClick={() => reload((n) => n + 1)}>重试</button>
+            {error === "load" ? t("无法读取可补测材料。", "Could not read available tasks.") :
+              t("未确认保存结果。请先重新读取已有方案。", "Save unconfirmed. Check existing plans first.")}{" "}
+            <button type="button" onClick={() => { setPreview(undefined); setError(""); reload((n) => n + 1); }}>
+              {t("重新读取", "Reload")}
+            </button>
           </p>
         )}
       </details>

@@ -100,7 +100,7 @@ export function LocalServerAcceptancePanel() {
       const response = await fetch("/api/models/local-server-acceptance", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "qwen3:0.6b" }),
+        body: JSON.stringify({ model: "qwen3.5:0.8b" }),
       });
       const payload = (await response.json()) as {
         receipt?: AcceptanceReceipt;

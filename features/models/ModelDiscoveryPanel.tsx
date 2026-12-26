@@ -104,7 +104,7 @@ function formatInstallSupportLabel(
     if (support === "best-effort") return "Best-effort install";
     return "Source page only";
   }
-  if (support === "direct") return "可一键安装";
+  if (support === "direct") return "支持安装";
   if (support === "best-effort") return "可尝试安装";
   return "仅来源页";
 }
@@ -239,21 +239,21 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
     }
     return {
       eyebrow: "社区模型雷达",
-      title: "一键发现并安装开源模型",
+      title: "搜索社区模型",
       subtitle:
-        "扫描 Hugging Face、GitHub、魔搭社区里最近更新的本地友好模型，结合当前机器做安装建议，并直接下到共享本地模型库。",
+        "搜索会连接 Hugging Face、GitHub 和魔搭。安装前请核对来源、内存和磁盘空间。",
       refresh: "刷新",
       scanning: "扫描中...",
       installing: "安装中...",
-      queryLabel: "搜索关键词",
+      queryLabel: "模型名称或关键词",
       queryPlaceholder: "mlx / qwen / gemma / coder",
-      scan: "扫描社区",
-      hardware: "硬件匹配",
+      scan: "搜索",
+      hardware: "本机配置",
       installRoot: "安装目录",
-      memoryBudget: "内存预算",
+      memoryBudget: "总内存",
       arch: "架构",
       candidates: "候选模型",
-      installJobs: "安装作业",
+      installJobs: "安装任务",
       source: "来源",
       repoType: "仓库类型",
       updatedAt: "更新时间",
@@ -261,8 +261,8 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       installDir: "安装目录",
       footprint: "预估占用",
       context: "建议上下文",
-      noCandidates: "还没有候选模型，先跑一次扫描。",
-      noJobs: "还没有安装作业。",
+      noCandidates: "暂无结果，请输入模型名或更换关键词。",
+      noJobs: "暂无安装记录。",
       install: "安装",
       verifyInstall: "校验安装",
       verifying: "校验中...",
@@ -275,7 +275,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       openSource: "来源页",
       openDocs: "说明页",
       openPaper: "论文",
-      discoveredTargets: "发现的本地目标",
+      discoveredTargets: "已识别的模型",
       latestMessage: "最新状态",
       preflight: "安装预检",
       verification: "安装校验",
@@ -286,13 +286,13 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       rollbackDone: "失败后已自动回滚安装目录。",
       preflightReady: "可直接安装",
       preflightRisky: "需人工确认",
-      preflightBlocked: "当前阻塞",
+      preflightBlocked: "无法安装",
       verificationVerified: "已验证",
-      verificationPartial: "仅文件落盘",
+      verificationPartial: "文件已保存，尚未完整验证",
       verificationMissing: "未找到",
-      artifactWeights: "权重仓",
-      artifactCode: "代码仓",
-      artifactDataset: "数据集仓",
+      artifactWeights: "模型权重",
+      artifactCode: "代码仓库",
+      artifactDataset: "数据集",
       files: "文件",
       dir: "目录",
       present: "存在",
@@ -391,7 +391,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
       }
       setSummary(payload.summary);
       setMessageTone("success");
-      setMessage(locale.startsWith("en") ? "Install job started." : "安装作业已启动。");
+      setMessage(locale.startsWith("en") ? "Install job started." : "安装任务已启动。");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to start model install.");
       setMessageTone("error");
@@ -474,8 +474,7 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
     <section className="rounded-[32px] border border-white/10 bg-slate-950/70 p-5 shadow-[0_24px_80px_rgba(2,8,23,0.45)]">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <p className="text-[11px] uppercase tracking-[0.24em] text-cyan-300">{text.eyebrow}</p>
-          <h2 className="mt-3 text-2xl font-semibold text-white">{text.title}</h2>
+          <h2 className="text-lg font-semibold text-white">{text.title}</h2>
           <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-300">{text.subtitle}</p>
         </div>
         <button
@@ -883,7 +882,12 @@ export function ModelDiscoveryPanel({ locale }: ModelDiscoveryPanelProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void runJobAction("clean-install-dir", job.id)}
+                      onClick={() => {
+                        const warning = locale.startsWith("en")
+                          ? `Delete the installation files for “${job.label}”? This cannot be undone.\n${job.installDir}`
+                          : `删除“${job.label}”的安装文件？此操作无法撤销。\n${job.installDir}`;
+                        if (window.confirm(warning)) void runJobAction("clean-install-dir", job.id);
+                      }}
                       disabled={cleaningId === job.id || job.status === "queued" || job.status === "running"}
                       className="rounded-full border border-amber-300/20 bg-amber-300/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-300/15 disabled:cursor-not-allowed disabled:opacity-60"
                     >

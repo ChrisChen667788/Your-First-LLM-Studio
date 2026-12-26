@@ -15,11 +15,11 @@ export function clampContextWindowForTarget(
   const normalized = normalizeContextWindow(requestedContextWindow, 8192);
   const retrievalOrTools = Boolean(options?.enableTools) || Boolean(options?.enableRetrieval);
 
-  if (targetId === "local-qwen3-0.6b") {
+  if (targetId === "local-qwen35-0.8b-4bit") {
     return Math.min(normalized, retrievalOrTools ? 4096 : 8192);
   }
 
-  if (targetId === "local-qwen3-4b-4bit" || targetId === "local-qwen35-4b-4bit") {
+  if (targetId === "local-qwen35-4b-4bit") {
     return Math.min(normalized, retrievalOrTools ? 8192 : 16384);
   }
 

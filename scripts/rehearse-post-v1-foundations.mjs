@@ -52,7 +52,11 @@ async function postJson(pathname, body, acceptedStatuses = [200]) {
 }
 
 async function main() {
-  await new Promise((resolve) => fixtureServer.listen(0, "127.0.0.1", resolve));
+  const mirror = new URL(process.env.FIRST_LLM_ARTIFACT_LOOPBACK_ORIGIN || "about:blank");
+  if (mirror.hostname !== "127.0.0.1" || mirror.protocol !== "http:" || !mirror.port || mirror.href !== mirror.origin + "/") {
+    throw new Error("Configure FIRST_LLM_ARTIFACT_LOOPBACK_ORIGIN=http://127.0.0.1:<port> on the rehearsal and Studio server.");
+  }
+  await new Promise((resolve, reject) => fixtureServer.once("error", reject).listen(Number(mirror.port), "127.0.0.1", resolve));
   const address = fixtureServer.address();
   if (!address || typeof address === "string") throw new Error("Fixture server did not expose a TCP port.");
   const tempDir = path.join(evidenceDir, "model-downloads", `range-rehearsal-${Date.now()}`);

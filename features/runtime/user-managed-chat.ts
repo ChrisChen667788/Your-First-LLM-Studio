@@ -1,8 +1,8 @@
-import type { AgentUsage, BenchmarkRuntimeEvidence, ResolvedTarget } from "@/lib/agent/types";
+import type { BenchmarkRuntimeEvidence, ResolvedTarget } from "@/lib/agent/types";
 import { ProviderResponseError, requestProviderText } from "@/lib/agent/provider-response";
 import { isInferenceOutOfMemory } from "@/lib/agent/metrics";
-import { normalizeAgentUsage } from "@/lib/agent/usage";
-import { normalizeUserManagedBase } from "./user-managed-endpoints";
+import { evaluationStream } from "./evaluation-stream";
+import { assertCatalogCurrent, normalizeUserManagedBase } from "./user-managed-endpoints";
 
 type TextMessage = { role: "system" | "user" | "assistant"; content: string };
 
@@ -15,13 +15,8 @@ export async function runUserManagedChat(input: {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
   const startedAt = Date.now();
-  const content: string[] = [];
-  let actualModel: string | undefined;
-  let finishReason: string | undefined;
-  let usage: AgentUsage | undefined;
-  let firstTokenLatencyMs: number | null = null;
-  let firstVisibleTokenLatencyMs: number | null = null;
-
+  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal);
+  const stream = evaluationStream(startedAt);
   const runtimeEvidence: BenchmarkRuntimeEvidence = {};
   function observe<K extends keyof BenchmarkRuntimeEvidence>(key: K, value: BenchmarkRuntimeEvidence[K]) {
     if (runtimeEvidence[key] !== undefined && runtimeEvidence[key] !== value) throw new ProviderResponseError("The stream reported conflicting runtime evidence.", "shape");
@@ -40,10 +35,7 @@ export async function runUserManagedChat(input: {
   }, {
     timeoutMs: 300_000, stream: true, recoveryAllowed: false, retainLocalErrorText: true,
     onSseEvent(chunk) {
-      if (typeof chunk.model === "string" && chunk.model) {
-        if (actualModel && actualModel !== chunk.model) throw new ProviderResponseError("The stream reported conflicting model identities.", "shape");
-        actualModel = chunk.model;
-      }
+      stream.push(chunk);
       // These optional extensions apply to this generation. Plain OpenAI-compatible streams leave them unknown.
       if (typeof chunk.artifact_revision === "string" && /^(?:sha256:)?[a-f0-9]{7,64}$/i.test(chunk.artifact_revision)) observe("actualArtifactRevision", chunk.artifact_revision);
       if (typeof chunk.quantization === "string" && /^[a-zA-Z0-9_-]{1,24}$/.test(chunk.quantization)) observe("actualQuantization", chunk.quantization);
@@ -56,20 +48,9 @@ export async function runUserManagedChat(input: {
         }
         if(typeof m.input_truncated==="boolean") observe("inputTruncated",m.input_truncated);
       }
-      const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
-      if (typeof choice?.finish_reason === "string") finishReason = choice.finish_reason;
-      const delta = choice?.delta;
-      if (delta?.content || delta?.reasoning_content || (typeof delta?.reasoning === "string" && delta.reasoning)) {
-        firstTokenLatencyMs ??= Date.now() - startedAt;
-      }
-      if (typeof delta?.content === "string" && delta.content) {
-        if (delta.content.trim()) firstVisibleTokenLatencyMs ??= Date.now() - startedAt;
-        content.push(delta.content);
-      }
       const timings = chunk.timings as { predicted_per_second?: unknown } | null;
       const tps = timings?.predicted_per_second;
       if (typeof tps === "number" && Number.isFinite(tps) && tps > 0) nativeDecodeTps = tps;
-      usage = normalizeAgentUsage(chunk.usage, "openai-compatible", usage);
     },
   });
   if (!response.ok) {
@@ -81,6 +62,13 @@ export async function runUserManagedChat(input: {
     if (isInferenceOutOfMemory(detail)) throw new Error(`Local inference service reported out of memory (HTTP ${response.status}).`);
     throw new Error(`Local inference service returned HTTP ${response.status}.`);
   }
-  if (!content.length && !finishReason) throw new Error("Local inference stream ended without an answer or finish reason.");
-  return { content: content.join(""), actualModel,runtimeEvidence, finishReason, nativeDecodeTps, usage, firstTokenLatencyMs, firstVisibleTokenLatencyMs };
+  const { streamSource, ...reply } = stream.finish(response);
+  const normalizeHash = (s: string) => s.toLowerCase().replace(/^sha256:/, "");
+  if ((runtimeEvidence.actualArtifactRevision && input.target.artifactRevision &&
+      normalizeHash(runtimeEvidence.actualArtifactRevision) !== normalizeHash(input.target.artifactRevision)) ||
+      (runtimeEvidence.actualQuantization && input.target.quantizationLabel &&
+      runtimeEvidence.actualQuantization.toUpperCase() !== input.target.quantizationLabel.toUpperCase()))
+    throw new ProviderResponseError("The response differs from the selected model revision or quantization. Refresh the service.", "shape");
+  runtimeEvidence.streamSource = streamSource;
+  return { ...reply, runtimeEvidence, nativeDecodeTps };
 }

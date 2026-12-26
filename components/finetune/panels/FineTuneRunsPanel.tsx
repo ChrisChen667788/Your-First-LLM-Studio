@@ -12,6 +12,7 @@ import type {
   TrainingChartSmoothingMode,
 } from "@/features/finetune/ui-cache-state";
 import type { FineTuneRunJobActions } from "@/features/finetune/job-actions";
+import { getFineTuneJobControls } from "@/features/finetune/job-control-state";
 import { FineTuneJobActionsCard } from "./FineTuneJobActionsCard";
 import { FineTuneJobGroupHeader } from "./FineTuneJobGroupHeader";
 import { FineTuneJobNextStepCard } from "./FineTuneJobNextStepCard";
@@ -156,8 +157,7 @@ export function FineTuneRunsPanel({
                       const statusMeta = getJobStatusMeta(job);
                       const currentStep = job.progress?.currentStep ?? 0;
                       const totalSteps = job.progress?.totalSteps ?? 0;
-                      const canStart =
-                        job.status !== "queued" && job.status !== "running";
+                      const { canStart } = getFineTuneJobControls(job, pending);
                       const latestReport = lastReportByJobId[job.id];
                       const adapterForJob = adapterByJobId.get(job.id);
                       const canUseAdapterActions =
@@ -249,6 +249,7 @@ export function FineTuneRunsPanel({
                             job={job}
                             text={text}
                             canStart={canStart}
+                            pending={pending}
                             hasSourceUrl={Boolean(getJobSourceUrl(job))}
                             actionPending={actionPending}
                             onStartJob={(jobId) =>

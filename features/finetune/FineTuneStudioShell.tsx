@@ -2,10 +2,10 @@
 
 import { FineTuneStudioPanel } from "@/features/finetune/FineTuneStudioPanel";
 import { ReproducibleTrainingRecipePanel } from "@/features/finetune/ReproducibleTrainingRecipePanel";
+import { DeferredSection } from "@/components/layout/DeferredSection";
 import { useLocale } from "@/components/layout/LocaleProvider";
 import {
   StudioIdentityBand,
-  StudioSegmentedChips,
   StudioSurface,
 } from "@/components/layout/StudioPageShell";
 
@@ -17,25 +17,25 @@ export function FineTuneStudioShell() {
     <StudioSurface accent="cyan">
       <StudioIdentityBand
         accent="cyan"
-        eyebrow={isEnglish ? "Product studio" : "前台工作流"}
-        title={isEnglish ? "Fine-tune Studio" : "Fine-tune Studio"}
+        eyebrow=""
+        title={isEnglish ? "Fine-tuning" : "模型微调"}
         description={
           isEnglish
-            ? "Train, evaluate, chat-test, export, and review adapter evidence without entering the admin console."
-            : "训练、评估、Adapter 对话、导出和证据复盘前移到产品工作流；后台继续保留监控、队列和治理入口。"
+            ? "Train an adapter locally, then compare its results with the base model."
+            : "用本地数据训练适配器，再与基础模型对比。"
         }
         side={
-          <StudioSegmentedChips
-            labels={[
-              isEnglish ? "Train" : "训练",
-              isEnglish ? "Evaluate & Predict" : "评估与预测",
-              isEnglish ? "Export evidence" : "导出证据",
-            ]}
-          />
+          <a href="#lora-retest" className="inline-block rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-4 py-2 text-sm text-cyan-100 hover:bg-cyan-400/20">
+            {isEnglish ? "Test a LoRA adapter" : "复测 LoRA"}
+          </a>
         }
       />
-      <ReproducibleTrainingRecipePanel locale={locale} />
       <FineTuneStudioPanel locale={locale} surface="fine-tune-studio" />
+      <div className="mt-4">
+        <DeferredSection title={isEnglish ? "Training recipe checks" : "检查训练配方"}>
+          <ReproducibleTrainingRecipePanel locale={locale} />
+        </DeferredSection>
+      </div>
     </StudioSurface>
   );
 }

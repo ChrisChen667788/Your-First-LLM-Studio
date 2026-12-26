@@ -1,8 +1,9 @@
 import { ZodError } from "zod";
 import { assertTrustedOperatorRequest, OperatorAuthorizationError } from "@/features/security/operator-auth";
 import { readUpgrade, upgradeId } from "@/features/benchmark/upgrade-store";
-import { exportUpgradePackage } from "@/features/benchmark/upgrade-portable";
+import { exportUpgradePackage, inspectPackage } from "@/features/benchmark/upgrade-portable";
 import {
+  portableView,
   importPortable,
   portableArchiveCatalog,
   reopenPortable,
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "需要 application/json。" }, { status: 415 });
     const body = await jsonBody(req);
     const action = new URL(req.url).searchParams.get("action");
+    if (action === "inspect") return Response.json(portableView(inspectPackage(body)),{headers:{"Cache-Control":"no-store"}});
     if (action === "import") return Response.json(importPortable(body));
     if (action !== "export") throw new Error("请选择导出或恢复。");
     const kind = body?.kind ?? "summary",

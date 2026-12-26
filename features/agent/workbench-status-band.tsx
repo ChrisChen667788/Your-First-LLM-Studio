@@ -54,7 +54,6 @@ export type AgentWorkbenchStatusBandProps = {
 
 export function AgentWorkbenchStatusBand({
   locale,
-  dictionary,
   text,
   mode,
   target,
@@ -74,16 +73,13 @@ export function AgentWorkbenchStatusBand({
   return (
     <div className="border-b border-white/10 bg-black/20 px-5 py-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <StatusChip>{isEnglish ? "Mode" : "模式"}: {mode === "chat" ? "Chat" : "Compare"}</StatusChip>
-        <StatusChip tone="cyan">{text.selectedTargetLabel}: {target.label}</StatusChip>
-        <StatusChip>{text.executionMode}: {target.execution === "local" ? dictionary.common.local : dictionary.common.remote}</StatusChip>
         <StatusChip>{text.contextWindow}: {contextWindowLabel}</StatusChip>
         <StatusChip>{text.toolLoopState}: {enableTools ? text.enabled : text.disabled}</StatusChip>
         <StatusChip>{text.enableRetrieval}: {enableRetrieval ? text.enabled : text.disabled}</StatusChip>
-        <StatusChip>{text.loadedAlias}: {loadedAlias || "—"}</StatusChip>
+        {loadedAlias && <StatusChip>{text.loadedAlias}: {loadedAlias}</StatusChip>}
         <WorkspaceActionProvenanceChip execution={target.execution} locale={locale} />
         {mode === "compare" ? (
-          <StatusChip tone="violet">{isEnglish ? "Compare lanes" : "对比 Lane"}: {compareLaneCount}</StatusChip>
+          <StatusChip tone="violet">{isEnglish ? "Compare lanes" : "对比模型"}: {compareLaneCount}</StatusChip>
         ) : null}
         {gatewayLoadedOtherAlias ? (
           <StatusChip>{text.runtimeCurrentLoaded}: {describeRuntimeAlias(gatewayLoadedOtherAlias, targets)}</StatusChip>

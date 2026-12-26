@@ -47,20 +47,21 @@ export function CompareRecipeMatrix({
   const isEnglish = locale.startsWith("en");
 
   return (
-    <details className="group rounded-[28px] border border-white/10 bg-white/[0.025] p-3">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-3xl border border-white/10 bg-slate-950/70 px-4 py-3 transition hover:bg-white/[0.04]">
+    <details className="group rounded-xl border border-white/10">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-950/70 px-4 py-3 transition hover:bg-white/[0.04]">
         <div>
           <p className="text-[10px] uppercase tracking-[0.24em] text-cyan-300/80">
-            {isEnglish ? "Reusable compare recipes" : "可复用 Compare 配方"}
+            {isEnglish ? "Reusable compare recipes" : "对比方案"}
           </p>
           <p className="mt-1 text-sm text-slate-300">
             {isEnglish
-              ? `${recipes.length} setups. Expand only when you need preset management.`
-              : `${recipes.length} 个配置。只有管理预设时再展开。`}
+              ? `${recipes.length} saved and built-in presets`
+              : `${recipes.length} 个方案 · 应用或保存当前设置`}
           </p>
         </div>
         <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-200">
-          {isEnglish ? "Expand" : "展开"}
+          <span className="group-open:hidden">{isEnglish ? "Expand" : "展开"}</span>
+          <span className="hidden group-open:inline">{isEnglish ? "Collapse" : "收起"}</span>
         </span>
       </summary>
       <div className="mt-3">

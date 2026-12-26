@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -10,6 +10,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -17,7 +18,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const version = "1.1.0-rc.2";
+const preview = process.argv.includes("--decision-preview");
+const sourceVersion = readFileSync(path.join(root,"VERSION"),"utf8").trim();
+const version = preview ? sourceVersion+"-decision-preview" : "1.1.0-rc.2";
 const nodeVersion = process.env.FIRST_LLM_DESKTOP_NODE_VERSION || "22.23.1";
 const distDirName = process.env.NEXT_BUILD_DIST_DIR?.trim() || ".next-build";
 if (path.isAbsolute(distDirName) || distDirName.split(path.sep).includes("..")) {
@@ -26,10 +29,14 @@ if (path.isAbsolute(distDirName) || distDirName.split(path.sep).includes("..")) 
 const distDir = path.join(root, distDirName);
 const releaseRoot =
   process.env.FIRST_LLM_DESKTOP_RELEASE_ROOT || path.join(root, "output", "desktop-release");
+// Label each packaging attempt, even when a native-only fix reuses the web build.
+const buildId = preview ? randomBytes(8).toString("hex") : "";
+const identity = preview ? { buildId, lockSha256: sha256File(path.join(root, "package-lock.json")) } : {};
+const artifactName = preview ? version + "-" + buildId : version;
 const outputDir = path.join(releaseRoot, version);
 const appPath = path.join(outputDir, "First LLM Studio.app");
-const zipPath = path.join(outputDir, `First-LLM-Studio-${version}-darwin-arm64.zip`);
-const dmgPath = path.join(outputDir, `First-LLM-Studio-${version}-darwin-arm64.dmg`);
+const zipPath = path.join(outputDir, `First-LLM-Studio-${artifactName}-darwin-arm64.zip`);
+const dmgPath = path.join(outputDir, `First-LLM-Studio-${artifactName}-darwin-arm64.dmg`);
 const cacheDir = path.join(os.homedir(), ".cache", "first-llm-studio-desktop");
 const runtimeArchive = path.join(cacheDir, `node-v${nodeVersion}-darwin-arm64.tar.gz`);
 const runtimeExtractRoot = path.join(cacheDir, `node-v${nodeVersion}-darwin-arm64`);
@@ -117,7 +124,8 @@ function removePackageBinDirectories(directory) {
 }
 
 function writeAppBundle(serverRoot) {
-  rmSync(outputDir, { recursive: true, force: true });
+  if (preview && existsSync(outputDir)) throw new Error("预览目标目录已存在。请用 FIRST_LLM_DESKTOP_RELEASE_ROOT 指向新目录，保留原包以便回滚。");
+  if (!preview) rmSync(outputDir, { recursive: true, force: true });
   const contents = path.join(appPath, "Contents");
   const macosDir = path.join(contents, "MacOS");
   const resourcesDir = path.join(contents, "Resources");
@@ -132,7 +140,12 @@ function writeAppBundle(serverRoot) {
     cpSync(realpathSync(sourceNodeModules), bundledNodeModules, { recursive: true, dereference: true });
   }
   removePackageBinDirectories(bundledNodeModules);
-  rmSync(path.join(appDir, "output"), { recursive: true, force: true });
+  for (const name of readdirSync(appDir)) {
+    if (name==="output" || name==="outputs" || name==="work" || /^\.env(?:\.|$)/.test(name))
+      rmSync(path.join(appDir,name),{recursive:true,force:true});
+  }
+  // The local release ledger includes machine paths and measurements from unrelated builds.
+  if (preview) rmSync(path.join(appDir,"docs","release-evidence"),{recursive:true,force:true});
   mkdirSync(path.join(runtimeDir, "bin"), { recursive: true });
   cpSync(path.join(runtimeExtractRoot, "bin", "node"), path.join(runtimeDir, "bin", "node"));
   cpSync(path.join(runtimeExtractRoot, "LICENSE"), path.join(runtimeDir, "LICENSE"));
@@ -141,8 +154,10 @@ function writeAppBundle(serverRoot) {
   mkdirSync(standaloneDist, { recursive: true });
   cpSync(path.join(distDir, "static"), path.join(standaloneDist, "static"), { recursive: true });
   if (existsSync(path.join(root, "public"))) cpSync(path.join(root, "public"), path.join(appDir, "public"), { recursive: true });
+  const marker = "preview-" + buildId + ".txt";
+  if (preview) writeFileSync(path.join(appDir,"public",marker),"First LLM Studio decision preview\n");
   mkdirSync(path.join(appDir, "scripts"), { recursive: true });
-  for (const name of ["local_model_gateway.py", "start-local-gateway.sh"]) {
+  for (const name of ["local_model_gateway.py", "start-local-gateway.sh", "local-device-check.mjs", "lora_retest.py"]) {
     cpSync(path.join(root, "scripts", name), path.join(appDir, "scripts", name));
   }
   mkdirSync(path.join(appDir, "data"), { recursive: true });
@@ -151,6 +166,7 @@ function writeAppBundle(serverRoot) {
     `${JSON.stringify({
       schemaVersion: "desktop.embedded-release-manifest.v1",
       version,
+      ...identity,
       generatedAt: new Date().toISOString(),
       platform: "darwin",
       architecture: "arm64",
@@ -168,12 +184,12 @@ function writeAppBundle(serverRoot) {
 <plist version="1.0"><dict>
   <key>CFBundleDisplayName</key><string>First LLM Studio</string>
   <key>CFBundleExecutable</key><string>first-llm-studio</string>
-  <key>CFBundleIdentifier</key><string>cn.firstllm.studio</string>
+  <key>CFBundleIdentifier</key><string>cn.firstllm.studio${preview?".preview":""}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>First LLM Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.1.0</string>
-  <key>CFBundleVersion</key><string>11002</string>
+  <key>CFBundleShortVersionString</key><string>${preview ? sourceVersion : "1.1.0"}</string>
+  <key>CFBundleVersion</key><string>${preview ? sourceVersion.replaceAll(".", "") : "11002"}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><false/>
 </dict></plist>
@@ -183,6 +199,7 @@ function writeAppBundle(serverRoot) {
 
   run("/usr/bin/xcrun", [
     "clang",
+    ...(preview ? ['-DSTUDIO_PREVIEW_MARKER="' + marker + '"'] : []),
     "-Os",
     "-arch", "arm64",
     "-mmacosx-version-min=13.0",
@@ -210,12 +227,23 @@ async function main() {
   const dmgStage = path.join(outputDir, "dmg-stage");
   mkdirSync(dmgStage, { recursive: true });
   cpSync(appPath, path.join(dmgStage, path.basename(appPath)), { recursive: true });
+  if (preview) {
+    symlinkSync("/Applications", path.join(dmgStage, "Applications"));
+    writeFileSync(path.join(dmgStage, "开始使用.txt"), [
+      "First LLM Studio  ·  Apple Silicon  ·  本地预览  " + buildId,
+      "将应用拖到 Applications，再从应用程序打开。此预览仅作本地临时签名，未公证。",
+      "第一次打开可先看离线示例。实测时启动已有的 Ollama 或 LM Studio 本机服务，",
+      "在换模评测中连接服务，选两款已安装的模型。内置 Node，无需另装 Python 即可使用兼容服务。",
+      "模型和 MLX 环境需自行准备。答卷保存在本机。升级前请导出私有归档并保留旧包。"
+    ].join("\n"));
+  }
   run("/usr/bin/hdiutil", ["create", "-quiet", "-fs", "HFS+", "-volname", "First LLM Studio", "-srcfolder", dmgStage, dmgPath]);
   rmSync(dmgStage, { recursive: true, force: true });
 
   const manifest = {
     schemaVersion: "desktop.release-manifest.v1",
     version,
+    ...identity,
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     architecture: process.arch,
@@ -244,14 +272,18 @@ async function main() {
     },
     launcher: {
       terminalFree: true,
-      defaultRoute: "/agent",
-      defaultPort: 3011,
-      dataDirectory: "~/Library/Application Support/local-agent-lab/observability",
+      defaultRoute: preview ? "/benchmarks/upgrade" : "/agent",
+      defaultPort: preview ? 3411 : 3011,
+      dataDirectory: preview ? "~/Library/Application Support/First LLM Studio Preview/observability" : "~/Library/Application Support/local-agent-lab/observability",
     },
     files: listFiles(appPath),
   };
   const manifestPath = path.join(outputDir, "release-manifest.json");
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  if (preview) {
+    const sums = `${manifest.package.zipSha256}  ${path.basename(zipPath)}\n${manifest.package.dmgSha256}  ${path.basename(dmgPath)}\n`;
+    writeFileSync(path.join(outputDir,"SHA256SUMS"), sums);
+  }
   mkdirSync(observabilityDir, { recursive: true });
   writeFileSync(path.join(observabilityDir, "desktop-release-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(JSON.stringify({ ok: true, manifestPath, package: manifest.package, signature: manifest.signature }, null, 2));

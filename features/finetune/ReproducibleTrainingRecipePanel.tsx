@@ -55,18 +55,15 @@ export function ReproducibleTrainingRecipePanel({ locale }: { locale: string }) 
     <section className="mt-4 border border-cyan-300/20 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase text-cyan-300">
-            V1.11.3 REPRODUCIBLE TRAINING RECIPES
-          </p>
           <h2 className="mt-2 text-xl font-semibold text-white">
             {en
               ? "Pinned recipe, fail-closed preflight, and package evidence"
-              : "输入锁定配方、失败关闭预检与产物证据"}
+              : "示例配方检查"}
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
             {en
               ? "The rehearsal validates a canonical recipe contract only. It never starts a worker or claims remote publication/read-back."
-              : "演练仅验证规范化配方契约；不会启动训练 Worker，也不会把远端发布或读回宣称为已验证。"}
+              : "仅检查示例配方的输入和格式。不会启动训练、发布文件或验证远端结果。"}
           </p>
         </div>
         <button
@@ -78,10 +75,10 @@ export function ReproducibleTrainingRecipePanel({ locale }: { locale: string }) 
           {pending
             ? en
               ? "Running..."
-              : "演练中..."
+              : "正在检查…"
             : en
               ? "Run recipe rehearsal"
-              : "运行配方演练"}
+              : "检查示例配方"}
         </button>
       </div>
       {error ? (
@@ -90,10 +87,10 @@ export function ReproducibleTrainingRecipePanel({ locale }: { locale: string }) 
         </p>
       ) : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Stat label="LOCAL" value={payload?.localStatus || "hold"} />
-        <Stat label="WORKER PLAN" value={payload?.summary.samplePlanMode || "--"} />
-        <Stat label="BACKENDS" value={String(payload?.summary.implementedBackends ?? "--")} />
-        <Stat label="CHECKS" value={payload ? `${passed}/${total}` : "--"} />
+        <Stat label={en ? "Local" : "本地状态"} value={payload?.localStatus || "—"} />
+        <Stat label={en ? "Worker plan" : "执行方式"} value={payload?.summary.samplePlanMode || "--"} />
+        <Stat label={en ? "Backends" : "支持的后端"} value={String(payload?.summary.implementedBackends ?? "--")} />
+        <Stat label={en ? "Checks passed" : "检查通过"} value={payload ? `${passed}/${total}` : "--"} />
       </div>
       <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {Object.entries(payload?.checks || {}).map(([label, value]) => (

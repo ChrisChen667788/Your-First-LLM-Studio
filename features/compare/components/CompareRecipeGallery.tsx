@@ -57,21 +57,18 @@ export function CompareRecipeGallery({
     <section className="rounded-[28px] border border-white/10 bg-white/[0.03] p-4 xl:p-5">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.24em] text-cyan-300/80">
-            {isEn ? "Studio recipe gallery" : "Studio 配方库"}
-          </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <h3 className="ui-balance text-lg font-semibold text-white">
-              {isEn ? "Reusable compare setups" : "可复用的对比配方"}
+              {isEn ? "Reusable compare setups" : "选择方案"}
             </h3>
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] uppercase tracking-[0.16em] text-slate-300">
-              {recipes.length} {isEn ? "recipes" : "个配方"}
+              {recipes.length} {isEn ? "recipes" : "个方案"}
             </span>
           </div>
           <p className="ui-pretty mt-2 max-w-4xl text-sm leading-6 text-slate-400">
             {isEn
-              ? "Scan, apply, and reuse compare setups without turning the center workspace into a wall of cards."
-              : "用更紧凑的矩阵方式浏览、应用和复用 compare 配置，避免中央工作区被卡片墙压垮。"}
+              ? "Apply a preset to edit it first. Compare and Evaluate start new runs."
+              : "“应用”只载入设置。“对比”和“评测”会直接发起请求。"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -135,9 +132,9 @@ export function CompareRecipeGallery({
         <div className="hidden overflow-x-auto rounded-[22px] border border-white/10 bg-slate-950/50 2xl:block">
           <div className="min-w-[1040px]">
             <div className="grid grid-cols-[minmax(260px,1.15fr)_minmax(250px,1fr)_minmax(260px,0.92fr)_188px] border-b border-white/10 bg-white/[0.03] px-4 py-3 text-[10px] uppercase tracking-[0.18em] text-slate-500">
-              <span>{isEn ? "Recipe" : "配方"}</span>
-              <span>{isEn ? "Controls" : "控制项"}</span>
-              <span>{isEn ? "Prompt preview" : "Prompt 预览"}</span>
+              <span>{isEn ? "Recipe" : "方案"}</span>
+              <span>{isEn ? "Controls" : "参数"}</span>
+              <span>{isEn ? "Prompt preview" : "问题预览"}</span>
               <span className="text-right">{isEn ? "Actions" : "操作"}</span>
             </div>
             <div className="divide-y divide-white/10">
@@ -184,7 +181,7 @@ export function CompareRecipeGallery({
                           {formatContextWindowLabel(recipe.contextWindow)}
                         </span>
                         <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-slate-300">
-                          {recipe.targetIds.length} {isEn ? "targets" : "目标"}
+                          {recipe.targetIds.length} {isEn ? "targets" : "个模型"}
                         </span>
                       </div>
                       <h4 className="ui-balance mt-2 line-clamp-2 text-base font-semibold leading-snug text-white">
@@ -207,10 +204,10 @@ export function CompareRecipeGallery({
                           {recipe.enableTools
                             ? isEn
                               ? "Tools on"
-                              : "工具开"
+                              : "允许工具"
                             : isEn
                               ? "Tools off"
-                              : "工具关"}
+                              : "禁用工具"}
                         </span>
                         {visibleTags.map((tag) => (
                           <span
@@ -232,7 +229,7 @@ export function CompareRecipeGallery({
                       {recipe.input ||
                         (isEn
                           ? "Controls-only recipe. Add prompt text after applying."
-                          : "控制项配方。应用后再补 prompt。")}
+                          : "仅含参数。应用后请填写问题。")}
                     </p>
 
                     <div className="flex flex-wrap justify-end gap-2">
@@ -262,7 +259,7 @@ export function CompareRecipeGallery({
                       {recipe.source === "user" ? (
                         <button
                           type="button"
-                          onClick={() => onDelete(recipe.id)}
+                          onClick={() => { if (window.confirm(isEn ? `Delete “${recipe.label}”? This cannot be undone.` : `删除方案“${recipe.label}”？删除后无法恢复。`)) onDelete(recipe.id); }}
                           className="rounded-full border border-rose-400/25 bg-rose-400/10 px-3 py-1.5 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-400/20"
                         >
                           {isEn ? "Delete" : "删除"}
@@ -318,7 +315,7 @@ export function CompareRecipeGallery({
                         {formatContextWindowLabel(recipe.contextWindow)}
                       </span>
                       <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-slate-300">
-                        {recipe.targetIds.length} {isEn ? "targets" : "目标"}
+                        {recipe.targetIds.length} {isEn ? "targets" : "个模型"}
                       </span>
                     </div>
                     <h4 className="ui-balance mt-2 line-clamp-2 text-base font-semibold leading-snug text-white">
@@ -365,10 +362,10 @@ export function CompareRecipeGallery({
                     {recipe.enableTools
                       ? isEn
                         ? "Tools on"
-                        : "工具开"
+                        : "允许工具"
                       : isEn
                         ? "Tools off"
-                        : "工具关"}
+                        : "禁用工具"}
                   </span>
                   {visibleTags.map((tag) => (
                     <span
@@ -388,15 +385,15 @@ export function CompareRecipeGallery({
                   {recipe.input ||
                     (isEn
                       ? "Controls-only recipe. Add prompt text after applying."
-                      : "控制项配方。应用后再补 prompt。")}
+                      : "仅含参数。应用后请填写问题。")}
                 </p>
                 {recipe.source === "user" ? (
                   <button
                     type="button"
-                    onClick={() => onDelete(recipe.id)}
+                    onClick={() => { if (window.confirm(isEn ? `Delete “${recipe.label}”? This cannot be undone.` : `删除方案“${recipe.label}”？删除后无法恢复。`)) onDelete(recipe.id); }}
                     className="mt-3 rounded-full border border-rose-400/25 bg-rose-400/10 px-3 py-1.5 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-400/20"
                   >
-                    {isEn ? "Delete saved setup" : "删除已保存配方"}
+                    {isEn ? "Delete saved setup" : "删除方案"}
                   </button>
                 ) : null}
               </article>
@@ -411,13 +408,13 @@ export function CompareRecipeGallery({
           <p className="mt-2 text-sm leading-6 text-slate-400">
             {isEn
               ? `Save the visible prompt, system frame, ${selectedTargetCount} selected lane(s), and locked controls for later replay.`
-              : `保存当前 prompt、系统提示词、${selectedTargetCount} 条 lane 与锁定控制项，后续可直接复用。`}
+              : `保存问题、系统提示词、${selectedTargetCount} 个模型和共用参数。导出前请检查敏感内容。`}
           </p>
           <div className="mt-4 space-y-3">
             <input
               value={draftLabel}
               onChange={(event) => onDraftLabelChange(event.target.value)}
-              placeholder={isEn ? "Recipe name" : "配方名称"}
+              placeholder={isEn ? "Recipe name" : "方案名称"}
               className="w-full rounded-2xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500"
             />
             <textarea
@@ -439,7 +436,7 @@ export function CompareRecipeGallery({
                   : "保存中..."
                 : isEn
                   ? "Save setup"
-                  : "保存成配方"}
+                  : "保存方案"}
             </button>
           </div>
         </div>

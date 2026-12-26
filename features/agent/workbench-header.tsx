@@ -49,9 +49,13 @@ export function AgentWorkbenchHeader({
           <h2 className="mt-3 text-2xl font-semibold text-white">
             {target.label}
           </h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-            {dictionary.agent.subtitle}
-          </p>
+          {target.execution !== "local" && (
+            <p className="mt-2 max-w-xl text-sm leading-5 text-amber-200">
+              {isEnglish
+                ? "Messages and attached context go to the selected service. Usage may incur fees."
+                : "消息和附带的上下文将发送至所选服务，可能产生费用。"}
+            </p>
+          )}
         </div>
 
         <div className="space-y-2 xl:min-w-[318px]">
@@ -61,13 +65,14 @@ export function AgentWorkbenchHeader({
               onClick={onOpenGetCode}
               className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-cyan-100 transition hover:bg-cyan-400/20"
             >
-              {isEnglish ? "Get code" : "获取代码"}
+              {isEnglish ? "View API example" : "查看调用示例"}
             </button>
             <div className="inline-flex rounded-full border border-white/10 bg-black/20 p-1">
               {(["chat", "compare"] as AgentWorkbenchMode[]).map((item) => (
                 <button
-                  key={item}
+                  key={isEnglish ? (item === "chat" ? "Chat" : "Compare") : item === "chat" ? "对话" : "对比"}
                   type="button"
+                  aria-pressed={mode === item}
                   onClick={() => onModeChange(item)}
                   className={`rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] transition ${
                     mode === item
@@ -75,7 +80,7 @@ export function AgentWorkbenchHeader({
                       : "text-slate-400 hover:text-slate-200"
                   }`}
                 >
-                  {item}
+                  {isEnglish ? (item === "chat" ? "Chat" : "Compare") : item === "chat" ? "对话" : "对比"}
                 </button>
               ))}
             </div>
@@ -88,18 +93,18 @@ export function AgentWorkbenchHeader({
                 mode === "compare"
                   ? isEnglish
                     ? "Lanes"
-                    : "对比 Lane"
+                    : "对比配置"
                   : dictionary.agent.tools
               }
               value={activityCount}
             />
             <HeaderMetric
-              label={isEnglish ? "Target mix" : "目标形态"}
+              label={isEnglish ? "Target mix" : "运行位置"}
               value={
                 target.execution === "local"
                   ? isEnglish
-                    ? "Local-first"
-                    : "本地优先"
+                    ? "Local"
+                    : "本地"
                   : isEnglish
                     ? "Remote API"
                     : "远端 API"

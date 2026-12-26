@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 export type FineTuneTrainStage =
   | "supervised-fine-tune"
@@ -134,7 +134,20 @@ export function useFineTuneRunState() {
   );
   const [exportForm, setExportForm] = useState(DEFAULT_EXPORT_FORM);
 
+  const toggleEvaluateMetric = useCallback((metric: FineTuneEvalMetric) => {
+    setEvaluateForm((current) => {
+      const nextMetrics = current.metrics.includes(metric)
+        ? current.metrics.filter((item) => item !== metric)
+        : [...current.metrics, metric];
+      return {
+        ...current,
+        metrics: nextMetrics.length ? nextMetrics : ["loss"],
+      };
+    });
+  }, []);
+
   return {
+    toggleEvaluateMetric,
     trainStage,
     setTrainStage,
     evaluateForm,

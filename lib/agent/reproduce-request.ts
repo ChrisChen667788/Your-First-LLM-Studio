@@ -1,3 +1,4 @@
+import { COMPARE_RUN_API_PATH } from "@/features/compare/contracts";
 import { agentTargets } from "@/lib/agent/catalog";
 import type {
   AgentChatRequest,
@@ -321,7 +322,7 @@ export function buildReproduceRequestArtifacts(
       }
 ) {
   const baseUrl = params.baseUrl || DEFAULT_BASE_URL;
-  const endpoint = `${baseUrl}${params.mode === "chat" ? "/api/agent/chat" : "/api/agent/compare"}`;
+  const endpoint = `${baseUrl}${params.mode === "chat" ? "/api/agent/chat" : COMPARE_RUN_API_PATH}`;
   const body = params.mode === "chat" ? buildChatPayload(params) : buildComparePayload(params);
 
   const summary =

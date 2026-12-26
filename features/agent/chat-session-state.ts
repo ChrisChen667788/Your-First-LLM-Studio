@@ -33,6 +33,7 @@ export function useAgentChatSessionState(initialMode: AgentWorkbenchMode) {
   );
   const [enableTools, setEnableTools] = useState(true);
   const [enableRetrieval, setEnableRetrieval] = useState(false);
+  const [enableHostedSearch, setEnableHostedSearch] = useState(false);
   const [contextWindow, setContextWindow] = useState(32768);
   const [providerProfile, setProviderProfile] =
     useState<AgentProviderProfile>("balanced");
@@ -77,6 +78,8 @@ export function useAgentChatSessionState(initialMode: AgentWorkbenchMode) {
     setEnableTools,
     enableRetrieval,
     setEnableRetrieval,
+    enableHostedSearch,
+    setEnableHostedSearch,
     contextWindow,
     setContextWindow,
     providerProfile,

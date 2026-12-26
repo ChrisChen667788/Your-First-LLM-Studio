@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import type { EvidenceCollectionJob } from "@/features/evidence/collection-contracts";
 import { OPERATIONAL_EVIDENCE_RECEIPT_SCHEMA_VERSION, operationalEvidenceDigest } from "@/features/evidence/operational-receipts";
 import { resolveProviderCapabilityRoute } from "@/lib/agent/provider-capabilities";
+import { assertProviderModelDispatch } from "@/lib/agent/provider-model-lifecycle";
 import {
   buildOpenAICompatibleRequestShape,
   buildOpenAICompatibleTokenLimit,
   resolveTargetWithMode,
+  configuredProviderFallbackModels,
 } from "@/lib/agent/providers";
 import type { ResolvedTarget } from "@/lib/agent/types";
 
@@ -119,16 +121,19 @@ export async function collectProviderRoutingEvidence(
   fetchImpl: typeof fetch = fetch,
 ) {
   const primary = resolveTargetWithMode(job.subjectId, "standard");
+  assertProviderModelDispatch(primary);
+  if (primary.transport !== "openai-compatible") throw new Error("Routing collection requires an OpenAI-compatible transport.");
   const route = await resolveProviderCapabilityRoute({
     target: primary,
     thinkingMode: "standard",
     fetchImpl,
     freshProbe: true,
+    candidateModels: configuredProviderFallbackModels(primary),
   });
   const selected = route.target;
   const fallback = route.fallbackTargets[0];
-  if (!route.probed || !fallback) {
-    throw new Error("Routing quality collection requires a fresh advertised catalog with at least one distinct fallback model.");
+  if (!route.probed || route.dispatchAllowed === false || !fallback) {
+    throw new Error("Routing quality collection requires a fresh advertised catalog with the configured primary and at least one explicitly configured compatible fallback model.");
   }
   const startedAt = new Date().toISOString();
   const primarySamples: SampleResult[] = [];

@@ -211,3 +211,14 @@ export async function withDurableFileLock<T>(
     release();
   }
 }
+
+// Synchronous transactions that also need to interoperate with existing JSON
+// writers must hold precisely the same lock until their commit completes.
+export function withDurableFileLockSync<T>(filePath: string, action: () => T) {
+  const release = acquireLock(filePath);
+  try {
+    return action();
+  } finally {
+    release();
+  }
+}

@@ -24,11 +24,14 @@
     "observability"
   ],
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=22.13 <23"
   },
   "scripts": {
     "bootstrap:evaluators": "bash scripts/bootstrap-official-evaluators.sh",
     "dev": "./scripts/run-next.sh dev 3011",
+    "doctor:local": "node scripts/doctor-local.mjs",
+    "dev:local": "node scripts/start-web-local.mjs",
+    "check:public-packs": "tsx scripts/check-public-packs.ts",
     "build": "./scripts/run-next.sh build",
     "start": "./scripts/run-next.sh start 3011",
     "lint": "./scripts/run-lint.sh",

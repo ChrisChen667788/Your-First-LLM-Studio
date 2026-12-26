@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-16",
+  "device": "Apple M1 Max · 32 GiB · MLX",
+  "cases": [
+    {
+      "title": "群聊改期",
+      "prompt": "群聊里连续收到几条消息。小林：周三下午三点开周会。小周：我周三有事，改到周四上午十点吧？小林：可以。小周：对了，周五下午两点是客户演示，别记混了。我只想在日历上记周会。周会最终定在什么时候？只回复星期和时间。 /no_think",
+      "explanation": "周会最终改到周四上午十点。当前配置沿用了旧时间，候选采用了最后确认的安排。",
+      "answers": [
+        {
+          "model": "local-qwen35-0.8b-4bit",
+          "answer": "周三下午三点",
+          "ms": 1130,
+          "template": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+        },
+        {
+          "model": "local-qwen35-4b-4bit",
+          "answer": "周四上午十点",
+          "ms": 1279,
+          "template": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715"
+        }
+      ]
+    },
+    {
+      "title": "代码调试",
+      "prompt": "帮我修这段 Python 代码。要求空列表返回 0，其他情况照常算平均值。只给修好后的函数，不要解释。\n\ndef mean(xs):\n    return sum(xs) / len(xs) /no_think",
+      "explanation": "空列表应返回 0。当前配置仍会除以零，候选增加了空列表分支。",
+      "answers": [
+        {
+          "model": "local-qwen35-0.8b-4bit",
+          "answer": "def mean(xs):\n    return sum(xs) / len(xs)",
+          "ms": 1228,
+          "template": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+        },
+        {
+          "model": "local-qwen35-4b-4bit",
+          "answer": "def mean(xs):\n    if not xs:\n        return 0\n    return sum(xs) / len(xs)",
+          "ms": 1066,
+          "template": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715"
+        }
+      ]
+    }
+  ]
+}

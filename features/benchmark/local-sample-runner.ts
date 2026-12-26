@@ -12,6 +12,7 @@ import {
 } from "@/features/benchmark/run-local-prewarm";
 import {
   fetchWithTimeout,
+  streamTimingSource,
   readNdjsonStream,
 } from "@/features/benchmark/run-network";
 import { assertBenchmarkRunActive } from "@/features/benchmark/run-control";
@@ -46,8 +47,7 @@ function buildLocalBenchmarkExtraBody(
   }
   if (
     target.id !== "local-qwen35-4b-4bit" &&
-    target.id !== "local-qwen3-4b-4bit" &&
-    target.id !== "local-qwen3-0.6b" && !(target.adapterId && /qwen3/i.test(target.sourceRepoId || ""))
+    target.id !== "local-qwen35-0.8b-4bit" && !(target.adapterId && /qwen3/i.test(target.sourceRepoId || ""))
   ) {
     return undefined;
   }
@@ -149,6 +149,7 @@ export async function runLocalBenchmarkSample(
 ): Promise<AgentBenchmarkSample> {
   const startedAt = Date.now();
   let firstTokenLatencyMs: number | null = null;
+  let visibleLatency: number | null = null;
   let completionTokens = 0;
   let totalTokens = 0;
   let outputBuffer = "";
@@ -235,16 +236,31 @@ export async function runLocalBenchmarkSample(
       };
     }
 
+    const timing = streamTimingSource(response);
+    runtimeEvidence.streamSource = timing;
     await readNdjsonStream(response, async (payload) => {
+      if (receivedDone) throw new Error("Unexpected data after completion.");
       if (payload.type === "error") throw new Error(String(payload.error || "Local stream failed."));
-      if (payload.type === "delta" && typeof payload.delta === "string" && payload.delta.trim() && firstTokenLatencyMs === null) {
-        firstTokenLatencyMs = Date.now() - startedAt;
+      if (payload.type === "delta" && typeof payload.delta === "string" && payload.delta &&
+          timing !== "buffered" && timing !== "non-stream") {
+        firstTokenLatencyMs ??= Date.now() - startedAt;
+        if (payload.delta.trim()) visibleLatency ??= Date.now() - startedAt;
       }
       if (payload.type === "delta" && typeof payload.delta === "string") {
         outputBuffer += payload.delta;
       }
       if (payload.type === "done") {
         receivedDone = true;
+        if (payload.stream_source === "buffered") {
+          firstTokenLatencyMs = visibleLatency = null;
+          runtimeEvidence.streamSource = "buffered";
+        } else if (payload.stream_source === "upstream" && timing === "observed") {
+          runtimeEvidence.streamSource = "upstream";
+        }
+        if (typeof payload.template_sha256 === "string" && /^[0-9a-f]{64}$/.test(payload.template_sha256))
+          runtimeEvidence.templateSha256 = payload.template_sha256;
+        if (typeof payload.actual_output_budget === "number" && Number.isSafeInteger(payload.actual_output_budget) && payload.actual_output_budget>0)
+          runtimeEvidence.actualOutputBudget = payload.actual_output_budget;
         Object.assign(runtimeEvidence, readMlxMeasurement(payload.measurement));
         const measurement = payload.measurement as Record<string, unknown> | undefined;
         if (measurement?.adapter_id === null || typeof measurement?.adapter_id === "string") runtimeEvidence.actualAdapterId = measurement.adapter_id;
@@ -267,9 +283,8 @@ export async function runLocalBenchmarkSample(
         if (typeof payload.content === "string") {
           outputBuffer = payload.content;
         }
-        if (firstTokenLatencyMs === null && outputBuffer.trim().length > 0) {
-          firstTokenLatencyMs = Date.now() - startedAt;
-        }
+        if (firstTokenLatencyMs === null && outputBuffer && runtimeEvidence.streamSource !== "buffered")
+          runtimeEvidence.streamSource = "non-stream";
       }
     }, LOCAL_BENCHMARK_STREAM_TIMEOUT_MS);
 
@@ -281,7 +296,7 @@ export async function runLocalBenchmarkSample(
     return {
       run: 0,
       firstTokenLatencyMs,
-      firstVisibleTokenLatencyMs: firstTokenLatencyMs,
+      firstVisibleTokenLatencyMs: visibleLatency,
       latencyMs,
       completionTokens,
       totalTokens,
@@ -306,6 +321,7 @@ export async function runLocalBenchmarkSample(
       tokenThroughputTps: null,
       outputPreview: "",
       ok: false,
+      ...(options?.singleAttempt && { dispatchUnknown: true }),
       warning: error instanceof Error ? error.message : "Unknown benchmark error.",
     };
   }

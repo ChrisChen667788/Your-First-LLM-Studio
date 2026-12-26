@@ -494,13 +494,13 @@ export function CompareRouteWorkbench({
         <button type="button" onClick={refresh} className="ml-2 underline">{english ? "Retry" : "重试"}</button>
       </p>}
       {pinnedMissing && <p role="alert" className="px-5 py-2 text-sm text-amber-100">
-        {english ? "The pinned model is unavailable. Select an installed model to continue." : "固定对比模型已不可用，请重新选择要对比的模型。"}
+        {english ? "The pinned model is unavailable. Select an installed model to continue." : "固定模型不可用，请重新选择。"}
       </p>}
       {unavailableLanes.length > 0 && <p role="status" className="px-5 py-2 text-sm text-amber-100">
-        {english ? "Models removed from this comparison" : "以下模型已离开目录，本次对比已移除"} · {unavailableLanes.join("、")}
+        {english ? "Models removed from this comparison" : "本次已跳过不可用的模型"} · {unavailableLanes.join("、")}
       </p>}
       <label className="flex flex-wrap items-center gap-3 border-b border-white/10 px-5 py-3 text-sm text-slate-200">
-        {locale.startsWith("en") ? "Pinned comparison model" : "固定对比模型"}
+        {locale.startsWith("en") ? "Pinned comparison model" : "固定模型"}
         <select className="max-w-full rounded-xl bg-slate-900 px-3 py-2" value={selectedTargetId} disabled={!loaded || comparePending}
           onChange={(event) => {
             const next = event.target.value;
@@ -514,7 +514,7 @@ export function CompareRouteWorkbench({
       </label>
       {includesUserEndpoint && <p className="px-5 py-2 text-sm text-amber-100">{locale.startsWith("en")
         ? "A user-managed endpoint is selected. All models will run the same text task with tools off."
-        : "已选用户自管端点。本次所有模型均关闭工具，按同一文本任务对比。"}</p>}
+        : "已选择自管服务。所有模型将关闭工具，仅比较文本回答。"}</p>}
       <fieldset disabled={!loaded || pinnedMissing} className="min-w-0">
         <CompareWorkbenchShell {...compareWorkbenchShellProps} />
       </fieldset>

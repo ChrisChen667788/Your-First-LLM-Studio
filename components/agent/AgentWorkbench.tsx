@@ -63,19 +63,9 @@ import { getLocalizedStarterPrompts } from "@/lib/i18n";
 import { clampContextWindowForTarget } from "@/lib/agent/metrics";
 import { buildReproduceRequestArtifacts } from "@/lib/agent/reproduce-request";
 import type {
-  AgentCompareIntent,
-  AgentCompareLaneProgress,
-  AgentCompareProgress,
-  AgentCompareOutputShape,
-  AgentCompareReviewSummaryDetail,
-  AgentCompareReviewSummaryTone,
-  AgentCompareResponse,
   AgentCompareSourceSurface,
-  AgentConnectionCheckResponse,
-  AgentMessage,
   AgentProviderProfile,
   AgentThinkingMode,
-  AgentRuntimeStatus,
   AgentWorkbenchMode,
 } from "@/lib/agent/types";
 
@@ -93,18 +83,6 @@ const PROVIDER_PROFILE_OPTIONS: AgentProviderProfile[] = [
 ];
 const THINKING_MODE_OPTIONS: AgentThinkingMode[] = ["standard", "thinking"];
 const MAX_COMPARE_LANES = 4;
-
-function clampUiContextWindow(
-  targetId: string,
-  contextWindow: number,
-  enableTools: boolean,
-  enableRetrieval: boolean,
-) {
-  return clampContextWindowForTarget(targetId, contextWindow, {
-    enableTools,
-    enableRetrieval,
-  });
-}
 
 function formatContextWindowLabel(value?: number | null) {
   if (typeof value !== "number" || Number.isNaN(value)) return "--";
@@ -142,6 +120,8 @@ export function AgentWorkbench({
     setEnableTools,
     enableRetrieval,
     setEnableRetrieval,
+    enableHostedSearch,
+    setEnableHostedSearch,
     contextWindow,
     setContextWindow,
     providerProfile,
@@ -277,6 +257,9 @@ export function AgentWorkbench({
       agentTargets[0],
     [agentTargets, selectedTargetId],
   );
+  useEffect(() => {
+    if (selectedTargetId !== "deepseek-api") setEnableHostedSearch(false);
+  }, [selectedTargetId, setEnableHostedSearch]);
   const compareLaneCount = useMemo(
     () => countSelectedCompareLanes(agentTargets, compareTargetIds),
     [agentTargets, compareTargetIds],
@@ -586,12 +569,10 @@ export function AgentWorkbench({
   }, [selectedTargetId]);
 
   useEffect(() => {
-    const next = clampUiContextWindow(
-      selectedTargetId,
-      contextWindow,
+    const next = clampContextWindowForTarget(selectedTargetId, contextWindow, {
       enableTools,
       enableRetrieval,
-    );
+    });
     if (next !== contextWindow) {
       setContextWindow(next);
     }
@@ -651,6 +632,7 @@ export function AgentWorkbench({
 
   const {
     runPrompt,
+    handleStop,
     handleSubmit,
     handlePrepareReplayTurn,
     handleReplayTurn,
@@ -672,6 +654,8 @@ export function AgentWorkbench({
     enableTools,
     enableRetrieval,
     setEnableRetrieval,
+    enableHostedSearch,
+    setEnableHostedSearch,
     contextWindow,
     providerProfile,
     setProviderProfile,
@@ -886,15 +870,14 @@ export function AgentWorkbench({
       activeLabel: uiText.activeLabel,
       contextWindow: uiText.contextWindow,
       enableRetrieval: uiText.enableRetrieval,
+      enableHostedSearch: uiText.enableHostedSearch,
       enterHint: uiText.enterHint,
       prewarmAllModels: uiText.prewarmAllModels,
       prewarmModel: uiText.prewarmModel,
       prewarming: uiText.prewarming,
       prewarmingAll: uiText.prewarmingAll,
       queueLabel: uiText.queueLabel,
-      runtimeCurrentLoaded:
-        uiText.runtimeCurrentLoaded ||
-        (locale.startsWith("en") ? "Loaded" : "已加载"),
+      runtimeCurrentLoaded: uiText.runtimeCurrentLoaded || (locale.startsWith("en") ? "Loaded" : "已加载"),
       runtimeDowngradeHint: uiText.runtimeDowngradeHint,
       runtimeLoadingElapsed: uiText.runtimeLoadingElapsed,
       runtimeLoadingError: uiText.runtimeLoadingError,
@@ -915,6 +898,7 @@ export function AgentWorkbench({
     turnsLength: turns.length,
     enableTools,
     enableRetrieval,
+    enableHostedSearch,
     contextWindow,
     contextWindowOptions: CONTEXT_WINDOW_OPTIONS,
     agentTargets,
@@ -930,10 +914,25 @@ export function AgentWorkbench({
     prewarmMessage,
     runtimeActionPending,
     onSubmit: handleSubmit,
+    onStop: handleStop,
+    decisionPending: Boolean(toolDecisionBusyKey),
     onComposerKeyDown: handleComposerKeyDown,
     onInputChange: setInput,
-    onEnableToolsChange: setEnableTools,
-    onEnableRetrievalChange: setEnableRetrieval,
+    onEnableToolsChange: (enabled) => {
+      setEnableTools(enabled);
+      if (enabled) setEnableHostedSearch(false);
+    },
+    onEnableRetrievalChange: (enabled) => {
+      setEnableRetrieval(enabled);
+      if (enabled) setEnableHostedSearch(false);
+    },
+    onEnableHostedSearchChange: (enabled) => {
+      setEnableHostedSearch(enabled);
+      if (enabled) {
+        setEnableTools(false);
+        setEnableRetrieval(false);
+      }
+    },
     onContextWindowChange: setContextWindow,
     onExportTurns: handleExportTurns,
     onStartNewSession: startNewSession,

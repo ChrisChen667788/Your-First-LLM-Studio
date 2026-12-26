@@ -237,3 +237,34 @@ test("private replay retains optional dispatch and reuse markers without printin
   assert.equal(receipt.data.rows.find(row => row.execution === "reused")?.elapsedMs, null);
   assert.equal(receipt.data.rows.find(row => row.execution === "skipped")?.elapsedMs, null);
 });
+
+
+test("legacy summaries without a total clock show an unknown wait instead of estimating one", () => {
+  const { detail } = fixture();
+  const summary = exportUpgradePackage(detail, "summary");
+  const parsed = inspectPackage(summary);
+  if (parsed.kind !== "summary") assert.fail();
+  const data = structuredClone(parsed.data);
+  Reflect.deleteProperty(data.scenarios[0].accounting!.candidate, "attemptedRequestMs");
+  const restored = inspectPackage(rehash({ ...summary, data }));
+  if (restored.kind !== "summary") assert.fail();
+  assert.equal(restored.data.scenarios[0].accounting!.candidate.attemptedRequestMs, null);
+  assert.equal(restored.data.scenarios[0].accounting!.candidate.planned, 3);
+});
+
+test("an apparently successful prefix never counts as a verified pass on export or replay", () => {
+  for (const reason of ["max_tokens", "length", "max_output_tokens", "clipped", "input"]) {
+    const {detail} = fixture();
+    const sample = detail.evaluation!.results[0].samples[0];
+    sample.passed = true;
+    if (reason === "input") sample.runtimeEvidence!.inputTruncated = true;
+    else if (reason === "clipped") sample.outputTruncated = true;
+    else sample.finishReason = reason;
+    const receipt = inspectPackage(exportUpgradePackage(detail, "receipt"));
+    if (receipt.kind !== "receipt") assert.fail();
+    const clipped = receipt.data.rows.filter(x => x.state === "truncated");
+    assert.equal(clipped.length, 1);
+    assert.equal(clipped[0].grade, reason === "clipped" ? "pass" : "unverified");
+    assert.equal(clipped[0].execution, "completed");
+  }
+});

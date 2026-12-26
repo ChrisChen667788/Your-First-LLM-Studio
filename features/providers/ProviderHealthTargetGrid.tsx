@@ -1,4 +1,5 @@
 import type { AgentProviderHealthDeskItem } from "@/lib/agent/types";
+import { readProviderModelContract } from "@/lib/agent/provider-model-lifecycle";
 
 type ProviderHealthTargetGridProps = {
   locale: string;
@@ -14,6 +15,18 @@ type ProviderHealthTargetGridProps = {
 function formatUsd(value?: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "--";
   return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`;
+}
+
+function ModelLifecycle({ targetId, model, en }: { targetId: string; model: string; en: boolean }) {
+  const record = readProviderModelContract(targetId, model);
+  const labels = en
+    ? { active: "Active", redirect: "Compatibility alias", retired: "Retired", unreviewed: "Not reviewed" }
+    : { active: "可用", redirect: "兼容别名", retired: "已退役", unreviewed: "未核验" };
+  return <div className="mt-2 min-w-0 space-y-1 break-words text-xs" data-testid="provider-model-lifecycle">
+    <p className={record.status === "retired" ? "text-rose-300" : record.status === "redirect" ? "text-amber-200" : "text-slate-300"}>{en ? "Model lifecycle" : "模型生命周期"}: {labels[record.status]}</p>
+    {record.status === "redirect" ? <p className="font-mono text-slate-400">{record.canonicalModel} / {record.modelVersion}</p> : null}
+    {record.sourceUrl ? <a className="inline-block text-cyan-300 underline" href={record.sourceUrl} target="_blank" rel="noreferrer">{en ? "Reviewed" : "核验日期"}: {record.reviewedAt}</a> : null}
+  </div>;
 }
 
 function formatOptionalMs(value?: number | null) {
@@ -81,6 +94,7 @@ export function ProviderHealthTargetGrid({
               </div>
               <div className="mt-2 text-xs text-slate-500">
                 <div>{labels.model}: <span className="font-mono text-slate-300">{entry.resolvedModel || "--"}</span></div>
+                <ModelLifecycle targetId={entry.targetId} model={entry.resolvedModel || ""} en={en} />
                 {entry.lastConnectionAt ? <div>{en ? "Last connection check" : "最近连接检查"}: {new Date(entry.lastConnectionAt).toLocaleString()}</div> : null}
               </div>
             </div>

@@ -4,7 +4,7 @@ import {
   dispatchPersistedWorkflowEvent,
   type WorkflowExecutionState,
 } from "@/features/workflows/execution-reducer";
-import { resolveDeployedWorkflow } from "@/features/workflows/graph-registry";
+import { digestWorkflowGraph, resolveDeployedWorkflow } from "@/features/workflows/graph-registry";
 import { runWorkflowSafeWorker } from "@/features/workflows/worker-service";
 
 export type OpenAIWorkflowMessage = {
@@ -60,18 +60,13 @@ export function authorizeWorkflowHttpRequest(request: Request, slug: string) {
   const deployment = resolveDeployedWorkflow(slug);
   if (!deployment) throw deploymentNotFoundError();
   const token = bearerToken(request);
-  if (
-    !token ||
-    !authorizeWorkflowDeployment({
-      token,
-      workflowSlug: slug,
-      version: deployment.graph.version,
-      scope: "invoke",
-    })
-  ) {
-    throw new WorkflowDeploymentAuthorizationError();
-  }
-  return { mode: "deployment-key" as const, deployment };
+  const { graphDigest, graph, revision } = deployment;
+  const stillAuthorized = () => Boolean(token) && graphDigest === digestWorkflowGraph(graph) &&
+    graph === deployment.graph && deployment.graphDigest === graphDigest && revision === deployment.revision &&
+    deployment.deploymentSlug === slug &&
+    authorizeWorkflowDeployment({ token, workflowSlug: slug, version: graph.version, scope: "invoke" });
+  if (!stillAuthorized()) throw new WorkflowDeploymentAuthorizationError();
+  return { mode: "deployment-key" as const, deployment, slug, stillAuthorized };
 }
 
 export function normalizeWorkflowInvocation(body: WorkflowInvocationBody) {
@@ -91,9 +86,11 @@ export function normalizeWorkflowInvocation(body: WorkflowInvocationBody) {
   };
 }
 
-export function invokeDeployedWorkflow(slug: string, body: WorkflowInvocationBody) {
-  const deployment = resolveDeployedWorkflow(slug);
-  if (!deployment) throw deploymentNotFoundError();
+type Authorization = ReturnType<typeof authorizeWorkflowHttpRequest>;
+
+export function invokeDeployedWorkflow(auth: Authorization, body: WorkflowInvocationBody) {
+  const { slug, deployment } = auth;
+  if (!auth.stillAuthorized()) throw new WorkflowDeploymentAuthorizationError();
   const invocation = normalizeWorkflowInvocation(body);
   if (
     invocation.requestedModel &&
@@ -102,13 +99,13 @@ export function invokeDeployedWorkflow(slug: string, body: WorkflowInvocationBod
   ) {
     throw new Error(`Requested model must be workflow:${slug}.`);
   }
-  let execution = createPersistedWorkflowExecution(invocation.input, deployment.graph);
+  let execution = createPersistedWorkflowExecution(invocation.input, deployment.graph, { slug, revision: deployment.revision });
   execution = dispatchPersistedWorkflowEvent(execution.id, { type: "start" });
   return { deployment, execution, invocation };
 }
 
-export async function executeDeployedWorkflowCompletion(slug: string, body: WorkflowInvocationBody) {
-  const invocation = invokeDeployedWorkflow(slug, body);
+export async function executeDeployedWorkflowCompletion(auth: Authorization, body: WorkflowInvocationBody) {
+  const invocation = invokeDeployedWorkflow(auth, body);
   const worker = await runWorkflowSafeWorker({
     executionId: invocation.execution.id,
     workerId: `openai-compatible-${process.pid}`,
@@ -150,6 +147,8 @@ export function buildOpenAIWorkflowCompletion(slug: string, execution: WorkflowE
       status: execution.status,
       graphId: execution.graphId,
       graphVersion: execution.graphVersion,
+      graphDigest: execution.graphDigest,
+      deployment: execution.deployment,
       tokenAccounting: "estimated" as const,
     },
   };

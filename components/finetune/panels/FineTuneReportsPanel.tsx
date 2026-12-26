@@ -1,6 +1,7 @@
 "use client";
 
 import type { AgentFineTuneOperation } from "@/lib/agent/types";
+import { getFineTuneRecoveryStatus } from "@/features/finetune/job-control-state";
 
 type FineTuneReportsPanelProps = {
   operations: AgentFineTuneOperation[];
@@ -57,6 +58,11 @@ export function FineTuneReportsPanel({
                 </span>
               </div>
               <p className="mt-2 text-slate-300">{operation.summary}</p>
+              {getFineTuneRecoveryStatus(operation) ? (
+                <p className="mt-1 break-words text-[11px] leading-5 text-slate-400">
+                  {text[getFineTuneRecoveryStatus(operation)!]}
+                </p>
+              ) : null}
               {operation.metrics && Object.keys(operation.metrics).length ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {Object.entries(operation.metrics)

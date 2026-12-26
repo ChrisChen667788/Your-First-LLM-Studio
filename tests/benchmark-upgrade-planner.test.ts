@@ -6,6 +6,7 @@ import {
   type UpgradePlanInput,
 } from "@/features/benchmark/upgrade-planner";
 import { upgradePlannerPresets } from "@/features/benchmark/upgrade-planner-presets";
+import { readPersonalImport } from "@/features/benchmark/upgrade-import";
 
 const bank = Array.from({ length: 24 }, (_, i) => ({
   caseId: "q" + i,
@@ -29,6 +30,48 @@ const original: UpgradePlanInput = {
 };
 const plan = (changes: Partial<UpgradePlanInput> = {}) =>
   rebuildUpgradePlan({ input: { ...original, ...changes } });
+
+test("a relabelled failure is sent once with its original source, without collapsing other tasks", () => {
+  const scope = { projectId: "甲", lineageId: "账单" };
+  const imported = readPersonalImport("整理账单\t抽取\t新名", "lines");
+  const item = { ...imported.cases[0], caseId: "old", sourceGroupId: "旧组", source: "原始账单" };
+  const entry = { id: "old-failure", active: true, item, scope };
+  const input = { ...original, pack: { ...imported, scope }, holdoutPercent: 100 };
+  const single = rebuildUpgradePlan({ input }, [entry]);
+  assert.equal(single.totalCalls, 4);
+  assert.deepEqual(single.input.reviewedSources, ["旧组"]);
+  assert.deepEqual(single.selected, [{
+    ...item, caseId: "local-1", critical: true, regressionId: entry.id, partition: "development",
+  }]);
+  assert.deepEqual(rebuildUpgradePlan(single, [entry]), single);
+  const cases = [
+    ...imported.cases,
+    { ...item, caseId: "distinct-scene", scenario: "翻译" },
+    { ...item, caseId: "distinct-rule", jsonRule: { version: 1, fields: [] } },
+    { ...item, caseId: "from-alias", sourceGroupId: "新名", prompt: "检查流水" },
+  ];
+  const mixed = rebuildUpgradePlan({ input: { ...input, pack: { ...input.pack, cases } } }, [entry]);
+  assert.equal(mixed.selected.length, 4);
+  assert.equal(mixed.selected.filter(row => row.regressionId).length, 1);
+  assert.ok(mixed.selected.every(row => row.partition === "development"));
+  const duplicate = { ...entry, id: "other", item: { ...item, sourceGroupId: "别名" } };
+  assert.throws(() => rebuildUpgradePlan({ input }, [entry, duplicate]), /只启用一条/);
+  assert.throws(() => rebuildUpgradePlan({ input: { ...input, pack: { ...input.pack,
+    cases: [...imported.cases, item] } } }, [entry]), /合并重复题/);
+});
+
+test("ungrouped paste stays in development and contributes no fresh or reviewed source", () => {
+  const pack = readPersonalImport("回复会议邀请\n整理记录", "lines");
+  const all = plan({ pack, holdoutPercent: 100 });
+  assert.equal(all.sourceCount, 0);
+  assert.ok(all.selected.every(row => row.partition === "development"));
+  assert.throws(() => plan({ pack, holdoutPercent: 100, subset: "holdout" }), /没有可运行/);
+  const mixed = rebuildUpgradePlan({ input: { ...original, holdoutPercent: 100,
+    pack: { ...pack, cases: [...pack.cases, bank[0]] } } }, [], [pack.cases[0].sourceGroupId]);
+  assert.equal(mixed.input.reviewedSources, undefined);
+  assert.equal(mixed.sourceCount, 1);
+  assert.deepEqual(mixed.selected.filter(row => row.partition === "holdout").map(row => row.caseId), ["q0"]);
+});
 
 test("material exposure spans series in a project, while old prompt replay requires the exact lineage", () => {
   const scope = {projectId:"私有甲",lineageId:"业务收据"};

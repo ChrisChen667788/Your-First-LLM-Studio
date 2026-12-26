@@ -1,16 +1,8 @@
-import os from "os";
 import path from "path";
-
-const DEFAULT_LOCAL_AGENT_DATA_DIR = path.join(
-  os.homedir(),
-  "Library",
-  "Application Support",
-  "local-agent-lab",
-  "observability"
-);
+import { resolveLocalDataRoot } from "./local-data-root.mjs";
 
 export function getLocalAgentDataDir() {
-  return process.env.LOCAL_AGENT_DATA_DIR || DEFAULT_LOCAL_AGENT_DATA_DIR;
+  return resolveLocalDataRoot().dir;
 }
 
 export function getLocalAgentDataPath(...segments: string[]) {

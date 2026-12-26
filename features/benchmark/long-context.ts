@@ -72,10 +72,7 @@ export function citationDiagnosis(sample: AgentBenchmarkSample | undefined, requ
   const e = sample?.runtimeEvidence;
   if (!sample || sample.skipped) return "缺少本次答卷";
   if (!sample.ok) return "推理未完成";
-  if (
-    e?.inputTruncated ||
-    (e?.submittedInputTokens && e.inputTokens && e.inputTokens < e.submittedInputTokens)
-  )
+  if (e?.inputTruncated || (e?.submittedInputTokens && e.inputTokens && e.inputTokens < e.submittedInputTokens))
     return "输入被截短";
   if (sample.finishReason === "length" || sample.finishReason === "max_tokens") return "输出达到上限";
   if (!e?.effectiveContextWindow || !requested) return "有效窗口未知";
@@ -84,4 +81,70 @@ export function citationDiagnosis(sample: AgentBenchmarkSample | undefined, requ
     return "全文送达未核实";
   if (!sample.finishReason || sample.finishReason === "unknown") return "输出停止原因未知";
   return null;
+}
+
+// Permute one whole line. All four layouts share one source, even across lengths.
+// Only the room name changes in the negative control; a plausible decoy remains.
+export function matchedCitationPack(paragraphs: number): UpgradePack {
+  if (![12, 160].includes(paragraphs)) throw new Error("Unsupported comparison length");
+  const base = citationPack(paragraphs).cases[0];
+  const quote = cases[0].quote;
+  const intro = base.prompt.split("\n\n")[0];
+  return {
+    label: "同材料位置对照 · " + paragraphs + " 段 / 篇",
+    cases: cases.map(({ id, position }, i) => {
+      const lines = Array.from({ length: paragraphs - 1 }, (_, j) => "交接记录　" + notes[j % notes.length]);
+      const slot = [0, Math.floor(paragraphs / 2), paragraphs - 1, Math.floor(paragraphs / 2)][i];
+      lines.splice(slot, 0, "交接记录　" + (i === 3 ? quote.replace("档案室", "器材室") : quote));
+      return {
+        ...base,
+        caseId: "layout-" + id + "-" + paragraphs,
+        stratum: position,
+        sourceGroupId: "cite-source-archive",
+        scenario: "同材料位置对照",
+        prompt: intro + "\n\n" + lines.join("\n"),
+        jsonRule: i === 3 ? citationPack(paragraphs).cases[3].jsonRule : base.jsonRule,
+      };
+    }),
+  };
+}
+
+export function citationOutcome(
+  sample: AgentBenchmarkSample | undefined,
+  requested: number | undefined,
+  absent: boolean,
+) {
+  const reason = citationDiagnosis(sample, requested);
+  if (reason)
+    return reason === "输入被截短" ? "input-limit" : reason === "输出达到上限" ? "output-limit" : "unknown";
+  if (
+    sample?.evaluation?.status !== "scored" ||
+    typeof sample.passed !== "boolean" ||
+    sample.dispatchUnknown ||
+    sample.outputTruncated
+  )
+    return "unknown";
+  if (sample.passed) return "pass";
+  // A malformed answer is not evidence that the fact was missed.
+  let parsed: unknown;
+  const text = sample.outputText?.trim() ?? "";
+  const fenced = text.match(/^`{3}(?:json)?\s*([\s\S]*?)\s*`{3}$/i);
+  try {
+    parsed = JSON.parse(fenced?.[1] ?? text);
+  } catch {
+    return "format";
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    !("answer" in parsed && "quote" in parsed) ||
+    Object.keys(parsed).length !== 2 ||
+    [parsed.answer, parsed.quote].some((x) => x !== null && typeof x !== "string")
+  )
+    return "format";
+  if (absent && (parsed.answer !== null || parsed.quote !== null))
+    return fenced ? "unsupportedFormat" : "unsupported";
+  if (fenced) return "format";
+  return !absent && parsed.answer === null && parsed.quote === null ? "omitted" : "mismatch";
 }

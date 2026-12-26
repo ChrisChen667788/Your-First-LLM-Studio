@@ -79,7 +79,9 @@ First LLM Studio 是一个面向 Apple Silicon 的本地优先 LLM 工作台。�
 | [ModelScope SWIFT](https://swift.readthedocs.io/en/v3.7/Instruction/Evaluation.html) | 国内模型训练与多模态评测广度 | 多后端训练/推理 | 面向任务 | **核心**，训练与多模态方法 | **核心**，EvalScope/OpenCompass/VLMEvalKit 适配 |
 | [LocalAI](https://localai.io/) | 模块化、多后端的私有 AI runtime | **核心**，广硬件/后端和分布式 worker | **核心**，Agent/MCP/RAG/引用 | **已集成** | Runtime 与控制面运维 |
 
-当前官方模型/Agent 雷达包括 OpenAI `gpt-5.6-sol`、Anthropic `claude-fable-5` / `claude-opus-5` 与 Managed Agents、Google `gemini-3.7-flash` 与 Antigravity、DeepSeek V4、MiniMax M2.7、Kimi K2.6、智谱 `glm-5.2` 以及 Qwen3-Coder / Qwen Code Agent Team。它只是 provider 集成雷达，不代表本机已配置或已购买全部模型。
+**2026-12-21 · [18 项中英对照复查](./docs/competitive-review-2026-12-21.md)**（[12 月 14 日](./docs/competitive-review-2026-12-14.md) · [12 月 2 日](./docs/competitive-review-2026-12-02.md)）。模型名相同，实际版本也可能不同。12 月 15 日起，既有项目请求 [Gemini Argon](https://aistudio.google.com/docs/models/gemini-4-argon) 会转到 Carbon，新项目不能调用 Argon。[DeepSeek](https://api-docs.deepseek.com/updates/) 也更新了 `deepseek-flash` 背后的版本。复用旧成绩前请核对实际版本；这些是厂商公告，不代表本机已通过兼容性验证。
+
+[响应生命周期方案](./docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [响应验证](./docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API、取消与 URL 安全验证](./docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)。分发 `HOLD`，生产 `BLOCKED`。
 
 把这次答错的样本留下来，下次换模型时重新测试，并排查看两次原答。
 
@@ -108,10 +110,9 @@ First LLM Studio 是一个面向 Apple Silicon 的本地优先 LLM 工作台。�
 
 ### 本地
 
-- `Local Qwen3 0.6B`
-- `Local Qwen3 4B 4-bit`
+- `Local Qwen3.5 0.8B 4-bit`
 - `Local Qwen3.5 4B 4-bit`
-- `Local Gemma 3 4B It Qat 4-bit`
+- 本机安装 Gemma 4 E4B IT QAT 4-bit 后，网关会自动发现该模型。
 
 ### 远端
 
@@ -186,10 +187,37 @@ Target 选择、稳定性与适用任务对照：[`docs/benchmark-lane-compariso
 
 ## 快速开始
 
-### 环境要求
+### 打开换模评测
+
+从源码运行请使用 Node 22.13 及以上的 22.x 版本。还没有模型也可以先看离线示例。
+
+```bash
+npm ci
+npm run doctor:local
+npm run dev:local
+```
+
+打开[换模评测](http://127.0.0.1:3011/benchmarks/upgrade)。
+
+- **还没有模型**　先看离线示例。已有一个模型时，在服务中添加第二个模型后刷新。
+- **已有本机服务**　在页面连接服务并选择两款模型。启动网页前可运行 `npm run doctor:local -- --endpoint http://127.0.0.1:11434/v1`，端口按本机配置修改。这一步只检查目录。Ollama 已在 Apple Silicon 上实测，LM Studio 连接器已做协议测试。
+- **使用 Apple Silicon 和 MLX**　按下方说明[启动本地模型网关](#启动本地模型网关)，启动网页前可用 `npm run doctor:local -- --mlx` 检查网关。
+
+<details>
+<summary>沿用已有数据或指定数据目录</summary>
+
+在终端设置 `LOCAL_AGENT_DATA_DIR`，或在自检和启动命令后都加上 `-- --data-dir "原数据目录"`。参数优先，以上两步选择目录时不读取 `.env`。首次使用时，`local-agent-lab/observability` 位于 macOS 的 `~/Library/Application Support`、Windows 的 `%LOCALAPPDATA%` 或 Linux 的 `$XDG_DATA_HOME`（默认 `~/.local/share`）下。检测到旧记录时沿用原目录，两处均有文件时请指定其中一处。数据目录应放在 `public` 和构建缓存之外。[离线恢复](./scripts/recover-upgrade-history.mjs)时也选择同一目录。
+
+</details>
+
+可直接粘贴自己的任务，或展开**查找公开题库**，搜索“日语”或 `日本語`，按需选一个同题对照语言，点击**下载并选用**。先预览原题，再决定是否运行。目录离线可查，下载或核对来源时会访问 Hugging Face。两套题库共 30 份固定版本文件。公开题用于初筛，个人换模建议需要另测未见过的私题。
+
+[使用说明与开发验证](./docs/implementation-50-2026-12-18.md) · [设备自测](./docs/device-feedback.md)
+
+### 使用 MLX 的环境要求
 
 - Apple Silicon macOS
-- Node `22.x`
+- Node `>=22.13 <23`
 - Python `3.12`
 - 可运行 MLX 的本地环境
 
@@ -198,8 +226,8 @@ Target 选择、稳定性与适用任务对照：[`docs/benchmark-lane-compariso
 ```bash
 nvm install 22
 nvm use 22
-npm install
-cp .env.example .env.local
+npm ci
+cp -n .env.example .env.local
 ```
 
 ### 启动 Web 应用

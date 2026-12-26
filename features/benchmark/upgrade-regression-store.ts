@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
 import { readJsonFileDurably, updateJsonFileDurably } from "@/features/persistence/durable-json-file";
+import { scoreChoice } from "@/lib/agent/benchmark-choice";
 import { evaluatePersonalJson } from "@/lib/agent/benchmark-personal-json";
 import { parseUpgradeScope, sameRegressionMaterial, sameUpgradeScope, type RegressionObservation, type StoredRegression, type UpgradeScope } from "./upgrade-regression-types";
 import type { UpgradePoolCase } from "./upgrade-planner";
@@ -38,7 +39,7 @@ export function changeRegression(id: string, active: boolean) {
 }
 export function storeRegression(item: UpgradePoolCase, observation: Omit<RegressionObservation, "at">, owner?: UpgradeScope) {
   const scope = owner && parseUpgradeScope(owner);
-  const key = JSON.stringify([scope, item.scenario, item.sourceGroupId, item.prompt, item.jsonRule ?? null]);
+  const key = JSON.stringify([scope, item.scenario, item.sourceGroupId, item.prompt, item.jsonRule ?? item.choiceRule ?? null, ...(item.language?[item.language]:[])]);
   let id = createHash("sha256").update(key).digest("hex");
   updateJsonFileDurably<StoredRegression[]>(
     path(),
@@ -67,7 +68,8 @@ export function storeRegression(item: UpgradePoolCase, observation: Omit<Regress
     },
     Array.isArray,
   );
-  const review = item.jsonRule ? evaluatePersonalJson(observation.output, item.jsonRule, id) : null;
+  const review = item.jsonRule ? evaluatePersonalJson(observation.output, item.jsonRule, id)
+    : item.choiceRule ? scoreChoice(observation.output, item.choiceRule, id) : null;
   const saved = readRegressions().find((r) => r.id === id);
   return { id, inferredCalls: 0, review, active: saved?.active, scope: saved?.scope };
 }

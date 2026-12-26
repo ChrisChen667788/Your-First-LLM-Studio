@@ -169,7 +169,15 @@ export type PersonalJsonCheck = {
   status: "pass" | "fail" | "unchecked";
 };
 
+export type ChoiceRule = {
+  version: "choice-v1";
+  answer: "A" | "B" | "C" | "D";
+  locale: string;
+  itemKey: string;
+  shardId: string;
+};
 export type BenchmarkPersonalCase = BenchmarkQuestionNote & {
+  choiceRule?: ChoiceRule;
   contextProbe?: "verbatim-v1";
   caseId: string;
   jsonRule?: PersonalJsonRule;
@@ -218,7 +226,20 @@ export type AgentStudioRecipe = {
   updatedAt: string;
 };
 
+// New IDs keep unversioned starter snapshots on their original scoring paths.
+export type StarterFormatRule = {
+  evaluatorVersion: "1";
+  configId: string;
+} & (
+  | { kind: "choice-letter"; answer: "A" | "B" | "C" | "D" }
+  | { kind: "bullet-list"; count: number; requiredText: string }
+  | { kind: "single-line-suffix"; suffix: string }
+  | { kind: "sentence-word"; sentenceCount: number; sentenceNumber: number; word: string }
+);
+
 export type AgentBenchmarkDatasetEvaluationRule =
+  | StarterFormatRule
+  | { kind: "choice-v1"; configId: string; rule: ChoiceRule }
   | { kind: "personal-json"; configId: string; rule: PersonalJsonRule }
   | {
       kind: "choice-exact";
@@ -359,7 +380,7 @@ export type AgentToolRun = {
   output: string;
 };
 
-export type AgentToolDecisionAction = "approve" | "reject";
+export type AgentToolDecisionAction = "approve" | "reject" | "status";
 
 export type AgentTarget = {
   runtimeOwnership?: "user-managed";
@@ -742,10 +763,17 @@ export type AgentMetricPercentiles = {
 };
 
 export type BenchmarkRuntimeEvidence = {
+  templateSha256?: string;
+  actualOutputBudget?: number;
+  streamSource?: "upstream" | "observed" | "buffered" | "non-stream";
   actualAdapterDigest?: string | null;
   actualAdapterId?: string | null;
   runtimeFingerprint?: string;
   submittedInputTokens?: number;
+  tokenizerSha256?: string;
+  weightsSha256?: string;
+  inputIdsSha256?: string;
+  residency?: "cold" | "resident";
   inputTruncated?: boolean;
   nativeDecodeTokensPerSecond?: number;
   mlxPeakBytes?: number;
@@ -779,7 +807,15 @@ export type BenchmarkModelIdentity = {
   effectiveThinkingMode: AgentThinkingMode | null;
 };
 
+/** Historical requests for this target/item/round. No output or diagnostic text crosses the receipt boundary. */
+export type BenchmarkPriorAttempt = {
+  state: "completed" | "failed" | "timeout" | "cancelled" | "oom" | "unknown";
+  elapsedMs: number | null;
+};
+
 export type AgentBenchmarkSample = {
+  dispatchUnknown?: boolean;
+  priorAttempts?: BenchmarkPriorAttempt[];
   /** Submitted to the inference runner, independent of response success. */
   dispatched?: boolean;
   math500Binding?: { prompt: string; gold: string; revision: string; sha256: string };

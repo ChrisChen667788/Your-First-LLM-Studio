@@ -136,3 +136,13 @@ test("speed alone needs an explicit quality tolerance, and measured benefit stil
   for (const sample of input.log.results[1].samples) sample.latencyMs = 2500;
   assert.equal(report(input).verdict, "retain");
 });
+
+test("LoRA replay separates parse from field types and rejects even valid JSON at a token cutoff", () => {
+  const input = answers(incorrect, '{"amount":"59.01"}');
+  const row = inspect(input).rows[0].candidate;
+  assert.deepEqual([row.parse, row.types, row.value, row.strict], [true, false, null, false]);
+  const capped = answers(incorrect, correct);
+  capped.log.results[1].samples[0].finishReason = "length";
+  assert.equal(inspect(capped).candidateCounts.unknownStrict, 1);
+  assert.notEqual(report(capped).verdict, "replace");
+});

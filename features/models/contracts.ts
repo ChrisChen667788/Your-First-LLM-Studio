@@ -9,18 +9,12 @@ export type ModelRuntimeOperationsContractVersion =
 export type ModelsRouteOwner = {
   route: string;
   owner: "features/models";
-  adminOnly?: boolean;
 };
 
 export const MODELS_ROUTE_OWNERS: ModelsRouteOwner[] = [
   {
     route: "/models",
     owner: "features/models",
-  },
-  {
-    route: "/admin",
-    owner: "features/models",
-    adminOnly: true,
   },
 ];
 
@@ -36,7 +30,6 @@ export type ModelCatalogWorkflowContract = {
   route: "/models";
   owner: "features/models";
   steps: ModelCatalogWorkflowStep[];
-  adminMirror: "/admin";
 };
 
 export const MODEL_CATALOG_WORKFLOW_CONTRACT: ModelCatalogWorkflowContract = {
@@ -44,7 +37,6 @@ export const MODEL_CATALOG_WORKFLOW_CONTRACT: ModelCatalogWorkflowContract = {
   route: "/models",
   owner: "features/models",
   steps: ["discover", "preflight", "install", "verify", "cleanup"],
-  adminMirror: "/admin",
 };
 
 export type ModelRuntimeOperationCapability =

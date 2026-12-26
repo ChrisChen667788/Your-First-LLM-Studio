@@ -51,6 +51,7 @@ function humanizeLocalModelName(alias: string, modelDescriptor?: string) {
     .replace(/\bmlx\b/gi, "MLX")
     .replace(/\bqwen\b/gi, "Qwen")
     .replace(/\bgemma\b/gi, "Gemma")
+    .replace(/\b(e\d+b|it|qat)\b/gi, (token) => token.toUpperCase())
     .replace(/\bllama\b/gi, "Llama")
     .replace(/\bmistral\b/gi, "Mistral")
     .replace(/\bphi\b/gi, "Phi")
@@ -72,9 +73,9 @@ function humanizeLocalModelName(alias: string, modelDescriptor?: string) {
 }
 
 function inferParameterScale(alias: string, modelDescriptor?: string) {
-  const sizeMatch = `${alias} ${modelDescriptor || ""}`.match(/(\d+(?:\.\d+)?)b/i);
+  const sizeMatch = `${alias} ${modelDescriptor || ""}`.match(/(e?\d+(?:\.\d+)?)b/i);
   if (!sizeMatch) return undefined;
-  return `${sizeMatch[1]}B`;
+  return `${sizeMatch[1].toUpperCase()}B`;
 }
 
 function inferQuantizationLabel(alias: string, modelDescriptor?: string) {
@@ -366,28 +367,41 @@ export function getServerAgentTarget(targetId: string) {
 }
 
 // Parallel model pickers share a scan. A later explicit refresh always probes the gateway.
-let pendingScan: Promise<AgentTarget[]> | undefined;
+type ScanResult = { targets: AgentTarget[]; observed: Set<string> | null };
+let pendingScan: Promise<ScanResult> | undefined;
 
-export function syncDiscoveredLocalTargetsFromGateway() {
+function readGatewayScan() {
   if (!pendingScan) {
     pendingScan = scanGatewayTargets().finally(() => { pendingScan = undefined; });
   }
   return pendingScan;
 }
 
-async function scanGatewayTargets() {
+export async function syncDiscoveredLocalTargetsFromGateway() {
+  return (await readGatewayScan()).targets;
+}
+
+// Built-in configuration presets and stale MLX history are not evidence of an installed model.
+export async function previewGatewayTargets() {
+  const { targets, observed } = await readGatewayScan();
+  return targets.filter(t => t.execution !== "local" || observed?.has(t.id));
+}
+
+async function scanGatewayTargets(): Promise<ScanResult> {
+  let observed: Set<string> | null = null;
   try {
     const { response, text } = await requestProviderText(`${LOCAL_GATEWAY_BASE_URL.replace(/\/v1$/, "")}/v1/models`, {
       cache: "no-store",
     }, { timeoutMs: 1500 });
-    if (!response.ok) return listServerAgentTargets();
+    if (!response.ok) return { targets: listServerAgentTargets(), observed };
     const models = parseProviderJson(text).data;
     if (!Array.isArray(models) || !models.every(entry => typeof entry?.id === "string" && entry.id.trim())) {
-      return listServerAgentTargets();
+      return { targets: listServerAgentTargets(), observed };
     }
     const discovered = models.map(buildDiscoveredLocalTarget);
     const ids = new Set(discovered.map(target => target.id));
-    if (ids.size !== discovered.length) return listServerAgentTargets();
+    if (ids.size !== discovered.length) return { targets: listServerAgentTargets(), observed };
+    observed = ids;
     const merge = (current: AgentTarget[]) => [
       ...discovered, ...current.filter(target => target?.sourceKind === "adapter-runtime" && !ids.has(target.id)),
     ];
@@ -398,5 +412,5 @@ async function scanGatewayTargets() {
   } catch {
     // A failed or incomplete scan leaves the last usable catalog available.
   }
-  return listServerAgentTargets();
+  return { targets: listServerAgentTargets(), observed };
 }

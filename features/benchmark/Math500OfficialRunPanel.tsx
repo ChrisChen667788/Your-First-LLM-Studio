@@ -108,8 +108,8 @@ export function Math500OfficialRunPanel({ isEnglish }: { isEnglish: boolean }) {
           </div>
           <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-400">
             {isEnglish
-              ? "New runs use local Qwen3 0.6B by default. Resume uses the original target and its per-sample checkpoints."
-              : "新作业默认使用本地 Qwen3 0.6B，续跑会沿用原作业的目标和逐题检查点。"}
+              ? "New runs use local Qwen3.5 0.8B by default. Resume uses the original target and its per-sample checkpoints."
+              : "新作业默认使用本地 Qwen3.5 0.8B，续跑会沿用原作业的目标和逐题检查点。"}
             {Boolean(model?.legacyCheckpointCount) && (isEnglish
               ? " With legacy reuse enabled, only previously scored answers matching the current item, rule and output budget are retained."
               : "选择沿用旧记录后，仅保留原题、判分规则与输出预算一致的已评分回答。")}

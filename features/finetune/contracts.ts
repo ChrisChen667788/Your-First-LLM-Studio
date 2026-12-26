@@ -17,8 +17,18 @@ import type {
   AgentFineTuneSourceSurface,
   AgentFineTuneSummary,
 } from "@/lib/agent/types";
+import type { SwiftWorkerSafetyPreflightInput } from "@/features/finetune/swift-worker-safety";
 
 export const FINETUNE_CONTRACT_VERSION = "finetune.contract.v1" as const;
+export const FINETUNE_SWIFT_PREFLIGHT_ROUTE = {
+  route: "/api/finetune/swift-worker-preflight",
+  owner: "features/finetune/swift-worker-safety",
+  methods: ["POST"] as const,
+  mutationAuthority: "trusted-operator" as const,
+  execution: "preflight-only" as const,
+} as const;
+
+export type FineTuneSwiftWorkerPreflightRequest = SwiftWorkerSafetyPreflightInput;
 
 export type FineTuneContractVersion = typeof FINETUNE_CONTRACT_VERSION;
 
@@ -28,7 +38,6 @@ export type FineTuneRouteOwner = {
   route: string;
   surface: FineTuneSurface;
   owner: "features/finetune";
-  adminOnly?: boolean;
 };
 
 export const FINETUNE_ROUTE_OWNERS: FineTuneRouteOwner[] = [
@@ -36,12 +45,6 @@ export const FINETUNE_ROUTE_OWNERS: FineTuneRouteOwner[] = [
     route: "/fine-tune",
     surface: "fine-tune-studio",
     owner: "features/finetune",
-  },
-  {
-    route: "/admin",
-    surface: "admin-embedded",
-    owner: "features/finetune",
-    adminOnly: true,
   },
 ];
 
@@ -61,7 +64,6 @@ export type FineTuneWorkflowStepContract = {
   stage: FineTuneWorkflowStage;
   owner: "features/finetune";
   primaryPort: keyof FineTuneApplicationPort | "ui-only";
-  adminMirror: boolean;
 };
 
 export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
@@ -71,7 +73,6 @@ export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
     stage: "setup",
     owner: "features/finetune",
     primaryPort: "saveDataset",
-    adminMirror: true,
   },
   {
     contractVersion: FINETUNE_CONTRACT_VERSION,
@@ -79,7 +80,6 @@ export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
     stage: "run",
     owner: "features/finetune",
     primaryPort: "stageJob",
-    adminMirror: true,
   },
   {
     contractVersion: FINETUNE_CONTRACT_VERSION,
@@ -87,7 +87,6 @@ export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
     stage: "run",
     owner: "features/finetune",
     primaryPort: "runOperation",
-    adminMirror: true,
   },
   {
     contractVersion: FINETUNE_CONTRACT_VERSION,
@@ -95,7 +94,6 @@ export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
     stage: "run",
     owner: "features/finetune",
     primaryPort: "runOperation",
-    adminMirror: true,
   },
   {
     contractVersion: FINETUNE_CONTRACT_VERSION,
@@ -103,7 +101,6 @@ export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
     stage: "run",
     owner: "features/finetune",
     primaryPort: "runOperation",
-    adminMirror: true,
   },
   {
     contractVersion: FINETUNE_CONTRACT_VERSION,
@@ -111,7 +108,6 @@ export const FINETUNE_WORKFLOW_STEPS: FineTuneWorkflowStepContract[] = [
     stage: "evidence",
     owner: "features/finetune",
     primaryPort: "exportReport",
-    adminMirror: true,
   },
 ];
 
@@ -181,62 +177,69 @@ export type FineTuneReportBundle = {
   runComparison?: AgentFineTuneRunComparisonSummary;
 };
 
-export type FineTuneOperationRequest =
-  (
-    | {
-      kind: "evaluation";
-      adapterId: string;
-      datasetId: string;
-      checkpointPath?: string;
-      maxSamples?: number;
-      maxNewTokens?: number;
-      temperature?: number;
-      topP?: number;
-      metrics?: string[];
-      savePredictions?: boolean;
-    }
-  | {
-      kind: "chat-adapter";
-      adapterId: string;
-      prompt: string;
-      systemPrompt?: string;
-      role?: string;
-      maxNewTokens?: number;
-      temperature?: number;
-      topP?: number;
-      skipSpecialTokens?: boolean;
-      renderHtmlTags?: boolean;
-    }
-  | {
+export type FineTuneEvaluationInput = {
+  adapterId: string;
+  datasetId: string;
+  checkpointPath?: string;
+  maxSamples?: number;
+  maxNewTokens?: number;
+  temperature?: number;
+  topP?: number;
+  metrics?: string[];
+  savePredictions?: boolean;
+};
+
+export type FineTuneAdapterChatInput = {
+  adapterId: string;
+  role?: string;
+  systemPrompt?: string;
+  prompt: string;
+  maxNewTokens?: number;
+  temperature?: number;
+  topP?: number;
+  skipSpecialTokens?: boolean;
+  renderHtmlTags?: boolean;
+};
+
+export type FineTuneAdapterExportInput = {
+  adapterId: string;
+  exportFormat?: string;
+  quantization?: string;
+  maxShardSizeGb?: number;
+  outputDir?: string;
+  hubId?: string;
+  includeDatasetCard?: boolean;
+  publishTarget?: string;
+  licenseReviewed?: boolean;
+  datasetAttributionReviewed?: boolean;
+  secretScanStatus?: string;
+  samplePrompts?: string;
+  knownLimitations?: string;
+};
+
+export type FineTuneDistillationInput = {
+  teacherTargetId: string;
+  outputPath?: string;
+  sampleCount?: number;
+  maxNewTokens?: number;
+  temperature?: number;
+  topP?: number;
+  seedPrompt?: string;
+  includeReasoningTrace?: boolean;
+};
+
+export type FineTuneOperationRequest = (
+  | ({ kind: "evaluation" } & FineTuneEvaluationInput)
+  | ({ kind: "chat-adapter" } & FineTuneAdapterChatInput)
+  | ({
       kind: "export-adapter";
-      adapterId: string;
       exportFormat?: "adapter-bundle" | "merged-mlx" | "gguf";
       quantization?: "none" | "q8" | "q4";
-      maxShardSizeGb?: number;
-	      outputDir?: string;
-	      hubId?: string;
-	      includeDatasetCard?: boolean;
-	      publishTarget?: "local" | "huggingface" | "modelscope";
-	      licenseReviewed?: boolean;
-	      datasetAttributionReviewed?: boolean;
-	      secretScanStatus?: "not-run" | "passed" | "needs-review";
-	      samplePrompts?: string;
-	      knownLimitations?: string;
-	    }
-  | {
-      kind: "distillation";
-      teacherTargetId: string;
-      outputPath?: string;
-      sampleCount?: number;
-      maxNewTokens?: number;
-      temperature?: number;
-      topP?: number;
-      seedPrompt?: string;
-      includeReasoningTrace?: boolean;
-    }
-  ) & {
-    sourceSurface?: FineTuneSurface;
-  };
+      publishTarget?: "local" | "huggingface" | "modelscope";
+      secretScanStatus?: "not-run" | "passed" | "needs-review";
+    } & FineTuneAdapterExportInput)
+  | ({ kind: "distillation" } & FineTuneDistillationInput)
+) & { sourceSurface?: FineTuneSurface };
 
 export type FineTuneCompareHandoff = {
   source: "fine-tune";

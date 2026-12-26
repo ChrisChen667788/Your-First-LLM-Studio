@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminCompatibilitySunsetPanel } from "@/components/admin/AdminCompatibilitySunsetPanel";
 import { AdminTimelinePanel } from "@/components/admin/AdminTimelinePanel";
 import { AdminFeatureHandoffPanel } from "@/features/admin/AdminFeatureHandoffPanel";
@@ -16,6 +16,7 @@ import {
 } from "@/features/admin/dashboard-filter-state";
 import { buildAdminDashboardQuery } from "@/features/admin/dashboard-query";
 import { useAdminBenchmarkInteractions } from "@/features/admin/benchmark-interactions";
+import { buildAdminBenchmarkTrendLines } from "@/features/admin/benchmark-trend-lines";
 import {
   getDefaultAdminBenchmarkTargetIds as getDefaultBenchmarkTargetIds,
   summarizeAdminBenchmarkRunNote as summarizeBenchmarkRunNote,
@@ -110,12 +111,6 @@ export function AdminDashboard() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [data, setData] = useState<DashboardResponse | null>(null);
-  const {
-    benchmarkProgress,
-  } = useAdminBenchmarkProgressState({
-    onCompleted: loadDashboard,
-    onError: (message) => setError((current) => current || message),
-  });
   const [compatibilityArchivePending, setCompatibilityArchivePending] =
     useState(false);
   const [compatibilityArchiveMessage, setCompatibilityArchiveMessage] =
@@ -159,50 +154,60 @@ export function AdminDashboard() {
       const valid = current.filter((targetId) => agentTargets.some((target) => target.id === targetId));
       return valid.length ? valid : getDefaultBenchmarkTargetIds(localTargets.map((target) => target.id));
     });
-  }, [agentTargets, localTargets, selectedTargetId]);
+  }, [agentTargets, localTargets, selectedTargetId, setSelectedTargetId, setCompareTargetIds, setBenchmarkTargetIds]);
 
   const uiText = useMemo(() => getAdminDashboardCopy(locale), [locale]);
 
   useEffect(() => {
     setCompareTargetIds((current) => (current.includes(selectedTargetId) ? current : [...current, selectedTargetId]));
-  }, [selectedTargetId]);
+  }, [selectedTargetId, setCompareTargetIds]);
 
-  async function loadDashboard() {
+  const dashboardQuery = buildAdminDashboardQuery({
+    selectedTargetId,
+    windowMinutes,
+    providerFilter,
+    providerProfileFilter,
+    benchmarkThinkingModeFilter,
+    benchmarkHistorySourceFilter,
+    benchmarkHeatmapPromptScope,
+    benchmarkHeatmapSampleStatus,
+    benchmarkHeatmapWindowMinutes,
+    modelFilter,
+    contextWindowFilter,
+    compareTargetIds,
+    benchmarkTargetIds,
+  });
+  const currentRequest = useRef(0);
+  const lastQuery = useRef("");
+  const loadDashboard = useCallback(async () => {
+    const request = ++currentRequest.current;
+    // Filters can change while the previous request is still in flight.
+    if (lastQuery.current !== dashboardQuery) setData(null);
+    lastQuery.current = dashboardQuery;
     setPending(true);
     setError("");
     try {
-      const response = await fetch(
-        buildAdminDashboardQuery({
-          selectedTargetId,
-          windowMinutes,
-          providerFilter,
-          providerProfileFilter,
-          benchmarkThinkingModeFilter,
-          benchmarkHistorySourceFilter,
-          benchmarkHeatmapPromptScope,
-          benchmarkHeatmapSampleStatus,
-          benchmarkHeatmapWindowMinutes,
-          modelFilter,
-          contextWindowFilter,
-          compareTargetIds,
-          benchmarkTargetIds,
-        }),
-        {
-          cache: "no-store"
-        }
-      );
+      const response = await fetch(dashboardQuery, { cache: "no-store" });
       const payload = (await response.json()) as DashboardResponse & { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || "Dashboard request failed.");
-      }
-      setData(payload);
-    } catch (dashboardError) {
-      setError(dashboardError instanceof Error ? dashboardError.message : "Dashboard request failed.");
+      if (!response.ok) throw new Error(payload.error);
+      if (request === currentRequest.current) setData(payload);
+    } catch (reason) {
+      if (request !== currentRequest.current) return;
+      const message = locale === "zh-CN"
+        ? "未能更新监控数据，请检查连接后刷新。"
+        : "Could not refresh monitoring data. Check your connection and retry.";
+      setError(reason instanceof Error && reason.message ? message + " " + reason.message : message);
     } finally {
-      setPending(false);
+      if (request === currentRequest.current) setPending(false);
     }
-  }
+  }, [dashboardQuery, locale]);
 
+  const {
+    benchmarkProgress,
+  } = useAdminBenchmarkProgressState({
+    onCompleted: loadDashboard,
+    onError: (message) => setError((current) => current || message),
+  });
   const {
     benchmarkCopyState,
     benchmarkEvidencePendingRunId,
@@ -277,7 +282,7 @@ export function AdminDashboard() {
 
   useEffect(() => {
     void loadAllRuntimeStatuses();
-  }, []);
+  }, [loadAllRuntimeStatuses]);
 
   useEffect(() => {
     void loadRuntimeGuardrailPolicy();
@@ -285,7 +290,7 @@ export function AdminDashboard() {
 
   useEffect(() => {
     void loadDashboard();
-  }, [selectedTargetId, windowMinutes, providerFilter, providerProfileFilter, benchmarkThinkingModeFilter, benchmarkHistorySourceFilter, benchmarkHeatmapPromptScope, benchmarkHeatmapSampleStatus, benchmarkHeatmapWindowMinutes, modelFilter, contextWindowFilter, compareTargetIds.join(","), benchmarkTargetIds.join(",")]);
+  }, [loadDashboard]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -294,7 +299,7 @@ export function AdminDashboard() {
       void loadAllRuntimeStatuses();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [autoRefresh, selectedTargetId, windowMinutes, providerFilter, providerProfileFilter, benchmarkThinkingModeFilter, benchmarkHistorySourceFilter, benchmarkHeatmapPromptScope, benchmarkHeatmapSampleStatus, benchmarkHeatmapWindowMinutes, modelFilter, contextWindowFilter, compareTargetIds.join(","), benchmarkTargetIds.join(",")]);
+  }, [autoRefresh, loadAllRuntimeStatuses, loadDashboard]);
 
   const {
     latestTelemetry,
@@ -317,37 +322,25 @@ export function AdminDashboard() {
     [data?.releaseEvidence]
   );
   const benchmarkTrendLines = useMemo(
-    () =>
-      (data?.benchmarkTrends || []).map((entry, index) => ({
-        label:
-          entry.providerProfile === "default" && entry.thinkingMode === "standard"
-            ? `${entry.targetLabel}${entry.resolvedModel ? ` · ${entry.resolvedModel}` : ""}`
-            : `${entry.targetLabel} · ${entry.providerProfile}${entry.thinkingMode === "thinking" ? " · thinking" : ""}${entry.resolvedModel ? ` · ${entry.resolvedModel}` : ""}`,
-        tone: (["cyan", "emerald", "amber", "violet"] as const)[index % 4],
-        firstTokenValues: entry.points.map((point) => point.avgFirstTokenLatencyMs),
-        totalLatencyValues: entry.points.map((point) => point.avgLatencyMs),
-        throughputValues: entry.points.map((point) => point.avgTokenThroughputTps),
-        latestFirstTokenLatencyMs: entry.points.length ? entry.points[entry.points.length - 1].avgFirstTokenLatencyMs : null,
-        latestTotalLatencyMs: entry.points.length ? entry.points[entry.points.length - 1].avgLatencyMs : null,
-        latestThroughputTps: entry.points.length ? entry.points[entry.points.length - 1].avgTokenThroughputTps : null
-      })),
-    [data]
+    () => buildAdminBenchmarkTrendLines(data?.benchmarkTrends),
+    [data?.benchmarkTrends]
   );
   return (
-    <section className="min-h-[calc(100vh-4rem)] bg-[radial-gradient(circle_at_top,_rgba(14,165,233,0.14),_transparent_26%),linear-gradient(180deg,_#020617_0%,_#0f172a_100%)] px-3 py-4 text-slate-100 sm:px-5 xl:px-6 2xl:px-8">
+    <section className="workbench px-3 py-4 text-slate-100 sm:px-5 xl:px-6 2xl:px-8">
       <div className="mx-auto flex w-full max-w-[1960px] flex-col gap-4">
         <StudioIdentityBand
           accent="cyan"
-          className="order-20 mb-0"
+          className="mb-0"
           eyebrow={dictionary.nav.dashboard}
           title={dictionary.admin.title}
           description={dictionary.admin.subtitle}
           side={
             <div className="flex flex-wrap items-center gap-3">
               <select
+                aria-label={dictionary.admin.target}
                 value={selectedTargetId}
                 onChange={(event) => setSelectedTargetId(event.target.value)}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
                 {agentTargets.map((target) => (
                   <option key={target.id} value={target.id}>
@@ -356,9 +349,10 @@ export function AdminDashboard() {
                 ))}
               </select>
               <select
+                aria-label={dictionary.admin.window}
                 value={windowMinutes}
                 onChange={(event) => setWindowMinutes(Number(event.target.value))}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
                 {[30, 60, 180, 720].map((value) => (
                   <option key={value} value={value}>
@@ -367,11 +361,12 @@ export function AdminDashboard() {
                 ))}
               </select>
               <select
+                aria-label={uiText.provider}
                 value={providerFilter}
                 onChange={(event) => setProviderFilter(event.target.value)}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
-                <option value="all">{uiText.provider}: all</option>
+                <option value="all">{uiText.provider} · {locale === "zh-CN" ? "全部" : "All"}</option>
                 {(data?.availableProviders || []).map((value) => (
                   <option key={value} value={value}>
                     {uiText.provider}: {value}
@@ -379,11 +374,12 @@ export function AdminDashboard() {
                 ))}
               </select>
               <select
+                aria-label={uiText.providerProfile}
                 value={providerProfileFilter}
                 onChange={(event) => setProviderProfileFilter(event.target.value)}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
-                <option value="all">{uiText.providerProfile}: all</option>
+                <option value="all">{uiText.providerProfile} · {locale === "zh-CN" ? "全部" : "All"}</option>
                 {(data?.availableProviderProfiles || []).map((value) => (
                   <option key={value} value={value}>
                     {uiText.providerProfile}: {value}
@@ -391,11 +387,12 @@ export function AdminDashboard() {
                 ))}
               </select>
               <select
+                aria-label={uiText.benchmarkThinkingModeFilter}
                 value={benchmarkThinkingModeFilter}
                 onChange={(event) => setBenchmarkThinkingModeFilter(event.target.value)}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
-                <option value="all">{uiText.benchmarkThinkingModeFilter}: all</option>
+                <option value="all">{uiText.benchmarkThinkingModeFilter} · {locale === "zh-CN" ? "全部" : "All"}</option>
                 {(data?.availableBenchmarkThinkingModes || []).map((value) => (
                   <option key={value} value={value}>
                     {uiText.benchmarkThinkingModeFilter}: {value}
@@ -403,11 +400,12 @@ export function AdminDashboard() {
                 ))}
               </select>
               <select
+                aria-label={uiText.modelFilter}
                 value={modelFilter}
                 onChange={(event) => setModelFilter(event.target.value)}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
-                <option value="all">{uiText.modelFilter}: all</option>
+                <option value="all">{uiText.modelFilter} · {locale === "zh-CN" ? "全部" : "All"}</option>
                 {(data?.availableModels || []).map((value) => (
                   <option key={value} value={value}>
                     {value}
@@ -415,11 +413,12 @@ export function AdminDashboard() {
                 ))}
               </select>
               <select
+                aria-label={uiText.contextWindowFilter}
                 value={contextWindowFilter}
                 onChange={(event) => setContextWindowFilter(event.target.value)}
-                className="rounded-full border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 outline-none"
+                className="min-w-0 max-w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-sm text-slate-100 sm:max-w-64"
               >
-                <option value="all">{uiText.contextWindowFilter}: all</option>
+                <option value="all">{uiText.contextWindowFilter} · {locale === "zh-CN" ? "全部" : "All"}</option>
                 {(data?.availableContextWindows || []).map((value) => (
                   <option key={value} value={String(value)}>
                     {value >= 1024 ? `${Math.round(value / 1024)}K` : value}
@@ -440,41 +439,41 @@ export function AdminDashboard() {
                   void loadDashboard();
                   void loadAllRuntimeStatuses();
                 }}
-                className="rounded-full bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950"
+                disabled={pending} className="rounded-lg bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
               >
-                {pending ? "..." : dictionary.admin.refresh}
+                {pending ? (locale === "zh-CN" ? "刷新中…" : "Refreshing…") : dictionary.admin.refresh}
               </button>
             </div>
           }
         />
 
         {error ? (
-          <div className="order-21 rounded-2xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+          <div role="alert" className="break-words rounded-2xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
             {error}
           </div>
         ) : null}
 
-        <div className="order-22 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
             <p className="text-sm text-slate-400">{dictionary.admin.totalRequests}</p>
-            <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.totalRequests ?? 0}</p>
+            <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.totalRequests ?? "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
             <p className="text-sm text-slate-400">{dictionary.admin.activeRequests}</p>
-            <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.activeForTarget ?? 0}</p>
+            <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.activeForTarget ?? "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
             <p className="text-sm text-slate-400">{dictionary.admin.totalTokens}</p>
-            <p className="mt-2 text-3xl font-semibold text-white">{formatAdminCompactNumber(data?.summary.totalTokens ?? 0)}</p>
+            <p className="mt-2 text-3xl font-semibold text-white">{data ? formatAdminCompactNumber(data.summary.totalTokens) : "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
             <p className="text-sm text-slate-400">{dictionary.admin.failedRequests}</p>
-            <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.failedRequests ?? 0}</p>
+            <p className="mt-2 text-3xl font-semibold text-white">{data?.summary.failedRequests ?? "—"}</p>
           </div>
           <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
             <p className="text-sm text-slate-400">{dictionary.admin.latestCheck}</p>
             <p className="mt-2 text-3xl font-semibold text-white">
-              {data?.summary.latestCheckOk === null
+              {data?.summary.latestCheckOk == null
                 ? "--"
                 : data?.summary.latestCheckOk
                   ? (dictionary.common.ok || "OK")
@@ -483,19 +482,19 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <div className="order-23 grid gap-4 xl:grid-cols-3">
+        <div className="grid gap-4 xl:grid-cols-3">
           <AdminSeriesCard title={dictionary.admin.requestTrend} values={requestValues} tone="cyan" />
           <AdminSeriesCard title={dictionary.admin.tokenTrend} values={tokenValues} tone="amber" />
           <AdminSeriesCard title={uiText.concurrencyTrend} values={concurrencyValues} tone="violet" />
         </div>
 
-        <div className="order-24 grid gap-4 xl:grid-cols-3">
+        <div className="grid gap-4 xl:grid-cols-3">
           <AdminSeriesCard title={uiText.firstTokenLatency} values={firstTokenLatencyValues} tone="emerald" />
           <AdminSeriesCard title={uiText.totalLatency} values={totalLatencyValues} tone="amber" />
           <AdminSeriesCard title={uiText.tokenThroughput} values={tokenThroughputValues} tone="cyan" />
         </div>
 
-        <div className="order-25">
+        <div>
           <AdminMultiSeriesCard
             title={uiText.latencySplit}
             lines={[
@@ -529,203 +528,18 @@ export function AdminDashboard() {
         />
 
 
-        <div className="order-1 rounded-3xl border border-white/10 bg-slate-950/70 p-4">
-          <div className="flex flex-col gap-4">
-            <AdminBenchmarkHandoffPanel
-              locale={locale}
-              progress={benchmarkProgress}
-              latestRunId={data?.benchmarkHistory[0]?.runId}
-              latestGeneratedAt={data?.benchmarkHistory[0]?.generatedAt}
-              historyCount={data?.benchmarkHistory.length || 0}
-              releaseEvidenceCount={data?.releaseEvidence.length || 0}
-            />
-            <AdminBenchmarkCoverageGovernancePanel locale={locale} />
-            <WorkspaceGovernancePanel locale={locale} />
-
-            <AdminCompatibilitySunsetPanel
-              locale={locale}
-              usage={data?.adminCompatibilityUsage}
-              sunset={data?.adminCompatibilitySunset}
-              deletionManifest={data?.adminCompatibilityDeletionManifest}
-              archivePending={compatibilityArchivePending}
-              archiveMessage={compatibilityArchiveMessage}
-              onArchiveHistoricalUsage={handleArchiveHistoricalCompatibilityUsage}
-            />
-
-            <ProviderOpsAdminShell
-              locale={locale}
-              summary={data?.providerOpsEvidenceSummary}
-              entries={providerHealthDeskRows}
-              labels={{
-                model: dictionary.common.model,
-                firstTokenLatency: uiText.firstTokenLatency,
-                totalLatency: uiText.totalLatency,
-                noData: dictionary.admin.noData,
-              }}
-              onRefresh={loadDashboard}
-            />
-
-            <AdminBenchmarkReleaseEvidencePanel
-              locale={locale}
-              entries={data?.releaseEvidence || []}
-              summary={data?.benchmarkReleaseEvidenceSummary}
-              pendingRunId={benchmarkEvidencePendingRunId}
-              contextWindowLabel={uiText.contextWindowFilter}
-              onOpenMarkdown={openBenchmarkReportMarkdown}
-              onRemovePin={(entry) => toggleBenchmarkReleaseEvidence(entry, true)}
-            />
-
-
-            <AdminBenchmarkHistoryPanel
-              locale={locale}
-              title={uiText.benchmarkHistory}
-              trendTitle={uiText.benchmarkTrendTitle}
-              count={data?.benchmarkHistory.length || 0}
-              sourceFilter={benchmarkHistorySourceFilter}
-              onSourceFilterChange={setBenchmarkHistorySourceFilter}
-            >
-                {data?.benchmarkHistory.length ? (
-                  data.benchmarkHistory.map((entry) => (
-                    <article key={entry.id} className="rounded-3xl border border-white/10 bg-slate-950/70 px-4 py-3.5">
-                      <AdminBenchmarkHistoryEntryHeader
-                        locale={locale}
-                        entry={entry}
-                        labels={{
-                          local: dictionary.common.local,
-                          remote: dictionary.common.remote,
-                          suite: uiText.benchmarkSuite,
-                          dataset: uiText.benchmarkDataset,
-                          promptSet: uiText.benchmarkPromptSet,
-                          prompt: uiText.benchmarkPrompt,
-                          contextWindow: uiText.contextWindowFilter,
-                          runs: uiText.benchmarkRuns,
-                          providerProfile: uiText.providerProfile,
-                          thinkingMode: uiText.benchmarkThinkingMode,
-                        }}
-                        pinned={Boolean(
-                          entry.runId && pinnedEvidenceRunIds.has(entry.runId),
-                        )}
-                        pending={
-                          benchmarkEvidencePendingRunId === entry.runId
-                        }
-                        onOpenReport={() => openBenchmarkReportMarkdown(entry)}
-                        onTogglePin={() =>
-                          toggleBenchmarkReleaseEvidence(
-                            entry,
-                            entry.runId
-                              ? pinnedEvidenceRunIds.has(entry.runId)
-                              : false,
-                          )
-                        }
-                      />
-                      <div className="mt-3 space-y-3">
-                        {entry.benchmarkMode === "suite" ? (
-                          <div className="space-y-1 text-xs text-slate-500">
-                            <p>{uiText.benchmarkSuite}: {entry.suiteLabel || "--"} · n={entry.suiteWorkloadCount || 0}</p>
-                            {entry.profileBatchScope ? <p>scope={entry.profileBatchScope}</p> : null}
-                            <p>{uiText.benchmarkPrompt}: {entry.prompt}</p>
-                          </div>
-                        ) : entry.benchmarkMode === "dataset" ? (
-                          <div className="space-y-1 text-xs text-slate-500">
-                            <p>{uiText.benchmarkDataset}: {entry.datasetLabel || "--"} · n={entry.datasetSampleCount || 0}</p>
-                            <p>{uiText.benchmarkDatasetSource}: {entry.datasetSourceLabel || "--"}</p>
-                          </div>
-                        ) : entry.promptSetLabel ? (
-                          <p className="text-xs text-slate-500">
-                            {uiText.benchmarkPromptSet}: {entry.promptSetLabel} · n={entry.promptSetPromptCount || 0}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-slate-500">{uiText.benchmarkPrompt}: {entry.prompt}</p>
-                        )}
-                        {entry.runNote ? (
-                          <AdminBenchmarkRunNotePanel
-                            locale={locale}
-                            entryId={entry.id}
-                            runNote={entry.runNote}
-                            summary={summarizeBenchmarkRunNote(entry.runNote)}
-                            copyState={benchmarkCopyState}
-                            onCopy={handleCopyBenchmarkRunNote}
-                          />
-                        ) : null}
-                        <AdminBenchmarkResultGroups
-                          entryId={entry.id}
-                          results={entry.results}
-                          fallbackProviderProfile={entry.providerProfile}
-                          fallbackThinkingMode={entry.thinkingMode}
-                          labels={{
-                            local: dictionary.common.local,
-                            remote: dictionary.common.remote,
-                            model: dictionary.common.model,
-                            firstTokenLatency: uiText.firstTokenLatency,
-                            totalLatency: uiText.totalLatency,
-                            tokenThroughput: uiText.tokenThroughput,
-                            tokensPerSecond: uiText.tokensPerSecond,
-                            score: uiText.benchmarkScore,
-                            passRate: uiText.benchmarkPassRate,
-                          }}
-                        />
-                      </div>
-                    </article>
-                  ))
-                ) : (
-                  <p className="text-sm text-slate-500">{uiText.benchmarkNoData}</p>
-                )}
-            </AdminBenchmarkHistoryPanel>
-
-            <AdminBenchmarkHeatmapPanel
-              locale={locale}
-              rows={data?.benchmarkHeatmap || []}
-              targets={benchmarkTargets}
-              selectedTargetIds={benchmarkTargetIds}
-              targetVersions={data?.benchmarkTargetVersions || []}
-              metric={benchmarkHeatmapMetric}
-              setMetric={setBenchmarkHeatmapMetric}
-              windowMinutes={benchmarkHeatmapWindowMinutes}
-              setWindowMinutes={setBenchmarkHeatmapWindowMinutes}
-              promptScope={benchmarkHeatmapPromptScope}
-              setPromptScope={setBenchmarkHeatmapPromptScope}
-              sampleStatus={benchmarkHeatmapSampleStatus}
-              setSampleStatus={setBenchmarkHeatmapSampleStatus}
-              labels={{
-                title: uiText.benchmarkHeatmap,
-                providerProfile: uiText.providerProfile,
-                thinkingMode: uiText.benchmarkThinkingMode,
-                window: uiText.benchmarkHeatmapWindow,
-                promptScope: uiText.benchmarkHeatmapPromptScope,
-                allPrompts: uiText.benchmarkHeatmapAllPrompts,
-                fixedPrompts: uiText.benchmarkHeatmapFixedPromptsOnly,
-                sampleStatus: uiText.benchmarkHeatmapSampleStatus,
-                allSamples: uiText.allSamples,
-                successSamples: uiText.successSamples,
-                failedSamples: uiText.failedSamples,
-                metric: uiText.benchmarkHeatmapMetric,
-                firstToken: uiText.firstTokenLatency,
-                totalLatency: uiText.totalLatency,
-                throughput: uiText.tokenThroughput,
-                successRate: uiText.benchmarkSuccessRate,
-                tokensPerSecond: uiText.tokensPerSecond,
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="order-30">
-          <AdminFeatureHandoffPanel locale={locale} route="/retrieval" feature="retrieval" />
-        </div>
-        <div className="order-29">
+        <nav aria-label={locale.startsWith("en") ? "Management" : "管理入口"} className="flex flex-wrap gap-2">
           <AdminFeatureHandoffPanel locale={locale} route="/models" feature="models" />
-        </div>
-
-        <div className="order-30">
+          <AdminFeatureHandoffPanel locale={locale} route="/retrieval" feature="retrieval" />
           <AdminFeatureHandoffPanel locale={locale} route="/fine-tune" feature="fine-tune" />
-        </div>
+        </nav>
 
-        <div className="order-31">
+        <div>
           <AdminTimelinePanel locale={locale} />
         </div>
 
         {data?.summary.telemetryAvailable ? (
-          <div className="order-32 grid gap-4 xl:grid-cols-3">
+          <div className="grid gap-4 xl:grid-cols-3">
             <AdminSeriesCard title={dictionary.admin.memory} values={memoryValues} tone="emerald" />
             <AdminSeriesCard title={uiText.storageTrend} values={storageValues} tone="cyan" />
             <AdminSeriesCard title={dictionary.admin.battery} values={batteryValues} tone="amber" />
@@ -762,7 +576,7 @@ export function AdminDashboard() {
           </div>
         ) : null}
 
-        <div className="order-27 rounded-3xl border border-white/10 bg-slate-950/70 p-4">
+        <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
             <div>
               <p className="text-sm text-slate-300">{uiText.runtimeOps}</p>
@@ -1189,6 +1003,188 @@ export function AdminDashboard() {
             savedFiles: dictionary.admin.savedFiles,
           }}
         />
+        <details className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-white">
+            {locale.startsWith("en") ? "Evaluation history, workspace access and audit" : "评测历史、工作区权限与审计"}
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">
+            <AdminBenchmarkHandoffPanel
+              locale={locale}
+              progress={benchmarkProgress}
+              latestRunId={data?.benchmarkHistory[0]?.runId}
+              latestGeneratedAt={data?.benchmarkHistory[0]?.generatedAt}
+              historyCount={data?.benchmarkHistory.length || 0}
+              releaseEvidenceCount={data?.releaseEvidence.length || 0}
+            />
+            <AdminBenchmarkCoverageGovernancePanel locale={locale} />
+            <WorkspaceGovernancePanel locale={locale} />
+
+            <AdminCompatibilitySunsetPanel
+              locale={locale}
+              usage={data?.adminCompatibilityUsage}
+              sunset={data?.adminCompatibilitySunset}
+              deletionManifest={data?.adminCompatibilityDeletionManifest}
+              archivePending={compatibilityArchivePending}
+              archiveMessage={compatibilityArchiveMessage}
+              onArchiveHistoricalUsage={handleArchiveHistoricalCompatibilityUsage}
+            />
+
+            <ProviderOpsAdminShell
+              locale={locale}
+              summary={data?.providerOpsEvidenceSummary}
+              entries={providerHealthDeskRows}
+              labels={{
+                model: dictionary.common.model,
+                firstTokenLatency: uiText.firstTokenLatency,
+                totalLatency: uiText.totalLatency,
+                noData: dictionary.admin.noData,
+              }}
+              onRefresh={loadDashboard}
+            />
+
+            <AdminBenchmarkReleaseEvidencePanel
+              locale={locale}
+              entries={data?.releaseEvidence || []}
+              summary={data?.benchmarkReleaseEvidenceSummary}
+              pendingRunId={benchmarkEvidencePendingRunId}
+              contextWindowLabel={uiText.contextWindowFilter}
+              onOpenMarkdown={openBenchmarkReportMarkdown}
+              onRemovePin={(entry) => toggleBenchmarkReleaseEvidence(entry, true)}
+            />
+
+
+            <AdminBenchmarkHistoryPanel
+              locale={locale}
+              title={uiText.benchmarkHistory}
+              trendTitle={uiText.benchmarkTrendTitle}
+              count={data?.benchmarkHistory.length || 0}
+              sourceFilter={benchmarkHistorySourceFilter}
+              onSourceFilterChange={setBenchmarkHistorySourceFilter}
+            >
+                {data?.benchmarkHistory.length ? (
+                  data.benchmarkHistory.map((entry) => (
+                    <article key={entry.id} className="rounded-3xl border border-white/10 bg-slate-950/70 px-4 py-3.5">
+                      <AdminBenchmarkHistoryEntryHeader
+                        locale={locale}
+                        entry={entry}
+                        labels={{
+                          local: dictionary.common.local,
+                          remote: dictionary.common.remote,
+                          suite: uiText.benchmarkSuite,
+                          dataset: uiText.benchmarkDataset,
+                          promptSet: uiText.benchmarkPromptSet,
+                          prompt: uiText.benchmarkPrompt,
+                          contextWindow: uiText.contextWindowFilter,
+                          runs: uiText.benchmarkRuns,
+                          providerProfile: uiText.providerProfile,
+                          thinkingMode: uiText.benchmarkThinkingMode,
+                        }}
+                        pinned={Boolean(
+                          entry.runId && pinnedEvidenceRunIds.has(entry.runId),
+                        )}
+                        pending={
+                          benchmarkEvidencePendingRunId === entry.runId
+                        }
+                        onOpenReport={() => openBenchmarkReportMarkdown(entry)}
+                        onTogglePin={() =>
+                          toggleBenchmarkReleaseEvidence(
+                            entry,
+                            entry.runId
+                              ? pinnedEvidenceRunIds.has(entry.runId)
+                              : false,
+                          )
+                        }
+                      />
+                      <div className="mt-3 space-y-3">
+                        {entry.benchmarkMode === "suite" ? (
+                          <div className="space-y-1 text-xs text-slate-500">
+                            <p>{uiText.benchmarkSuite}: {entry.suiteLabel || "--"} · n={entry.suiteWorkloadCount || 0}</p>
+                            {entry.profileBatchScope ? <p>scope={entry.profileBatchScope}</p> : null}
+                            <p>{uiText.benchmarkPrompt}: {entry.prompt}</p>
+                          </div>
+                        ) : entry.benchmarkMode === "dataset" ? (
+                          <div className="space-y-1 text-xs text-slate-500">
+                            <p>{uiText.benchmarkDataset}: {entry.datasetLabel || "--"} · n={entry.datasetSampleCount || 0}</p>
+                            <p>{uiText.benchmarkDatasetSource}: {entry.datasetSourceLabel || "--"}</p>
+                          </div>
+                        ) : entry.promptSetLabel ? (
+                          <p className="text-xs text-slate-500">
+                            {uiText.benchmarkPromptSet}: {entry.promptSetLabel} · n={entry.promptSetPromptCount || 0}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-slate-500">{uiText.benchmarkPrompt}: {entry.prompt}</p>
+                        )}
+                        {entry.runNote ? (
+                          <AdminBenchmarkRunNotePanel
+                            locale={locale}
+                            entryId={entry.id}
+                            runNote={entry.runNote}
+                            summary={summarizeBenchmarkRunNote(entry.runNote)}
+                            copyState={benchmarkCopyState}
+                            onCopy={handleCopyBenchmarkRunNote}
+                          />
+                        ) : null}
+                        <AdminBenchmarkResultGroups
+                          entryId={entry.id}
+                          results={entry.results}
+                          fallbackProviderProfile={entry.providerProfile}
+                          fallbackThinkingMode={entry.thinkingMode}
+                          labels={{
+                            local: dictionary.common.local,
+                            remote: dictionary.common.remote,
+                            model: dictionary.common.model,
+                            firstTokenLatency: uiText.firstTokenLatency,
+                            totalLatency: uiText.totalLatency,
+                            tokenThroughput: uiText.tokenThroughput,
+                            tokensPerSecond: uiText.tokensPerSecond,
+                            score: uiText.benchmarkScore,
+                            passRate: uiText.benchmarkPassRate,
+                          }}
+                        />
+                      </div>
+                    </article>
+                  ))
+                ) : (
+                  <p className="text-sm text-slate-500">{uiText.benchmarkNoData}</p>
+                )}
+            </AdminBenchmarkHistoryPanel>
+
+            <AdminBenchmarkHeatmapPanel
+              locale={locale}
+              rows={data?.benchmarkHeatmap || []}
+              targets={benchmarkTargets}
+              selectedTargetIds={benchmarkTargetIds}
+              targetVersions={data?.benchmarkTargetVersions || []}
+              metric={benchmarkHeatmapMetric}
+              setMetric={setBenchmarkHeatmapMetric}
+              windowMinutes={benchmarkHeatmapWindowMinutes}
+              setWindowMinutes={setBenchmarkHeatmapWindowMinutes}
+              promptScope={benchmarkHeatmapPromptScope}
+              setPromptScope={setBenchmarkHeatmapPromptScope}
+              sampleStatus={benchmarkHeatmapSampleStatus}
+              setSampleStatus={setBenchmarkHeatmapSampleStatus}
+              labels={{
+                title: uiText.benchmarkHeatmap,
+                providerProfile: uiText.providerProfile,
+                thinkingMode: uiText.benchmarkThinkingMode,
+                window: uiText.benchmarkHeatmapWindow,
+                promptScope: uiText.benchmarkHeatmapPromptScope,
+                allPrompts: uiText.benchmarkHeatmapAllPrompts,
+                fixedPrompts: uiText.benchmarkHeatmapFixedPromptsOnly,
+                sampleStatus: uiText.benchmarkHeatmapSampleStatus,
+                allSamples: uiText.allSamples,
+                successSamples: uiText.successSamples,
+                failedSamples: uiText.failedSamples,
+                metric: uiText.benchmarkHeatmapMetric,
+                firstToken: uiText.firstTokenLatency,
+                totalLatency: uiText.totalLatency,
+                throughput: uiText.tokenThroughput,
+                successRate: uiText.benchmarkSuccessRate,
+                tokensPerSecond: uiText.tokensPerSecond,
+              }}
+            />
+          </div>
+        </details>
       </div>
     </section>
   );

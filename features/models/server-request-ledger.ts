@@ -12,7 +12,7 @@ export type ServerRequestEntry = {
   id: string;
   serverId: string;
   modelId: string;
-  operation: "models" | "chat" | "embeddings" | "load" | "unload";
+  operation: "models" | "chat" | "responses" | "embeddings" | "load" | "unload";
   status: "success" | "error" | "cancelled";
   statusCode?: number;
   latencyMs: number;

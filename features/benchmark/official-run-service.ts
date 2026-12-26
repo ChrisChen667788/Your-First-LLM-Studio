@@ -26,9 +26,8 @@ import {
 
 const RUNNER_SCRIPT = path.join(process.cwd(), "scripts", "run-v164-math500-full.mjs");
 const SUPPORTED_TARGETS = [
-  "local-qwen3-0.6b",
+  "local-qwen35-0.8b-4bit",
   "local-qwen35-4b-4bit",
-  "local-qwen3-4b-4bit",
 ] as const;
 const ACTIVE_HEARTBEAT_GRACE_MS = 90_000;
 

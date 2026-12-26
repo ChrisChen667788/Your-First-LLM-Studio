@@ -10,7 +10,7 @@ function readArg(name, fallback = "") {
 
 const baseUrl = readArg("--base-url", "http://127.0.0.1:3011").replace(/\/$/, "");
 const runId = readArg("--run-id");
-const targetId = readArg("--target-id", "local-qwen3-0.6b");
+const targetId = readArg("--target-id", "local-qwen35-0.8b-4bit");
 const maxTokens = Number(readArg("--max-tokens", "512"));
 
 if (!runId || !runId.startsWith("math500-full-")) {
@@ -61,6 +61,7 @@ const requestBody = JSON.stringify({
     datasetSampleLimit: 500,
     targetIds: [targetId],
     runs: 1,
+    ...(process.argv.includes("--reuse-unverified-legacy") && { reuseUnverifiedLegacy: true }),
     contextWindow: 8192,
     maxTokens,
     providerProfile: "balanced",

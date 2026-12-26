@@ -9,7 +9,7 @@ const baseUrl = (process.env.FIRST_LLM_STUDIO_BASE_URL || "http://127.0.0.1:3011
 const dataDir =
   process.env.LOCAL_AGENT_DATA_DIR ||
   path.join(os.homedir(), "Library", "Application Support", "local-agent-lab", "observability");
-const model = process.env.FIRST_LLM_DESKTOP_PROOF_MODEL || "qwen3:0.6b";
+const model = process.env.FIRST_LLM_DESKTOP_PROOF_MODEL || "qwen3.5:0.8b";
 
 async function studio(pathname, init) {
   const response = await fetch(`${baseUrl}${pathname}`, init);

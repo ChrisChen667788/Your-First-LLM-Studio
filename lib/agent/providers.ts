@@ -6,6 +6,7 @@ import {
 } from "@/lib/agent/local-gateway";
 import { getServerAgentTarget } from "@/lib/agent/server-targets";
 import { runWorkspaceTool } from "@/lib/agent/server-tools";
+import { registerToolOperation } from "./tool-operation-ledger";
 import type {
   AgentChatRequest,
   AgentMessage,
@@ -20,13 +21,23 @@ import type {
 import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { resolveProviderCapabilityRoute } from "@/lib/agent/provider-capabilities";
+import { assertProviderModelDispatch } from "@/lib/agent/provider-model-lifecycle";
+import { isOfficialMessagesBase, messagesEndpoint, messagesVersion, validateMessagesWire } from "./anthropic-wire";
+import { assertProviderRequestPolicy } from "@/lib/agent/provider-request-policy";
+import { addAgentUsage, normalizeAgentUsage } from "@/lib/agent/usage";
+import { prepareAgentReplay } from "@/features/agent/replay-validation";
+import { buildAgentReplayBinding, compactAgentContext } from "@/features/agent/context-compaction";
+import { decideAgentRequestAdmission } from "@/features/agent/request-admission";
+import { parseOpenAICompatibleStreamText, parseProviderJson, providerHttpError, ProviderResponseError, requestProviderText } from "./provider-response";
+import { requestDeepSeekHostedSearch } from "./deepseek-responses";
+export { parseOpenAICompatibleStreamText, readOpenAICompatibleStreamSource } from "./provider-response";
 
 let localEnvCache: Record<string, string> | null = null;
 const MAX_REMOTE_TOOL_STEPS = 6;
 const LOCAL_GATEWAY_REQUEST_TIMEOUT_MS = 150000;
 const LOCAL_GATEWAY_WARMUP_WAIT_MS = 300000;
 const LOCAL_4B_DOWNGRADE_LOADING_THRESHOLD_MS = 120000;
-const LOCAL_COMPARISON_4B_TARGET_IDS = new Set(["local-qwen3-4b-4bit", "local-qwen35-4b-4bit"]);
+const LOCAL_COMPARISON_4B_TARGET_IDS = new Set(["local-qwen35-4b-4bit"]);
 const LOCAL_GATEWAY_LOADING_RESPONSE_RE = /still loading|loading\./i;
 const LOCAL_META_REASONING_RE = /^(好的|好，|首先|我需要|我先|让我|讓我|用户让我|用戶讓我|Okay,?\s+(?:the\s+)?user|Sure,?\s+(?:the\s+)?user|The user|First, I need|I need to|Let me|I'll need to)/i;
 const STRICT_JSON_PATTERNS = [
@@ -90,6 +101,26 @@ function readEnv(name: string | undefined, fallback: string) {
   return localEnv[name] || process.env[name] || fallback;
 }
 
+export function configuredProviderFallbackModels(target: ResolvedTarget): string[] {
+  const raw = readEnv("FIRST_LLM_PROVIDER_FALLBACK_MODELS", "");
+  let mapping: Record<string, string[]> = {};
+  if (raw) {
+    try {
+      const value: unknown = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value) || Object.values(value).some((models) =>
+        !Array.isArray(models) || models.length > 16 || models.some((model) => typeof model !== "string" || !model.trim() || model.length > 256))) {
+        throw new Error("Invalid fallback map");
+      }
+      mapping = value as Record<string, string[]>;
+    } catch {
+      throw new Error("FIRST_LLM_PROVIDER_FALLBACK_MODELS must map target IDs to arrays of at most 16 model IDs.");
+    }
+  }
+  const models = Object.hasOwn(mapping, target.id) ? mapping[target.id] : target.id === "deepseek-api"
+    ? readEnv("DEEPSEEK_FALLBACK_MODELS", "").split(",") : [];
+  return Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
+}
+
 export function resolveTarget(targetId: string): ResolvedTarget {
   return resolveTargetWithMode(targetId, "standard");
 }
@@ -103,6 +134,7 @@ export function resolveTargetWithMode(
     throw new Error(`Unknown target: ${targetId}`);
   }
 
+  // Use the same explicit local gateway override as catalog discovery and the launcher.
   const resolvedBaseUrl = ((target.baseUrlEnv === "LOCAL_AGENT_BASE_URL" && process.env.LOCAL_AGENT_BASE_URL) ||
     readEnv(target.baseUrlEnv, target.baseUrlDefault)).replace(/\/$/, "");
   const modelEnv = thinkingMode === "thinking" ? target.thinkingModelEnv || target.modelEnv : target.modelEnv;
@@ -120,6 +152,7 @@ export function resolveTargetWithMode(
 
   return {
     ...target,
+    transport: target.id === "anthropic-claude" && isOfficialMessagesBase(resolvedBaseUrl) ? "anthropic" : target.transport,
     resolvedApiKey,
     resolvedBaseUrl,
     resolvedModel
@@ -132,33 +165,14 @@ export function isThinkingModelConfigured(targetId: string) {
   return Boolean(readEnv(target.thinkingModelEnv, target.thinkingModelDefault || ""));
 }
 
-function estimateTokens(text: string) {
-  const normalized = text.trim();
-  if (!normalized) return 0;
-  return Math.max(1, Math.ceil(normalized.length / 4));
-}
-
 export function buildContextMessages(messages: AgentMessage[], input: string, contextWindow = 8192) {
-  const budget = Math.max(1024, Math.min(contextWindow, 32768));
-  const nextMessages = [...messages, { role: "user" as const, content: input }];
-  const selected: AgentMessage[] = [];
-  let spent = 0;
-
-  for (let index = nextMessages.length - 1; index >= 0; index -= 1) {
-    const message = nextMessages[index];
-    const messageCost = estimateTokens(message.content) + 8;
-    if (selected.length > 0 && spent + messageCost > budget) {
-      break;
-    }
-    selected.unshift(message);
-    spent += messageCost;
-  }
-
-  return selected;
+  return prepareAgentReplay([...messages, { role: "user" as const, content: input }], {
+    tokenBudget: Math.max(1024, Math.min(contextWindow, 32768)),
+  });
 }
 
 export function buildProviderMessages(messages: AgentMessage[], input: string, contextWindow?: number) {
-  return buildContextMessages(messages, input, contextWindow).slice(-10);
+  return prepareAgentReplay(buildContextMessages(messages, input, contextWindow), { maxMessages: 10 });
 }
 
 export function normalizeProviderProfile(
@@ -426,6 +440,7 @@ export function resolveSuggestedMaxTokens(options: {
   providerProfile?: AgentProviderProfile;
   thinkingMode?: AgentThinkingMode;
   requestedMaxTokens?: number;
+  maxOutputTokens?: number;
 }) {
   const {
     target,
@@ -480,7 +495,9 @@ export function resolveSuggestedMaxTokens(options: {
     }
   }
 
-  return nextMaxTokens;
+  return typeof options.maxOutputTokens === "number"
+    ? Math.min(nextMaxTokens, options.maxOutputTokens)
+    : nextMaxTokens;
 }
 
 function extractTextFromContent(content: unknown) {
@@ -624,131 +641,8 @@ function safeJsonParse(value: string) {
   }
 }
 
-export function parseOpenAICompatibleStreamText(source: string): {
-  content: string;
-  reasoningContent: string;
-  toolCalls: OpenAICompatibleToolCall[];
-  usage?: AgentUsage;
-} {
-  const contentParts: string[] = [];
-  const reasoningParts: string[] = [];
-  const toolCallParts = new Map<
-    number,
-    { id?: string; name?: string; arguments: string }
-  >();
-  let usage: AgentUsage | undefined;
-
-  for (const rawLine of source.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line.startsWith("data:")) continue;
-    const payload = line.slice("data:".length).trim();
-    if (!payload || payload === "[DONE]") continue;
-
-    try {
-      const chunk = JSON.parse(payload) as {
-        usage?: unknown;
-        choices?: Array<{
-          delta?: {
-            content?: unknown;
-            reasoning_content?: unknown;
-            tool_calls?: Array<{
-              id?: string;
-              index?: number;
-              function?: {
-                name?: string;
-                arguments?: string;
-              };
-            }>;
-          };
-        }>;
-      };
-      usage = normalizeUsage(chunk.usage) || usage;
-
-      for (const choice of chunk.choices || []) {
-        const delta = choice.delta || {};
-        if (typeof delta.content === "string") {
-          contentParts.push(delta.content);
-        }
-        if (typeof delta.reasoning_content === "string") {
-          reasoningParts.push(delta.reasoning_content);
-        }
-        for (const toolCall of delta.tool_calls || []) {
-          const index = typeof toolCall.index === "number" ? toolCall.index : 0;
-          const current = toolCallParts.get(index) || { arguments: "" };
-          if (toolCall.id) current.id = toolCall.id;
-          if (toolCall.function?.name) {
-            current.name = `${current.name || ""}${toolCall.function.name}`;
-          }
-          if (typeof toolCall.function?.arguments === "string") {
-            current.arguments += toolCall.function.arguments;
-          }
-          toolCallParts.set(index, current);
-        }
-      }
-    } catch {
-      // Ignore malformed SSE fragments and keep parsing subsequent chunks.
-    }
-  }
-
-  const toolCalls = [...toolCallParts.entries()]
-    .sort(([left], [right]) => left - right)
-    .map(([, toolCall]) => ({
-      id: toolCall.id || crypto.randomUUID(),
-      name: toolCall.name || "unknown_tool",
-      arguments: safeJsonParse(toolCall.arguments || "{}")
-    }));
-
-  return {
-    content: contentParts.join(""),
-    reasoningContent: reasoningParts.join(""),
-    toolCalls,
-    usage
-  };
-}
-
-export async function readOpenAICompatibleStreamSource(response: Response) {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    return response.text();
-  }
-
-  const decoder = new TextDecoder();
-  const chunks: string[] = [];
-  let buffer = "";
-
-  const inspectEventBlock = async (event: string) => {
-    chunks.push(event);
-    if (!event.split(/\r?\n/).some((line) => line.trim() === "data: [DONE]")) {
-      return false;
-    }
-    await reader.cancel().catch(() => undefined);
-    return true;
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    const events = buffer.split(/\r?\n\r?\n/);
-    buffer = events.pop() || "";
-
-    for (const event of events) {
-      if (await inspectEventBlock(event)) {
-        return chunks.join("\n\n");
-      }
-    }
-  }
-
-  const tail = buffer.trim();
-  if (tail) {
-    await inspectEventBlock(tail);
-  }
-
-  return chunks.join("\n\n");
-}
-
 function shouldRetryProviderCall(error: unknown) {
+  if (error instanceof ProviderResponseError) return error.retryable;
   const message = error instanceof Error ? error.message : String(error || "");
   return /(400|404|429|500|502|503|504|model.{0,24}(not found|unavailable|unsupported|does not exist)|timed out|timeout|connection|network|temporarily|empty)/i.test(message);
 }
@@ -827,10 +721,12 @@ async function repairLocalDirectAnswer(
 
 async function withSingleRecovery(
   runner: () => Promise<ProviderReply>,
-  options: { execution: "local" | "remote"; fallback?: () => Promise<ProviderReply> }
+  options: { execution: "local" | "remote"; fallback?: () => Promise<ProviderReply>; signal?: AbortSignal }
 ) {
+  options.signal?.throwIfAborted();
   try {
     const first = await runner();
+    options.signal?.throwIfAborted();
     if (first.content.trim() || first.toolRuns.length || first.warning) {
       return first;
     }
@@ -846,6 +742,7 @@ async function withSingleRecovery(
       warning: recovered.warning || "Recovered after an empty first response."
     };
   } catch (error) {
+    options.signal?.throwIfAborted();
     if (!options.fallback || !shouldRetryProviderCall(error) || options.execution === "local") {
       throw error;
     }
@@ -868,30 +765,32 @@ function buildOpenAITools() {
   }));
 }
 
-async function executeToolCalls(toolCalls: OpenAICompatibleToolCall[]) {
-  const runs: AgentToolRun[] = [];
-  for (const toolCall of toolCalls) {
-    runs.push(await runWorkspaceTool(toolCall.name, toolCall.arguments));
-  }
-  return runs;
+function awaitingApproval(run: AgentToolRun) {
+  try { return JSON.parse(run.output)?.status === "confirmation_required"; } catch { return false; }
 }
 
-function normalizeUsage(usage: unknown): AgentUsage | undefined {
-  if (!usage || typeof usage !== "object") return undefined;
-  const value = usage as {
-    prompt_tokens?: unknown;
-    completion_tokens?: unknown;
-    total_tokens?: unknown;
-  };
-  const promptTokens = typeof value.prompt_tokens === "number" ? value.prompt_tokens : 0;
-  const completionTokens =
-    typeof value.completion_tokens === "number" ? value.completion_tokens : 0;
-  const totalTokens = typeof value.total_tokens === "number" ? value.total_tokens : promptTokens + completionTokens;
-  return {
-    promptTokens,
-    completionTokens,
-    totalTokens
-  };
+async function executeToolCalls(toolCalls: OpenAICompatibleToolCall[], target: ResolvedTarget, enableTools: boolean, signal?: AbortSignal) {
+  if (!enableTools || !target.supportsTools) {
+    throw new ProviderResponseError("Tools are disabled for this request.", "policy");
+  }
+  const runs: AgentToolRun[] = [];
+  if (toolCalls.some(call => Object.hasOwn(call.arguments, "confirmationToken"))) {
+    throw new ProviderResponseError("Confirmation tokens require an operator decision.", "policy");
+  }
+  for (const toolCall of toolCalls) {
+    signal?.throwIfAborted();
+    try {
+      const run = await runWorkspaceTool(toolCall.name, toolCall.arguments, signal);
+      runs.push(awaitingApproval(run) ? registerToolOperation(run, target.id, "workspace", signal) : run);
+      signal?.throwIfAborted();
+      if (awaitingApproval(run)) break;
+    } catch {
+      signal?.throwIfAborted();
+      throw new ProviderResponseError("Provider tool execution failed; automatic replay refused.", "tool-execution");
+    }
+    signal?.throwIfAborted();
+  }
+  return runs;
 }
 
 function buildLocalChatTemplateExtraBody(
@@ -901,7 +800,7 @@ function buildLocalChatTemplateExtraBody(
   if (target.execution !== "local") {
     return undefined;
   }
-  if (target.id !== "local-qwen35-4b-4bit") {
+  if (target.id !== "local-qwen35-4b-4bit" && target.id !== "local-qwen35-0.8b-4bit") {
     return undefined;
   }
   return {
@@ -909,23 +808,6 @@ function buildLocalChatTemplateExtraBody(
       enable_thinking: thinkingMode === "thinking"
     }
   };
-}
-
-async function fetchWithAbortTimeout(
-  input: string,
-  init: RequestInit,
-  timeoutMs: number
-) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(input, {
-      ...init,
-      signal: controller.signal
-    });
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function callOpenAICompatible(
@@ -937,11 +819,14 @@ async function callOpenAICompatible(
   contextWindow?: number,
   providerProfile: AgentProviderProfile = "balanced",
   thinkingMode: AgentThinkingMode = "standard",
-  generation?: { maxTokens?: number; temperature?: number; topP?: number },
+  generation?: { maxTokens?: number; maxOutputTokens?: number; timeoutMs?: number; temperature?: number; topP?: number },
+  signal?: AbortSignal,
 ): Promise<ProviderReply> {
   let warning: string | undefined;
   if (target.execution === "local") {
+    signal?.throwIfAborted();
     const firstReady = await probeLocalGateway(target.resolvedBaseUrl, 1500);
+    signal?.throwIfAborted();
     if (!firstReady) {
       const ensured = await ensureLocalGatewayAvailableDetailed(target.resolvedBaseUrl, {
         waitMs: LOCAL_GATEWAY_WARMUP_WAIT_MS
@@ -950,6 +835,7 @@ async function callOpenAICompatible(
         throw new Error(`Local runtime is offline: ${ensured.reason}`);
       }
       const secondReady = await probeLocalGateway(target.resolvedBaseUrl, 5000);
+      signal?.throwIfAborted();
       if (!secondReady) {
         throw new Error("Local runtime did not become ready after ensure.");
       }
@@ -958,7 +844,7 @@ async function callOpenAICompatible(
     try {
       const healthResponse = await fetch(
         `${target.resolvedBaseUrl.replace(/\/v1$/, "")}/health`,
-        { cache: "no-store" }
+        { cache: "no-store", signal }
       );
       if (healthResponse.ok) {
         const health = (await healthResponse.json()) as {
@@ -983,6 +869,7 @@ async function callOpenAICompatible(
         }
       }
     } catch {
+      signal?.throwIfAborted();
       // Let the main request path handle local runtime errors.
     }
   }
@@ -994,10 +881,7 @@ async function callOpenAICompatible(
   });
   const requestMessages: Array<Record<string, unknown>> = [
     { role: "system", content: effectiveSystemPrompt },
-    ...buildProviderMessages(messages, input, contextWindow).map((message) => ({
-      role: message.role,
-      content: message.content
-    }))
+    ...buildProviderMessages(messages, input, contextWindow)
   ];
   const headers = {
     "Content-Type": "application/json",
@@ -1009,6 +893,7 @@ async function callOpenAICompatible(
   const useRemoteStream = target.execution === "remote";
 
   for (let step = 0; step < MAX_REMOTE_TOOL_STEPS; step += 1) {
+    signal?.throwIfAborted();
     const defaultMaxTokens = resolveSuggestedMaxTokens({
       target,
       enableTools,
@@ -1016,6 +901,7 @@ async function callOpenAICompatible(
       providerProfile,
       thinkingMode,
       requestedMaxTokens: generation?.maxTokens,
+      maxOutputTokens: generation?.maxOutputTokens,
     });
     const requestShape = buildOpenAICompatibleRequestShape({
       target,
@@ -1025,7 +911,7 @@ async function callOpenAICompatible(
     });
     const body: Record<string, unknown> = {
       model: requestShape.model,
-      messages: currentMessages,
+      messages: prepareAgentReplay(currentMessages),
       ...buildOpenAICompatibleTokenLimit(target, defaultMaxTokens)
     };
     if (typeof generation?.temperature === "number") {
@@ -1047,33 +933,50 @@ async function callOpenAICompatible(
       body.tool_choice = step === 0 && requiresWorkspaceToolEvidence(input) ? "required" : "auto";
     }
 
+    if (target.execution === "remote") {
+      assertProviderRequestPolicy({
+        targetId: target.id,
+        model: target.resolvedModel,
+        transport: target.transport,
+        thinking: thinkingMode === "thinking",
+        tools: enableTools,
+        toolChoice: body.tool_choice as "auto" | "required" | "none" | undefined,
+      });
+    }
+
     const sendRequest = () =>
-      fetchWithAbortTimeout(`${target.resolvedBaseUrl}/chat/completions`, {
+      requestProviderText(`${target.resolvedBaseUrl}/chat/completions`, {
         method: "POST",
         headers,
-        body: JSON.stringify(body)
-      }, target.execution === "local" ? LOCAL_GATEWAY_REQUEST_TIMEOUT_MS : 45000);
+        body: JSON.stringify(body),
+        signal,
+      }, { timeoutMs: target.execution === "local" ? LOCAL_GATEWAY_REQUEST_TIMEOUT_MS : generation?.timeoutMs || 45000,
+        stream: useRemoteStream, retainLocalErrorText: target.execution === "local", recoveryAllowed: toolRuns.length === 0 });
 
-    let response: Response;
+    let received: Awaited<ReturnType<typeof sendRequest>>;
     try {
-      response = await sendRequest();
+      received = await sendRequest();
     } catch (error) {
-      if (target.execution !== "local") {
+      signal?.throwIfAborted();
+      if (target.execution !== "local" || error instanceof ProviderResponseError && !error.retryable) {
         throw error;
       }
       const stillReachable = await probeLocalGateway(target.resolvedBaseUrl, 5000);
+      signal?.throwIfAborted();
       if (stillReachable) {
-        response = await sendRequest();
+        received = await sendRequest();
         warning = mergeWarnings(warning, "Recovered after retrying a slow local gateway request.");
       } else {
         const ensured = await ensureLocalGatewayAvailableDetailed(target.resolvedBaseUrl, {
           waitMs: LOCAL_GATEWAY_WARMUP_WAIT_MS
         });
         const readyAfterEnsure = ensured.ok && (await probeLocalGateway(target.resolvedBaseUrl, 5000));
+        signal?.throwIfAborted();
         if (!readyAfterEnsure) {
           const restarted = await restartLocalGateway(target.resolvedBaseUrl, {
             waitMs: LOCAL_GATEWAY_WARMUP_WAIT_MS
           });
+          signal?.throwIfAborted();
           if (!restarted || !(await probeLocalGateway(target.resolvedBaseUrl, 5000))) {
             throw new Error("Local runtime is offline and request retry failed.");
           }
@@ -1081,13 +984,13 @@ async function callOpenAICompatible(
         } else {
           warning = mergeWarnings(warning, "Recovered after waiting for the local gateway to finish starting.");
         }
-        response = await sendRequest();
+        received = await sendRequest();
       }
     }
 
-    if (!response.ok && target.execution === "local") {
-      const initialStatus = response.status;
-      const errorText = await response.text();
+    if (!received.response.ok && target.execution === "local") {
+      const initialStatus = received.response.status;
+      const errorText = received.text;
       const recoverableStatus =
         [409, 500, 502, 503, 504].includes(initialStatus) &&
         (initialStatus !== 409 || LOCAL_GATEWAY_LOADING_RESPONSE_RE.test(errorText));
@@ -1098,7 +1001,7 @@ async function callOpenAICompatible(
         if (restarted) {
           const readyAfterRestart = await probeLocalGateway(target.resolvedBaseUrl, 5000);
           if (readyAfterRestart) {
-            response = await sendRequest();
+            received = await sendRequest();
             warning = mergeWarnings(
               warning,
               initialStatus === 409
@@ -1108,20 +1011,9 @@ async function callOpenAICompatible(
           }
         }
       }
-      if (!response.ok) {
-        const finalErrorText = await response.text();
-        throw new Error(
-          `Provider request failed (${response.status}): ${finalErrorText || errorText}`
-        );
-      }
     }
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `Provider request failed (${response.status}): ${errorText || response.statusText}`,
-      );
-    }
+    if (!received.response.ok) throw providerHttpError(received.response.status, toolRuns.length === 0);
 
     let dataToolRuns: AgentToolRun[] = [];
     let content = "";
@@ -1129,13 +1021,13 @@ async function callOpenAICompatible(
     let toolCalls: OpenAICompatibleToolCall[] = [];
 
     if (useRemoteStream) {
-      const parsed = parseOpenAICompatibleStreamText(await readOpenAICompatibleStreamSource(response));
-      latestUsage = parsed.usage || latestUsage;
+      const parsed = parseOpenAICompatibleStreamText(received.text);
+      latestUsage = addAgentUsage(latestUsage, parsed.usage);
       content = sanitizeAssistantContent(parsed.content);
       reasoningContent = extractReasoningContent(parsed.reasoningContent);
       toolCalls = parsed.toolCalls;
     } else {
-      const data = (await response.json()) as {
+      const data = parseProviderJson(received.text) as {
         tool_runs?: AgentToolRun[];
         warning?: string;
         usage?: unknown;
@@ -1155,8 +1047,14 @@ async function callOpenAICompatible(
       };
 
       warning = data.warning || warning;
-      latestUsage = normalizeUsage(data.usage) || latestUsage;
+      latestUsage = addAgentUsage(latestUsage, normalizeAgentUsage(data.usage));
       dataToolRuns = data.tool_runs || [];
+      if (target.execution === "local" && target.runtimeOwnership !== "user-managed" && enableTools) {
+        dataToolRuns = dataToolRuns.map(run => awaitingApproval(run)
+          ? registerToolOperation(run, target.id, "gateway", signal, target.resolvedBaseUrl) : run);
+      } else {
+        dataToolRuns = dataToolRuns.filter(run => !awaitingApproval(run));
+      }
       const assistantMessage = data.choices?.[0]?.message;
       content = sanitizeAssistantContent(extractTextFromContent(assistantMessage?.content));
       reasoningContent = extractReasoningContent(assistantMessage?.reasoning_content);
@@ -1168,7 +1066,7 @@ async function callOpenAICompatible(
         })) || [];
     }
 
-    if (!toolCalls.length) {
+    if (!toolCalls.length || dataToolRuns.some(awaitingApproval)) {
       return {
         content,
         toolCalls: [],
@@ -1179,24 +1077,29 @@ async function callOpenAICompatible(
       };
     }
 
-    const stepRuns = await executeToolCalls(toolCalls);
+    const assistantReplay = {
+      role: "assistant",
+      content,
+      ...(reasoningContent ? { reasoning_content: reasoningContent } : {}),
+      tool_calls: toolCalls.map((toolCall) => ({
+        id: toolCall.id,
+        type: "function",
+        function: {
+          name: toolCall.name,
+          arguments: JSON.stringify(toolCall.arguments)
+        }
+      }))
+    };
+    prepareAgentReplay([...currentMessages, assistantReplay], { incompleteTail: "trim" });
+    const stepRuns = await executeToolCalls(toolCalls, target, enableTools, signal);
     toolRuns.push(...stepRuns);
+    if (stepRuns.some(awaitingApproval)) {
+      return { content: "Operator approval required.", toolCalls: [], toolRuns, usage: latestUsage };
+    }
 
     currentMessages = [
       ...currentMessages,
-      {
-        role: "assistant",
-        content,
-        ...(reasoningContent ? { reasoning_content: reasoningContent } : {}),
-        tool_calls: toolCalls.map((toolCall) => ({
-          id: toolCall.id,
-          type: "function",
-          function: {
-            name: toolCall.name,
-            arguments: JSON.stringify(toolCall.arguments)
-          }
-        }))
-      },
+      assistantReplay,
       ...stepRuns.map((run, index) => ({
         role: "tool",
         tool_call_id: toolCalls[index]?.id,
@@ -1233,16 +1136,15 @@ async function callAnthropic(
   enableTools: boolean,
   contextWindow?: number,
   providerProfile: AgentProviderProfile = "balanced",
-  generation?: { maxTokens?: number; temperature?: number; topP?: number },
+  generation?: { maxTokens?: number; maxOutputTokens?: number; timeoutMs?: number; temperature?: number; topP?: number },
+  signal?: AbortSignal,
 ): Promise<ProviderReply> {
-  const requestMessages: Array<Record<string, unknown>> = buildProviderMessages(messages, input, contextWindow).map((message) => ({
-    role: message.role,
-    content: message.content
-  }));
+  const requestMessages: Array<Record<string, unknown>> = buildProviderMessages(messages, input, contextWindow);
 
+  const version = messagesVersion(target.resolvedBaseUrl);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "anthropic-version": "2023-06-01"
+    "anthropic-version": version
   };
 
   if (target.resolvedApiKey) {
@@ -1251,18 +1153,21 @@ async function callAnthropic(
   const toolRuns: AgentToolRun[] = [];
   let currentMessages: Array<Record<string, unknown>> = requestMessages;
   let warning: string | undefined;
+  let usage: AgentUsage | undefined;
 
   for (let step = 0; step < MAX_REMOTE_TOOL_STEPS; step += 1) {
+    signal?.throwIfAborted();
     const body: Record<string, unknown> = {
       model: target.resolvedModel,
       system: systemPrompt,
-      messages: currentMessages,
+      messages: prepareAgentReplay(currentMessages),
       max_tokens: resolveSuggestedMaxTokens({
         target,
         enableTools,
         input,
         providerProfile,
         requestedMaxTokens: generation?.maxTokens,
+        maxOutputTokens: generation?.maxOutputTokens,
       })
     };
     if (typeof generation?.temperature === "number") {
@@ -1276,18 +1181,19 @@ async function callAnthropic(
       body.tools = buildAnthropicTools();
     }
 
-    const response = await fetch(`${target.resolvedBaseUrl}/v1/messages`, {
+    validateMessagesWire(version, body);
+    const received = await requestProviderText(messagesEndpoint(target.resolvedBaseUrl, "messages"), {
       method: "POST",
       headers,
-      body: JSON.stringify(body)
-    });
+      body: JSON.stringify(body),
+      signal,
+    }, { timeoutMs: generation?.timeoutMs || 45000, recoveryAllowed: toolRuns.length === 0 });
+    signal?.throwIfAborted();
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Provider request failed (${response.status}): ${errorText}`);
-    }
+    if (!received.response.ok) throw providerHttpError(received.response.status, toolRuns.length === 0);
 
-    const data = (await response.json()) as {
+    const data = parseProviderJson(received.text) as {
+      usage?: unknown;
       content?: Array<
         | {
             type?: "text";
@@ -1303,6 +1209,7 @@ async function callAnthropic(
     };
 
     const blocks = data.content || [];
+    usage = addAgentUsage(usage, normalizeAgentUsage(data.usage, "anthropic"));
     const textBlocks = blocks.filter(
       (block): block is { type?: "text"; text?: string } =>
         block.type === "text" && typeof block.text === "string"
@@ -1325,6 +1232,7 @@ async function callAnthropic(
         content,
         toolCalls: [],
         toolRuns,
+        usage,
         warning:
           warning ||
           (enableTools && !content.trim()
@@ -1333,8 +1241,12 @@ async function callAnthropic(
       };
     }
 
-    const stepRuns = await executeToolCalls(toolCalls);
+    prepareAgentReplay([...currentMessages, { role: "assistant", content: blocks }], { incompleteTail: "trim" });
+    const stepRuns = await executeToolCalls(toolCalls, target, enableTools, signal);
     toolRuns.push(...stepRuns);
+    if (stepRuns.some(awaitingApproval)) {
+      return { content: "Operator approval required.", toolCalls: [], toolRuns, usage };
+    }
 
     currentMessages = [
       ...currentMessages,
@@ -1357,22 +1269,41 @@ async function callAnthropic(
     content: "",
     toolCalls: [],
     toolRuns,
+    usage,
     warning: `Tool loop stopped after ${MAX_REMOTE_TOOL_STEPS} steps. Narrow the task or inspect the latest tool output.`
   };
 }
 
-export async function runAgentRequest(request: AgentChatRequest, systemPrompt: string) {
+export async function prepareProviderDispatch(request: AgentChatRequest, systemPrompt: string, options: { signal?: AbortSignal } = {}) {
+  options.signal?.throwIfAborted();
   const thinkingMode = normalizeThinkingMode(request.thinkingMode);
   const configuredTarget = resolveTargetWithMode(request.targetId, thinkingMode);
+  if (request.enableHostedSearch && request.targetId !== "deepseek-api") {
+    throw new ProviderResponseError("Hosted search is only available for the configured DeepSeek API target.", "policy");
+  }
+  if (request.enableHostedSearch && request.enableTools) {
+    throw new ProviderResponseError("Hosted search and workspace tool execution must be requested separately.", "policy");
+  }
+  if (request.enableHostedSearch && request.enableRetrieval) {
+    throw new ProviderResponseError("Hosted search and local retrieval use separate evidence contracts and cannot be combined in one turn.", "policy");
+  }
+  assertProviderModelDispatch(configuredTarget, { tools: request.enableTools, thinking: thinkingMode === "thinking" });
   const capabilityRoute = await resolveProviderCapabilityRoute({
     target: configuredTarget,
     thinkingMode,
-    candidateModels:
-      configuredTarget.id === "deepseek-api"
-        ? readEnv("DEEPSEEK_FALLBACK_MODELS", "deepseek-v4-flash").split(",")
-        : [],
+    required: { tools: request.enableTools, thinking: thinkingMode === "thinking" },
+    candidateModels: configuredProviderFallbackModels(configuredTarget),
   });
-  const target = capabilityRoute.target;
+  options.signal?.throwIfAborted();
+  const target = request.enableHostedSearch ? configuredTarget : capabilityRoute.target;
+  if (capabilityRoute.dispatchAllowed === false) throw new Error(capabilityRoute.warning || "Configured model is not eligible for dispatch.");
+  const requestDecision = decideAgentRequestAdmission({
+    target,
+    maxOutputTokens: request.maxTokens,
+    decodeProfile: request.decodeProfile,
+  });
+  if (!requestDecision.ok) throw new Error(requestDecision.reasons.join(" "));
+  const boundedOutputTokens = Math.min(request.maxTokens || requestDecision.outputTokenLimit, requestDecision.outputTokenLimit);
   const effectiveSystemPrompt = applyLocalAnswerDiscipline(systemPrompt, target.execution, request.input);
   const thinkingFallbackToStandard = thinkingMode === "thinking" && !isThinkingModelConfigured(request.targetId);
   const providerProfile = resolveEffectiveProviderProfile(
@@ -1385,6 +1316,21 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
     Boolean(request.enableTools) &&
     target.supportsTools &&
     shouldUseToolLoop(request.input, request.messages, providerProfile);
+  const contextWindow = request.contextWindow || 32768;
+  const compactedContext = await compactAgentContext({
+    messages: request.messages,
+    currentInput: request.input,
+    contextWindow,
+  });
+  const providerRequest = { ...request, messages: compactedContext.messages };
+  return { thinkingMode, capabilityRoute, target, requestDecision, boundedOutputTokens, effectiveSystemPrompt,
+    thinkingFallbackToStandard, providerProfile, enableTools, contextWindow, compactedContext, providerRequest };
+}
+
+export async function runAgentRequest(request: AgentChatRequest, systemPrompt: string, options: { signal?: AbortSignal } = {}) {
+  const { thinkingMode, capabilityRoute, target, requestDecision, boundedOutputTokens, effectiveSystemPrompt,
+    thinkingFallbackToStandard, providerProfile, enableTools, contextWindow, compactedContext, providerRequest } =
+    await prepareProviderDispatch(request, systemPrompt, options);
   const warning =
     request.enableTools && !target.supportsTools
       ? "The selected local target is running in chat-first mode. Switch to a remote provider if you want workspace tools."
@@ -1393,46 +1339,71 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
   const localFallbackTarget =
     !request.disableLocalFallback &&
     target.execution === "local" && LOCAL_COMPARISON_4B_TARGET_IDS.has(target.id)
-      ? resolveTargetWithMode("local-qwen3-0.6b", "standard")
+      ? resolveTargetWithMode("local-qwen35-0.8b-4bit", "standard")
       : null;
 
-  const runForTarget = (candidateTarget: ResolvedTarget, candidateProfile: AgentProviderProfile) =>
-    candidateTarget.transport === "anthropic"
+  const runForTarget = (candidateTarget: ResolvedTarget, candidateProfile: AgentProviderProfile) => {
+    options.signal?.throwIfAborted();
+    assertProviderModelDispatch(candidateTarget, { tools: enableTools, thinking: thinkingMode === "thinking" });
+    return candidateTarget.transport === "anthropic"
       ? callAnthropic(
           candidateTarget,
           effectiveSystemPrompt,
-          request.messages,
+            providerRequest.messages,
           request.input,
           enableTools,
           request.contextWindow,
           candidateProfile,
           {
-            maxTokens: request.maxTokens,
+            maxTokens: boundedOutputTokens,
+            maxOutputTokens: requestDecision.outputTokenLimit,
+            timeoutMs: requestDecision.timeoutMs,
             temperature: request.temperature,
             topP: request.topP,
           },
+          options.signal,
         )
       : callOpenAICompatible(
           candidateTarget,
           effectiveSystemPrompt,
-          request.messages,
+          providerRequest.messages,
           request.input,
           enableTools,
           request.contextWindow,
           candidateProfile,
           thinkingMode,
           {
-            maxTokens: request.maxTokens,
+            maxTokens: boundedOutputTokens,
+            maxOutputTokens: requestDecision.outputTokenLimit,
+            timeoutMs: requestDecision.timeoutMs,
             temperature: request.temperature,
             topP: request.topP,
           },
+          options.signal,
         );
+  };
 
-  const primaryRunner = () => runForTarget(target, providerProfile);
+  const primaryRunner = () => request.enableHostedSearch
+    ? requestDeepSeekHostedSearch({
+        target,
+        systemPrompt: effectiveSystemPrompt,
+        messages: providerRequest.messages,
+        currentInput: request.input,
+        maxOutputTokens: boundedOutputTokens,
+        timeoutMs: requestDecision.timeoutMs,
+        thinking: thinkingMode === "thinking",
+        signal: options.signal,
+      }).then((hosted) => ({
+        content: hosted.content,
+        toolCalls: [],
+        toolRuns: [],
+        usage: hosted.usage,
+      }))
+    : runForTarget(target, providerProfile);
 
   const fallbackProfile = providerProfile === "speed" ? "balanced" : providerProfile;
   const fallbackRunner =
-    target.execution === "remote"
+    target.execution === "remote" && !request.enableHostedSearch
       ? () =>
           runForTarget(capabilityRoute.fallbackTargets[0] || target, fallbackProfile)
       : undefined;
@@ -1502,6 +1473,18 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
             toolRuns: downgradedReply.toolRuns,
             execution: target.execution,
             usage: downgradedReply.usage,
+            contextCompaction: compactedContext.receipt,
+            replayBinding: buildAgentReplayBinding({
+              target: localFallbackTarget,
+              systemPrompt: effectiveSystemPrompt,
+              messages: compactedContext.messages,
+              currentInput: request.input,
+              providerProfile,
+              thinkingMode,
+              contextWindow,
+              toolsEnabled: enableTools,
+              retrievalEnabled: Boolean(request.enableRetrieval),
+            }) || undefined,
             warning: mergeWarnings(
               downgradedReply.warning,
               simpleLocalRoute
@@ -1514,15 +1497,19 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
         }
       }
     } catch {
+      options.signal?.throwIfAborted();
       // Fall through to the primary runner and let the normal recovery path handle failures.
     }
   }
 
   try {
-    reply = await withSingleRecovery(primaryRunner, {
-      execution: target.execution,
-      fallback: fallbackRunner
-    });
+    reply = request.enableHostedSearch
+      ? await primaryRunner()
+      : await withSingleRecovery(primaryRunner, {
+          execution: target.execution,
+          fallback: fallbackRunner,
+          signal: options.signal,
+        });
 
     if (
       localFallbackTarget &&
@@ -1545,7 +1532,8 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
       localFallbackReason = "empty-visible-answer";
     }
   } catch (error) {
-    if (!localFallbackTarget) {
+    options.signal?.throwIfAborted();
+    if (!localFallbackTarget || error instanceof ProviderResponseError && !error.retryable) {
       throw error;
     }
 
@@ -1568,6 +1556,7 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
   }
 
   let finalContent = normalizeStructuredAnswerOutput(reply.content, request.input);
+  options.signal?.throwIfAborted();
   resolvedModel = reply.resolvedModel || resolvedModel;
   const remoteProviderFallbackWarning =
     target.execution === "remote" && resolvedModel !== target.resolvedModel
@@ -1603,6 +1592,7 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
     }
   }
 
+  options.signal?.throwIfAborted();
   return {
     content: finalContent,
     providerLabel: target.providerLabel,
@@ -1619,6 +1609,18 @@ export async function runAgentRequest(request: AgentChatRequest, systemPrompt: s
     toolRuns: reply.toolRuns,
     execution: target.execution,
     usage: reply.usage,
+    contextCompaction: compactedContext.receipt,
+    replayBinding: buildAgentReplayBinding({
+      target: { ...target, resolvedModel },
+      systemPrompt: effectiveSystemPrompt,
+      messages: compactedContext.messages,
+      currentInput: request.input,
+      providerProfile,
+      thinkingMode,
+      contextWindow,
+      toolsEnabled: enableTools,
+      retrievalEnabled: Boolean(request.enableRetrieval),
+    }) || undefined,
     warning: mergeWarnings(
       reply.warning,
       warning,

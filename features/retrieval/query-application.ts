@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { searchKnowledgeBase } from "@/lib/agent/retrieval-store";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
+import { resolveRetrievalDataset, retrievalErrorStatus } from "@/features/retrieval/dataset-access";
 import {
   appendRetrievalQueryReplay,
   readRetrievalQueryReplaySummary,
@@ -15,23 +16,31 @@ import type {
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const limitParam = Number(searchParams.get("limit") || "30");
-  const limit = Number.isFinite(limitParam)
-    ? Math.max(1, Math.min(limitParam, 120))
-    : 30;
-  return NextResponse.json(readRetrievalQueryReplaySummary({ limit }));
+  try {
+    const datasetId = resolveRetrievalDataset(request, "read");
+    const { searchParams } = new URL(request.url);
+    const limitParam = Number(searchParams.get("limit") || "30");
+    const limit = Number.isFinite(limitParam)
+      ? Math.max(1, Math.min(limitParam, 120))
+      : 30;
+    return NextResponse.json(readRetrievalQueryReplaySummary({ limit, datasetId }));
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Replay read failed." },
+      { status: retrievalErrorStatus(error) });
+  }
 }
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
+      datasetId?: string;
       query?: string;
       topK?: number;
       scope?: AgentRetrievalScope;
       sourcePreference?: AgentRetrievalSourcePreference;
       evidenceMode?: AgentRetrievalEvidenceMode;
     };
+    const datasetId = resolveRetrievalDataset(request, "read", body.datasetId);
 
     const query = typeof body.query === "string" ? body.query.trim() : "";
     if (!query) {
@@ -44,6 +53,7 @@ export async function POST(request: Request) {
         : 4;
 
     const retrieval = searchKnowledgeBase(query, topK, {
+      datasetId,
       scope: body.scope,
       sourcePreference: body.sourcePreference,
       evidenceMode: body.evidenceMode
@@ -51,9 +61,10 @@ export async function POST(request: Request) {
     const queryId = `retrieval-query-${crypto.randomUUID()}`;
     const replay = appendRetrievalQueryReplay({
       id: queryId,
+      datasetId,
       retrieval,
     });
-    appendExperimentEvent({
+    if (datasetId === "default") try { appendExperimentEvent({
       kind: "retrieval",
       status: "completed",
       title: "Knowledge query completed",
@@ -73,7 +84,9 @@ export async function POST(request: Request) {
         evidenceMode: retrieval.evidenceMode,
         sourcePreference: retrieval.sourcePreference,
       },
-    });
+    }); } catch {
+      // Replay is already durable; the unscoped timeline is secondary.
+    }
 
     return NextResponse.json({
       ok: true,
@@ -83,7 +96,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Knowledge query failed." },
-      { status: 500 }
+      { status: retrievalErrorStatus(error, 500) }
     );
   }
 }

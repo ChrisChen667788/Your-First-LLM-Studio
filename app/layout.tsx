@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import releaseState from "../release-state.json";
 import "@/app/globals.css";
+import "@/app/studio.css";
 import { AppNav } from "@/components/layout/AppNav";
 import { LocaleProvider } from "@/components/layout/LocaleProvider";
 
@@ -11,18 +12,18 @@ export const metadata: Metadata = {
     template: "%s · First LLM Studio"
   },
   description:
-    "A local-first LLM studio for Apple Silicon with MLX local runtimes, remote APIs, benchmark operations, Compare Lab, replay, trace review, and runtime recovery.",
+    "Compare local models, quantization and LoRA on your own tasks. Inspect each answer and retest past failures.",
   openGraph: {
     title: "First LLM Studio",
     description:
-      "A local-first LLM studio for Apple Silicon with MLX local runtimes, remote APIs, benchmark operations, Compare Lab, replay, trace review, and runtime recovery.",
+      "Compare local models, quantization and LoRA on your own tasks. Inspect each answer and retest past failures.",
     images: ["/oss-cover.png"]
   },
   twitter: {
     card: "summary_large_image",
     title: "First LLM Studio",
     description:
-      "A local-first LLM studio for Apple Silicon with MLX local runtimes, remote APIs, benchmark operations, Compare Lab, replay, trace review, and runtime recovery.",
+      "Compare local models, quantization and LoRA on your own tasks. Inspect each answer and retest past failures.",
     images: ["/oss-cover.png"]
   }
 };

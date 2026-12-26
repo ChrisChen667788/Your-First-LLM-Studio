@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 
 import { buildProviderHealthDesk } from "@/lib/agent/provider-health-desk";
-import { readProviderDiscoveryPolicy } from "@/lib/agent/provider-capabilities";
+import { effectiveModelCapabilities, readProviderModelContract } from "@/lib/agent/provider-model-lifecycle";
+import { resolveTargetWithMode } from "@/lib/agent/providers";
 import { listServerAgentTargets } from "@/lib/agent/server-targets";
 
 export const WORKLOAD_ROUTING_SCHEMA_VERSION =
@@ -145,7 +146,9 @@ export function readWorkloadRoutingReadModel() {
   const health = buildProviderHealthDesk();
   const healthByTarget = new Map(health.map((entry) => [entry.targetId, entry]));
   const candidates: RoutingCandidateInput[] = listServerAgentTargets().map((target) => {
-    const policy = readProviderDiscoveryPolicy(target.id);
+    let model = target.modelDefault;
+    try { model = resolveTargetWithMode(target.id).resolvedModel; } catch { /* No remote request is made for an unconfigured model. */ }
+    const capabilities = effectiveModelCapabilities(readProviderModelContract(target.id, model));
     const targetHealth = healthByTarget.get(target.id);
     return {
       targetId: target.id,
@@ -157,9 +160,9 @@ export function readWorkloadRoutingReadModel() {
       latencyMs: targetHealth?.avgLatencyMs ?? null,
       estimatedCostUsdPer1k: targetHealth?.estimatedCostUsd ?? null,
       capabilities: {
-        vision: policy?.capabilities.vision ?? "probe-required",
-        tools: policy?.capabilities.tools ?? target.supportsTools,
-        thinking: policy?.capabilities.thinking ?? Boolean(target.thinkingModelDefault),
+        vision: capabilities.vision,
+        tools: target.execution === "local" ? target.supportsTools : capabilities.tools,
+        thinking: capabilities.thinking,
       },
     };
   });

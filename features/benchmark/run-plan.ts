@@ -20,6 +20,8 @@ import type {
   AgentBenchmarkModality,
   AgentBenchmarkPromptSet,
   AgentBenchmarkResponse,
+  AgentBenchmarkResult,
+  AgentBenchmarkSample,
   BenchmarkQuestionSnapshot,
   AgentBenchmarkProfileBatchScope,
   AgentBenchmarkWorkloadSummary,
@@ -101,7 +103,17 @@ export type PlannedSampleTask = {
 
 export type BenchmarkPlan = BenchmarkWorkload & {
   /** A frozen upgrade plan starts each scheduled generation at most once. */
-  executionBudget?: { deadlineMs?: number; recovery?: { namespace: string; fingerprint: string; reusable: Record<string,string>; checkStorage:()=>void } };
+  executionBudget?: {
+    deadlineMs?: number;
+    recovery?: { checkpoints?: ReturnType<typeof import("./upgrade-checkpoints").openUpgradeCheckpoints>; namespace: string; fingerprint: string; reusable: Record<string,string>; checkStorage:()=>void };
+    // Internal callbacks are provided by the frozen upgrade orchestrator only.
+    attempts?: {
+      select?: (target: string, task: PlannedSampleTask) => boolean;
+      record: (target: string, sample: AgentBenchmarkSample) => void;
+      combine: (groups: AgentBenchmarkResult[]) => AgentBenchmarkResult[];
+      selectedCount: number;
+    };
+  };
   fiveQuestionSnapshot?: BenchmarkQuestionSnapshot[];
   personalCaseSnapshot?: AgentBenchmarkResponse["personalCaseSnapshot"];
   items: PlannedBenchmarkItem[];
@@ -125,6 +137,13 @@ function promptSetItems(set: AgentBenchmarkPromptSet, runs: number): PlannedBenc
     workloadId: set.id,
     workloadLabel: set.label,
     runCount: runs,
+    ...(set.personalCases?.[index]?.choiceRule && {
+      evaluator: {
+        kind: "choice-v1" as const,
+        configId: set.id + ":" + set.personalCases[index].caseId,
+        rule: set.personalCases[index].choiceRule!,
+      },
+    }),
     ...(set.personalCases?.[index]?.jsonRule && {
       evaluator: {
         kind: "personal-json" as const,
@@ -155,7 +174,7 @@ function buildSuitePlan(
         label: promptSet.label,
         description: promptSet.description,
         sampleCount: promptSet.prompts.length,
-        scorable: Boolean(promptSet.personalCases?.some((row) => row.jsonRule)),
+        scorable: Boolean(promptSet.personalCases?.some((row) => row.jsonRule || row.choiceRule)),
       });
       for (const item of promptSetItems(promptSet, workload.runs || runs)) items.push(item);
       continue;

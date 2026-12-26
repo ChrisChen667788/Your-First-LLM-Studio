@@ -112,7 +112,31 @@ export function useAgentSessionHydration({
   ) => void;
   setPreferencesReady: (value: boolean) => void;
 }) {
-  const hydrateWorkbenchStateRef = useRef(false);
+  const hydrationActionsRef = useRef({
+    applyHydratedWorkbenchPreferences,
+    restoreSession,
+    setPreferencesReady,
+    setRuntimeLastSwitchAtByTarget,
+    setRuntimeLastSwitchMsByTarget,
+    setSavedSessions,
+    setServerSessionSyncState,
+    setServerSnapshotUpdatedAt,
+    setSessionSyncConflict,
+  });
+  // Callback changes must not cancel mount-time hydration or replay it after edits.
+  useEffect(() => {
+    hydrationActionsRef.current = {
+      applyHydratedWorkbenchPreferences,
+      restoreSession,
+      setPreferencesReady,
+      setRuntimeLastSwitchAtByTarget,
+      setRuntimeLastSwitchMsByTarget,
+      setSavedSessions,
+      setServerSessionSyncState,
+      setServerSnapshotUpdatedAt,
+      setSessionSyncConflict,
+    };
+  });
 
   const applyServerSessionSnapshot = useCallback(
     (
@@ -154,8 +178,6 @@ export function useAgentSessionHydration({
   );
 
   useEffect(() => {
-    if (hydrateWorkbenchStateRef.current) return;
-    hydrateWorkbenchStateRef.current = true;
     let cancelled = false;
 
     async function hydrateWorkbenchState() {
@@ -169,7 +191,7 @@ export function useAgentSessionHydration({
         let preferredPreferences = localPreferences;
 
         if (!cancelled && localSessions.length) {
-          setSavedSessions(localSessions);
+          hydrationActionsRef.current.setSavedSessions(localSessions);
         }
 
         try {
@@ -183,44 +205,44 @@ export function useAgentSessionHydration({
           preferredPreferences = snapshotState.preferredPreferences;
           activeSessionId = snapshotState.activeSessionId;
           if (!cancelled) {
-            setServerSnapshotUpdatedAt(snapshotState.updatedAt);
-            setSessionSyncConflict(null);
-            setSavedSessions(mergedSessions);
+            hydrationActionsRef.current.setServerSnapshotUpdatedAt(snapshotState.updatedAt);
+            hydrationActionsRef.current.setSessionSyncConflict(null);
+            hydrationActionsRef.current.setSavedSessions(mergedSessions);
             writeLocalAgentSessions(mergedSessions);
             if (preferredPreferences) {
               writeLocalAgentPreferences(preferredPreferences);
             }
-            setServerSessionSyncState("synced");
+            hydrationActionsRef.current.setServerSessionSyncState("synced");
           }
         } catch {
           if (!cancelled) {
-            setServerSessionSyncState(
+            hydrationActionsRef.current.setServerSessionSyncState(
               localSessions.length || localPreferences ? "error" : "",
             );
           }
         }
 
         if (!cancelled) {
-          applyHydratedWorkbenchPreferences(preferredPreferences);
+          hydrationActionsRef.current.applyHydratedWorkbenchPreferences(preferredPreferences);
         }
 
         if (mergedSessions.length && !cancelled) {
           const preferredSession = activeSessionId
             ? mergedSessions.find((session) => session.id === activeSessionId)
             : null;
-          restoreSession(preferredSession || mergedSessions[0]);
+          hydrationActionsRef.current.restoreSession(preferredSession || mergedSessions[0]);
         }
 
         const runtimeHistory = readRuntimeSwitchHistory();
         if (runtimeHistory && !cancelled) {
-          setRuntimeLastSwitchMsByTarget(runtimeHistory.nextLoadMs);
-          setRuntimeLastSwitchAtByTarget(runtimeHistory.nextSwitchedAt);
+          hydrationActionsRef.current.setRuntimeLastSwitchMsByTarget(runtimeHistory.nextLoadMs);
+          hydrationActionsRef.current.setRuntimeLastSwitchAtByTarget(runtimeHistory.nextSwitchedAt);
         }
       } catch {
         // Ignore invalid local state and fall back to defaults.
       } finally {
         if (!cancelled) {
-          setPreferencesReady(true);
+          hydrationActionsRef.current.setPreferencesReady(true);
         }
       }
     }
@@ -229,17 +251,7 @@ export function useAgentSessionHydration({
     return () => {
       cancelled = true;
     };
-  }, [
-    applyHydratedWorkbenchPreferences,
-    restoreSession,
-    setPreferencesReady,
-    setRuntimeLastSwitchAtByTarget,
-    setRuntimeLastSwitchMsByTarget,
-    setSavedSessions,
-    setServerSessionSyncState,
-    setServerSnapshotUpdatedAt,
-    setSessionSyncConflict,
-  ]);
+  }, []);
 
   const handleReloadServerSessionSnapshot = useCallback(async () => {
     try {

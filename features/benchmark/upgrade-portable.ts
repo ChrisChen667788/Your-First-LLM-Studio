@@ -1,8 +1,15 @@
+import { validateLanguages } from "./task-language";
+import { assertReviewBinding } from "./review-binding-server";
+import { isClippedAnswer } from "./answer-completeness";
+import { readBenchmarkAnswerLog } from "@/lib/agent/log-store";
 import { createHash } from "node:crypto";
+import { replayChoice, sameChoice } from "@/lib/agent/benchmark-choice";
 import { rescorePersonalAnswer } from "@/lib/agent/benchmark-personal-json";
 import {
   buildUpgradePairs,
   buildUpgradeReport,
+  mismatchedJsonRules,
+  conflictsWithPlan,
   type UpgradePolicy,
   type UpgradeReportInput,
   type UpgradeVote,
@@ -62,7 +69,8 @@ function anonymized(input: UpgradeReportInput, deviceClass: (typeof devices)[num
   const snapshots = new Map(input.log.personalCaseSnapshot?.map((c) => [c.caseId, c]));
   const rows: ReceiptData["rows"] = [];
   for (const pair of buildUpgradePairs(input)) {
-    const rule = snapshots.get(pair.caseId)?.jsonRule;
+    const snapshot = snapshots.get(pair.caseId);
+    const rule = snapshot?.jsonRule ?? snapshot?.choiceRule;
     for (const side of ["baseline", "candidate"] as const) {
       const sample = pair[side],
         ev = sample?.runtimeEvidence;
@@ -77,7 +85,7 @@ function anonymized(input: UpgradeReportInput, deviceClass: (typeof devices)[num
             ? isBenchmarkOutOfMemory(sample.warning)
               ? "oom"
               : "failed"
-            : sample.finishReason === "length" || sample.outputTruncated
+            : isClippedAnswer(sample)
               ? "truncated"
               : sample.passed === false
                 ? "wrong"
@@ -97,6 +105,7 @@ function anonymized(input: UpgradeReportInput, deviceClass: (typeof devices)[num
         round: pair.round,
         side,
         state, execution, grade: ruleGrade(pair, side),
+        ...(sample?.priorAttempts?.length && { priorAttempts: sample.priorAttempts }),
         errors: [...new Set(sample?.evaluation?.checks?.filter((c) => c.status === "fail").map((c) => c.kind))],
         artifact: ev?.actualArtifactRevision ? hash(["artifact", ev.actualArtifactRevision]) : null,
         quantization: quant ? (known.find((x) => x === quant) ?? "OTHER") : null,
@@ -126,13 +135,35 @@ export function exportUpgradePackage(
   revisionId?: string,
   deviceClass: (typeof devices)[number] = "unknown",
 ) {
-  const { session, evaluation } = detail;
-  if (!evaluation) throw new Error("需要先取得正式答卷。");
+  const { session } = detail;
   const revision = revisionId ? session.revisions.find((r) => r.id === revisionId) : undefined;
   check(!revisionId || revision, "找不到所选判定版本。");
+  const job = session.jobs.evaluation;
+  if (revision?.runId && revision.runId !== job?.runId && !job?.previousRuns?.includes(revision.runId))
+    throw new Error("旧判定与本次比较记录不匹配。");
+  let evaluation = revision?.runId && revision.runId !== (detail.evaluation?.runId ?? detail.evaluation?.id)
+    ? readBenchmarkAnswerLog(revision.runId) : detail.evaluation;
+  if (revision && !revision.runId && job?.previousRuns?.length) {
+    // Pre-retry versions encoded the original log ID in the pair identity.
+    // Only search runs owned by this session. Never mix an old verdict with a new log.
+    const sourcePair = revision.report.scenarios[0]?.rows[0]?.pairId;
+    const originalId = sourcePair && JSON.parse(sourcePair)?.[0];
+    if (!originalId) throw new Error("旧判定缺少原始答卷标识。");
+    if (evaluation?.id !== originalId) {
+      evaluation = undefined;
+      for (const runId of job.previousRuns) {
+        const log = readBenchmarkAnswerLog(runId);
+        if (log?.id === originalId) { evaluation = log; break; }
+      }
+    }
+  }
+  if (!evaluation) throw new Error("缺少该判定的原始答卷，不能用其他执行的结果代替。");
   const policy = revision?.policy ?? session.policy,
     votes = revision?.votes ?? session.votes;
   const input = reportInput(session, evaluation);
+  // V1 exports retain only the snapshot's JSON rule. Refuse a divergent
+  // snapshot here so replay cannot silently endorse a different rule.
+  check(!mismatchedJsonRules(input).size, "判分规则与冻结清单不符。请核对原始答卷后再导出。 Scoring rules differ from the original plan.");
   const report = revision?.report ?? buildUpgradeReport(input, policy, votes);
   if (kind === "summary") {
     const accounting = upgradeAccounting(buildUpgradePairs(input), report);
@@ -152,12 +183,19 @@ export function exportUpgradePackage(
           regressed: s.regressed,
           bothFailed: s.bothFailed,
           rawBothFailed: s.rawBothRuleFailures,
+          ...(s.breakdown && { breakdown: s.breakdown }),
           accounting: accounting[i],
         })),
       }),
     );
   }
   if (kind === "receipt") return seal(kind, anonymized(input, deviceClass));
+  // A private v1 replay has no separate frozen identities to detect drift.
+  for (const group of input.log.results) {
+    const side = group.targetId === input.baselineId ? 0 : 1;
+    check(!group.samples.some(sample => conflictsWithPlan(input.frozen, side, group, sample)),
+      "运行配置与冻结清单不符。请核对原始答卷。 Runtime settings differ from the original plan.");
+  }
   const data = privateDataSchema.parse({
     input,
     label: session.plan.input.pack.label,
@@ -192,16 +230,30 @@ function validatePrivate(data: PrivateData) {
     const c = declared.get(row.caseId);
     if (!c || observed.has(c.caseId)) throw new Error("归档包含重复或未知材料。");
     observed.add(c.caseId);
+    check(!(c.seen && c.holdout), "已见材料不能同时作为新留出题。");
     check(
       row.caseId === c.caseId &&
         row.sourceGroupId === c.sourceGroupId &&
         row.prompt === c.prompt &&
         row.scenario === c.scenario &&
+        sameChoice(row.choiceRule,c.choiceRule) && (!c.choiceRule || (row.source===c.source && !c.holdout)) &&
         !items.has(row.itemId),
       "用例与原始题单不匹配。",
     );
     items.set(row.itemId, i);
   }
+  // Historical regression items may point to a source outside this export.
+  // Current translations must still be attached to their original material.
+  const tags = log.personalCaseSnapshot.flatMap(row => {
+    const item = declared.get(row.caseId)!;
+    return item.regressionId ? [] : [{ ...item, jsonRule: row.jsonRule }];
+  });
+  validateLanguages(tags);
+  const requirements = new Map((input.requiredLanguages ?? []).map(row =>
+    [JSON.stringify([row.scenario, row.answer]), row.weight] as const));
+  check(requirements.size === (input.requiredLanguages?.length ?? 0) &&
+    tags.every(c => !c.language || requirements.get(JSON.stringify([c.scenario,c.language.answer])) === c.language.weight),
+    "语言权重与题单不一致。 Language weights do not match this worksheet.");
   const targets = new Set<string>();
   for (const group of log.results) {
     check(
@@ -223,14 +275,15 @@ function validatePrivate(data: PrivateData) {
       seen.add(sample.run);
     }
   }
-  const validPairs = new Set(
+  const validPairs = new Map(
     buildUpgradePairs(input)
       .filter((p) => p.canVote)
-      .map((p) => p.id),
+      .map((p) => [p.id,p] as const),
   );
   const votes = new Set<string>();
   for (const vote of data.votes) {
     check(validPairs.has(vote.pairId) && !votes.has(vote.pairId), "投票缺少对应的完整原答。");
+    assertReviewBinding(validPairs.get(vote.pairId),vote);
     votes.add(vote.pairId);
   }
   return data;
@@ -245,12 +298,13 @@ function validateReceipt(data: ReceiptData) {
     check(!seen.has(key) && row.round <= data.rounds, "逐项记录重复或轮次超出声明。");
     check(!rules.has(row.task) || rules.get(row.task) === row.rule, "同一材料的规则指纹不一致。");
     rules.set(row.task, row.rule);
-    if (row.execution !== undefined || row.grade !== undefined) {
+    if (row.execution !== undefined || row.grade !== undefined || row.priorAttempts !== undefined) {
       const success = row.execution === "completed" || row.execution === "reused";
       const notSent = row.execution === "missing" || row.execution === "skipped";
       check(
         row.execution !== undefined && row.grade !== undefined &&
           (!notSent || row.execution === row.state) &&
+          (row.execution !== "missing" || !row.priorAttempts?.length) &&
           (success === ["wrong", "pass", "truncated", "unscored"].includes(row.state)) &&
           (notSent || success || row.state === "oom" || row.state === "failed") &&
           (!(notSent || row.execution === "unknown" || row.execution === "reused") || row.elapsedMs === null) &&
@@ -302,7 +356,19 @@ export function inspectPackage(value: unknown) {
   if (body.kind === "receipt")
     return { kind: "receipt" as const, sha256, data: validateReceipt(receiptSchema.parse(body.data)) };
   const data = summarySchema.parse(body.data);
-  for (const [i, s] of data.scenarios.entries())
+  for (const [i, s] of data.scenarios.entries()) {
+    if (s.breakdown) {
+      const values = Object.values(s.breakdown);
+      const sum = (key: keyof typeof values[number]) => values.reduce((n, row) => n + row[key], 0);
+      const decided = s.improved + s.tied + s.regressed + s.bothFailed;
+      check(sum("planned") === s.pairs && sum("reviewed") === s.reviewed &&
+        sum("comparable") <= decided && decided <= sum("comparable") + sum("reviewed") &&
+        (!s.accounting || (sum("rules") === s.accounting.baseline.rulePlanned &&
+          sum("baseline") <= s.accounting.baseline.strictPassed &&
+          sum("candidate") <= s.accounting.candidate.strictPassed)) &&
+        s.breakdown.public.rules === s.breakdown.public.planned,
+        "题目分类与总计不一致。");
+    }
     check(
       s.number === i + 1 &&
         (!s.accounting || (s.accounting.baseline.planned === s.pairs && s.accounting.candidate.planned === s.pairs &&
@@ -312,6 +378,7 @@ export function inspectPackage(value: unknown) {
         s.improved + s.regressed + s.tied + s.bothFailed <= s.pairs,
       "摘要计数不一致。",
     );
+  }
   return { kind: "summary" as const, sha256, data };
 }
 export function replayPrivate(data: PrivateData) {
@@ -322,14 +389,17 @@ export function replayPrivate(data: PrivateData) {
   for (const group of input.log.results)
     for (const sample of group.samples) {
       const snap = snapshots.get(sample.itemId!);
-      if (!snap?.jsonRule) continue;
-      const score = rescorePersonalAnswer(sample, snap.jsonRule, snap.itemId);
+      if (!snap?.jsonRule && !snap?.choiceRule) continue;
+      const score = snap.choiceRule ? replayChoice(sample, snap.choiceRule, snap.itemId)
+        : rescorePersonalAnswer(sample, snap.jsonRule!, snap.itemId);
       Object.assign(sample, score);
       if (score.evaluation?.status === "scored") rescored++;
       else unavailable++;
     }
+  const report = buildUpgradeReport(input, data.policy as UpgradePolicy, data.votes as UpgradeVote[]);
   return {
-    report: buildUpgradeReport(input, data.policy as UpgradePolicy, data.votes as UpgradeVote[]),
+    report,
+    accounting: upgradeAccounting(buildUpgradePairs(input), report),
     rescored,
     unavailable,
     inferenceCalls: 0,

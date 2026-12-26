@@ -43,13 +43,10 @@ export function AgentTranscriptPanel({
       <div
         ref={transcriptRef}
         onScroll={onTranscriptScroll}
-        className="h-[58vh] min-h-[420px] max-h-[76vh] overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,rgba(15,23,42,0.18),rgba(2,6,23,0.12))] px-5 py-5 font-mono text-[13px] leading-7 sm:h-[62vh]"
+        className={`overflow-y-auto overscroll-contain px-5 py-5 text-sm leading-7 ${turns.length ? "h-[58vh] min-h-[320px] max-h-[76vh]" : "min-h-24"}`}
       >
         {turns.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] px-4 py-5 text-sm leading-7 text-slate-400">
-            <p className="text-cyan-300">$ boot</p>
-            <p className="mt-2">{dictionary.agent.transcriptReady}</p>
-          </div>
+          <p className="py-3 text-sm text-slate-400">{dictionary.agent.transcriptReady}</p>
         ) : (
           <div className="space-y-6">
             {turns.map((turn, turnIndex) => (
@@ -66,9 +63,8 @@ export function AgentTranscriptPanel({
 
             {pending ? (
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-sm leading-7 text-slate-400">
-                <p className="text-cyan-300">$ agent.run</p>
-                <p className="mt-2">
-                  {dictionary.agent.processingWith} {pendingTargetLabel}...
+                <p role="status">
+                  {dictionary.agent.processingWith} {pendingTargetLabel}…
                 </p>
               </div>
             ) : null}

@@ -87,8 +87,13 @@ First-party product and model review dated 2026-08-31. **Core** means a primary 
 | [ModelScope SWIFT](https://swift.readthedocs.io/en/v3.7/Instruction/Evaluation.html) | China model training and multimodal evaluation breadth | Multi-backend | Task-focused | **Core**, training/multimodal methods | **Core**, EvalScope/OpenCompass/VLMEvalKit |
 | [LocalAI](https://localai.io/) | Modular private AI runtime | **Core**, broad backends/hardware | **Core**, agents/MCP/RAG | Integrated | Runtime/control-plane ops |
 
-The current official model/Agent radar includes OpenAI `gpt-5.6-sol`, Anthropic `claude-fable-5` / `claude-opus-5` and Managed Agents, Google `gemini-3.7-flash` and Antigravity, DeepSeek V4, MiniMax M2.7, Kimi K2.6, Zhipu `glm-5.2`, and Qwen3-Coder/Qwen Code Agent Teams. It is a watchlist, not a claim that every model is locally configured or paid for.
+**2026-12-21 · [18-source review](../docs/competitive-review-2026-12-21.md)** ([Dec 14](../docs/competitive-review-2026-12-14.md) · [Dec 2](../docs/competitive-review-2026-12-02.md)). The same model name can give you a different comparison. Since Dec 15, [Gemini Argon](https://aistudio.google.com/docs/models/gemini-4-argon) routes to Carbon for existing projects and is unavailable to new ones. [DeepSeek](https://api-docs.deepseek.com/updates/) changed the revision behind `deepseek-flash`. Check the served version before reusing scores; these are vendor notices, not local compatibility results.
 
+[Provider response plan](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [Response checks](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API, cancellation and URL checks](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md). Distribution `HOLD`; production `BLOCKED`.
+
+**2026-12-21 · [18 项中英对照复查](../docs/competitive-review-2026-12-21.md)**（[12 月 14 日](../docs/competitive-review-2026-12-14.md) · [12 月 2 日](../docs/competitive-review-2026-12-02.md)）。模型名相同，实际版本也可能不同。12 月 15 日起，既有项目请求 [Gemini Argon](https://aistudio.google.com/docs/models/gemini-4-argon) 会转到 Carbon，新项目不能调用 Argon。[DeepSeek](https://api-docs.deepseek.com/updates/) 也更新了 `deepseek-flash` 背后的版本。复用旧成绩前请核对实际版本；这些是厂商公告，不代表本机已通过兼容性验证。
+
+[响应生命周期方案](../docs/v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md) · [响应验证](../docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md) · [API、取消与 URL 安全验证](../docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)。分发 `HOLD`，生产 `BLOCKED`。
 
 Keep a failing example, run it against the next candidate and compare the original answers side by side.
 
@@ -218,7 +223,7 @@ First LLM Studio 是面向 Apple Silicon 的本地优先 LLM 工作台，把 MLX
 | [ModelScope SWIFT](https://swift.readthedocs.io/en/v3.7/Instruction/Evaluation.html) | 国内模型训练与多模态评测广度 | 多后端 | 面向任务 | **核心**，训练/多模态方法 | **核心**，EvalScope/OpenCompass/VLMEvalKit |
 | [LocalAI](https://localai.io/) | 模块化私有 AI runtime | **核心**，广后端/硬件 | **核心**，Agent/MCP/RAG | 已集成 | Runtime/控制面运维 |
 
-当前官方模型/Agent 雷达包括 OpenAI `gpt-5.6-sol`、Anthropic `claude-fable-5` / `claude-opus-5` 与 Managed Agents、Google `gemini-3.7-flash` 与 Antigravity、DeepSeek V4、MiniMax M2.7、Kimi K2.6、智谱 `glm-5.2` 以及 Qwen3-Coder / Qwen Code Agent Team。它不代表本机已配置或购买全部模型。
+各模型的可用范围、预览状态、弃用日期和账号限制见[官方资料复查表](../docs/competitive-review-2026-12-21.md)。目录收录不代表本机已配置、付费或通过实测。
 
 把这次答错的样本留下来，下次换模型时重新测试，并排查看两次原答。
 

@@ -18,8 +18,8 @@ const baseUrl = (process.env.BASE_URL || "http://127.0.0.1:3011").replace(
 const llamaBaseUrl = (
   process.env.LLAMA_CPP_BASE_URL || "http://127.0.0.1:11435"
 ).replace(/\/+$/u, "");
-const ollamaModel = value("--ollama-model", "qwen3:0.6b");
-const mlxModel = value("--mlx-model", "local-qwen3-0.6b");
+const ollamaModel = value("--ollama-model", "qwen3.5:0.8b");
+const mlxModel = value("--mlx-model", "local-qwen35-0.8b-4bit");
 const llamaAlias = value("--llama-alias", "qwen3-0.6b-llamacpp");
 const publishPath = value("--publish");
 const acceptanceAttemptsLimit = Math.max(

@@ -9,8 +9,8 @@ export const COMPARE_INTENT_META: Record<
 > = {
   "model-vs-model": {
     zh: {
-      label: "模型对模型",
-      description: "同一提示词、同一推理预算下比较多个目标的行为差异。",
+      label: "不同模型",
+      description: "用同一问题对照多个模型的回答。",
     },
     en: {
       label: "Model vs model",
@@ -20,9 +20,9 @@ export const COMPARE_INTENT_META: Record<
   },
   "preset-vs-preset": {
     zh: {
-      label: "配置对配置",
+      label: "不同配置",
       description:
-        "保持目标一致，只比较 provider profile、thinking 或 sampling 预设。",
+        "选择同一模型，比较服务策略、思考模式或采样设置。",
     },
     en: {
       label: "Preset vs preset",
@@ -32,8 +32,8 @@ export const COMPARE_INTENT_META: Record<
   },
   "template-vs-template": {
     zh: {
-      label: "模板对模板",
-      description: "比较不同 system prompt / prompt frame 对输出的影响。",
+      label: "不同模板",
+      description: "比较系统提示词和模板对回答的影响。",
     },
     en: {
       label: "Template vs template",
@@ -44,7 +44,7 @@ export const COMPARE_INTENT_META: Record<
   "before-vs-after": {
     zh: {
       label: "变更前后",
-      description: "为后续微调、提示词修订或 checkpoint 前后对比预留入口。",
+      description: "对照微调或修改提示词前后的回答。",
     },
     en: {
       label: "Before / after",
@@ -64,7 +64,7 @@ export const OUTPUT_SHAPE_META: Record<
   freeform: {
     zh: {
       label: "自由输出",
-      description: "保留模型自然回答，适合整体手感和长文风格比较。",
+      description: "不限定格式，可比较语气和写作风格。",
     },
     en: {
       label: "Freeform",
@@ -75,7 +75,7 @@ export const OUTPUT_SHAPE_META: Record<
   "bullet-list": {
     zh: {
       label: "要点列表",
-      description: "压成同结构要点，适合快速横向审阅。",
+      description: "要求分点作答，便于逐项核对。",
     },
     en: {
       label: "Bullet list",
@@ -85,7 +85,7 @@ export const OUTPUT_SHAPE_META: Record<
   "strict-json": {
     zh: {
       label: "严格 JSON",
-      description: "为结构化输出、抽取和微调回归验证准备。",
+      description: "要求只返回 JSON，便于检查字段和值。",
     },
     en: {
       label: "Strict JSON",

@@ -14,12 +14,10 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
 
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
-  const deployment = resolveDeployedWorkflow(slug);
-  if (!deployment) return NextResponse.json({ ok: false, error: "Workflow deployment was not found." }, { status: 404 });
   try {
     const body = await request.json().catch(() => ({})) as WorkflowInvocationBody;
-    authorizeWorkflowHttpRequest(request, slug);
-    const result = invokeDeployedWorkflow(slug, body);
+    const auth = authorizeWorkflowHttpRequest(request, slug);
+    const result = invokeDeployedWorkflow(auth, body);
     return NextResponse.json({ ok: true, accepted: true, deployment: slug, graphDigest: result.deployment.graphDigest, execution: result.execution }, { status: 202 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Workflow invocation failed.";

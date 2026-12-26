@@ -9,6 +9,9 @@ export const BENCHMARK_CONTRACT_VERSION = "benchmark.contract.v1" as const;
 export const BENCHMARK_RELEASE_EVIDENCE_SUMMARY_VERSION = "benchmark.release-evidence-summary.v1" as const;
 export const BENCHMARK_ENDPOINTS_API_PATH = "/api/benchmarks/endpoints" as const;
 export const BENCHMARK_RUN_API_PATH = "/api/benchmarks" as const;
+export const BENCHMARK_DEVICE_PATH = "/benchmarks/device-check" as const;
+export const BENCHMARK_DEVICE_API_PATH = "/api/benchmarks/device-check" as const;
+export const BENCHMARK_TICKET_API_PATH = "/api/benchmarks/ticket-lab" as const;
 export const BENCHMARK_RESCUE_PATH = "/benchmarks/rescue" as const;
 export const BENCHMARK_HISTORY_API_PATH = "/api/benchmarks/history" as const;
 export const BENCHMARK_BASELINE_API_PATH = "/api/benchmarks/baseline" as const;
@@ -37,6 +40,9 @@ export const BENCHMARK_ROUTE_OWNERS: BenchmarkRouteOwner[] = [
     route: "/benchmarks",
     owner: "features/benchmark",
   },
+  { route: BENCHMARK_DEVICE_PATH, owner: "features/benchmark" },
+  { route: BENCHMARK_DEVICE_API_PATH, owner: "features/benchmark" },
+  { route: BENCHMARK_TICKET_API_PATH, owner: "features/benchmark" },
   { route: BENCHMARK_RESCUE_PATH, owner: "features/benchmark" },
 ];
 

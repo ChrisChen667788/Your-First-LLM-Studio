@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { agentTargets as builtinAgentTargets } from "@/lib/agent/catalog";
 import type {
   AgentChatResponse,
@@ -51,27 +51,32 @@ export function AgentRescueConsole() {
     };
   }, []);
 
-  async function loadRuntime(currentTargetId = targetId) {
+  const requestId = useRef(0);
+  const loadRuntime = useCallback(async (currentTargetId: string) => {
+    const current = ++requestId.current;
     try {
       const next = await fetch(
         `/api/agent/runtime?targetId=${encodeURIComponent(currentTargetId)}&thinkingMode=standard`,
         { cache: "no-store" }
       );
       const data = (await next.json()) as AgentRuntimeStatus & { error?: string };
+      if (requestId.current !== current) return;
       if (!next.ok) {
-        throw new Error(data.error || "Runtime load failed");
+        throw new Error(data.error || "无法读取运行状态，请检查模型连接。");
       }
       setRuntime(data);
     } catch (runtimeError) {
+      if (requestId.current !== current) return;
       setRuntime(null);
-      setError(runtimeError instanceof Error ? runtimeError.message : "Runtime load failed");
+      setError(runtimeError instanceof Error ? runtimeError.message : "无法读取运行状态，请检查模型连接。");
     }
-  }
+  }, []);
 
   useEffect(() => {
     if (!targetId) return;
     void loadRuntime(targetId);
-  }, [targetId]);
+    return () => { requestId.current++; };
+  }, [targetId, loadRuntime]);
 
   useEffect(() => {
     setTargetId((current) => (agentTargets.some((target) => target.id === current) ? current : localTargets[0]?.id || agentTargets[0]?.id || ""));
@@ -136,7 +141,7 @@ export function AgentRescueConsole() {
   const selectedTarget = agentTargets.find((target) => target.id === targetId) || agentTargets[0];
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,_#10203f,_#020617_55%)] px-4 py-8 text-slate-100 sm:px-6">
+    <main className="workbench px-4 py-8 text-slate-100 sm:px-6">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <section className="rounded-[28px] border border-white/10 bg-slate-950/80 p-6 shadow-[0_30px_80px_rgba(2,6,23,0.55)]">
           <div className="flex flex-wrap items-start justify-between gap-4">

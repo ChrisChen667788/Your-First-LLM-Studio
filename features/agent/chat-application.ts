@@ -11,6 +11,7 @@ import {
   normalizeProviderProfile,
   normalizeThinkingMode,
   resolveEffectiveProviderProfile,
+  resolveTargetWithMode,
   runAgentRequest
 } from "@/lib/agent/providers";
 import { getServerAgentTarget } from "@/lib/agent/server-targets";
@@ -28,9 +29,16 @@ import { beginTrackedRequest, finishTrackedRequest } from "@/lib/agent/runtime-s
 import { readRuntimeProcessMetrics } from "@/lib/agent/runtime-process-metrics";
 import { buildRuntimeResourceGuardrail } from "@/lib/agent/runtime-safety";
 import type { AgentChatRequest, AgentChatResponse, AgentMessage } from "@/lib/agent/types";
+import { prepareAgentReplay } from "@/features/agent/replay-validation";
+import { assertProviderModelDispatch } from "@/lib/agent/provider-model-lifecycle";
+import { requiresAccountCatalog } from "@/lib/agent/provider-request-policy";
+import { buildPromptCacheRequestBinding } from "@/lib/agent/prompt-cache-binding";
+import { createToolApprovalScope, withToolApprovalScope } from "@/lib/agent/tool-approval-scope";
+import { AgentRequestShapeError, decideAgentRequestAdmission, validateAgentTextRequest } from "@/features/agent/request-admission";
+import { AGENT_HOSTED_SEARCH_CONTRACT } from "@/features/agent/contracts";
 
 function isValidMessageArray(value: unknown): value is AgentMessage[] {
-  return (
+  const valid = (
     Array.isArray(value) &&
     value.every(
       (message) =>
@@ -42,6 +50,8 @@ function isValidMessageArray(value: unknown): value is AgentMessage[] {
           (message as { role?: unknown }).role === "assistant")
     )
   );
+  if (!valid) return false;
+  try { prepareAgentReplay(value as AgentMessage[]); return true; } catch { return false; }
 }
 
 export async function handleAgentChatPost(request: Request) {
@@ -62,8 +72,27 @@ export async function handleAgentChatPost(request: Request) {
       return NextResponse.json({ error: "input is required." }, { status: 400 });
     }
 
+    try {
+      validateAgentTextRequest({
+        input: body.input,
+        systemPrompt: body.systemPrompt,
+        messages: body.messages,
+        body: body as unknown as Record<string, unknown>,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Agent request is invalid." },
+        { status: error instanceof AgentRequestShapeError ? error.status : 400 },
+      );
+    }
     if (!isValidMessageArray(body.messages)) {
       return NextResponse.json({ error: "messages must be a valid history array." }, { status: 400 });
+    }
+    if (body.enableHostedSearch !== undefined && typeof body.enableHostedSearch !== "boolean") {
+      return NextResponse.json({ error: "enableHostedSearch must be a boolean." }, { status: 400 });
+    }
+    if (body.enableHostedSearch && (body.targetId !== AGENT_HOSTED_SEARCH_CONTRACT.targetId || body.enableTools || body.enableRetrieval)) {
+      return NextResponse.json({ error: "Hosted search requires the DeepSeek API target with workspace tools and local retrieval disabled." }, { status: 422 });
     }
 
     const target = getServerAgentTarget(body.targetId);
@@ -119,6 +148,18 @@ export async function handleAgentChatPost(request: Request) {
       body.messages
     );
     thinkingMode = normalizeThinkingMode(body.thinkingMode);
+    const resolved = resolveTargetWithMode(body.targetId, thinkingMode);
+    const admission = decideAgentRequestAdmission({
+      target: resolved,
+      maxOutputTokens: body.maxTokens,
+      decodeProfile: body.decodeProfile,
+    });
+    if (!admission.ok) {
+      return NextResponse.json({ ok: false, error: "Agent request was not admitted.", decision: admission }, { status: 422 });
+    }
+    assertProviderModelDispatch(resolved, { tools: body.enableTools, thinking: thinkingMode === "thinking" });
+    const cacheEligible = !body.enableHostedSearch && resolved.transport !== "anthropic" && !requiresAccountCatalog(resolved.id, resolved.resolvedModel)
+      && body.temperature === undefined && body.topP === undefined && body.maxTokens === undefined;
     const groundedPrompt = buildGroundedSystemPrompt(
       typeof body.systemPrompt === "string" && body.systemPrompt.trim()
         ? body.systemPrompt
@@ -131,20 +172,31 @@ export async function handleAgentChatPost(request: Request) {
       enableRetrieval: body.enableRetrieval,
       workspaceScoutEvidence
     });
+    const cacheBinding = buildPromptCacheRequestBinding({
+      target: resolved,
+      systemPrompt,
+      messages: body.messages || [],
+      providerProfile,
+      thinkingMode,
+      contextWindow,
+      toolsEnabled: Boolean(body.enableTools),
+      retrievalEnabled: Boolean(body.enableRetrieval),
+    });
     beginTrackedRequest(body.targetId);
 
     const cacheLookup =
-      target.execution === "remote" &&
+      cacheEligible && cacheBinding && target.execution === "remote" &&
       !body.enableTools &&
       !body.enableRetrieval &&
       thinkingMode === "standard"
         ? lookupPromptCache({
             targetId: body.targetId,
-            resolvedModel: target.modelDefault,
+            resolvedModel: resolved.resolvedModel,
             providerProfile,
             thinkingMode,
             contextWindow,
             retrievalEnabled: false,
+            ...cacheBinding,
             input: body.input
           })
         : null;
@@ -161,29 +213,34 @@ export async function handleAgentChatPost(request: Request) {
           thinkingFallbackToStandard: false,
           toolRuns: [],
           execution: target.execution,
-          usage: cacheLookup.entry.usage,
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          cachedResponseUsage: cacheLookup.entry.usage,
           warning: undefined,
           cacheHit: true,
           cacheMode: cacheLookup.mode,
           plannerSteps,
           memorySummary
         }
-      : await runAgentRequest(
+      : await withToolApprovalScope(createToolApprovalScope(request), () => runAgentRequest(
           {
-            targetId: body.targetId,
-            input: body.input,
-            messages: body.messages,
+            targetId: body.targetId!,
+            input: body.input!,
+            messages: body.messages!,
             systemPrompt,
             enableTools: body.enableTools,
             enableRetrieval: body.enableRetrieval,
+            enableHostedSearch: body.enableHostedSearch,
             contextWindow,
             providerProfile,
             thinkingMode,
             plannerEnabled: body.plannerEnabled,
-            memorySummary
+            memorySummary,
+            decodeProfile: body.decodeProfile,
+            temperature: body.temperature, topP: body.topP, maxTokens: body.maxTokens,
           },
-          systemPrompt
-        );
+          systemPrompt,
+          { signal: request.signal },
+        ));
 
     const grounded = body.enableRetrieval
       ? applyGroundedResponsePolicy(response.content || response.warning || "", retrieval)
@@ -212,6 +269,8 @@ export async function handleAgentChatPost(request: Request) {
       groundedUnsupportedCitationCount: grounded?.verification.unsupportedLabels.length,
       cacheHit: response.cacheHit,
       cacheMode: response.cacheMode,
+      contextCompaction: response.contextCompaction,
+      replayBinding: response.replayBinding,
       plannerStepCount: response.plannerSteps?.length || plannerSteps.length,
       memorySummaryLength: memorySummary.length || undefined,
       startedAt: new Date(requestStartedAt).toISOString(),
@@ -228,13 +287,14 @@ export async function handleAgentChatPost(request: Request) {
       outputPreview: (finalContent || response.warning || "").slice(0, 600),
       toolRunsCount: response.toolRuns.length,
       warning: response.warning,
+      cachedResponseUsage: response.cachedResponseUsage,
       usage: response.usage || {
         promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0
       }
     });
-    if (!cacheLookup && target.execution === "remote" && !body.enableTools && !body.enableRetrieval && thinkingMode === "standard" && finalContent?.trim()) {
+    if (cacheEligible && cacheBinding && !cacheLookup && target.execution === "remote" && !body.enableTools && !body.enableRetrieval && thinkingMode === "standard" && finalContent?.trim()) {
       savePromptCache({
         targetId: body.targetId,
         resolvedModel: response.resolvedModel,
@@ -242,6 +302,7 @@ export async function handleAgentChatPost(request: Request) {
         thinkingMode,
         contextWindow,
         retrievalEnabled: false,
+        ...cacheBinding!,
         input: body.input,
         content: finalContent,
         usage: response.usage

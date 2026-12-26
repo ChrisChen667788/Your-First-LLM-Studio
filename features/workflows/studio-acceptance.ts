@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { readDurableJsonStore, updateDurableJsonStore } from "@/features/persistence/durable-json-store";
 import { authorizeWorkflowDeployment, issueWorkflowDeploymentKey, revokeWorkflowDeploymentKey } from "@/features/workflows/deployment-access";
-import { buildOpenAIWorkflowCompletion, buildOpenAIWorkflowStream, buildWorkflowDeploymentExamples, invokeDeployedWorkflow } from "@/features/workflows/deployment-application";
+import { buildOpenAIWorkflowCompletion, buildOpenAIWorkflowStream, buildWorkflowDeploymentExamples, authorizeWorkflowHttpRequest, invokeDeployedWorkflow } from "@/features/workflows/deployment-application";
 import { dispatchPersistedWorkflowEvent, readWorkflowExecutions } from "@/features/workflows/execution-reducer";
 import { createProtectedToolResumeGraph, validateWorkflowGraph, type WorkflowGraph } from "@/features/workflows/graph-contract";
 import { diffWorkflowGraphs, type WorkflowGraphVersionDiff } from "@/features/workflows/graph-diff";
@@ -139,7 +139,11 @@ export async function rehearseWorkflowStudioAcceptance() {
     } catch {
       checks.publishedVersionImmutable = true;
     }
-    const invocation = invokeDeployedWorkflow(deploymentSlug, { model: `workflow:${deploymentSlug}`, messages: [{ role: "user", content: "Execute a protected change and retain recovery evidence." }] });
+    const issued = issueWorkflowDeploymentKey({ workflowSlug: deploymentSlug, version, scopes: ["invoke"], ttlMinutes: 10 });
+    const auth = authorizeWorkflowHttpRequest(new Request("http://localhost", {
+      headers: { authorization: `Bearer ${issued.token}` },
+    }), deploymentSlug);
+    const invocation = (() => { try { return invokeDeployedWorkflow(auth, { model: `workflow:${deploymentSlug}`, messages: [{ role: "user", content: "Execute a protected change and retain recovery evidence." }] }); } finally { revokeWorkflowDeploymentKey(issued.key.id); } })();
     sourceId = invocation.execution.id;
     const acceptanceModelPort = {
       runModelNode: async () => ({ output: "Acceptance model requested one protected tool action." }),
@@ -171,11 +175,8 @@ export async function rehearseWorkflowStudioAcceptance() {
     checks.replayForkClean = replay.receipt.copiedSideEffects === false && replay.replay.events.length === 0 && replay.replay.usedIdempotencyKeys.length === 0;
     const stateDiff = rehearseWorkflowStateDiff({ sourceExecutionId: sourceId, replayExecutionId: replayId });
     checks.stateDiffPassed = stateDiff.status === "pass";
-    const issued = issueWorkflowDeploymentKey({ workflowSlug: deploymentSlug, version, scopes: ["invoke"], ttlMinutes: 10 });
-    const exactVersionAllowed = authorizeWorkflowDeployment({ token: issued.token, workflowSlug: deploymentSlug, version, scope: "invoke" });
-    const wrongVersionDenied = !authorizeWorkflowDeployment({ token: issued.token, workflowSlug: deploymentSlug, version: version + 1, scope: "invoke" });
-    revokeWorkflowDeploymentKey(issued.key.id);
-    checks.deploymentVersionAuthorized = exactVersionAllowed && wrongVersionDenied && !authorizeWorkflowDeployment({ token: issued.token, workflowSlug: deploymentSlug, version, scope: "invoke" });
+    checks.deploymentVersionAuthorized = invocation.deployment.graphDigest === published.graphDigest &&
+      !authorizeWorkflowDeployment({ token: issued.token, workflowSlug: deploymentSlug, version, scope: "invoke" });
     checks.versionDiffRecorded = versionDiff.nodes.added.includes("policy-guard") && versionDiff.edges.added.length >= 2;
     if (!Object.values(checks).every(Boolean)) throw new Error(`Workflow Studio acceptance checks failed: ${Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name).join(", ")}`);
   } catch (caught) {

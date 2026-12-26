@@ -179,7 +179,7 @@ test("managed model load failure reports the gateway error instead of a successf
   const { resolveTargetWithMode } = await import("@/lib/agent/providers");
   const { isSkippedBenchmarkSample } = await import("@/lib/agent/metrics");
   const runId = "managed-load-failure";
-  const target = resolveTargetWithMode("local-qwen3-0.6b", "standard");
+  const target = resolveTargetWithMode("local-qwen35-0.8b-4bit", "standard");
   const task = {sampleRun: 1, itemId: "amount", prompt: "提取金额", contextWindow: 4096, maxTokens: 160,
     workloadId: "expense", workloadLabel: "费用"};
   const { createBenchmarkProgress, markBenchmarkProgressRunning, readBenchmarkProgress } = await import("@/lib/agent/benchmark-progress-store");

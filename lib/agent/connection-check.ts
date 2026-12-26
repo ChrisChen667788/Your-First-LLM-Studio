@@ -3,6 +3,8 @@ import { appendConnectionCheckLog } from "@/lib/agent/log-store";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
 import type { ExperimentArtifactReference } from "@/features/experiments/contracts";
 import { getServerAgentTarget } from "@/lib/agent/server-targets";
+import { resolveProviderCapabilityRoute } from "@/lib/agent/provider-capabilities";
+import { assertProviderModelDispatch } from "@/lib/agent/provider-model-lifecycle";
 import {
   buildOpenAICompatibleTokenLimit,
   clearProviderEnvCache,
@@ -125,48 +127,47 @@ export async function runRemoteConnectionCheck(
   if (target.execution !== "remote") {
     throw new Error("Connection checks only apply to remote API targets.");
   }
-  if (target.transport !== "openai-compatible") {
+  const resolvedTarget = resolveTarget(targetId);
+  if (resolvedTarget.transport !== "openai-compatible") {
     throw new Error(
-      `Connection checks currently support only openai-compatible targets. ${target.label} uses ${target.transport}.`
+      `Connection checks currently support only openai-compatible targets. ${target.label} uses ${resolvedTarget.transport}.`
     );
   }
 
-  const resolvedTarget = resolveTarget(targetId);
   const headers: HeadersInit = {
     "Content-Type": "application/json",
     ...(resolvedTarget.resolvedApiKey ? { Authorization: `Bearer ${resolvedTarget.resolvedApiKey}` } : {})
   };
   const stages: AgentConnectionCheckStage[] = [];
+  let dispatchBlockedReason: string | undefined;
+  const discoveryStartedAt = Date.now();
 
   try {
-    const { response, latencyMs } = await timedFetch(`${resolvedTarget.resolvedBaseUrl}/models`, {
-      method: "GET",
-      headers
+    assertProviderModelDispatch(resolvedTarget);
+    const route = await resolveProviderCapabilityRoute({
+      target: resolvedTarget,
+      thinkingMode: "standard",
+      freshProbe: true,
     });
-    const httpStatus = response.status;
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      stages.push(buildErrorStage("models", `HTTP ${httpStatus}: ${errorText.slice(0, 180)}`, latencyMs, httpStatus));
-    } else {
-      const data = (await response.json()) as { data?: Array<{ id?: string }> };
-      const models = Array.isArray(data.data) ? data.data : [];
-      const modelFound = models.some((model) => model.id === resolvedTarget.resolvedModel);
-      stages.push({
-        id: "models",
-        ok: true,
-        latencyMs,
-        httpStatus,
-        summary: modelFound
-          ? `Model list reachable. Found ${resolvedTarget.resolvedModel} in ${models.length} advertised models.`
-          : `Model list reachable. ${resolvedTarget.resolvedModel} was not explicitly listed in ${models.length} models.`
-      });
+    if (route.dispatchAllowed === false) {
+      dispatchBlockedReason = route.warning || "The configured model is not eligible for dispatch.";
     }
+    stages.push({
+      id: "models",
+      ok: route.probed && !dispatchBlockedReason,
+      latencyMs: Date.now() - discoveryStartedAt,
+      summary: dispatchBlockedReason || (route.probed
+        ? `Model list reachable. Found ${resolvedTarget.resolvedModel} in ${route.advertisedModels.length} advertised models.${route.warning ? ` ${route.warning}` : ""}`
+        : `${route.warning || "Model discovery is unavailable."} Probing only configured model ${resolvedTarget.resolvedModel}; no fallback.`),
+    });
   } catch (error) {
-    stages.push(buildErrorStage("models", error instanceof Error ? error.message : "Models request failed."));
+    dispatchBlockedReason = error instanceof Error ? error.message : "Model dispatch preflight failed.";
+    stages.push(buildErrorStage("models", dispatchBlockedReason, Date.now() - discoveryStartedAt));
   }
 
   try {
+    if (dispatchBlockedReason) throw new Error(`Chat probe skipped: ${dispatchBlockedReason}`);
+    assertProviderModelDispatch(resolvedTarget);
     const { response, latencyMs } = await timedFetch(`${resolvedTarget.resolvedBaseUrl}/chat/completions`, {
       method: "POST",
       headers,
@@ -201,6 +202,8 @@ export async function runRemoteConnectionCheck(
 
   if (mode === "full") {
     try {
+      if (dispatchBlockedReason) throw new Error(`Tool probe skipped: ${dispatchBlockedReason}`);
+      assertProviderModelDispatch(resolvedTarget, { tools: true });
       const { response, latencyMs } = await timedFetch(`${resolvedTarget.resolvedBaseUrl}/chat/completions`, {
         method: "POST",
         headers,

@@ -6,9 +6,15 @@ import {
   deleteKnowledgeDocument,
   getKnowledgeBaseSnapshot,
   listKnowledgeChunks,
-  upsertKnowledgeDocument
+  upsertKnowledgeDocument,
+  upsertKnowledgeDocuments,
+  previewKnowledgeReindex,
+  applyKnowledgeReindex,
+  rollbackKnowledgeReindex,
 } from "@/lib/agent/retrieval-store";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
+import { resolveRetrievalDataset, retrievalErrorStatus } from "@/features/retrieval/dataset-access";
+import type { KnowledgeFormat } from "@/lib/agent/knowledge-parser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +23,7 @@ const IMPORTABLE_EXTENSIONS = new Set([
   ".md",
   ".mdx",
   ".txt",
+  ".csv",
   ".rst",
   ".json",
   ".yaml",
@@ -122,23 +129,38 @@ function inspectImportPath(inputPath: string, recursive: boolean) {
 }
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const documentId = searchParams.get("documentId") || undefined;
-  const snapshot = getKnowledgeBaseSnapshot();
-  const workspaceRoot = process.cwd();
+  try {
+    const { searchParams } = new URL(request.url);
+    const datasetId = resolveRetrievalDataset(request, "read");
+    const documentId = searchParams.get("documentId") || undefined;
+    const snapshot = getKnowledgeBaseSnapshot(datasetId);
+    const workspaceRoot = process.cwd();
 
-  return NextResponse.json({
-    ok: true,
-    ...snapshot,
-    chunks: documentId ? listKnowledgeChunks(documentId) : [],
-    workspaceRoot,
-    recommendedImportPaths: [path.join(workspaceRoot, "docs"), workspaceRoot]
-  });
+    return NextResponse.json({
+      ok: true,
+      ...snapshot,
+      chunks: documentId ? listKnowledgeChunks(documentId, datasetId) : [],
+      ...(datasetId === "default" ? {
+        workspaceRoot,
+        recommendedImportPaths: [path.join(workspaceRoot, "docs"), workspaceRoot],
+      } : {}),
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Knowledge read failed." },
+      { status: retrievalErrorStatus(error) });
+  }
 }
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
+      datasetId?: string;
+      action?: "reindex-preview" | "reindex-apply" | "reindex-rollback";
+      expectedRevision: number;
+      expectedStateDigest: string;
+      previewDigest: string;
+      rollbackId: string;
+      format?: KnowledgeFormat;
       importMode?: "path" | "path-probe";
       path?: string;
       recursive?: boolean;
@@ -148,6 +170,20 @@ export async function POST(request: Request) {
       tags?: string[] | string;
       content?: string;
     };
+    const datasetId = resolveRetrievalDataset(request, "index", body.datasetId);
+    if (body.action) {
+      if (body.action === "reindex-preview") {
+        return NextResponse.json({ ok: true, preview: previewKnowledgeReindex(datasetId) });
+      }
+      const fence = { datasetId, expectedRevision: body.expectedRevision, expectedStateDigest: body.expectedStateDigest };
+      if (body.action === "reindex-apply") {
+        return NextResponse.json({ ok: true, indexState: applyKnowledgeReindex({ ...fence, previewDigest: body.previewDigest }) });
+      }
+      if (body.action === "reindex-rollback") {
+        return NextResponse.json({ ok: true, indexState: rollbackKnowledgeReindex({ ...fence, rollbackId: body.rollbackId }) });
+      }
+      throw new Error("Unsupported retrieval action.");
+    }
 
     const normalizedTags = Array.isArray(body.tags)
       ? body.tags
@@ -156,6 +192,7 @@ export async function POST(request: Request) {
         : [];
 
     if (body.importMode === "path" || body.importMode === "path-probe") {
+      resolveRetrievalDataset(request, "operator", body.datasetId);
       const importPath = typeof body.path === "string" ? body.path.trim() : "";
       if (!importPath) {
         throw new Error("path is required.");
@@ -178,18 +215,19 @@ export async function POST(request: Request) {
         throw new Error("No importable files found in the specified path.");
       }
 
-      const imported = files.map((filePath) => {
+      const inputs = files.map((filePath) => {
         const content = readFileSync(filePath, "utf8");
-        return upsertKnowledgeDocument({
+        return {
           title: path.basename(filePath),
           source: filePath,
           tags: normalizedTags,
           content
-        }).document;
+        };
       });
+      const imported = upsertKnowledgeDocuments(inputs, datasetId).documents;
 
       const importId = `retrieval-import-${crypto.randomUUID()}`;
-      appendExperimentEvent({
+      recordRetrievalEvent(datasetId, {
         kind: "retrieval",
         status: "completed",
         title: "Knowledge path imported",
@@ -220,6 +258,7 @@ export async function POST(request: Request) {
         ok: true,
         importedCount: imported.length,
         importedDocuments: imported,
+        datasetId,
         inspection,
         supportedExtensions: [...IMPORTABLE_EXTENSIONS].sort()
       });
@@ -230,10 +269,11 @@ export async function POST(request: Request) {
       title: typeof body.title === "string" ? body.title : "",
       source: typeof body.source === "string" ? body.source : "",
       tags: normalizedTags,
-      content: typeof body.content === "string" ? body.content : ""
-    });
+      content: typeof body.content === "string" ? body.content : "",
+      format: body.format,
+    }, datasetId);
 
-    appendExperimentEvent({
+    recordRetrievalEvent(datasetId, {
       kind: "retrieval",
       status: "saved",
       title: "Knowledge document indexed",
@@ -266,41 +306,56 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       document: result.document,
-      stats: result.stats
+      stats: result.stats,
+      indexState: result.indexState,
     });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to save knowledge document." },
-      { status: 400 }
+      { status: retrievalErrorStatus(error) }
     );
   }
 }
 
 export async function DELETE(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-  if (!id) {
-    return NextResponse.json({ error: "id is required." }, { status: 400 });
+  try {
+    const datasetId = resolveRetrievalDataset(request, "index");
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "id is required." }, { status: 400 });
+    }
+
+    const deleted = deleteKnowledgeDocument(id, datasetId);
+    if (!deleted) {
+      return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    }
+
+    recordRetrievalEvent(datasetId, {
+      kind: "retrieval",
+      status: "cancelled",
+      title: "Knowledge document removed",
+      summary: `Removed document ${id} from the retrieval index.`,
+      relatedId: id,
+      links: [
+        { relation: "source", entityType: "document", id },
+      ],
+    });
+
+    return NextResponse.json({
+      ok: true,
+      id
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Knowledge deletion failed." },
+      { status: retrievalErrorStatus(error) });
   }
+}
 
-  const deleted = deleteKnowledgeDocument(id);
-  if (!deleted) {
-    return NextResponse.json({ error: "Document not found." }, { status: 404 });
+function recordRetrievalEvent(datasetId: string, event: Parameters<typeof appendExperimentEvent>[0]) {
+  // The shared timeline has no dataset ACL. Named-dataset details stay scoped.
+  if (datasetId !== "default") return;
+  try { appendExperimentEvent(event); } catch {
+    // The corpus commit is authoritative; a secondary timeline failure cannot undo it.
   }
-
-  appendExperimentEvent({
-    kind: "retrieval",
-    status: "cancelled",
-    title: "Knowledge document removed",
-    summary: `Removed document ${id} from the retrieval index.`,
-    relatedId: id,
-    links: [
-      { relation: "source", entityType: "document", id },
-    ],
-  });
-
-  return NextResponse.json({
-    ok: true,
-    id
-  });
 }

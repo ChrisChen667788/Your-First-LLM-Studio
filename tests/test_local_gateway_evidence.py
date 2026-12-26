@@ -9,6 +9,89 @@ from scripts import local_model_gateway as gateway
 
 
 class GatewayEvidenceTests(unittest.TestCase):
+    def test_weight_and_tokenizer_fingerprints_follow_content(self):
+        self.assertIsNone(gateway.tokenizer_fingerprint(object()))
+        backend = SimpleNamespace(to_str=lambda: "v1")
+        tokenizer = SimpleNamespace(_tokenizer=SimpleNamespace(backend_tokenizer=backend))
+        before = gateway.tokenizer_fingerprint(tokenizer)
+        self.assertEqual(len(before), 64)
+        backend.to_str = lambda: "v2"
+        self.assertNotEqual(before, gateway.tokenizer_fingerprint(tokenizer))
+        with tempfile.TemporaryDirectory() as directory:
+            def identify():
+                return gateway.benchmark_weight_digest(directory, gateway.model_directory_stamp(directory))
+            self.assertIsNone(identify())
+            weight = Path(directory, "model.safetensors")
+            weight.write_bytes(b"v1")
+            first = identify()
+            self.assertEqual(len(first), 64)
+            weight.write_bytes(b"v2")
+            self.assertNotEqual(first, identify())
+            Path(directory, "second.safetensors").write_bytes(b"v1")
+            self.assertNotEqual(first, identify())
+
+    def test_registry_and_loaded_mixed_precision_do_not_infer_qat_from_names(self):
+        with tempfile.TemporaryDirectory(prefix="example-qat-4bit") as root:
+            config = Path(root, "config.json")
+            for spec, label in [
+                ({"bits": 4}, "4-bit"),
+                ({"bits": 4, "x": {"bits": 8}, "y": {"bits": 8}}, "4-bit + 8-bit"),
+                ({"bits": 8, "x": {"bits": 4}}, "8-bit + 4-bit"),
+                ({"bits": 4, "x": {"bits": False}}, None),
+                ({}, None),
+            ]:
+                config.write_text(json.dumps({"quantization": spec}))
+                with patch.object(gateway, "refresh_model_repos"), patch.object(
+                    gateway, "MODEL_METADATA", {"test-qat-4bit": {"source_path": root}}
+                ):
+                    self.assertEqual(gateway.list_models()["data"][0]["quantization"], label)
+                self.assertEqual(gateway.describe_loaded_weights(root, None, None).get("quantization"), label)
+
+    def test_text_context_ceiling_excludes_vision_and_invalid_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for flat, nested, expected in [(None, 262144, 262144), (8192, 4096, 4096), (True, -1, None)]:
+                Path(directory, "config.json").write_text(json.dumps({
+                    "max_position_embeddings": flat,
+                    "text_config": {"max_position_embeddings": nested},
+                    "vision_config": {"max_position_embeddings": 4},
+                }))
+                evidence = gateway.describe_loaded_weights(directory, None, None)
+                self.assertEqual(evidence.get("model_context_limit"), expected)
+
+    def test_qwen35_targets_keep_their_own_identities_and_thinking_is_opt_in(self):
+        self.assertNotIn("local-qwen3-0.6b", gateway.BASE_MODEL_REPOS)
+        self.assertNotIn("local-qwen3-4b-4bit", gateway.BASE_MODEL_REPOS)
+        for alias in ("local-qwen35-0.8b-4bit", "local-qwen35-4b-4bit"):
+            self.assertIn(alias, gateway.BASE_MODEL_REPOS)
+            request = gateway.ChatCompletionsRequest(model=alias, messages=[])
+            self.assertEqual(gateway.extract_chat_template_kwargs(request), {"enable_thinking": False})
+            request.extra_body = {"chat_template_kwargs": {"enable_thinking": True}}
+            self.assertEqual(gateway.extract_chat_template_kwargs(request), {"enable_thinking": True})
+
+    def test_runtime_adapter_inherits_qwen35_template_only_for_matching_bases(self):
+        with patch.dict(gateway.MODEL_METADATA, {
+            "local-ft-probe": {"base_alias": "local-qwen35-0.8b-4bit"},
+            "local-ft-other": {"base_alias": "local-unrelated-model"},
+        }):
+            self.assertEqual(gateway.default_chat_template_kwargs("local-ft-probe"), {"enable_thinking": False})
+            self.assertEqual(gateway.default_chat_template_kwargs("local-ft-other"), {})
+
+    def test_gemma_e4b_is_discovered_from_an_installed_mlx_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            model = root / "mlx-community" / "gemma-4-E4B-it-qat-4bit"
+            model.mkdir(parents=True)
+            for name in ("config.json", "tokenizer.json", "model.safetensors"):
+                (model / name).touch()
+            with patch.object(gateway, "list_local_model_scan_roots", return_value=[root]):
+                aliases = gateway.discover_local_installed_model_paths()
+            alias = "local-gemma-4-e4b-it-qat-4bit"
+            self.assertEqual(aliases[alias]["repo"], str(model))
+            request = gateway.ChatCompletionsRequest(model=alias, messages=[])
+            self.assertEqual(gateway.extract_chat_template_kwargs(request), {"enable_thinking": False})
+            request.extra_body = {"chat_template_kwargs": {"enable_thinking": True}}
+            self.assertEqual(gateway.extract_chat_template_kwargs(request), {"enable_thinking": True})
+
     def test_adapter_uses_the_same_cached_base_as_plain_generation(self):
         with tempfile.TemporaryDirectory() as d:
             manifest = Path(d) / "runtime-attachments.json"
@@ -23,7 +106,8 @@ class GatewayEvidenceTests(unittest.TestCase):
                 self.assertEqual(entry["repo"], d)
 
     def test_visible_deltas_match_for_every_delimiter_boundary(self):
-        raw = "开<think>甲</think><thinking>乙</thinking>尾<3"
+        self.assertEqual(gateway.default_chat_template_kwargs("local-gemma-4-e4b-it-qat-4bit"), {"enable_thinking": False})
+        raw = "开<think>甲</think><thinking>乙</thinking><|channel>thought丙<channel|>尾<3"
         self.assertEqual(gateway.finalize_visible_content("<think>未结束"), "")
         self.assertEqual(gateway.finalize_visible_content(raw), "开尾<3")
         for cut in range(len(raw) + 1):

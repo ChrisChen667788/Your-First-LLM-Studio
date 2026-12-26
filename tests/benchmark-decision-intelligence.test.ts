@@ -224,3 +224,17 @@ test("power counts scored answers while the audit retains every recorded attempt
   assert.equal(zero.baseline, null);
   assert.equal(zero.power, null);
 });
+
+test("a scored truncation, wrong model and mismatched output budget keep raw answers but do not vote",()=>{
+  const a=makeLog("a","2026-08-10",160), b=makeLog("b","2026-08-11",165);
+  const samples=b.results[0].samples;
+  samples[0].finishReason="length";
+  samples[1].runtimeEvidence={actualModel:"unrequested-model"};
+  b.results[0].resolvedModel="requested-model";
+  samples[2].outputBudgetTokens=512;
+  a.results[0].samples[2].outputBudgetTokens=256;
+  const check=buildBenchmarkDecisionIntelligence({logs:[a,b],rows,dataset,review:true,itemId:samples[0].itemId});
+  assert.deepEqual(check.itemReview?.items.slice(0,3).map(r=>r.issues),[["truncated"],["identity"],["budget"]]);
+  assert.equal(check.comparison?.sharedSamples,497);
+  assert.equal(check.itemReview?.detail?.right[0].text,samples[0].outputText);
+});

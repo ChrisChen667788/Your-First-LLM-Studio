@@ -57,7 +57,7 @@ export const defaultStudioRecipes: AgentStudioRecipe[] = [
     description:
       "Use one short task to compare local-first responsiveness against a strong remote API without changing any other fairness controls.",
     tags: ["latency", "smoke", "local-first"],
-    targetIds: ["local-qwen3-4b-4bit", "openai-gpt54"],
+    targetIds: ["local-qwen35-4b-4bit", "openai-gpt54"],
     input:
       "In one short paragraph, explain what changed in this release and list exactly two reasons a local-first studio is useful for engineers.",
     systemPrompt:

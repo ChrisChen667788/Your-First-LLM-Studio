@@ -1,6 +1,7 @@
-import { accessSync, constants, existsSync } from "fs";
+import { accessSync, constants, existsSync, statSync } from "fs";
 import os from "os";
 import path from "path";
+import { outsideWebOutput, resolveLocalDataRoot, storageAvailable, supportsLocalNode } from "../../lib/agent/local-data-root.mjs";
 
 export const DESKTOP_FIRST_RUN_SCHEMA_VERSION =
   "desktop.first-run-readiness.v1" as const;
@@ -17,18 +18,35 @@ export type DesktopDiagnosticCheck = {
 
 function writableDirectory(directoryPath: string) {
   try {
-    accessSync(directoryPath, constants.R_OK | constants.W_OK);
+    if (!statSync(directoryPath).isDirectory()) return false;
+    accessSync(directoryPath, constants.R_OK | constants.W_OK | constants.X_OK);
     return true;
   } catch {
     return false;
   }
 }
 
+export { storageAvailable as availableDataDirectory };
+
 export function readDesktopFirstRunReadiness() {
   const modelDataDir =
     process.env.LOCAL_MODEL_DIR || path.join(os.homedir(), ".lmstudio", "models");
-  const nodeMajor = Number(process.versions.node.split(".")[0] || 0);
+  let applicationDataDir = "";
+  let conflict = false;
+  try {
+    applicationDataDir = resolveLocalDataRoot().dir;
+  } catch (error) {
+    conflict = (error as NodeJS.ErrnoException).code === "ambiguous_history";
+  }
+  const writable = !!applicationDataDir && storageAvailable(applicationDataDir);
+  const webOutput = writable && !outsideWebOutput(applicationDataDir, process.env.FIRST_LLM_WORKSPACE_ROOT || process.cwd());
+  const storageReady = writable && !webOutput;
   const checks: DesktopDiagnosticCheck[] = [
+    {
+      id:"application-storage", label:"Evaluation storage", status:storageReady?"pass":"blocked",
+      summary:webOutput ? "Data directory overlaps public files or build output." : conflict ? "Both data directories contain files." : storageReady?"Writable application storage available.":"Data volume is missing or the directory is not writable.",
+      remediation:webOutput ? "Keep data outside public and build output." : conflict ? "Choose one directory with --data-dir or LOCAL_AGENT_DATA_DIR." : "Reconnect the original volume or choose a separate writable data directory. Keep existing runs intact.",
+    },
     {
       id: "apple-silicon",
       label: "Apple Silicon host",
@@ -39,9 +57,9 @@ export function readDesktopFirstRunReadiness() {
     {
       id: "node-runtime",
       label: "Node runtime",
-      status: nodeMajor >= 22 ? "pass" : "blocked",
+      status: supportsLocalNode() ? "pass" : "blocked",
       summary: `Node ${process.versions.node}`,
-      remediation: "Install Node 22 or newer.",
+      remediation: "Use the embedded runtime or install Node 22.13 or later in the 22.x line.",
     },
     {
       id: "model-storage",
@@ -86,11 +104,10 @@ export function readDesktopFirstRunReadiness() {
       memoryBytes: os.totalmem(),
       nodeVersion: process.versions.node,
     },
+    storageConflict: conflict,
     paths: {
       modelDataDir,
-      applicationDataDir:
-        process.env.LOCAL_AGENT_DATA_DIR ||
-        path.join(os.homedir(), "Library", "Application Support", "local-agent-lab"),
+      applicationDataDir,
     },
     checks,
     totals: {

@@ -1,12 +1,23 @@
 "use client";
+import { EvidenceFields, JudgeAudit, LanguageResult } from "./LanguageReview";
+import { evidenceSchema, judgePayload, type ReviewEvidence } from "./review-calibration";
 
+import { UpgradeAnswerRows } from "./UpgradeAnswerRows";
+import { LanguageComparison } from "./DecisionInsights";
+import { hasCompletedReview, taskLanguages } from "./decision-insights";
+import { UpgradeDecisionEvidence } from "./UpgradeDecisionEvidence";
+import { UpgradeScoreBreakdown } from "./UpgradeScoreBreakdown";
+import { canChoose, factLabels, reviewBreakdown, type Assessment } from "./blind-review";
+import { PersonalDecision } from "./PersonalDecision";
+import { ControlReview } from "./ControlledComparison";
 import { LoraQualityPanel } from "./LoraQualityPanel";
 import { VerifyUpgrade } from "./VerifyUpgrade";
-import { UpgradeRegressionControl } from "./UpgradeRegressionControl";
-import { useMemo, useState } from "react";
+import { explanation } from "./decision-copy";
+import React, { useMemo, useRef, useState } from "react";
 import {
   buildUpgradePairs,
   buildUpgradeReport,
+  outputAvailable,
   defaultUpgradePolicy,
   parseUpgradePolicy,
   scenarioPolicy,
@@ -26,12 +37,15 @@ export function UpgradePolicyEditor({
   onChange: save,
   scenarios = [],
   revision = false,
+  isEnglish = false,
 }: {
   value: UpgradePolicy;
   onChange: (p: UpgradePolicy) => void;
   scenarios?: string[];
   revision?: boolean;
+  isEnglish?: boolean;
 }) {
+  const t = (zh: string, english: string) => isEnglish ? english : zh;
   const [selectedScene, setScene] = useState("");
   const scene = scenarios.includes(selectedScene) ? selectedScene : "";
   const { byScenario, ...common } = all;
@@ -44,27 +58,27 @@ export function UpgradePolicyEditor({
   try {
     parseUpgradePolicy(value);
   } catch (e) {
-    error = (e as Error).message;
+    error = isEnglish ? "Check the weights, limits and scope for this scenario." : (e as Error).message;
   }
   const fields = [
-    ["minSources", "最少独立来源", 1, 1],
-    ["minGain", "最低改善幅度（0–1）", 0, 0.05],
-    ["minimumQuality", "新材料最低严格通过率（0–1）", 0, 0.05],
-    ["maxQualityLoss", "严格通过率允许下降的比例（0–1）", 0, 0.05],
-    ["qualityWeight", "任务质量或口吻权重", 0, 1],
-    ["latencyWeight", "速度权重", 0, 1],
-    ["latencyStepMs", "值得换用的耗时改善（毫秒）", 1, 100],
-    ["maxLatencyMs", "每题总耗时上限（毫秒，可留空）", 1, 1],
-    ["maxMemoryGiB", "MLX 峰值上限（GiB，可留空）", 0.001, 0.1],
+    ["minSources", t("最少独立来源", "Minimum independent sources"), 1, 1],
+    ["minGain", t("最低改善幅度（0–1）", "Minimum improvement (0–1)"), 0, 0.05],
+    ["minimumQuality", t("新材料最低严格通过率（0–1）", "Minimum strict pass rate on new material (0–1)"), 0, 0.05],
+    ["maxQualityLoss", t("严格通过率允许下降的比例（0–1）", "Maximum pass rate loss (0–1)"), 0, 0.05],
+    ["qualityWeight", t("任务质量或口吻权重", "Quality or style weight"), 0, 1],
+    ["latencyWeight", t("速度权重", "Speed weight"), 0, 1],
+    ["latencyStepMs", t("值得换用的耗时改善（毫秒）", "Target time saving (ms)"), 1, 100],
+    ["maxLatencyMs", t("每题总耗时上限（毫秒，可留空）", "Time limit per task (ms, optional)"), 1, 1],
+    ["maxMemoryGiB", t("MLX 峰值上限（GiB，可留空）", "MLX peak memory limit (GiB, optional)"), 0.001, 0.1],
   ] as const;
   return (
     <fieldset className="space-y-3 rounded-xl border border-white/10 p-3">
-      <legend>场景判定条件</legend>
+      <legend>{t("场景判定条件", "Decision criteria")}</legend>
       {scenarios.length > 0 && (
         <label className="block">
-          适用场景
+          {t("适用场景", "Scenario")}
           <select className={fieldStyle} value={scene} onChange={(e) => setScene(e.target.value)}>
-            <option value="">通用条件</option>
+            <option value="">{t("通用条件", "Default criteria")}</option>
             {[...new Set(scenarios)].map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -74,7 +88,7 @@ export function UpgradePolicyEditor({
         </label>
       )}
       <label className="block text-sm">
-        这份结论适用于哪里
+        {t("这份结论适用于哪里", "Decision scope")}
         <select
           className={fieldStyle}
           value={value.decisionScope ?? "pack"}
@@ -92,21 +106,21 @@ export function UpgradePolicyEditor({
             )
           }
         >
-          <option value="pack">只判断这批材料</option>
+          <option value="pack">{t("只判断这批材料", "This pack only")}</option>
           <option value="confirmation" disabled={revision}>
-            用独立留出验证后续同类任务
+            {t("用独立留出验证后续同类任务", "Confirm on independent holdouts")}
           </option>
         </select>
       </label>
       <p className="text-sm text-slate-300">
         {value.decisionScope === "confirmation"
-          ? "确认仅适用于事先选定、彼此独立的规则题。请一次跑完计划，勿用同一批材料反复选优。"
-          : "结论只针对这批材料。严格通过率按规则题的来源等权计算，默认不接受退步。"}
-        {revision && " 事后调整仅可用于探索，请切回“只判断这批材料”再修改。"}
+          ? t("确认仅适用于事先选定、彼此独立的规则题。请一次跑完计划，勿用同一批材料反复选优。", "Use preselected independent rule-based tasks. Run once without selecting repeatedly on the same samples.")
+          : t("结论只针对这批材料。严格通过率按规则题的来源等权计算，默认不接受退步。", "Results apply to this pack. Sources are weighted equally for strict pass rates. The default allows no decline.")}
+        {revision && t(" 事后调整仅可用于探索，请切回“只判断这批材料”再修改。", " Post-run changes are exploratory. Choose this pack only before editing.")}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={actionStyle} onClick={() => preset(100)}>
-          正确或口吻优先
+          {t("正确或口吻优先", "Prioritize quality or style")}
         </button>
         <button
           type="button"
@@ -114,10 +128,10 @@ export function UpgradePolicyEditor({
           disabled={value.decisionScope === "confirmation"}
           onClick={() => preset(20)}
         >
-          响应优先
+          {t("响应优先", "Prioritize speed")}
         </button>
         <button type="button" className={actionStyle} onClick={() => onChange(defaultUpgradePolicy())}>
-          恢复默认条件
+          {t("恢复默认条件", "Reset criteria")}
         </button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -157,7 +171,7 @@ export function UpgradePolicyEditor({
           checked={value.criticalGate}
           onChange={(e) => onChange({ ...value, criticalGate: e.target.checked })}
         />{" "}
-        关键题必须通过
+        {t("关键题必须通过", "Require all critical tasks to pass")}
       </label>
       <label className="block">
         <input
@@ -166,8 +180,12 @@ export function UpgradePolicyEditor({
           disabled={value.decisionScope === "confirmation"}
           onChange={(e) => onChange({ ...value, requireHoldout: e.target.checked })}
         />{" "}
-        用留出来源确认换用决定
+        {t("用留出来源确认换用决定", "Use holdout sources for the switch decision")}
       </label>
+      {!value.requireHoldout && <p className="text-sm text-slate-300">
+        {t("纳入未留出的新私题。旧错、已见私题和公开题不计入新材料成绩。",
+          "Includes new private tasks outside the holdout. Retests, seen material and public tasks stay separate.")}
+      </p>}
       {error && <p role="alert">{error}</p>}
     </fieldset>
   );
@@ -178,12 +196,11 @@ const labels = {
   "both-fail": "两者均不满足",
   insufficient: "证据不足",
 };
-const outcomes = {
-  improved: "改善",
-  tied: "打平",
-  regressed: "退化",
-  "both-failed": "双方都失败",
-  unknown: "未能判定",
+const englishLabels: Record<keyof typeof labels, string> = {
+  replace: "Switch for this scenario",
+  retain: "Keep the current configuration",
+  "both-fail": "Neither meets the requirements",
+  insufficient: "Insufficient evidence",
 };
 const choices: Record<UpgradeChoice, string> = {
   baseline: "偏好基线",
@@ -198,22 +215,61 @@ export function firstBlindSide(pairId: string): "baseline" | "candidate" {
   return (hash >>> 16) % 2 ? "baseline" : "candidate";
 }
 type SubmitVote = (v: UpgradeVote) => Promise<unknown> | void;
-function BlindPair({ pair, vote, onVote }: { pair: UpgradePair; vote?: UpgradeVote; onVote: SubmitVote }) {
-  const [flipped, setFlipped] = useState(false);
+function BlindPair({ pair, vote, onVote, en, conceal }: {
+  pair: UpgradePair; vote?: UpgradeVote; onVote: SubmitVote; en: boolean; conceal: () => void;
+}) {
+  const t = (zh: string, english: string) => en ? english : zh;
+  const factsEn = { pass: "Facts correct", fail: "Factual error", na: "No facts to check", unknown: "Cannot verify" };
+  const [flipped, setFlipped] = useState(() => !!vote?.check && vote.check.left !== firstBlindSide(pair.id));
   const [reason, setReason] = useState(vote?.reason ?? "");
+  const [facts, setFacts] = useState<Partial<Assessment>>(vote?.check ?? {});
+  const [judge, setJudge] = useState<Assessment["judge"]>(vote?.check?.judge);
+  const [review,setReview]=useState<ReviewEvidence>(vote?.check?.evidence??{reviewerLanguage:"",quote:"",unavailable:""});
+  const [model,setModel]=useState(vote?.check?.binding?.modelRevision??"");
+  const [prompt,setPrompt]=useState(vote?.check?.binding?.promptVersion??"");
+  const locked=!!vote?.check?.binding;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const baseFirst = (firstBlindSide(pair.id) === "baseline") !== flipped;
   const left = baseFirst ? "baseline" : "candidate",
     right = baseFirst ? "candidate" : "baseline";
-  async function choose(choice: UpgradeChoice) {
-    if (pending || !pair.canVote) return;
+  const check: Assessment = {
+    baseline: facts.baseline ?? "unknown", candidate: facts.candidate ?? "unknown", left,
+    ...(!pair.language&&judge && { judge }),
+    ...(pair.language&&{evidence:review}),
+  };
+  const swapped = vote?.check && vote.check.left !== left;
+  function switchOrder() {
+    conceal();
+    setFlipped(!flipped);
+    setReason("");
+    setFacts({});
+    setJudge(pair.language?undefined:vote?.check?.judge);
+    setReview({...review,quote:"",unavailable:""});
+    setError("");
+  }
+  async function choose(choice: UpgradeChoice, bind = false) {
+    if (pending || !pair.canVote || !canChoose(choice, check)) return;
     setPending(true);
     setError("");
     try {
-      await onVote({ pairId: pair.id, choice, reason: reason.trim() });
+      conceal();
+      if (pair.language) {
+        const canonical = evidenceSchema.safeParse(review);
+        if (!canonical.success) throw Error(t("请填写有效的评审语言，例如 zh-Hans。","Enter a review language such as en-GB."));
+        check.evidence = canonical.data;
+      }
+      const next:UpgradeVote={pairId:pair.id,choice,reason:reason.trim(),check};
+      if(bind && pair.language && judge){
+        if(!vote?.check || !model.trim() || !prompt.trim())throw Error(t("请先保存人评，再指定裁判与提示版本。","Save a review and supply both judge and prompt revisions."));
+        const binding={modelRevision:model.trim(),promptVersion:prompt.trim(),digest:""};
+        next.check={...check,binding,judge};
+        const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(judgePayload(pair,next)));
+        binding.digest=Array.from(new Uint8Array(raw),b=>b.toString(16).padStart(2,"0")).join("");
+      }
+      await onVote(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "保存失败，可重试");
+      setError(e instanceof Error ? e.message : t("保存失败，可重试", "Could not save. Try again."));
     } finally {
       setPending(false);
     }
@@ -221,45 +277,55 @@ function BlindPair({ pair, vote, onVote }: { pair: UpgradePair; vote?: UpgradeVo
   return (
     <section className="space-y-2 rounded-xl border border-white/10 p-3">
       <p>
-        {pair.scenario} · 第 {pair.round} 轮
+        <bdi>{pair.scenario}</bdi> · {t("轮次", "Round")} {pair.round}
       </p>
-      <p className="whitespace-pre-wrap">{pair.prompt}</p>
-      <button type="button" className={actionStyle} disabled={pending} onClick={() => setFlipped(!flipped)}>
-        交换左右
+      <p dir="auto" className="whitespace-pre-wrap break-words">{pair.prompt}</p>
+      {pair.language&&<EvidenceFields meta={pair.language} en={en} value={review} onChange={setReview} disabled={pending||locked}/>}
+      <button type="button" className={actionStyle} disabled={pending||locked} onClick={switchOrder}>
+        {t("交换左右", "Swap sides")}
       </button>
       <div className="grid gap-2 md:grid-cols-2">
         {([left, right] as const).map((side, i) => (
           <div key={side} className="min-w-0 rounded bg-white/5 p-3">
-            <strong>{i === 0 ? "回答甲" : "回答乙"}</strong>
-            <p className="whitespace-pre-wrap break-words">{pair[side]?.outputText}</p>
+            <strong>{i === 0 ? t("回答甲","Answer A") : t("回答乙","Answer B")}</strong>
+            <p dir="auto" className="whitespace-pre-wrap break-words">{pair[side]?.outputText}</p>
+            <select aria-label={i === 0 ? t("核对甲的关键事实","Check the facts in A") : t("核对乙的关键事实","Check the facts in B")} className={fieldStyle + " mt-2"}
+              disabled={pending||locked} value={facts[side] ?? ""}
+              onChange={e => setFacts({ ...facts, [side]: e.target.value || undefined })}>
+              <option value="">{t("核对关键事实","Check key facts")}</option>
+              {Object.entries(factLabels).filter(([key])=>key!=="na" || !pair.language || pair.language.rubric==="rewrite").map(([key,label]) => <option value={key} key={key}>{en ? factsEn[key as keyof typeof factsEn] : label}</option>)}
+            </select>
           </div>
         ))}
       </div>
       <label className="block">
-        偏好理由（可选）
+        {t("偏好理由（可选）","Reason for preference (optional)")}
         <input
           maxLength={1000}
           className={fieldStyle}
-          value={reason}
-          placeholder="例如，希望回复更简短，像平时聊天"
+          value={reason} disabled={pending||locked}
+          dir="auto" placeholder={t("例如，保留了改期后的时间","For example, it retained the new date")}
           onChange={(e) => setReason(e.target.value)}
         />
       </label>
+      <p className="text-xs text-slate-300">
+        {t("先核对两份回答的关键事实，无法核实时请跳过。重投会替换原票。","Verify key facts in both answers or skip. A new vote replaces the prior one.")}
+      </p>
       <div className="flex flex-wrap gap-2">
         {(
           [
-            [left, "更喜欢甲"],
-            [right, "更喜欢乙"],
-            ["tie", "都合用"],
-            ["both-bad", "都不合用"],
-            ["skip", "跳过"],
+            [left, t("更喜欢甲", "Prefer A")],
+            [right, t("更喜欢乙", "Prefer B")],
+            ["tie", t("都合用", "Both suitable")],
+            ["both-bad", t("都不合用", "Neither suitable")],
+            ["skip", t("跳过", "Skip")],
           ] as const
         ).map(([choice, label]) => (
           <button
             type="button"
             key={choice}
-            disabled={pending}
-            aria-pressed={vote?.choice === choice}
+            disabled={pending || locked || !canChoose(choice, check)}
+            aria-pressed={!swapped && vote?.choice === choice}
             className={actionStyle + " aria-pressed:border-cyan-400"}
             onClick={() => void choose(choice)}
           >
@@ -269,17 +335,78 @@ function BlindPair({ pair, vote, onVote }: { pair: UpgradePair; vote?: UpgradeVo
       </div>
       <p role="status">
         {pending
-          ? "正在保存"
-          : vote
-            ? "已保存 · " +
-              (vote.choice === left ? "更喜欢甲" : vote.choice === right ? "更喜欢乙" : choices[vote.choice])
-            : "尚未投票"}
+          ? t("正在保存", "Saving")
+          : swapped ? t("已交换顺序，请重新核对。", "Sides swapped. Check both answers again.") : vote
+            ? t("已保存 · ", "Saved · ") +
+              (vote.choice === left ? t("更喜欢甲", "Prefer A") : vote.choice === right ? t("更喜欢乙", "Prefer B") : en ? ({baseline:"Baseline",candidate:"Candidate",tie:"Both suitable","both-bad":"Neither suitable",skip:"Skipped"}[vote.choice]) : choices[vote.choice])
+            : t("尚未投票", "Not reviewed")}
       </p>
+      {vote?.check && vote.choice !== "skip" && !swapped && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-300">{t("对照已有裁判结果", "Compare an existing judge result")}</summary>
+          {pair.language&&<fieldset className="mt-2 grid gap-2 md:grid-cols-2" disabled={pending||locked}>
+            <label>{t("裁判模型和修订","Judge model and revision")}<input className={fieldStyle} maxLength={120} value={model} onChange={e=>setModel(e.target.value)}/></label>
+            <label>{t("裁判提示版本","Judge prompt version")}<input className={fieldStyle} maxLength={120} value={prompt} onChange={e=>setPrompt(e.target.value)}/></label>
+            <p className="md:col-span-2">{t("引用已保存的人评和这两份原答，锁定后不可改票。先完成换边核对。","This locks the saved review and both answers. Check swapped order before locking.")}</p>
+            {locked && <p className="break-all md:col-span-2">{t("已锁定","Locked")} · SHA-256 {vote.check.binding?.digest}</p>}
+          </fieldset>}
+          <label className="mt-2 block">{t("同题、同回答的裁判结论", "Judge result for these exact answers")}
+            <select className={fieldStyle} value={judge ?? ""} disabled={pending||locked}
+              onChange={e => setJudge((e.target.value || undefined) as Assessment["judge"])}>
+              <option value="">{t("未记录","Not recorded")}</option>
+              <option value={left}>{t("甲更好","A wins")}</option>
+              <option value={right}>{t("乙更好","B wins")}</option>
+              <option value="tie">{t("都合用","Both suitable")}</option>
+              <option value="both-bad">{t("都不合用","Neither suitable")}</option>
+            </select>
+          </label>
+          <p className="my-2">{t("请先独立完成人评，再录入同一版本裁判的结论。此处不调用模型，评分仍以人评为准。","Finish your review first. Record results from the same judge version. No model is called. Your vote still determines the grade.")}</p>
+          <button type="button" className={actionStyle} disabled={pending || locked || !canChoose(vote.choice, check) || (!!pair.language&&(!judge||!model.trim()||!prompt.trim()))}
+            onClick={() => void choose(vote.choice,true)}>{pair.language?t("锁定人评并保存对照","Lock review and save comparison"):t("保存对照","Save comparison")}</button>
+        </details>
+      )}
       {error && <p role="alert">{error}</p>}
     </section>
   );
 }
+function ReviewSummary({ votes, pairs, onReview, saving, en }: {
+  en: boolean;
+  votes: UpgradeVote[];
+  pairs: UpgradePair[];
+  onReview: (id: string) => void;
+  saving: boolean;
+}) {
+  const t = (zh:string, english:string) => en ? english : zh;
+  // Calibrated reviews have separate source and protocol gates in JudgeAudit.
+  const summary = reviewBreakdown(votes, pairs.filter(pair => !pair.language));
+  if (!summary.reviewed) return null;
+  const count = (value: number, total: number) => total ? value + " / " + total : t("无可比记录","No comparable reviews");
+  return (
+    <details className="text-sm text-slate-300">
+      <summary className="cursor-pointer">{t("人工核对","Reviewed")} {summary.reviewed} · {t("查看分歧","Inspect disagreements")}</summary>
+      <p className="mt-2">{t("人评来源","Human-reviewed sources")} {summary.sources} · {t("有裁判对照的来源","Sources with judge results")} {summary.judgedSources} · {t("重复轮次只增加答卷对数。","Repeated rounds count as pairs only.")}</p>
+      <dl className="my-2 grid gap-2 md:grid-cols-3">
+        <div><dt>{t("换边后偏好翻转","Preference reversed after swapping")}</dt><dd>{count(summary.flips, summary.swapped)}</dd></div>
+        <div><dt>{t("人工与裁判分歧","Judge disagreement")}</dt><dd>{count(summary.disagreement, summary.matched)}</dd></div>
+        <div><dt>{t("裁判放过的事实错误","Factual errors accepted by judge")}</dt><dd>{count(summary.allowed, summary.errors)}</dd></div>
+      </dl>
+      <p>{t("换边只比较两种顺序下的首次单选。分歧按有裁判记录的答卷对计，误放按其中人工标错的回答数计。跳过和未核事实的投票不参与统计。","Swaps compare the first directional vote in each order. Disagreements use judged pairs. Accepted errors use answers marked factually wrong. Skipped and unverified votes are excluded.")}</p>
+      {summary.issues.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {summary.issues.map((item) => (
+            <button key={item.id} type="button" className={actionStyle} disabled={saving} onClick={() => onReview(item.id)}>
+              {t("复核","Review pair")} #{item.number} · {item.reasons.map(reason => explanation(reason, en)).join(" · ")}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="mt-2">{t("仅供复核。此处未核实裁判版本与独立留出材料，不能据此用自动裁判替代人评。","Judge versions and independent holdouts are unverified. Keep human review in place.")}</p>
+    </details>
+  );
+}
 export function UpgradeReportPanel({
+  activeSession,
+  isEnglish = false,
   input,
   policy,
   votes,
@@ -292,114 +419,201 @@ export function UpgradeReportPanel({
   votes: UpgradeVote[];
   onVote: SubmitVote;
   sessionId?: string;
+  activeSession?: import("./upgrade-session").UpgradeSession;
   frozenPolicy?: UpgradePolicy;
+  isEnglish?: boolean;
 }) {
+  const t = (zh: string, english: string) => isEnglish ? english : zh;
+  const verdictLabels = isEnglish ? englishLabels : labels;
   const pairs = useMemo(() => buildUpgradePairs(input), [input]);
   const adjusted = !!frozenPolicy && JSON.stringify(frozenPolicy) !== JSON.stringify(policy);
   const report = useMemo(() => {
     try {
       return { data: buildUpgradeReport(input, policy, votes) };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : "判定条件无效" };
+      return { error: e instanceof Error ? e.message : isEnglish ? "Invalid criteria" : "判定条件无效" };
     }
-  }, [input, policy, votes]);
+  }, [input, policy, votes, isEnglish]);
   const eligible = pairs.filter((p) => p.canVote);
   const [selected, setSelected] = useState("");
+  const [savingVote, setSavingVote] = useState(false);
+  const question = useRef<HTMLSelectElement>(null);
   const [openScene, setOpenScene] = useState<string | null>(null);
   const active = eligible.find((p) => p.id === selected) || eligible[0];
   const voteById = new Map(votes.map((v) => [v.pairId, v]));
-  const byPair = new Map(pairs.map((p) => [p.id, p]));
+  const remaining = eligible.filter((p) => !voteById.has(p.id));
+  const unreviewed = active && voteById.has(active.id) ? remaining[0] : undefined;
+  const byPair = useMemo(() => new Map(pairs.map((p) => [p.id, p])), [pairs]);
+  const languages = useMemo(() => taskLanguages(input), [input]);
+  const [revealedLog, reveal] = useState("");
+  const canReveal = !savingVote && !remaining.length && eligible.some(p => hasCompletedReview(p, voteById.get(p.id)));
+  const logKey = JSON.stringify([input.log.id, input.log.runId]);
+  const revealed = canReveal && logKey === revealedLog;
+  const conceal = () => reveal("");
+  const [focusPair, setFocusPair] = useState<{id: string}>();
+  function review(id: string) {
+    conceal();
+    setSelected(id);
+    question.current?.focus({ preventScroll: true });
+    question.current?.scrollIntoView({ block: "center" });
+  }
+  function inspect(id: string) {
+    const pair = byPair.get(id);
+    if (!pair) return;
+    if (pair.preference && pair.canVote && !(revealed && hasCompletedReview(pair, voteById.get(id)))) {
+      review(id);
+      return;
+    }
+    setFocusPair({ id });
+  }
   return (
     <div className="space-y-4">
       {pairs.some((p) => p.preference) && (
         <section className="space-y-2">
-          <h3 className="font-bold">匿名比较原答</h3>
+          <h3 className="font-bold">{t("匿名比较原答", "Blind review")}</h3>
           {active ? (
             <>
               <label>
-                选择待评题目
+                {t("选择待评题目", "Choose a pair")}
                 <select
+                  ref={question}
+                  disabled={savingVote}
                   className={fieldStyle}
-                  value={active.id}
-                  onChange={(e) => setSelected(e.target.value)}
+                  value={eligible.indexOf(active)}
+                  onChange={(e) => { conceal(); setSelected(eligible[Number(e.target.value)].id); }}
                 >
                   {eligible.map((p, i) => (
-                    <option key={p.id} value={p.id}>
-                      {i + 1}. {p.prompt.slice(0, 35)} · 第 {p.round} 轮 ·{" "}
-                      {voteById.has(p.id) ? "已记录" : "未评"}
+                    <option key={p.id} value={i}>
+                      {i + 1}. {p.prompt.slice(0, 35)} · {t("轮次", "Round")} {p.round} ·{" "}
+                      {voteById.has(p.id) ? t("已记录", "Recorded") : t("未评", "Pending")}
                     </option>
                   ))}
                 </select>
               </label>
-              <BlindPair key={active.id} pair={active} vote={voteById.get(active.id)} onVote={onVote} />
+              {unreviewed && (
+                <button type="button" disabled={savingVote} className={actionStyle} onClick={() => setSelected(unreviewed.id)}>
+                  {t("继续评未记录的题", "Next unreviewed pair")} · {remaining.length}
+                </button>
+              )}
+              <BlindPair en={isEnglish} conceal={conceal} key={active.id} pair={active} vote={voteById.get(active.id)} onVote={async (vote) => {
+                setSavingVote(true);
+                try {
+                  await onVote(vote);
+                } finally {
+                  setSavingVote(false);
+                }
+              }} />
+              {canReveal && <button type="button" className={actionStyle} aria-pressed={revealed}
+                onClick={() => reveal(revealed ? "" : logKey)}>
+                {revealed ? t("隐藏已评原答的模型归属", "Hide model identities in reviewed pairs") :
+                  t("在逐题复核中显示已评原答的模型归属", "Reveal models for reviewed pairs in the results")}
+              </button>}
+              <JudgeAudit en={isEnglish} votes={votes} pairs={pairs}/>
+              <ReviewSummary en={isEnglish} votes={votes} pairs={eligible} saving={savingVote} onReview={review} />
             </>
           ) : (
-            <p>此场景尚无两份完整且绑定到本次配置的原答可供盲评。</p>
+            <p>{t("盲评需两份完整回答，请检查模型配置和运行状态。", "Blind review needs two complete answers. Check the model configuration and run status.")}</p>
           )}
         </section>
       )}
       <section>
-        <h3 className="font-bold">按场景查看换用报告</h3>
+        <h3 className="font-bold">{t("按场景查看结果","Results by scenario")}</h3>
         {adjusted && (
           <p role="status" className="my-2 text-sm text-amber-200">
-            事后调参 · 仅供探索。冻结时的判定条件和原答仍然保留。
+            {t("条件已调整，原判定和回答仍保留。","Criteria changed. The original verdict and answers are preserved.")}
           </p>
         )}
+        {report.data && languages.size > 0 &&
+          <LanguageComparison key={logKey} pairs={pairs} report={report.data} languages={languages} en={isEnglish} />}
         {sessionId && report.data && !adjusted && (
           <VerifyUpgrade
             key={JSON.stringify([sessionId, input.log.runId, votes, policy])}
-            sessionId={sessionId}
+            sessionId={sessionId} isEnglish={isEnglish}
             report={report.data}
             pairs={pairs}
           />
         )}
-        {input.changeKind === "lora" && <LoraQualityPanel input={input} pairs={pairs} />}
-        {report.error && <p role="alert">修正条件后将重新计算 · {report.error}</p>}
-        {report.data?.scenarios.map((s) => (
+        <ControlReview key={logKey} session={activeSession} en={isEnglish} input={input} pairs={pairs} inspect={inspect}/>
+        {input.changeKind === "lora" && <LoraQualityPanel isEnglish={isEnglish} input={input} pairs={pairs} />}
+        {report.error && <p role="alert">{t("请检查判定条件", "Check your criteria")} · {report.error}</p>}
+        {report.data?.scenarios.map((s,index) => (
           <details
             key={s.scenario}
             open={openScene === s.scenario}
             onToggle={(e) => {
+              if (e.currentTarget !== e.target) return;
               if (e.currentTarget.open) setOpenScene(s.scenario);
-              else setOpenScene((current) => (current === s.scenario ? null : current));
+              else {
+                setFocusPair(current => current && byPair.get(current.id)?.scenario === s.scenario ? undefined : current);
+                setOpenScene((current) => (current === s.scenario ? null : current));
+              }
             }}
             className="my-3 space-y-4 rounded-2xl border border-white/10 bg-slate-950/40 p-5"
           >
             <summary className="cursor-pointer text-lg font-semibold">
-              {s.scenario} · <span className={s.verdict === "replace" ? "text-emerald-300" : s.verdict === "both-fail" ? "text-rose-300" : "text-amber-200"}>{labels[s.verdict]}</span>
+              <bdi>{s.scenario}</bdi> · <span className={s.verdict === "replace" ? "text-emerald-300" : s.verdict === "both-fail" ? "text-rose-300" : "text-amber-200"}>{verdictLabels[s.verdict]}</span>
               <span className="ml-2 inline-block rounded bg-cyan-400/10 px-2 py-1 text-xs text-cyan-200">
-                {adjusted ? "探索性重判" : s.scope === "confirmation" ? "独立来源确认" : "仅本题包"}
+                {isEnglish
+                  ? adjusted ? "Exploratory rescore" : s.scope === "confirmation" ? "Independent sources" : "This pack only"
+                  : adjusted ? "探索性重判" : s.scope === "confirmation" ? "独立来源确认" : "仅本题包"}
               </span>
             </summary>
-            <p>{s.reason}</p>
-            <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
-              {[
-                ["成功调用 / 计划", s.successfulCalls + " / " + s.plannedCalls],
-                ["独立来源", s.sources],
-                ["旧错复测通过", s.regressionPairs ? (s.regressionPassed ?? 0) + " / " + s.regressionPairs : "无旧错"],
-                [
-                  "新材料严格通过率变化",
-                  s.quality
-                    ? (s.quality.delta > 0 ? "+" : "") + (s.quality.delta * 100).toFixed(1) + " 个百分点"
-                    : "无可比规则题",
-                ],
-              ].map(([key, val]) => (
-                <div key={key} className="rounded-lg bg-white/5 p-3">
-                  <div className="text-slate-300">{key}</div>
-                  <strong className="text-lg tabular-nums">{val}</strong>
-                </div>
-              ))}
-            </div>
-            {s.gaps.length > 0 && (
-              <div className="rounded-lg bg-amber-300/10 p-3 text-amber-100">
-                <strong>建议补测</strong>
-                <ul className="list-disc pl-5">
-                  {s.gaps.map(g => <li key={g}>{g}</li>)}
-                </ul>
-              </div>
-            )}
+            <p>{explanation(s.reason, isEnglish)}</p>
+            <UpgradeDecisionEvidence scene={s} en={isEnglish} pairs={byPair} rounds={input.runs}
+              minSources={scenarioPolicy(policy, s.scenario).minSources} canSupplement={!!sessionId && !adjusted}
+              onInspect={inspect} />
+            <LanguageResult value={s.languageResults} en={isEnglish} />
+            <UpgradeScoreBreakdown value={s.breakdown} en={isEnglish} />
+            <p className="text-sm text-slate-300">
+              {t("已答（含复用）", "Answered (including reused)")} {s.successfulCalls}/{s.plannedCalls}
+              {" · "}{scenarioPolicy(policy, s.scenario).requireHoldout
+                ? t("计分的独立留出来源", "Scored holdout sources") : t("计分的新私题来源", "Scored new private sources")} {s.sources}
+              {s.quality && <>{" · "}{t("新材料严格通过率变化", "New material pass rate change")} {s.quality.delta > 0 ? "+" : ""}
+                {(s.quality.delta * 100).toFixed(1)}{t(" 个百分点", " pp")}</>}
+            </p>
+            {sessionId && !adjusted && <PersonalDecision isEnglish={isEnglish}
+              runId={input.log.runId ?? input.log.id} sceneCount={report.data?.scenarios.length}
+              samples={s.rows.filter(row => {
+                const pair = byPair.get(row.pairId);
+                return pair?.baselineVerified && pair.candidateVerified && outputAvailable(pair.baseline) &&
+                  outputAvailable(pair.candidate) && !row.missing;
+              })}
+              answerFor={pairId => {
+                const pair = byPair.get(pairId);
+                if (!pair) return null;
+                if (pair.preference && !(revealed && hasCompletedReview(pair, voteById.get(pair.id))))
+                  return <p>{t("这道题还在盲评中，请在匿名比较区查看原答。", "Review these answers in the blind comparison until identities are revealed.")}</p>;
+                return <div className="grid gap-3 sm:grid-cols-2">
+                  {([pair.baseline, pair.candidate]).map((answer, side) => <div key={side} className="min-w-0">
+                    <strong className="break-all">{side ? t("候选", "Candidate") : t("当前", "Baseline")} · <bdi>{side ? input.candidateId : input.baselineId}</bdi></strong>
+                    <pre dir="auto" className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words">{answer?.outputText}</pre>
+                  </div>)}
+                </div>;
+              }}
+              key={input.log.id+":"+index} record={input.log.id+":"+index} verdict={s.verdict} recommendation={verdictLabels[s.verdict]} />}
             <details className="space-y-2 text-sm text-slate-300">
-              <summary className="cursor-pointer text-cyan-200">评分依据、来源覆盖和统计区间</summary>
+              <summary className="cursor-pointer text-cyan-200">{t("评分依据、来源覆盖和统计区间","Scoring, source coverage and interval")}</summary>
+            {isEnglish ? <>
+              {s.quality && <p>
+                Strict pass rates on new material, weighted equally per source · baseline {(s.quality.baseline * 100).toFixed(1)}% · candidate {(s.quality.candidate * 100).toFixed(1)}%
+                {" · "}minimum {((scenarioPolicy(policy, s.scenario).minimumQuality ?? 0) * 100).toFixed(1)}% · maximum loss {((scenarioPolicy(policy, s.scenario).maxQualityLoss ?? 0) * 100).toFixed(1)} pp
+              </p>}
+              {!!s.strictPasses?.plannedPerSide && <p>
+                Verified rule passes including prior failures · baseline {s.strictPasses.baseline}/{s.strictPasses.plannedPerSide} · candidate {s.strictPasses.candidate}/{s.strictPasses.plannedPerSide}.
+                Missing and unverified answers stay in the denominator.
+              </p>}
+              <p>Quality / time weight {scenarioPolicy(policy, s.scenario).qualityWeight} / {scenarioPolicy(policy, s.scenario).latencyWeight} · minimum gain {scenarioPolicy(policy, s.scenario).minGain}</p>
+              <p>{s.sources} included sources · {s.scoredPairs}/{s.pairs} pairs scored · {s.reviewed} reviewed</p>
+              <p>Prior failures · {s.regressionPassed ?? 0} passed, {s.regressionFailed ?? 0} failed, {s.regressionUnverified ?? 0} unverified · both answered {s.newHoldoutAnswered ?? 0}/{s.newHoldoutPairs ?? 0} new holdouts</p>
+              <p>{s.improved} improved · {s.tied} tied · {s.regressed} regressed · {s.bothFailed} both failed · {s.missing} missing</p>
+              {s.rawBothRuleFailures > 0 && <p>Both failed the same rule version in {s.rawBothRuleFailures} raw pairs.</p>}
+              <p>Mean gain across sources {s.score?.toFixed(3) ?? "—"} · {s.interval
+                ? (s.scope === "confirmation" ? "Conservative 95% fixed-test interval" : "Descriptive interval") +
+                  " [" + s.interval.map(n=>n.toFixed(3)).join(", ") + "]"
+                : "Observed data only"}</p>
+              {!!s.coverageDependencies && <p>Removing any one of {s.coverageDependencies} sources would break coverage. This does not establish a reversed decision.</p>}
+              <p>Positive values favor the candidate. Quality uses rule grades or personal votes. The time difference is divided by the target saving and capped at ±1. Scores are averaged within sources first.</p>
+            </> : <>
             {s.quality && (
               <p>
                 新材料按来源等权 · 当前 {(s.quality.baseline * 100).toFixed(1)}% · 候选{" "}
@@ -416,7 +630,7 @@ export function UpgradeReportPanel({
               </p>
             )}
             <p>
-              本场景质量 / 耗时权重 {scenarioPolicy(policy, s.scenario).qualityWeight} /{" "}
+              质量 / 耗时权重 {scenarioPolicy(policy, s.scenario).qualityWeight} /{" "}
               {scenarioPolicy(policy, s.scenario).latencyWeight}， 换用所需改善幅度{" "}
               {scenarioPolicy(policy, s.scenario).minGain}。
             </p>
@@ -453,200 +667,16 @@ export function UpgradeReportPanel({
               正值表示候选较好。质量按通过或本人选择计分，速度按两边总耗时之差除以预设改善毫秒数计分（上、下限为
               1 和 −1）。同来源先取均值。
             </p>
+            </>}
             </details>
             {openScene === s.scenario && (
-              <ReportRows sessionId={sessionId} s={s} byPair={byPair} input={input} voteById={voteById} />
+              <UpgradeAnswerRows key={logKey} onReview={review} focusPair={focusPair} sessionId={sessionId} s={s} byPair={byPair} input={input}
+                languages={languages} en={isEnglish} adjusted={adjusted} reveal={revealed}
+                requireHoldout={scenarioPolicy(policy, s.scenario).requireHoldout} voteById={voteById} />
             )}
           </details>
         ))}
       </section>
-    </div>
-  );
-}
-
-function ReportRows({
-  sessionId,
-  s,
-  byPair,
-  input,
-  voteById,
-}: {
-  sessionId?: string;
-  s: UpgradeScenarioReport;
-  byPair: Map<string, UpgradePair>;
-  input: UpgradeReportInput;
-  voteById: Map<string, UpgradeVote>;
-}) {
-  const [current, setPage] = useState(1);
-  const deciding = new Set(s.decidingIds);
-  const rows = [
-    ...s.rows.filter((r) => deciding.has(r.pairId)),
-    ...s.rows.filter((r) => !deciding.has(r.pairId)),
-  ];
-  const pages = Math.max(1, Math.ceil(rows.length / 10));
-  const page = Math.min(current, pages);
-  const example = rows.find(row => {
-    const pair = byPair.get(row.pairId);
-    return pair?.sameCase && !pair.preference && row.delta !== null &&
-      pair.baseline?.outputText && pair.candidate?.outputText;
-  });
-  const examplePair = example && byPair.get(example.pairId);
-  return (
-    <div>
-      {example && examplePair && page === 1 && (
-        <section className="mb-5 rounded-xl border border-slate-700 bg-slate-900/80 p-4">
-          <p className="text-sm font-semibold text-cyan-200">
-            原答对照 · {outcomes[example.outcome]} · 第 {example.round} 轮
-          </p>
-          <p className="my-3 line-clamp-3 break-words">{example.prompt}</p>
-          <div className="grid gap-3 md:grid-cols-2">
-            {(["baseline", "candidate"] as const).map(side => {
-              const sample = examplePair[side]!;
-              const baseline = side === "baseline";
-              const id = baseline ? input.baselineId : input.candidateId;
-              const label = input.log.results.find(row => row.targetId === id)?.targetLabel || id;
-              const passes = s.strictPasses;
-              return (
-                <div key={side} className="min-w-0 rounded-xl bg-slate-950 p-4">
-                  <p className="break-words text-sm font-semibold">
-                    {baseline ? "当前" : "候选"} · {label}
-                  </p>
-                  {passes && passes.plannedPerSide > 0 && (
-                    <p className="mt-1 text-xs text-slate-300">
-                      本场景严格通过 {passes[side]} / {passes.plannedPerSide}（含旧错）
-                    </p>
-                  )}
-                  <pre className="my-3 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-sm text-slate-100">{sample.outputText}</pre>
-                  <p className={sample.passed ? "text-sm text-emerald-300" : "text-sm text-amber-200"}>
-                    {sample.passed === true ? "本题通过" : sample.passed === false ? "本题未通过" : "待核实"}
-                    {sample.outputTruncated ? " · 输出截断" : ""}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-      {pages > 1 && (
-        <div className="flex items-center gap-3">
-          <button
-            className={actionStyle}
-            type="button"
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-          >
-            上一页
-          </button>
-          <span>
-            第 {page}/{pages} 页 · 决定行优先
-          </span>
-          <button
-            className={actionStyle}
-            type="button"
-            disabled={page === pages}
-            onClick={() => setPage(page + 1)}
-          >
-            下一页
-          </button>
-        </div>
-      )}
-      {rows.slice((page - 1) * 10, page * 10).map((row) => {
-        const p = byPair.get(row.pairId)!;
-        const vote = voteById.get(row.pairId);
-        return (
-          <details key={row.pairId} className="border-t border-white/10 pt-2">
-            <summary className="cursor-pointer">
-              {deciding.has(row.pairId)
-                ? {
-                    hard: "硬性要求",
-                    pivotal: "改变结论的来源",
-                    representative: "代表题",
-                    unverified: "待核实",
-                    quality: "质量底线",
-                  }[s.influence ?? "representative"] + " · "
-                : ""}
-              {p.regressionId ? "旧错 · " : ""}
-              {row.prompt.slice(0, 60)} · 第 {row.round} 轮 · {outcomes[row.outcome]}
-              {row.rawBothRuleFailures && row.outcome !== "both-failed" ? " · 原答均未过规则" : ""}
-            </summary>
-            <p className="whitespace-pre-wrap">{row.prompt}</p>
-            {row.rawBothRuleFailures && (
-              <div>
-                <b>原答观察 · 双方均未通过同一版规则</b>
-                {row.commonRuleFailures.map((c, i) => (
-                  <p key={i}>
-                    {
-                      {
-                        parse: "整段 JSON 解析",
-                        keys: "键集合",
-                        value: "字段值",
-                        type: "字段类型",
-                        amount: "金额",
-                      }[c.kind]
-                    }{" "}
-                    {c.path} · 预期 {c.expected} ·{" "}
-                    {c.baselineActual === c.candidateActual
-                      ? "双方实际 " +
-                        (c.baselineActual === "Markdown fence"
-                          ? "含 Markdown 代码围栏"
-                          : (c.baselineActual ?? "缺失"))
-                      : "基线 " + (c.baselineActual ?? "缺失") + "；候选 " + (c.candidateActual ?? "缺失")}
-                  </p>
-                ))}
-              </div>
-            )}
-            <p>
-              {row.stratum} · {row.holdout ? "留出" : "开发"} · 来源 {row.sourceGroupId} · 加权差{" "}
-              {row.delta?.toFixed(3) ?? "未测"}
-            </p>
-            <p>
-              质量差 {row.qualityDelta ?? "未测"} · 候选节省{" "}
-              {row.latencyDeltaMs === null ? "未测" : row.latencyDeltaMs + " 毫秒"}
-            </p>
-            {row.problems.length > 0 && <p>{row.problems.join("；")}</p>}
-            {vote && (
-              <p>
-                本人记录 · {choices[vote.choice]}
-                {vote.reason && " · " + vote.reason}
-              </p>
-            )}
-            {(["baseline", "candidate"] as const).map((side) => {
-              const sample = p[side];
-              return (
-                <div key={side} className="my-1 rounded bg-white/5 p-2">
-                  <strong>{side === "baseline" ? "基线" : "候选"}</strong>
-                  <p>
-                    {side === "baseline" ? input.baselineId : input.candidateId} ·{" "}
-                    {sample?.ok ? sample.latencyMs + " ms" : sample?.warning || "缺失"}
-                    {sample?.outputText !== undefined && " · " + [...sample.outputText].length + " 字符"}
-                  </p>
-                  <p className="whitespace-pre-wrap break-words">
-                    {sample?.outputText || sample?.outputPreview || "无可见原答"}
-                  </p>
-                  {sessionId && p.sameCase && sample?.ok && sample.outputText && !sample.outputTruncated && (
-                    <UpgradeRegressionControl
-                      source={{ action: "benchmark", sessionId, pairId: row.pairId, side }}
-                      initialReason={
-                        sample.passed === false
-                          ? sample.evaluation?.checks?.find((c) => c.status === "fail")?.actual ||
-                            "未通过冻结规则"
-                          : ""
-                      }
-                    />
-                  )}
-                  {sample?.evaluation?.checks
-                    ?.filter((c) => c.status === "fail")
-                    .map((c, i) => (
-                      <p key={i}>
-                        {c.differencePath || c.key || c.kind} · 预期 {c.expected} · 实际 {c.actual ?? "缺失"}
-                      </p>
-                    ))}
-                </div>
-              );
-            })}
-          </details>
-        );
-      })}
     </div>
   );
 }

@@ -70,7 +70,7 @@ type AgentTranscriptTurnCardProps = {
     toolName: string,
     toolInput: Record<string, unknown>,
     confirmationToken: string,
-    action: "approve" | "reject",
+    action: "approve" | "reject" | "status",
   ) => void | Promise<void>;
   onResumeAgent: (
     turnIndex: number,
@@ -245,6 +245,8 @@ export function AgentTranscriptTurnCard({
   const reviewItems = collectToolReviewItems(turn);
   const traceOpen = expandedTraceTurnId === turn.id;
   const replayComparison = buildReplayComparison(turn, locale);
+  // The approval card carries the current state, even after a disconnect.
+  const approvalNotice = turn.response.trim() === "Operator approval required." && turn.toolRuns.length > 0;
 
   return (
     <article className="space-y-3 rounded-3xl border border-white/10 bg-white/[0.03] p-4">
@@ -284,6 +286,11 @@ export function AgentTranscriptTurnCard({
           {turn.retrieval ? (
             <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.24em] text-emerald-200">
               {uiText.retrievalHits}: {turn.retrieval.hitCount}
+            </span>
+          ) : null}
+          {turn.usage?.serverToolUse ? (
+            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-amber-100">
+              {isEnglish ? "Hosted tools" : "托管工具"}: {isEnglish ? "search" : "搜索"} {turn.usage.serverToolUse.search} · {isEnglish ? "fetch" : "读取"} {turn.usage.serverToolUse.fetch} · {isEnglish ? "image" : "图片搜索"} {turn.usage.serverToolUse.imageSearch}
             </span>
           ) : null}
         </div>
@@ -453,7 +460,7 @@ export function AgentTranscriptTurnCard({
               locale={locale}
               uiText={uiText}
               turnId={turn.id}
-              turnTargetId={turn.targetId}
+              turnTargetId={turn.localFallbackTargetId || turn.targetId}
               turnIndex={turnIndex}
               toolRun={toolRun}
               toolRunIndex={index}
@@ -973,7 +980,7 @@ export function AgentTranscriptTurnCard({
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] p-3">
+      {!approvalNotice ? <div className="rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] p-3">
         <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] uppercase tracking-[0.24em] text-cyan-300">
             {dictionary.agent.assistant}
@@ -990,8 +997,9 @@ export function AgentTranscriptTurnCard({
         </div>
         <pre className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-100">
           {turn.response}
+          {turn.completion === "cancelled" && <span className="block text-xs text-slate-400">{isEnglish ? "Stopped" : "已停止"}</span>}
         </pre>
-      </div>
+      </div> : null}
     </article>
   );
 }

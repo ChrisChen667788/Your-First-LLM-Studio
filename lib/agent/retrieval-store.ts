@@ -1,48 +1,27 @@
-import crypto from "crypto";
-import path from "path";
-import {
-  readJsonFileDurably,
-  updateJsonFileDurably,
-} from "@/features/persistence/durable-json-file";
 import { benchmarkDatasets, benchmarkMilestoneSuites } from "@/lib/agent/benchmark-datasets";
 import { readManagedBenchmarkPromptSets } from "@/lib/agent/benchmark-prompt-set-store";
 import {
-  ensureRetrievalVectorIndex,
+  buildRetrievalVectorIndex,
   searchVectorIndex
 } from "@/lib/agent/retrieval-vector-store";
 import type {
   AgentGroundedVerification,
-  AgentKnowledgeDocument,
   AgentKnowledgeHit,
   AgentRetrievalEvidenceMode,
   AgentRetrievalScope,
   AgentRetrievalSourcePreference,
   AgentRetrievalSummary
 } from "@/lib/agent/types";
-import { getObservabilityPaths } from "@/lib/agent/log-store";
-
-type KnowledgeChunkRecord = {
-  id: string;
-  documentId: string;
-  title: string;
-  source?: string;
-  tags: string[];
-  sectionPath: string[];
-  order: number;
-  content: string;
-  charCount: number;
-  tokenEstimate: number;
-};
-
-type StructuredBlock = {
-  sectionPath: string[];
-  content: string;
-};
-
-type KnowledgeBaseSnapshot = {
-  documents: AgentKnowledgeDocument[];
-  chunks: KnowledgeChunkRecord[];
-};
+import type { KnowledgeChunkRecord } from "@/lib/agent/knowledge-parser";
+import {
+  DEFAULT_DATASET_ID, normalizeDatasetId, readKnowledgeDataset, knowledgeIndexMetadata,
+  knowledgeDatasetVectorIndex, vectorChunks, upsertKnowledgeDocuments, removeKnowledgeDocument,
+  type KnowledgeDataset, type KnowledgeDocumentInput,
+} from "@/lib/agent/knowledge-index";
+export {
+  applyKnowledgeReindex, previewKnowledgeReindex, rollbackKnowledgeReindex,
+  upsertKnowledgeDocuments,
+} from "@/lib/agent/knowledge-index";
 
 type KnowledgeBaseStats = {
   documentCount: number;
@@ -51,16 +30,7 @@ type KnowledgeBaseStats = {
   avgChunkTokens: number;
 };
 
-type UpsertKnowledgeDocumentInput = {
-  id?: string;
-  title: string;
-  source?: string;
-  tags?: string[];
-  content: string;
-};
-
-const CHUNK_TARGET_CHARS = 720;
-const CHUNK_OVERLAP_CHARS = 160;
+type KnowledgeBaseSnapshot = KnowledgeDataset;
 const DEFAULT_TOP_K = 4;
 const KNOWLEDGE_CITATION_PREFIX = "KB";
 const CITATION_PATTERN = /\[(KB\d+)\]/gi;
@@ -136,184 +106,26 @@ function expandRetrievalQueries(query: string) {
   return Array.from(new Set(variants.map((value) => value.trim()).filter(Boolean))).slice(0, 4);
 }
 
-function buildKnowledgePaths() {
-  const paths = getObservabilityPaths();
-  return {
-    documentFile: paths.knowledgeDocumentFile,
-    chunkFile: paths.knowledgeChunkFile,
-    vectorFile: paths.knowledgeVectorIndexFile,
-    snapshotFile: path.join(paths.dataDir, "knowledge-base-snapshot.json"),
-  };
-}
-
 function estimateTokens(text: string) {
   return Math.max(1, Math.ceil(text.trim().length / 4));
 }
 
-function normalizeTags(tags: string[] = []) {
-  return Array.from(
-    new Set(
-      tags
-        .flatMap((tag) => tag.split(","))
-        .map((tag) => tag.trim())
-        .filter(Boolean)
-    )
-  );
-}
-
-function normalizeContent(content: string) {
-  return content.replace(/\r\n/g, "\n").replace(/\u0000/g, "").trim();
-}
-
-function pushHeading(stack: string[], level: number, title: string) {
-  const next = stack.slice(0, Math.max(0, level - 1));
-  next[level - 1] = title;
-  return next;
-}
-
-function extractStructuredBlocks(content: string) {
-  const normalized = normalizeContent(content);
-  if (!normalized) return [] as StructuredBlock[];
-
-  const lines = normalized.split("\n");
-  const blocks: StructuredBlock[] = [];
-  let headingStack: string[] = [];
-  let paragraphLines: string[] = [];
-
-  function flushParagraph() {
-    const text = paragraphLines.join("\n").trim();
-    if (!text) {
-      paragraphLines = [];
-      return;
-    }
-    blocks.push({
-      sectionPath: [...headingStack],
-      content: text
-    });
-    paragraphLines = [];
-  }
-
-  for (const line of lines) {
-    const headingMatch = line.match(/^(#{1,6})\s+(.*)$/);
-    if (headingMatch) {
-      flushParagraph();
-      const level = headingMatch[1].length;
-      const title = headingMatch[2].trim();
-      if (title) {
-        headingStack = pushHeading(headingStack, level, title);
-      }
-      continue;
-    }
-
-    if (!line.trim()) {
-      flushParagraph();
-      continue;
-    }
-
-    paragraphLines.push(line);
-  }
-  flushParagraph();
-
-  if (!blocks.length) {
-    return [{ sectionPath: [], content: normalized }];
-  }
-  return blocks;
-}
-
-function chunkStructuredBlocks(blocks: StructuredBlock[]) {
-  const chunks: Array<{ sectionPath: string[]; content: string }> = [];
-  let currentBlocks: StructuredBlock[] = [];
-  let currentChars = 0;
-
-  const flushChunk = () => {
-    if (!currentBlocks.length) return;
-    const content = currentBlocks.map((block) => block.content).join("\n\n").trim();
-    if (!content) {
-      currentBlocks = [];
-      currentChars = 0;
-      return;
-    }
-    chunks.push({
-      sectionPath: currentBlocks[0]?.sectionPath || [],
-      content
-    });
-
-    const overlapBlocks: StructuredBlock[] = [];
-    let overlapChars = 0;
-    for (let index = currentBlocks.length - 1; index >= 0; index -= 1) {
-      overlapBlocks.unshift(currentBlocks[index]);
-      overlapChars += currentBlocks[index].content.length;
-      if (overlapChars >= CHUNK_OVERLAP_CHARS) break;
-    }
-    currentBlocks = overlapBlocks;
-    currentChars = overlapChars;
-  };
-
-  for (const block of blocks) {
-    const blockChars = block.content.length + 2;
-    if (currentBlocks.length && currentChars + blockChars > CHUNK_TARGET_CHARS) {
-      flushChunk();
-    }
-    currentBlocks.push(block);
-    currentChars += blockChars;
-  }
-  flushChunk();
-
-  return chunks;
-}
-
-function buildChunkRecords(document: AgentKnowledgeDocument) {
-  const structuredBlocks = extractStructuredBlocks(document.content);
-  const chunks = chunkStructuredBlocks(structuredBlocks);
-  return chunks.map((chunk, index) => ({
-    id: `${document.id}:chunk:${index + 1}`,
-    documentId: document.id,
-    title: document.title,
-    source: document.source,
-    tags: document.tags,
-    sectionPath: chunk.sectionPath,
-    order: index + 1,
-    content: chunk.content,
-    charCount: chunk.content.length,
-    tokenEstimate: estimateTokens(chunk.content)
-  }));
-}
-
-function readSnapshot(): KnowledgeBaseSnapshot {
-  const { documentFile, chunkFile, snapshotFile } = buildKnowledgePaths();
-  const legacyInitial = () => ({
-    documents: readJsonFileDurably(documentFile, () => [] as AgentKnowledgeDocument[]),
-    chunks: readJsonFileDurably(chunkFile, () => [] as KnowledgeChunkRecord[]),
-  });
-  return readJsonFileDurably(
-    snapshotFile,
-    legacyInitial,
-    (value): value is KnowledgeBaseSnapshot => {
-      if (!value || typeof value !== "object") return false;
-      const candidate = value as Partial<KnowledgeBaseSnapshot>;
-      return Array.isArray(candidate.documents) && Array.isArray(candidate.chunks);
-    },
-  );
-}
-
-function updateSnapshot(
-  mutate: (snapshot: KnowledgeBaseSnapshot) => KnowledgeBaseSnapshot,
-) {
-  const { snapshotFile } = buildKnowledgePaths();
-  return updateJsonFileDurably(
-    snapshotFile,
-    readSnapshot,
-    mutate,
-    (value): value is KnowledgeBaseSnapshot => {
-      if (!value || typeof value !== "object") return false;
-      const candidate = value as Partial<KnowledgeBaseSnapshot>;
-      return Array.isArray(candidate.documents) && Array.isArray(candidate.chunks);
-    },
-  );
-}
-
 function buildAllKnowledgeChunks(snapshot: KnowledgeBaseSnapshot) {
-  return snapshot.chunks.concat(buildBuiltinBenchmarkKnowledgeChunks());
+  return snapshot.datasetId === DEFAULT_DATASET_ID
+    ? snapshot.chunks.concat(buildBuiltinBenchmarkKnowledgeChunks())
+    : snapshot.chunks;
+}
+
+function buildAllKnowledgeVectorIndex(snapshot: KnowledgeBaseSnapshot, chunks: KnowledgeChunkRecord[]) {
+  const index = knowledgeDatasetVectorIndex(snapshot);
+  const ids = new Set(chunks.map((chunk) => chunk.id));
+  const builtinChunks = chunks.filter((chunk) => chunk.documentId.startsWith(BUILTIN_BENCHMARK_DOC_PREFIX));
+  const builtinIndex = buildRetrievalVectorIndex(vectorChunks(builtinChunks));
+  return {
+    ...index,
+    chunkCount: chunks.length,
+    items: index.items.filter((item) => ids.has(item.chunkId)).concat(builtinIndex.items),
+  };
 }
 
 function tokenizeLatin(text: string) {
@@ -483,27 +295,17 @@ function buildKnowledgeBaseStats(snapshot: KnowledgeBaseSnapshot): KnowledgeBase
   };
 }
 
-export function getKnowledgeBaseSnapshot() {
-  const snapshot = readSnapshot();
-  const { vectorFile } = buildKnowledgePaths();
-  const vectorIndex = ensureRetrievalVectorIndex(
-    vectorFile,
-    buildAllKnowledgeChunks(snapshot).map((chunk) => ({
-      chunkId: chunk.id,
-      title: chunk.title,
-      source: chunk.source,
-      sectionPath: chunk.sectionPath,
-      tags: chunk.tags,
-      content: chunk.content,
-      order: chunk.order,
-      charCount: chunk.charCount
-    }))
-  );
+export function getKnowledgeBaseSnapshot(datasetId = DEFAULT_DATASET_ID) {
+  const snapshot = readKnowledgeDataset(datasetId);
+  const vectorIndex = buildAllKnowledgeVectorIndex(snapshot, buildAllKnowledgeChunks(snapshot));
   return {
-    documents: snapshot.documents.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    datasetId: snapshot.datasetId,
+    documents: snapshot.documents.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     stats: buildKnowledgeBaseStats(snapshot),
+    indexState: knowledgeIndexMetadata(snapshot),
     vectorIndex: {
       embeddingModel: vectorIndex.version,
+      indexRevision: vectorIndex.indexRevision,
       generatedAt: vectorIndex.generatedAt,
       chunkCount: vectorIndex.chunkCount,
       dims: vectorIndex.dims
@@ -511,99 +313,17 @@ export function getKnowledgeBaseSnapshot() {
   };
 }
 
-export function upsertKnowledgeDocument(input: UpsertKnowledgeDocumentInput) {
-  const title = input.title.trim();
-  const content = normalizeContent(input.content);
-  if (!title) {
-    throw new Error("title is required.");
-  }
-  if (!content) {
-    throw new Error("content is required.");
-  }
-
-  const normalizedTags = normalizeTags(input.tags || []);
-  const outcome: { document?: AgentKnowledgeDocument } = {};
-  const nextSnapshot = updateSnapshot((snapshot) => {
-    const now = new Date().toISOString();
-    const existing = input.id
-      ? snapshot.documents.find((document) => document.id === input.id)
-      : null;
-    const documentId = existing?.id || `kb-doc-${crypto.randomUUID()}`;
-    const nextDocument: AgentKnowledgeDocument = {
-      id: documentId,
-      title,
-      source: input.source?.trim() || undefined,
-      tags: normalizedTags,
-      content,
-      createdAt: existing?.createdAt || now,
-      updatedAt: now,
-      chunkCount: 0,
-      charCount: content.length,
-    };
-    const nextChunks = buildChunkRecords(nextDocument);
-    nextDocument.chunkCount = nextChunks.length;
-    outcome.document = nextDocument;
-    return {
-      documents: snapshot.documents
-        .filter((document) => document.id !== documentId)
-        .concat(nextDocument)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      chunks: [
-        ...snapshot.chunks.filter((chunk) => chunk.documentId !== documentId),
-        ...nextChunks,
-      ],
-    };
-  });
-  const { vectorFile } = buildKnowledgePaths();
-  ensureRetrievalVectorIndex(
-    vectorFile,
-    buildAllKnowledgeChunks(nextSnapshot).map((chunk) => ({
-      chunkId: chunk.id,
-      title: chunk.title,
-      source: chunk.source,
-      sectionPath: chunk.sectionPath,
-      tags: chunk.tags,
-      content: chunk.content,
-      order: chunk.order,
-      charCount: chunk.charCount
-    }))
-  );
-
+export function upsertKnowledgeDocument(input: KnowledgeDocumentInput, datasetId = DEFAULT_DATASET_ID) {
+  const result = upsertKnowledgeDocuments([input], datasetId);
   return {
-    document: outcome.document!,
-    stats: buildKnowledgeBaseStats(nextSnapshot)
+    document: result.documents[0],
+    stats: buildKnowledgeBaseStats(result.dataset),
+    indexState: knowledgeIndexMetadata(result.dataset),
   };
 }
 
-export function deleteKnowledgeDocument(documentId: string) {
-  const outcome = { deleted: false };
-  const nextSnapshot = updateSnapshot((snapshot) => {
-    const nextDocuments = snapshot.documents.filter(
-      (document) => document.id !== documentId,
-    );
-    if (nextDocuments.length === snapshot.documents.length) return snapshot;
-    outcome.deleted = true;
-    return {
-      documents: nextDocuments,
-      chunks: snapshot.chunks.filter((chunk) => chunk.documentId !== documentId),
-    };
-  });
-  if (!outcome.deleted) return false;
-  const { vectorFile } = buildKnowledgePaths();
-  ensureRetrievalVectorIndex(
-    vectorFile,
-    buildAllKnowledgeChunks(nextSnapshot).map((chunk) => ({
-      chunkId: chunk.id,
-      title: chunk.title,
-      source: chunk.source,
-      sectionPath: chunk.sectionPath,
-      tags: chunk.tags,
-      content: chunk.content,
-      order: chunk.order,
-      charCount: chunk.charCount
-    }))
-  );
-  return true;
+export function deleteKnowledgeDocument(documentId: string, datasetId = DEFAULT_DATASET_ID) {
+  return removeKnowledgeDocument(documentId, datasetId);
 }
 
 function buildSearchResult(
@@ -716,11 +436,13 @@ export function searchKnowledgeBase(
   query: string,
   topK = DEFAULT_TOP_K,
   options?: {
+    datasetId?: string;
     scope?: AgentRetrievalScope;
     sourcePreference?: AgentRetrievalSourcePreference;
     evidenceMode?: AgentRetrievalEvidenceMode;
   }
-): AgentRetrievalSummary {
+): AgentRetrievalSummary & { datasetId: string } {
+  const datasetId = normalizeDatasetId(options?.datasetId);
   const normalizedQuery = query.trim();
   const scope = normalizeRetrievalScope(options?.scope);
   const sourcePreference = normalizeSourcePreference(options?.sourcePreference);
@@ -728,6 +450,7 @@ export function searchKnowledgeBase(
   const expandedQueries = expandRetrievalQueries(normalizedQuery);
   if (!normalizedQuery) {
     return {
+      datasetId,
       query: normalizedQuery,
       scope,
       sourcePreference,
@@ -748,12 +471,13 @@ export function searchKnowledgeBase(
     };
   }
 
-  const snapshot = readSnapshot();
+  const snapshot = readKnowledgeDataset(datasetId);
   const allChunks = filterChunksByScope(buildAllKnowledgeChunks(snapshot), scope);
   const queryTokens = Array.from(new Set(expandedQueries.flatMap((entry) => tokenize(entry))));
   const benchmarkDefinitionQuery = isBenchmarkDefinitionQuery(normalizedQuery);
   if (!queryTokens.length || !allChunks.length) {
     return {
+      datasetId,
       query: normalizedQuery,
       scope,
       sourcePreference,
@@ -774,20 +498,7 @@ export function searchKnowledgeBase(
     };
   }
 
-  const { vectorFile } = buildKnowledgePaths();
-  const vectorIndex = ensureRetrievalVectorIndex(
-    vectorFile,
-    allChunks.map((chunk) => ({
-      chunkId: chunk.id,
-      title: chunk.title,
-      source: chunk.source,
-      sectionPath: chunk.sectionPath,
-      tags: chunk.tags,
-      content: chunk.content,
-      order: chunk.order,
-      charCount: chunk.charCount
-    }))
-  );
+  const vectorIndex = buildAllKnowledgeVectorIndex(snapshot, allChunks);
 
   const candidateLimit = Math.min(allChunks.length, Math.max(topK * 4, 8));
   const lexicalEntries = allChunks
@@ -959,6 +670,7 @@ export function searchKnowledgeBase(
   );
 
   return {
+    datasetId,
     query: normalizedQuery,
     scope,
     sourcePreference,
@@ -1249,8 +961,8 @@ export function applyGroundedResponsePolicy(
   };
 }
 
-export function listKnowledgeChunks(documentId?: string) {
-  const snapshot = readSnapshot();
+export function listKnowledgeChunks(documentId?: string, datasetId = DEFAULT_DATASET_ID) {
+  const snapshot = readKnowledgeDataset(datasetId);
   return snapshot.chunks
     .filter((chunk) => (documentId ? chunk.documentId === documentId : true))
     .sort((a, b) => {

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { assertProviderModelDispatch } from "@/lib/agent/provider-model-lifecycle";
+import { requiresAccountCatalog } from "@/lib/agent/provider-request-policy";
+import { resolveProviderCapabilityRoute } from "@/lib/agent/provider-capabilities";
 import crypto from "crypto";
 import { DEFAULT_AGENT_SYSTEM_PROMPT } from "@/lib/agent/prompts";
 import {
@@ -25,6 +28,9 @@ import {
   shouldUseToolLoop
 } from "@/lib/agent/providers";
 import { appendChatLog } from "@/lib/agent/log-store";
+import { normalizeAgentUsage } from "@/lib/agent/usage";
+import { providerHttpError, ProviderResponseError, requestProviderText } from "@/lib/agent/provider-response";
+import { prepareAgentReplay } from "@/features/agent/replay-validation";
 import {
   applyRetrievalBypassStrategy,
   applyGroundedResponsePolicy,
@@ -43,13 +49,18 @@ import type {
   AgentRetrievalSummary,
   AgentUsage
 } from "@/lib/agent/types";
+import { buildPromptCacheRequestBinding } from "@/lib/agent/prompt-cache-binding";
+import { createToolApprovalScope, withToolApprovalScope } from "@/lib/agent/tool-approval-scope";
+import { buildAgentReplayBinding, compactAgentContext } from "@/features/agent/context-compaction";
+import { AgentRequestShapeError, decideAgentRequestAdmission, validateAgentTextRequest } from "@/features/agent/request-admission";
+import { AGENT_HOSTED_SEARCH_CONTRACT } from "@/features/agent/contracts";
 
 const LOCAL_STREAM_CONNECT_TIMEOUT_MS = 300000;
 const LOCAL_STREAM_WARMUP_WAIT_MS = 300000;
-const LOCAL_COMPARISON_4B_TARGET_IDS = new Set(["local-qwen3-4b-4bit", "local-qwen35-4b-4bit"]);
+const LOCAL_COMPARISON_4B_TARGET_IDS = new Set(["local-qwen35-4b-4bit"]);
 
 function isValidMessageArray(value: unknown): value is AgentMessage[] {
-  return (
+  const valid = (
     Array.isArray(value) &&
     value.every(
       (message) =>
@@ -61,6 +72,8 @@ function isValidMessageArray(value: unknown): value is AgentMessage[] {
           (message as { role?: unknown }).role === "assistant")
     )
   );
+  if (!valid) return false;
+  try { prepareAgentReplay(value as AgentMessage[]); return true; } catch { return false; }
 }
 
 function projectVisibleContent(raw: string) {
@@ -124,23 +137,6 @@ function streamEvent(payload: Record<string, unknown>) {
   return `${JSON.stringify(payload)}\n`;
 }
 
-async function fetchWithAbortTimeout(
-  input: string,
-  init: RequestInit,
-  timeoutMs: number
-) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(input, {
-      ...init,
-      signal: controller.signal
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function combineWarnings(...values: Array<string | undefined>) {
   return values.filter(Boolean).join(" ").trim() || undefined;
 }
@@ -149,7 +145,7 @@ function buildLocalChatTemplateExtraBody(
   targetId: string,
   thinkingMode: "standard" | "thinking"
 ) {
-  if (targetId !== "local-qwen35-4b-4bit") {
+  if (targetId !== "local-qwen35-4b-4bit" && targetId !== "local-qwen35-0.8b-4bit") {
     return undefined;
   }
   return {
@@ -210,91 +206,6 @@ function buildStreamMeta(
   };
 }
 
-async function readNdjsonStream(
-  response: Response,
-  onObject: (value: Record<string, unknown>) => void | Promise<void>
-) {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    throw new Error("Upstream stream body is missing.");
-  }
-
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    let lineBreak = buffer.indexOf("\n");
-    while (lineBreak !== -1) {
-      const line = buffer.slice(0, lineBreak).trim();
-      buffer = buffer.slice(lineBreak + 1);
-      if (line) {
-        await onObject(JSON.parse(line) as Record<string, unknown>);
-      }
-      lineBreak = buffer.indexOf("\n");
-    }
-  }
-
-  const tail = buffer.trim();
-  if (tail) {
-    await onObject(JSON.parse(tail) as Record<string, unknown>);
-  }
-}
-
-async function readOpenAISseStream(
-  response: Response,
-  onObject: (value: Record<string, unknown>) => void | Promise<void>
-) {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    throw new Error("Upstream stream body is missing.");
-  }
-
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  const consumeEventBlock = async (event: string) => {
-    const lines = event
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.startsWith("data:"));
-
-    for (const line of lines) {
-      const data = line.slice(5).trim();
-      if (!data) continue;
-      if (data === "[DONE]") {
-        await reader.cancel().catch(() => undefined);
-        return true;
-      }
-      await onObject(JSON.parse(data) as Record<string, unknown>);
-    }
-
-    return false;
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    const events = buffer.split("\n\n");
-    buffer = events.pop() || "";
-
-    for (const event of events) {
-      if (await consumeEventBlock(event)) {
-        return;
-      }
-    }
-  }
-
-  const tail = buffer.trim();
-  if (tail) {
-    await consumeEventBlock(tail);
-  }
-}
-
 export async function handleAgentChatStreamPost(request: Request) {
   let targetId = "";
   let requestStartedAt = Date.now();
@@ -311,12 +222,45 @@ export async function handleAgentChatStreamPost(request: Request) {
       return NextResponse.json({ error: "input is required." }, { status: 400 });
     }
 
+    try {
+      validateAgentTextRequest({
+        input: body.input,
+        systemPrompt: body.systemPrompt,
+        messages: body.messages,
+        body: body as unknown as Record<string, unknown>,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Agent request is invalid." },
+        { status: error instanceof AgentRequestShapeError ? error.status : 400 },
+      );
+    }
     if (!isValidMessageArray(body.messages)) {
       return NextResponse.json({ error: "messages must be a valid history array." }, { status: 400 });
+    }
+    if (body.enableHostedSearch !== undefined && typeof body.enableHostedSearch !== "boolean") {
+      return NextResponse.json({ error: "enableHostedSearch must be a boolean." }, { status: 400 });
+    }
+    if (body.enableHostedSearch && (body.targetId !== AGENT_HOSTED_SEARCH_CONTRACT.targetId || body.enableTools || body.enableRetrieval)) {
+      return NextResponse.json({ error: "Hosted search requires the DeepSeek API target with workspace tools and local retrieval disabled." }, { status: 422 });
     }
 
     const thinkingMode = normalizeThinkingMode(body.thinkingMode);
     const target = resolveTargetWithMode(body.targetId, thinkingMode);
+    const admission = decideAgentRequestAdmission({
+      target,
+      maxOutputTokens: body.maxTokens,
+      decodeProfile: body.decodeProfile,
+    });
+    if (!admission.ok) {
+      return NextResponse.json({ ok: false, error: "Agent request was not admitted.", decision: admission }, { status: 422 });
+    }
+    assertProviderModelDispatch(target, { tools: body.enableTools, thinking: thinkingMode === "thinking" });
+    const capabilityRoute = await resolveProviderCapabilityRoute({
+      target, thinkingMode,
+      required: { tools: body.enableTools, thinking: thinkingMode === "thinking" },
+    });
+    if (capabilityRoute.dispatchAllowed === false) throw new Error(capabilityRoute.warning || "Configured model is not eligible for dispatch.");
     const baseSystemPrompt =
       typeof body.systemPrompt === "string" && body.systemPrompt.trim()
         ? body.systemPrompt
@@ -362,6 +306,16 @@ export async function handleAgentChatStreamPost(request: Request) {
         enableRetrieval: body.enableRetrieval
       }
     );
+    const cacheBinding = buildPromptCacheRequestBinding({
+      target,
+      systemPrompt,
+      messages: body.messages || [],
+      providerProfile,
+      thinkingMode,
+      contextWindow,
+      toolsEnabled: enableTools,
+      retrievalEnabled: Boolean(body.enableRetrieval),
+    });
 
     requestStartedAt = Date.now();
     beginTrackedRequest(body.targetId);
@@ -380,7 +334,10 @@ export async function handleAgentChatStreamPost(request: Request) {
       thinkingMode === "thinking" && !isThinkingModelConfigured(body.targetId)
     );
 
+    const cacheEligible = !body.enableHostedSearch && target.transport !== "anthropic" && !requiresAccountCatalog(target.id, target.resolvedModel)
+      && body.temperature === undefined && body.topP === undefined && body.maxTokens === undefined;
     const cacheLookup =
+      cacheEligible && cacheBinding &&
       target.execution === "remote" &&
       !enableTools &&
       !body.enableRetrieval &&
@@ -392,6 +349,7 @@ export async function handleAgentChatStreamPost(request: Request) {
             thinkingMode,
             contextWindow,
             retrievalEnabled: false,
+            ...cacheBinding,
             input: body.input
           })
         : null;
@@ -426,12 +384,13 @@ export async function handleAgentChatStreamPost(request: Request) {
         completedAt: new Date().toISOString(),
         latencyMs: totalLatencyMs,
         firstTokenLatencyMs: 0,
-        tokenThroughputTps: calculateTokenThroughputTps(cacheLookup.entry.usage?.completionTokens, totalLatencyMs, 0),
+        tokenThroughputTps: undefined,
         ok: true,
         inputPreview: body.input.slice(0, 400),
         outputPreview: cachedContent.slice(0, 600),
         toolRunsCount: 0,
-        usage: cacheLookup.entry.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+        cachedResponseUsage: cacheLookup.entry.usage,
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
       });
       finishTrackedRequest(body.targetId, true);
       trackingStarted = false;
@@ -451,7 +410,8 @@ export async function handleAgentChatStreamPost(request: Request) {
                 cacheMode: cacheLookup.mode,
                 plannerSteps,
                 memorySummary,
-                usage: cacheLookup.entry.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+                cachedResponseUsage: cacheLookup.entry.usage,
+                usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
               })
             )
           );
@@ -467,20 +427,24 @@ export async function handleAgentChatStreamPost(request: Request) {
       });
     }
 
-    if (enableTools || target.transport === "anthropic") {
-      const response = await runAgentRequest(
+    if (enableTools || target.transport === "anthropic" || body.enableHostedSearch) {
+      const response = await withToolApprovalScope(createToolApprovalScope(request), () => runAgentRequest(
         {
-          targetId: body.targetId,
-          input: body.input,
-          messages: body.messages,
+          targetId: body.targetId!,
+          input: body.input!,
+          messages: body.messages!,
           systemPrompt: body.systemPrompt,
           enableTools: body.enableTools,
+          enableHostedSearch: body.enableHostedSearch,
           contextWindow,
+          temperature: body.temperature, topP: body.topP, maxTokens: body.maxTokens,
+          decodeProfile: body.decodeProfile,
           providerProfile,
           thinkingMode
         },
-        systemPrompt
-      );
+        systemPrompt,
+        { signal: request.signal },
+      ));
 
       const grounded = body.enableRetrieval
         ? applyGroundedResponsePolicy(response.content || response.warning || "", retrieval)
@@ -508,6 +472,8 @@ export async function handleAgentChatStreamPost(request: Request) {
         groundedCitationCount: grounded?.verification.citedLabels.length,
         groundedUnsupportedCitationCount: grounded?.verification.unsupportedLabels.length,
         cacheHit: false,
+        contextCompaction: response.contextCompaction,
+        replayBinding: response.replayBinding,
         plannerStepCount: plannerSteps.length,
         memorySummaryLength: memorySummary.length || undefined,
         startedAt: new Date(requestStartedAt).toISOString(),
@@ -530,7 +496,11 @@ export async function handleAgentChatStreamPost(request: Request) {
 
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(encoder.encode(streamEvent(meta)));
+          controller.enqueue(encoder.encode(streamEvent({
+            ...meta,
+            contextCompaction: response.contextCompaction,
+            replayBinding: response.replayBinding,
+          })));
           controller.enqueue(
             encoder.encode(
               streamEvent(withGroundedPayload({
@@ -548,7 +518,9 @@ export async function handleAgentChatStreamPost(request: Request) {
                 usage: response.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
                 cacheHit: false,
                 plannerSteps,
-                memorySummary
+                memorySummary,
+                contextCompaction: response.contextCompaction,
+                replayBinding: response.replayBinding
               }, retrieval, grounded?.verification))
             )
           );
@@ -564,6 +536,30 @@ export async function handleAgentChatStreamPost(request: Request) {
       });
     }
 
+    const compactedContext = await compactAgentContext({
+      messages: body.messages || [],
+      currentInput: body.input,
+      contextWindow,
+    });
+    const replayBinding = buildAgentReplayBinding({
+      target,
+      systemPrompt,
+      messages: compactedContext.messages,
+      currentInput: body.input,
+      providerProfile,
+      thinkingMode,
+      contextWindow,
+      toolsEnabled: enableTools,
+      retrievalEnabled: Boolean(body.enableRetrieval),
+    }) || undefined;
+    const streamMeta = {
+      ...meta,
+      contextCompaction: compactedContext.receipt,
+      replayBinding,
+    };
+
+    const streamAbort = new AbortController();
+    const streamSignal = AbortSignal.any([request.signal, streamAbort.signal]);
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const projector = createVisibleProjector();
@@ -577,12 +573,12 @@ export async function handleAgentChatStreamPost(request: Request) {
         let localFallbackReason: string | undefined;
 
         const write = (payload: Record<string, unknown>) => {
+          streamSignal.throwIfAborted();
           controller.enqueue(encoder.encode(streamEvent(payload)));
         };
 
-        write(meta);
-
         try {
+          write(streamMeta);
           if (target.execution === "local") {
             const supervisor = getLocalGatewaySupervisorInfo();
             const processMetrics = readRuntimeProcessMetrics(supervisor.gatewayPid ?? supervisor.supervisorPid, {
@@ -605,31 +601,30 @@ export async function handleAgentChatStreamPost(request: Request) {
               if (!ready) {
                 throw new Error("Local gateway did not become ready in time.");
               }
-              const upstream = await fetchWithAbortTimeout(`${target.resolvedBaseUrl.replace(/\/v1$/, "")}/v1/chat/completions/stream`, {
+              const received = await requestProviderText(`${target.resolvedBaseUrl.replace(/\/v1$/, "")}/v1/chat/completions/stream`, {
                 method: "POST",
+                signal: streamSignal,
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   model: target.resolvedModel,
                   messages: [
                     { role: "system", content: systemPrompt },
-                    ...buildProviderMessages(body.messages!, body.input!, contextWindow)
+                    ...buildProviderMessages(compactedContext.messages, body.input!, contextWindow)
                   ],
                   max_tokens: resolveSuggestedMaxTokens({
                     target,
                     enableTools: false,
                     input: body.input!,
+                    requestedMaxTokens: body.maxTokens ?? admission.outputTokenLimit,
+                    maxOutputTokens: admission.outputTokenLimit,
                     providerProfile,
                     thinkingMode
                   }),
+                  ...(typeof body.temperature === "number" ? { temperature: body.temperature } : {}),
+                  ...(typeof body.topP === "number" ? { top_p: body.topP } : {}),
                   extra_body: buildLocalChatTemplateExtraBody(body.targetId!, thinkingMode)
                 })
-              }, LOCAL_STREAM_CONNECT_TIMEOUT_MS);
-
-              if (!upstream.ok) {
-                throw new Error(await upstream.text());
-              }
-
-              await readNdjsonStream(upstream, async (payload) => {
+              }, { timeoutMs: admission.timeoutMs || LOCAL_STREAM_CONNECT_TIMEOUT_MS, ndjson: true, onNdjsonEvent: async (payload) => {
                 if (payload.type === "delta" && typeof payload.delta === "string") {
                   const next = projector.push(payload.delta);
                   if (next.delta) {
@@ -649,27 +644,24 @@ export async function handleAgentChatStreamPost(request: Request) {
                     write({ type: "delta", delta: final.delta });
                   }
                   finalContent = normalizeStructuredAnswerOutput(final.visible || "", body.input!);
-                  const upstreamUsage = payload.usage as Record<string, unknown> | undefined;
-                  usage = {
-                    promptTokens: typeof upstreamUsage?.prompt_tokens === "number" ? upstreamUsage.prompt_tokens : 0,
-                    completionTokens: typeof upstreamUsage?.completion_tokens === "number" ? upstreamUsage.completion_tokens : 0,
-                    totalTokens: typeof upstreamUsage?.total_tokens === "number" ? upstreamUsage.total_tokens : 0
-                  };
+                  usage = normalizeAgentUsage(payload.usage, "openai-compatible", usage) || usage;
                   if (typeof payload.warning === "string" && payload.warning.trim()) {
                     warning = combineWarnings(warning, payload.warning);
                   }
                 }
-              });
+              } });
+              if (!received.response.ok) throw providerHttpError(received.response.status);
 
               if (!sanitizeAssistantContent(finalContent).trim() && LOCAL_COMPARISON_4B_TARGET_IDS.has(target.id)) {
                 throw new Error("Primary local 4B-class stream completed without a visible answer.");
               }
             } catch (localStreamError) {
-              if (!LOCAL_COMPARISON_4B_TARGET_IDS.has(target.id)) {
+              streamSignal.throwIfAborted();
+              if (!LOCAL_COMPARISON_4B_TARGET_IDS.has(target.id) || localStreamError instanceof ProviderResponseError && !localStreamError.retryable) {
                 throw localStreamError;
               }
 
-              const recovered = await runAgentRequest(
+              const recovered = await withToolApprovalScope(createToolApprovalScope(request), () => runAgentRequest(
                 {
                   targetId: body.targetId!,
                   input: body.input!,
@@ -678,11 +670,14 @@ export async function handleAgentChatStreamPost(request: Request) {
                   enableTools: false,
                   enableRetrieval: body.enableRetrieval,
                   contextWindow,
+                  maxTokens: body.maxTokens,
+                  decodeProfile: body.decodeProfile,
                   providerProfile,
                   thinkingMode
                 },
-                systemPrompt
-              );
+                systemPrompt,
+                { signal: streamSignal },
+              ));
 
               warning = combineWarnings(
                 warning,
@@ -736,8 +731,9 @@ export async function handleAgentChatStreamPost(request: Request) {
               enableTools: false,
               thinkingMode
             });
-            const upstream = await fetch(`${target.resolvedBaseUrl}/chat/completions`, {
+            const received = await requestProviderText(`${target.resolvedBaseUrl}/chat/completions`, {
               method: "POST",
+              signal: streamSignal,
               headers: {
                 "Content-Type": "application/json",
                 ...(target.resolvedApiKey ? { Authorization: `Bearer ${target.resolvedApiKey}` } : {})
@@ -746,7 +742,7 @@ export async function handleAgentChatStreamPost(request: Request) {
                 model: requestShape.model,
                 messages: [
                   { role: "system", content: remoteSystemPrompt },
-                  ...buildProviderMessages(body.messages!, body.input!, contextWindow)
+                  ...buildProviderMessages(compactedContext.messages, body.input!, contextWindow)
                 ],
                 ...buildOpenAICompatibleTokenLimit(
                   target,
@@ -754,21 +750,19 @@ export async function handleAgentChatStreamPost(request: Request) {
                     target,
                     enableTools: false,
                     input: body.input!,
+                    requestedMaxTokens: body.maxTokens ?? admission.outputTokenLimit,
+                    maxOutputTokens: admission.outputTokenLimit,
                     providerProfile,
                     thinkingMode
                   })
                 ),
                 ...requestShape.bodyExtras,
+                ...(typeof body.temperature === "number" ? { temperature: Math.max(0, Math.min(body.temperature, 2)) } : {}),
+                ...(typeof body.topP === "number" ? { top_p: Math.max(0.01, Math.min(body.topP, 1)) } : {}),
                 stream: true,
                 stream_options: { include_usage: true }
               })
-            });
-
-            if (!upstream.ok) {
-              throw new Error(await upstream.text());
-            }
-
-            await readOpenAISseStream(upstream, async (payload) => {
+            }, { timeoutMs: admission.timeoutMs, stream: true, onSseEvent: async (payload) => {
               const choices = Array.isArray(payload.choices) ? payload.choices : [];
               const choice = choices[0] as { delta?: { content?: string; reasoning_content?: string }; finish_reason?: string | null } | undefined;
               const delta = choice?.delta?.content;
@@ -785,18 +779,9 @@ export async function handleAgentChatStreamPost(request: Request) {
                 }
               }
 
-              const upstreamUsage = payload.usage as Record<string, unknown> | undefined;
-              if (upstreamUsage) {
-                usage = {
-                  promptTokens: typeof upstreamUsage.prompt_tokens === "number" ? upstreamUsage.prompt_tokens : usage.promptTokens,
-                  completionTokens:
-                    typeof upstreamUsage.completion_tokens === "number"
-                      ? upstreamUsage.completion_tokens
-                      : usage.completionTokens,
-                  totalTokens: typeof upstreamUsage.total_tokens === "number" ? upstreamUsage.total_tokens : usage.totalTokens
-                };
-              }
-            });
+              usage = normalizeAgentUsage(payload.usage, "openai-compatible", usage) || usage;
+            } });
+            if (!received.response.ok) throw providerHttpError(received.response.status);
 
             const final = projector.finish();
             if (final.delta) {
@@ -808,6 +793,7 @@ export async function handleAgentChatStreamPost(request: Request) {
             finalContent = normalizeStructuredAnswerOutput(final.visible || "", body.input!);
           }
 
+          streamSignal.throwIfAborted();
           const cleaned = sanitizeAssistantContent(finalContent);
           const grounded = body.enableRetrieval
             ? applyGroundedResponsePolicy(cleaned, retrieval)
@@ -836,6 +822,8 @@ export async function handleAgentChatStreamPost(request: Request) {
             groundedCitationCount: grounded?.verification.citedLabels.length,
             groundedUnsupportedCitationCount: grounded?.verification.unsupportedLabels.length,
             cacheHit: false,
+            contextCompaction: compactedContext.receipt,
+            replayBinding,
             plannerStepCount: plannerSteps.length,
             memorySummaryLength: memorySummary.length || undefined,
             startedAt: new Date(requestStartedAt).toISOString(),
@@ -854,7 +842,7 @@ export async function handleAgentChatStreamPost(request: Request) {
             warning,
             usage
           });
-          if (target.execution === "remote" && !enableTools && !body.enableRetrieval && thinkingMode === "standard" && finalResponseContent.trim()) {
+          if (cacheEligible && cacheBinding && target.execution === "remote" && !enableTools && !body.enableHostedSearch && !body.enableRetrieval && thinkingMode === "standard" && finalResponseContent.trim()) {
             savePromptCache({
               targetId: body.targetId!,
               resolvedModel: target.resolvedModel,
@@ -862,6 +850,7 @@ export async function handleAgentChatStreamPost(request: Request) {
               thinkingMode,
               contextWindow,
               retrievalEnabled: false,
+              ...cacheBinding,
               input: body.input!,
               content: finalResponseContent,
               usage
@@ -883,7 +872,9 @@ export async function handleAgentChatStreamPost(request: Request) {
             usage,
             cacheHit: false,
             plannerSteps,
-            memorySummary
+            memorySummary,
+            contextCompaction: compactedContext.receipt,
+            replayBinding
           }, retrieval, grounded?.verification));
           controller.close();
         } catch (error) {
@@ -921,12 +912,15 @@ export async function handleAgentChatStreamPost(request: Request) {
             outputPreview: message.slice(0, 600),
             toolRunsCount: 0,
             warning: message,
-            usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+            usage
           });
-          write({ type: "error", error: message });
-          controller.close();
+          if (!streamAbort.signal.aborted) {
+            controller.enqueue(encoder.encode(streamEvent({ type: "error", error: message })));
+            controller.close();
+          }
         }
-      }
+      },
+      cancel() { streamAbort.abort(); }
     });
 
     return new Response(stream, {

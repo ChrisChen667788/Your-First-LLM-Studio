@@ -32,19 +32,19 @@ const hubReconciliation = await post("/api/models/hub-transfers/reconcile", {}, 
 const serverRegistration = await post("/api/models/server-instances/actions", {
   serverId: "local-ollama",
   action: "register",
-  modelId: "qwen3:0.6b",
+  modelId: "qwen3.5:0.8b",
   autoEvict: true,
   idleTtlMinutes: 1,
 });
 const serverHotSwitch = await post("/api/models/server-instances/actions", {
   serverId: "local-ollama",
   action: "hot-switch",
-  modelId: "qwen3:0.6b",
+  modelId: "qwen3.5:0.8b",
 });
 const fleetConformance = await post("/api/runtime/fleet-conformance", {
   action: "run-server",
   serverId: "local-ollama",
-  modelId: "qwen3:0.6b",
+  modelId: "qwen3.5:0.8b",
 }, [200, 422]);
 const idleUnload = await post("/api/models/server-instances/idle-unload", {
   execute: false,

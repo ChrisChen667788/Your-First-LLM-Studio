@@ -11,7 +11,7 @@ export function notifyEvaluationTargetsChanged() {
   try { window.localStorage.setItem(catalogEvent, crypto.randomUUID()); } catch { /* Storage may be unavailable. */ }
 }
 
-export function useEvaluationTargets() {
+export function useEvaluationTargets({ observedOnly = false }: { observedOnly?: boolean } = {}) {
   const [targets, setTargets] = useState<AgentTarget[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -30,7 +30,7 @@ export function useEvaluationTargets() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/agent/targets?scope=evaluation", { cache: "no-store", signal: controller.signal });
+        const response = await fetch("/api/agent/targets?scope=evaluation" + (observedOnly ? "&observed=1" : ""), { cache: "no-store", signal: controller.signal });
         const data = await response.json();
         if (!response.ok || data.ok === false || !Array.isArray(data.targets)) {
           throw new Error(data.error || "Could not read model targets.");
@@ -41,11 +41,14 @@ export function useEvaluationTargets() {
           setError("");
         }
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not read model targets.");
+        if (!controller.signal.aborted) {
+          if (observedOnly) setTargets([]);
+          setError(cause instanceof Error ? cause.message : "Could not read model targets.");
+        }
       }
     }
     void load();
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, observedOnly]);
   return { targets, loaded, error, refresh };
 }

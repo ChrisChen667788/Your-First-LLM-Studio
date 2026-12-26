@@ -5,6 +5,7 @@ import type {
   AgentTarget,
 } from "@/lib/agent/types";
 import { formatTimelineTime } from "./compare-utils";
+import { UpgradeCandidateLink } from "@/features/benchmark/UpgradeCandidateLink";
 
 type CompareLanePreviewPanelProps = {
   locale: string;
@@ -124,6 +125,7 @@ export function CompareLanePreviewPanel({
                       {compareContextValidated}
                     </p>
                   ) : null}
+                  {target.execution === "local" && <UpgradeCandidateLink from="compare" target={target} english={locale.startsWith("en")} />}
                 </div>
                 <span className="justify-self-start rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300 sm:justify-self-end">
                   {hasEnoughTargets ? copy.laneReady : copy.lanePending}

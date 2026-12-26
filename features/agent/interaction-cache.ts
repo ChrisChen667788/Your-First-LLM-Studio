@@ -7,7 +7,7 @@ export const AGENT_INTERACTION_CACHE_SCHEMA_VERSION =
 
 type CacheObservation = Pick<
   StoredChatLog,
-  "id" | "targetId" | "resolvedModel" | "cacheHit" | "cacheMode" | "latencyMs" | "usage"
+  "id" | "targetId" | "resolvedModel" | "cacheHit" | "cacheMode" | "latencyMs" | "usage" | "usageSource" | "cachedResponseUsage"
 >;
 
 function digest(value: unknown) {
@@ -21,6 +21,12 @@ function average(values: number[]) {
 }
 
 export function buildInteractionCacheAttribution(rows: CacheObservation[]) {
+  const nativeRows = rows.filter((row) => row.cacheHit !== true &&
+    row.usageSource !== "local-response-cache" && Boolean(row.usage.nativeUsage?.length));
+  const nativeTokens = (field: "cachedInputTokens" | "cacheCreationInputTokens") => {
+    const observed = nativeRows.filter((row) => row.usage[field] !== undefined);
+    return { observations: observed.length, tokens: observed.length ? observed.reduce((sum, row) => sum + (row.usage[field] ?? 0), 0) : null };
+  };
   const attributed = rows.filter((row) => typeof row.cacheHit === "boolean");
   const hits = attributed.filter((row) => row.cacheHit);
   const misses = attributed.filter((row) => !row.cacheHit);
@@ -34,13 +40,14 @@ export function buildInteractionCacheAttribution(rows: CacheObservation[]) {
         ? Number(((targetHits.length / targetRows.length) * 100).toFixed(2))
         : 0,
       observedPromptTokensOnHits: targetHits.reduce(
-        (sum, row) => sum + row.usage.promptTokens,
+        (sum, row) => sum + (row.cachedResponseUsage || row.usage).promptTokens,
         0,
       ),
       averageLatencyMs: average(targetRows.map((row) => row.latencyMs)),
     };
   });
   const withoutDigest = {
+    localCacheSource: "application-response-cache" as const,
     observations: rows.length,
     attributed: attributed.length,
     hits: hits.length,
@@ -51,10 +58,30 @@ export function buildInteractionCacheAttribution(rows: CacheObservation[]) {
     hitLatencyMs: average(hits.map((row) => row.latencyMs)),
     missLatencyMs: average(misses.map((row) => row.latencyMs)),
     observedPromptTokensOnHits: hits.reduce(
-      (sum, row) => sum + row.usage.promptTokens,
+      (sum, row) => sum + (row.cachedResponseUsage || row.usage).promptTokens,
       0,
     ),
     byTarget,
+    nativeBilling: {
+      source: "provider-response-usage" as const,
+      observations: nativeRows.length,
+      cachedInput: nativeTokens("cachedInputTokens"),
+      cacheCreationInput: nativeTokens("cacheCreationInputTokens"),
+      fieldCoverage: {
+        cachedInputReported: nativeRows.filter((row) => row.usage.cachedInputTokens !== undefined).length,
+        cachedInputMissing: nativeRows.filter((row) => row.usage.cachedInputTokens === undefined).length,
+        cachedInputZero: nativeRows.filter((row) => row.usage.cachedInputTokens === 0).length,
+        cacheCreationReported: nativeRows.filter((row) => row.usage.cacheCreationInputTokens !== undefined).length,
+        cacheCreationMissing: nativeRows.filter((row) => row.usage.cacheCreationInputTokens === undefined).length,
+        cacheCreationZero: nativeRows.filter((row) => row.usage.cacheCreationInputTokens === 0).length,
+      },
+      receipts: nativeRows.map((row) => ({
+        chatLogId: row.id, targetId: row.targetId, resolvedModel: row.resolvedModel,
+        nativeUsage: row.usage.nativeUsage,
+      })),
+      invoiceReconciled: false as const,
+      financialSavings: null,
+    },
   };
   return { ...withoutDigest, attributionDigest: digest(withoutDigest) };
 }

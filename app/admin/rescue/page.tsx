@@ -1,5 +1,6 @@
-import { AdminRescueConsole } from "@/components/admin/AdminRescueConsole";
+import { redirect } from "next/navigation";
+import { BENCHMARK_RESCUE_PATH } from "@/features/benchmark/contracts";
 
 export default function AdminRescuePage() {
-  return <AdminRescueConsole />;
+  redirect(BENCHMARK_RESCUE_PATH);
 }

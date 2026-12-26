@@ -21,7 +21,11 @@ export type ProviderCompletionInput = {
   temperature?: number;
   topP?: number;
   operation?: string;
+  signal?: AbortSignal;
 };
+
+export const defaultCompletionPrompt =
+  "You are a precise model runtime. Follow the user request and return only the requested answer.";
 
 export async function runProviderCompletion(input: ProviderCompletionInput) {
   return withTelemetrySpan(
@@ -47,8 +51,8 @@ export async function runProviderCompletion(input: ProviderCompletionInput) {
           temperature: input.temperature,
           topP: input.topP,
         },
-        input.systemPrompt ||
-          "You are a precise model runtime. Follow the user request and return only the requested answer.",
+        input.systemPrompt || defaultCompletionPrompt,
+        { signal: input.signal },
       ),
   );
 }

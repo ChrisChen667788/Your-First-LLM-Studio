@@ -133,9 +133,9 @@ async function runBackendAcceptance(
     requestedModel?.trim() ||
     probe.models[0] ||
     (backend === "mlx"
-      ? "local-qwen3-0.6b"
+      ? "local-qwen35-0.8b-4bit"
       : backend === "ollama"
-        ? "qwen3:0.6b"
+        ? "qwen3.5:0.8b"
         : "qwen3-0.6b-llamacpp");
   if (!probe.ok) {
     return {

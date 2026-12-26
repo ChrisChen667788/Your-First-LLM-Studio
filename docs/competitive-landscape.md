@@ -1,9 +1,23 @@
 # Competitive Landscape, Frontier Model Radar, and Product Direction
 
-Review date: 2026-08-31
+## 2026-12-21 · Can two runs be compared? / 两次结果还能比较吗？
+
+[Current execution order](./iteration-plan-after-50-2026-12-18.md) · [W06 handoff](./continuation-w06-2026-12-20.md) · [Earlier multilingual review](./global-benchmark-review-2026-12-18.md)
+
+The curated catalog supports search, confirmed installation, local import and
+restoration. W06 reproduced a public selection in two directories on **one Mac**.
+Cache and sampling state were unknown on both sides. Independent setup, another
+physical device and an unprompted return by a user still need evidence.
+
+Review date: 2026-12-21 (Asia/Shanghai; previous completed review: 2026-12-14)
 Source policy: first-party documentation, API model catalogs, release notes, and
 maintainer repositories only. Vendor benchmark claims are treated as product
 claims until reproduced by First LLM Studio.
+
+Latest review: [2026-12-21 bilingual factual delta, repository reconciliation,
+rejected ideas and validation](./competitive-review-2026-12-21.md). All 10
+products and 8 model/Agent providers were checked. Catalog observations are not
+launch dates, runtime support or account entitlement.
 
 ## Executive Decision
 
@@ -26,9 +40,38 @@ The market has moved in three directions that the product now needs to absorb:
    discovery, model alias/deprecation tracking, multimodal preflight, workload
    routing, and automatic fallback must be product contracts.
 
-The resulting approved roadmap is `v3.8.0-v3.9.4`. These 15 milestones are
-**planned**, not implemented or production-approved. Existing external gates
+The original approved roadmap was `v3.8.0-v3.9.4`; its repository-owned
+contracts were implemented on September 2 and remain **evidence-needed**, not
+production-approved. The September 21 `v6.2.0-v6.3.4` batch implements bounded
+provider lifecycle, usage/replay, CSV/index and training-artifact recovery.
+The December 21 review keeps the December 18 post-50 schedule and incorporates
+the December 19 and 20 source work. Three W07 recovery plans and eight existing
+evidence checks change, without adding releases. The runtime lifecycle table still needs explicit new
+retirement/routing handling; source-registry facts do not silently change dispatch.
+New vendor IDs are watchlist entries, not new dispatch support. External gates
 remain `HOLD` / `BLOCKED`.
+
+The October 1 [v6.4.0-v6.5.4 source continuation](./v6.4.0-v6.5.4-product-continuation-plan-2026-10-01.md)
+implements bounded dispatch, replay, runtime-probe, skill-grant, reference-index
+and local-worker controls against this review's follow-ups. It is a repository
+implementation update, **not a new vendor-fact review**. Real managed connectors,
+cross-account native replay, independent Sigstore/OCI verification and independent
+worker acceptance remain open; no production gate changed.
+
+The [November 2 batch](./release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md)
+implements bounded API-wire/account controls, owned-process cancellation and
+address-pinned Hub transfers. The November 21 batches add
+[request boundaries](./release-evidence/v6.6.10-v6.6.14-request-boundary-2026-11-21.md)
+and [Responses/search/index/worker/package contracts](./release-evidence/v6.6.15-v6.6.19-post-review-2026-11-21.md).
+They are implemented locally, not a complete provider protocol or deployed
+identity/sandbox acceptance. Remaining work includes native reasoning-prefix
+rules, verified payer/actor identity, nested cancellation, broader URL consumers,
+real runtime acceptance and executable worker/package authority.
+The [v6.6 response controls](./v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md)
+are implemented locally; they are not live-provider or production acceptance.
+Stable Ollama 0.40 and Bionic decision APIs also expose a distinct non-chat
+workload; decision/voice/animation expansion is deferred rather than marketed
+as existing Studio functionality.
 
 ## Method
 
@@ -75,7 +118,7 @@ Capability labels:
 | Product | Core punch | Runtime / Model Hub | Agent / RAG / Workflow | Fine-tune / Evaluation | Main gap relative to First LLM Studio | What to adopt |
 | --- | --- | --- | --- | --- | --- | --- |
 | **First LLM Studio** | Evidence-driven local model lifecycle | **Core:** MLX-aware catalog, hardware fit, profiles, server actions, normalized local/remote targets | **Core:** protected tools, Compare, ACL/citations, replay, typed workflows | **Core:** durable LoRA recipes, eval/save events, best checkpoint, adapter/export lifecycle, Benchmark lineage | Desktop distribution, heterogeneous runtime receipts, ecosystem scale, deployed identity/team proof, and independent production evidence remain incomplete | Preserve one lineage and make every borrowed capability evidence-aware |
-| **LM Studio** | Best-in-class local model-to-server ergonomics | **Core:** desktop/headless service, CLI, GGUF/MLX discovery, download/load/unload, idle TTL, parallel requests, continuous batching, remote devices | **Integrated:** document chat, stateful API, MCP and tool use | **Not primary** | No comparable Fine-tune-to-release evidence chain | Server-instance UX, hot switch, request diagnostics, remote device routing, stateful API |
+| **LM Studio** | Local model-to-server ergonomics; separate Bionic Agent app | **Core:** desktop/headless service, CLI, GGUF/MLX discovery, download/load/unload, idle TTL, parallel requests, continuous batching, remote devices | **Integrated:** stateful API, MCP and tool use; Bionic adds coding/document workflows | **Not primary** | Fine-tune-to-release evidence is not a primary workflow in the reviewed material | Server-instance UX, hot switch, request diagnostics, explicit local/remote execution |
 | **Ollama** | Lowest-friction local runtime distribution | **Core:** pull/create/copy/delete, resident-process state, simple API | **Ecosystem:** native tools, embeddings and structured outputs; full workbench supplied by clients | **Not primary** | Limited experiment, governance, and evidence UX | Stable backend adapter, structured output conformance, portable model packaging |
 | **Open WebUI** | Broad team AI workspace | **Integrated:** many providers and Ollama | **Core:** hybrid RAG, reranking, tools, MCP, knowledge, arena and feedback | **Integrated:** evaluation/feedback, not a training studio | Less opinionated model-training and release lineage | Connector breadth, team resource permissions, RAG feedback and evaluation; keep extension execution isolated |
 | **Jan** | Open-source local desktop plus terminal Agent | **Core:** model hub, llama.cpp/MLX/cloud, hardware fit, OpenAI-compatible server | **Integrated:** Projects, Assistants, MCP; preview Agent with shell/files/search, approvals, skills, memory and subagents | **Not primary** | Less complete quality/release control plane | Shared desktop/CLI session model, transparent server settings, approval-first local Agent |
@@ -93,14 +136,116 @@ configured or paid for in the current installation.
 
 | Provider | Official current reference | Agent reference | Product implication |
 | --- | --- | --- | --- |
-| OpenAI | `gpt-5.6-sol` is the flagship; `gpt-5.6-terra` and `gpt-5.6-luna` cover balanced and high-volume tiers | Responses API, Agents SDK, sandbox agents, multi-agent orchestration, Codex | Discover model/tool capabilities, preserve state and usage, test protected-action resume and tool conformance |
-| Anthropic | `claude-fable-5` is the highest capability; `claude-opus-5` is positioned for complex agentic coding and enterprise work | Claude Managed Agents: sandbox, memory, budgets, multi-agent, webhooks, skills and self-hosted environments | Add session budgets, lifecycle events, cache diagnostics, resumable state, sandbox and data-residency policy |
-| Google | `gemini-3.7-flash` is GA for coding and agents; `gemini-3.1-pro-preview` is the advanced preview tier | Antigravity and Deep Research managed agents through the Interactions API | Add stateful interaction adapters, multimodal/tool preflight and managed-agent evaluation without hiding hosted execution |
-| DeepSeek | `deepseek-v4-pro` and `deepseek-v4-flash`; legacy `deepseek-chat` / `deepseek-reasoner` aliases are deprecated | Tool calls, JSON output and thinking/non-thinking modes through compatible APIs | Replace static aliases with `/models` discovery, deprecation alarms and measured fallback |
-| MiniMax | `MiniMax-M2.7` and high-speed variant; 204,800-token context | Mini-Agent with skills, MCP and interleaved thinking | Correct the stale M3 assumption, probe Token Plan availability, and benchmark standard versus high-speed routes |
-| Kimi | `kimi-k2.6`, native multimodal, 256K context, thinking/non-thinking and Agent tasks | Provider Agent use plus OpenAI-compatible integration | Add image/text capability preflight and model-version migration evidence |
-| Zhipu GLM | Current API quickstart uses `glm-5.2`; GLM-5 family is positioned for Agentic Engineering | Tool-oriented long-horizon Agent workloads | Add exact model-list discovery and separate family marketing names from callable IDs |
-| Qwen | Qwen3-Coder's flagship open model is `480B-A35B-Instruct` | Qwen Code supports skills, real-time steering, worktree isolation, durable loops and experimental Agent Team collaboration | Adopt isolated parallel work, shared tasks and durable schedules while enforcing local hardware fit |
+| OpenAI | [Self-serve fine-tuning shut down Dec 15](https://developers.openai.com/api/docs/deprecations#update-to-openais-self-serve-fine-tuning) | [Agent outcomes are public beta; Live video uses Live sessions](https://developers.openai.com/api/docs/changelog) | Job history is no longer available through this API; accessible tuned models can still serve until base shutdown |
+| Anthropic | [OpenTelemetry export and Plugins API out of beta](https://platform.claude.com/docs/en/release-notes/overview) | MCP connector image results in beta; Git updates may wait for scans | Record the served version, redact traces and verify actual delivery |
+| Google | [Argon deprecated](https://aistudio.google.com/docs/models/gemini-4-argon): existing projects route to Carbon; new projects cannot call it | [Helium and Live 1 GA; Decision 2 and Live Duplex 1 on v1beta](https://aistudio.google.com/docs/changelog) | Verify PDF layers and billed text; [cache pricing](https://aistudio.google.com/docs/caching) changes Jan 12, 2027 |
+| DeepSeek | [deepseek-flash now serves revision 1214](https://api-docs.deepseek.com/quick_start/pricing) | Parallel tool results need call identity | Do not relabel old answers or treat the alias as a pin |
+| MiniMax | [M4-Highspeed and partner hosting](https://platform.minimax.io/docs/api-reference/text-anthropic-api) require pay-as-you-go access | M3 thinking defaults differ by transport; third-party DeepSeek-Flash has separate controls | Bind host, model, protocol and entitlement |
+| Kimi | [Catalog](https://platform.kimi.com/docs/models): K2 restricted, pre-November-1 users can continue; end-December retirement planned | Restricted-account discovery is implemented locally | Do not equate the retired-section heading with blanket retirement |
+| Zhipu GLM | [GLM-5.4](https://docs.bigmodel.cn/cn/guide/models/glm-5.4) and [5.3-Flash variants](https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash) list multimodal inputs | Thinking required; [plain GLM-5.3](https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3) is text only | Never infer capabilities from a shared prefix |
+| Qwen | [CLI 0.30.9](https://github.com/QwenLM/qwen-code/releases/tag/v0.30.9) fixes 429 backoff and single-attempt handling | Standby workers and preview diagnostics are opt-in | Keep retries bounded and separate cold from warmed runs |
+
+### December 21 Material Changes
+
+- **Repeatability:** [LM Studio 0.4.32](https://lmstudio.ai/changelog/lmstudio)
+  and [Bionic 1.2.7](https://lmstudio.ai/changelog/bionic-v1.2.7) can apply model
+  preferences. [Ollama 0.40.25](https://github.com/ollama/ollama/releases/tag/v0.40.25)
+  changes MLX handling of literal control-token text. Pin the build and observe
+  the settings before attributing a change to weights.
+- **Recovery:** [Open WebUI 0.14.3](https://github.com/open-webui/open-webui/releases/tag/v0.14.3)
+  restores HTTP streaming and polling continuity. [LocalAI 5.3.0](https://github.com/mudler/LocalAI/releases/tag/v5.3.0)
+  can keep a background response alive after disconnect. Reattach by run ID;
+  never use client reconnection as authority to repeat work.
+- **Inputs:** [Cherry Studio 2.2.9](https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.9)
+  accepts a wider PDF representation. Do not relax local validation or assume
+  equivalent PDF extraction, cost or coverage across transports.
+
+### December 14 Material Changes (Historical)
+
+**Reproduce the run, not just the model name.** [Bionic 1.2.6](https://lmstudio.ai/changelog/bionic-v1.2.6)
+can choose context size and persist prompts. [Ollama 0.40.22](https://github.com/ollama/ollama/releases/tag/v0.40.22)
+can restore MLX state from disk. [SWIFT 4.6.2](https://github.com/modelscope/ms-swift/releases/tag/v4.6.2)
+documents a default that freezes affected tables on the host. Record actual
+engine settings, cold versus restored runs and trainable parameters before comparing.
+
+**Prove the result of cancellation.** [Dify](https://github.com/langgenius/dify/releases/tag/1.21.0)
+exposes background polling and cancellation. [Cherry Studio](https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.8)
+separates closing an ACP session from cancelling approval. Studio tests local
+abort and revocation; hosted late results and scoped access still need evidence.
+See the [18-source comparison](./competitive-review-2026-12-14.md) for the remaining
+changes and the [execution order](./iteration-design-2026-12-12.md) for priorities.
+
+### December 2 Material Changes (Historical)
+
+The [bilingual report](./competitive-review-2026-12-02.md) separates effective
+model migration from parameter removal and stable releases from nightly features.
+Local text evaluation now supports registered loopback endpoints with actual-model
+and timing receipts; model-variant checks and exact-loopback Origin tests exist.
+They do not certify every engine or remote URL consumer. The December 2 baseline
+was 526/528 with two inherited failures. Eight follow-ups changed at that review.
+
+### November 23 Material Changes (Historical)
+
+The [dated bilingual report](./competitive-review-2026-11-23.md) records all
+18 sources and maps ten changed follow-ups to actual routes/tests. Bionic remote
+execution, Open WebUI's Tether trust boundary, Dify scanner/HITL/telemetry changes
+and LocalAI replacement preservation sharpen existing acceptance criteria.
+Human-only approvals stay in place; sandboxed terminals do not imply sandboxed
+stdio MCP. The source train remains 420 entries through v6.6.19. Three inherited
+full-suite failures were reproduced before editing and remain explicitly reported;
+focused checks are not a green full-suite or production claim.
+
+The [November 16 review](./competitive-review-2026-11-16.md) remains a historical
+snapshot. Its missing inbound/Responses/preflight contracts were subsequently
+implemented on November 21; broader identity and execution acceptance is still open.
+
+### October 26 Material Changes (Historical)
+
+[Bionic 1.1.9](https://lmstudio.ai/changelog/bionic-v1.1.9) adds on-demand tool
+discovery; [Open WebUI 0.12.4](https://github.com/open-webui/open-webui/releases/tag/v0.12.4)
+makes skill lazy loading opt-in and compaction visible. Hiding UI controls does
+not revoke capability. [Jan 0.8.7](https://github.com/janhq/jan/releases/tag/v0.8.7)
+extends Stop to the whole turn, including tools and approval waits.
+[Dify 1.18.0](https://github.com/langgenius/dify/releases/tag/1.18.0) adds portable
+workspace resources and nested workflow controls; its new knowledge service is
+beta and nested usage may be approximate.
+
+[LocalAI 4.12.1](https://github.com/mudler/LocalAI/releases/tag/v4.12.1) tightens
+user-URL redirect/address policy. Studio inference redirect refusal does not
+prove URL download/DNS safety. [SWIFT 4.6.0](https://github.com/modelscope/ms-swift/releases/tag/v4.6.0)
+adds decision-task recipes, not a Studio worker or hosted GLM vision entitlement.
+LLaMA-Factory's selected stable reference is unchanged. Eight existing follow-ups
+change; numbering, public defaults and `HOLD` / `BLOCKED` do not. See the
+[dated review](./competitive-review-2026-10-26.md) for all 18 sources, actual
+routes/tests, rejected expansion and that review's validation. Its missing-tool
+cancellation and Hub URL findings were subsequently addressed within the
+bounded November 2 implementation; the historical report is not rewritten.
+
+### October 12 Material Changes (Historical)
+
+[Bionic 1.1.8](https://lmstudio.ai/changelog/bionic-v1.1.8) adds decision APIs
+and image-aware compaction. [Ollama 0.40.0](https://github.com/ollama/ollama/releases/tag/v0.40.0)
+changes supported Apple Silicon engine selection; its note predates the prior
+review. [0.40.3](https://github.com/ollama/ollama/releases/tag/v0.40.3) pauses
+background upgrades. Pin manifests, backups and real engine versions.
+[Open WebUI 0.12.0](https://github.com/open-webui/open-webui/releases/tag/v0.12.0)
+extends in-loop compaction and versioned skill/shared-chat governance.
+Jan, AnythingLLM, Cherry Studio and LocalAI have updated stable references;
+their material parser, runtime and recovery deltas are scoped in the
+[dated report](./competitive-review-2026-10-12.md). Dify, LLaMA-Factory and SWIFT
+retain their reviewed stable references. The source train remains 405 entries,
+with no default-model migration or change to `HOLD` / `BLOCKED`.
+
+### September 30 Product Corrections (Historical)
+
+Bionic adds transcript introspection while Splash remains experimental. Ollama
+stable and prerelease runtime behavior must be evaluated separately. Open WebUI
+adds terminal-scoped skills; AnythingLLM extends parser/sync fidelity; Cherry
+adds identity-based pairing; LocalAI adds fleet operations. Jan, Dify,
+LLaMA-Factory and SWIFT have no newer listed stable release in this review.
+Direct sources and remaining acceptance are in the
+[September 30 review](./competitive-review-2026-09-30.md); the
+[September 14 report](./competitive-review-2026-09-14.md) remains historical.
 
 ## First LLM Studio Advantages
 
@@ -125,11 +270,11 @@ configured or paid for in the current installation.
 
 | Priority | Weakness | Competitive consequence | Required closure |
 | --- | --- | --- | --- |
-| P0 | Static provider/model metadata can drift behind official APIs | A renamed or deprecated model breaks scans, Benchmark runs, and Agent routing | Live model/capability discovery, alias lifecycle, deprecation alerts, explicit fallback receipts |
+| P0 | Bounded discovery/lifecycle now exists, but new request constraints still need exact-model review | A catalog-only model can be visible without compatible thinking, tools or entitlement | Exact-model request policies and real account/fallback receipts; no implicit migration |
 | P0 | Agent execution is less complete than managed-agent references | Durable long tasks, budgets, multi-agent work, sandbox lifecycle and resume are not yet one polished contract | Agent harness conformance, stateful interactions, isolated teams, managed/local sandbox adapter |
 | P0 | Desktop and Local Server polish trails LM Studio/Jan | First-run, multi-instance serving, request diagnosis and remote-device use require more operator knowledge | Model-card operations, hot switch, batching/concurrency, idle TTL, logs and remote nodes |
 | P1 | Runtime breadth is stronger in contracts than externally repeated deployments | Apple Silicon strength does not yet prove Linux/NVIDIA/AMD or separate-node reliability | Representative backend matrix and independent failover receipts |
-| P1 | RAG has strong governance concepts but narrower connector/index operations | Open WebUI, AnythingLLM and Dify shorten time from enterprise source to useful workspace | Incremental connectors, parser/index revisions, deletion proof, feedback and regression evaluation |
+| P1 | Local CSV/index transactions exist; connector fidelity and tenant isolation remain narrower | Open WebUI, AnythingLLM and Dify shorten enterprise onboarding | Web/PDF/Notion sync and deletion evidence, managed indexes and tenant RLS beyond local dataset keys |
 | P1 | Training backend breadth trails LLaMA-Factory/SWIFT | Advanced model families, preference methods, distributed training and official multimodal evaluators need external tools | Federated MLX/LLaMA-Factory/SWIFT ports with capability-safe recipes and unified artifacts |
 | P1 | Team and extension foundations lack public ecosystem scale | Fewer community integrations and less deployed multi-user proof | Signed marketplace policy, workspace templates, real OIDC/SCIM/RLS and cross-platform sandbox receipts |
 | P2 | Release evidence is deep but can dominate product discovery | New users may see controls before achieving a first useful result | Progressive disclosure: guided quick path first, evidence drill-down always available |
@@ -211,7 +356,7 @@ approval, or remote release history.
 
 - [OpenAI model catalog](https://developers.openai.com/api/docs/models)
 - [Anthropic model catalog](https://platform.claude.com/docs/en/models/overview), [Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview)
-- [Gemini models](https://ai.google.dev/gemini-api/docs/models), [Gemini 3.7 Flash](https://ai.google.dev/gemini-api/docs/latest-model), [managed agents](https://ai.google.dev/gemini-api/docs/agents), [Interactions API](https://ai.google.dev/gemini-api/docs/interactions-overview)
+- [Gemini models](https://ai.google.dev/gemini-api/docs/models), [latest model](https://ai.google.dev/gemini-api/docs/latest-model), [managed agents](https://ai.google.dev/gemini-api/docs/agents), [Interactions API](https://ai.google.dev/gemini-api/docs/interactions-overview)
 - [DeepSeek models and pricing](https://api-docs.deepseek.com/quick_start/pricing), [change log](https://api-docs.deepseek.com/updates), [List Models API](https://api-docs.deepseek.com/api/list-models)
 - [MiniMax model catalog](https://platform.minimax.io/docs/guides/models-intro), [API overview](https://platform.minimax.io/docs/api-reference/api-overview), [Mini-Agent](https://platform.minimax.io/docs/token-plan/mini-agent)
 - [Kimi model list](https://platform.kimi.com/docs/models), [vision models](https://platform.kimi.com/docs/guide/use-kimi-vision-model)
@@ -221,6 +366,14 @@ approval, or remote release history.
 ---
 
 # 中文结论
+
+2026-12-21 复查 18 个产品与供应商，12 项更新、6 项维持原判断，详见[中英对照报告](./competitive-review-2026-12-21.md)。
+既有项目请求 Argon 已转到 Carbon，新项目不能调用；DeepSeek 同名接口更换了修订。
+两次成绩能否比较，要看实际响应、采样和缓存记录。同机复原题单不等于异机结果已复现。
+
+本轮只调整 11 项后续验收，保留 420 个源码里程碑和 12 月 18 日更新后的执行顺序。W07 先做断线、重启与换盘。
+[发布台账](../release-state.json)区分源码 1.5.1、GitHub 已记录发行版 v0.4.0 和桌面候选版 v1.1.0-rc.2。
+分发 HOLD、生产 BLOCKED 不变，未自动迁移模型或发布。
 
 本轮不是把 First LLM Studio 改造成另一个聊天客户端，而是进一步明确
 它的差异化：**本地优先、证据驱动、覆盖模型工程完整生命周期的工作台**。

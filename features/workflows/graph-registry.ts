@@ -1,3 +1,5 @@
+import { authorizeWorkflowDeployment } from "./deployment-access";
+import { deploymentScopeDiff } from "./deployment-policy";
 import { createHash } from "crypto";
 import os from "os";
 import path from "path";
@@ -6,7 +8,7 @@ import { createProtectedToolResumeGraph, createRetrievalGroundedAnswerGraph, val
 
 export const WORKFLOW_GRAPH_REGISTRY_SCHEMA_VERSION = "workflows.graph-registry.v1" as const;
 
-export type WorkflowGraphRecord = { graph: WorkflowGraph; graphDigest: string; state: "draft" | "published" | "retired"; revision: number; createdAt: string; updatedAt: string; publishedAt?: string; deploymentSlug?: string };
+export type WorkflowGraphRecord = { graph: WorkflowGraph; graphDigest: string; state: "draft" | "published" | "retired"; revision: number; createdAt: string; updatedAt: string; publishedAt?: string; deploymentSlug?: string; priorDeploymentSlug?: string };
 type GraphRegistry = { schemaVersion: typeof WORKFLOW_GRAPH_REGISTRY_SCHEMA_VERSION; records: GraphRecord[] };
 
 const DATA_DIR = process.env.LOCAL_AGENT_DATA_DIR || path.join(os.homedir(), "Library", "Application Support", "local-agent-lab", "observability");
@@ -82,7 +84,7 @@ export function saveWorkflowDraft(graph: WorkflowGraph, options: { expectedRevis
   if (!validation.valid) throw new Error(`Workflow graph is invalid: ${validation.errors.join(" ")}`);
   const registry = updateRegistry((currentRegistry) => {
     const existing = currentRegistry.records.find((record) => record.graph.id === graph.id && record.graph.version === graph.version);
-    if (existing?.state === "published") throw new Error("Published workflow versions are immutable; create a new version.");
+    if (existing && existing.state !== "draft") throw new Error("Published workflow versions are immutable; create a new version.");
     if (existing && options.expectedRevision !== undefined && existing.revision !== options.expectedRevision) {
       throw new Error(`Workflow draft revision conflict: expected ${options.expectedRevision}, current ${existing.revision}. Reload before saving.`);
     }
@@ -105,7 +107,11 @@ export function publishWorkflowVersion(input: { graphId: string; graphVersion: n
     const validation = validateWorkflowGraph(target.graph);
     if (!validation.valid) throw new Error(`Workflow graph is invalid: ${validation.errors.join(" ")}`);
     const slug = safeSlug(input.deploymentSlug);
-    if (currentRegistry.records.some((record) => record.deploymentSlug === slug && record !== target)) throw new Error("deploymentSlug is already in use.");
+    if (target.state !== "draft") throw new Error("Only drafts can be published.");
+    if (target.graphDigest !== digestWorkflowGraph(target.graph)) throw new Error("Workflow digest mismatch.");
+    if (currentRegistry.records.some((record) => record.deploymentSlug === slug || record.priorDeploymentSlug === slug)) {
+      throw new Error("deploymentSlug is already in use.");
+    }
     const now = new Date().toISOString();
     const published: GraphRecord = { ...target, state: "published", revision: target.revision + 1, updatedAt: now, publishedAt: now, deploymentSlug: slug };
     return { ...currentRegistry, records: currentRegistry.records.map((record) => record === target ? published : record) };
@@ -113,6 +119,49 @@ export function publishWorkflowVersion(input: { graphId: string; graphVersion: n
   const published = registry.records.find((record) => record.graph.id === input.graphId && record.graph.version === input.graphVersion && record.state === "published");
   if (!published) throw new Error("Workflow version was not published.");
   return published;
+}
+
+export type WorkflowDeploymentSwitch = {
+  deploymentSlug: string;
+  graphId: string;
+  graphVersion: number;
+  expectedRevision: number;
+  expectedDigest: string;
+  sourceDigest: string;
+  sourceRevision: number;
+  targetKey: string;
+};
+
+/** Switch and rollback both require a fresh comparison against the live deployment. */
+export function switchWorkflowDeployment(input: WorkflowDeploymentSwitch) {
+  const slug = safeSlug(input.deploymentSlug);
+  const registry = updateRegistry((current) => {
+    const source = current.records.find((record) => record.state === "published" && record.deploymentSlug === slug);
+    const target = current.records.find((record) => record.graph.id === input.graphId && record.graph.version === input.graphVersion);
+    if (!source || !target || source.graph.id !== input.graphId || source === target ||
+        target.state === "retired" || target.deploymentSlug ||
+        (target.state === "published" && target.priorDeploymentSlug !== slug)) {
+      throw new Error("Deployment target is unavailable.");
+    }
+    if (source.graphDigest !== input.sourceDigest || source.revision !== input.sourceRevision ||
+        target.graphDigest !== input.expectedDigest || target.revision !== input.expectedRevision ||
+        source.graphDigest !== digestWorkflowGraph(source.graph) || target.graphDigest !== digestWorkflowGraph(target.graph) ||
+        !validateWorkflowGraph(target.graph).valid) throw new Error("Deployment revision changed. Refresh and review.");
+    if (deploymentScopeDiff(source.graph, target.graph).blocked) {
+      throw new Error("Connector permissions or approval paths changed. Switch blocked.");
+    }
+    if (!input.targetKey || !authorizeWorkflowDeployment({
+      token: input.targetKey, workflowSlug: slug, version: target.graph.version, scope: "invoke",
+    })) throw new Error("A valid key for the target version is required.");
+    const now = new Date().toISOString();
+    return { ...current, records: current.records.map((record) => {
+      if (record === source) return { ...source, priorDeploymentSlug: slug, deploymentSlug: undefined, updatedAt: now };
+      if (record !== target) return record;
+      return { ...target, state: "published" as const, revision: target.revision + 1,
+        priorDeploymentSlug: undefined, deploymentSlug: slug, updatedAt: now, publishedAt: now };
+    }) };
+  });
+  return registry.records.find((record) => record.deploymentSlug === slug)!;
 }
 
 export function cloneWorkflowVersion(input: { graphId: string; graphVersion: number; nextVersion?: number }) {
@@ -142,7 +191,7 @@ export function retireWorkflowVersion(input: { graphId: string; graphVersion: nu
     const target = currentRegistry.records.find((record) => record.graph.id === input.graphId && record.graph.version === input.graphVersion);
     if (!target) throw new Error("Workflow version was not found.");
     if (input.expectedRevision !== undefined && target.revision !== input.expectedRevision) throw new Error("Workflow version changed before it could be retired.");
-    const retired: GraphRecord = { ...target, state: "retired", deploymentSlug: undefined, revision: target.revision + 1, updatedAt: new Date().toISOString() };
+    const retired: GraphRecord = { ...target, state: "retired", priorDeploymentSlug: target.deploymentSlug || target.priorDeploymentSlug, deploymentSlug: undefined, revision: target.revision + 1, updatedAt: new Date().toISOString() };
     return { ...currentRegistry, records: currentRegistry.records.map((record) => record === target ? retired : record) };
   });
   const retired = registry.records.find((record) => record.graph.id === input.graphId && record.graph.version === input.graphVersion && record.state === "retired");

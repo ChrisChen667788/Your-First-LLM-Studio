@@ -1,3 +1,4 @@
+import { isClippedAnswer } from "@/features/benchmark/answer-completeness";
 import type { AgentBenchmarkSample, PersonalJsonCheck, PersonalJsonField, PersonalJsonRule, PersonalJsonValue } from "./types";
 import type { BenchmarkEvaluationResult } from "./benchmark-evaluation";
 
@@ -227,10 +228,10 @@ export function evaluatePersonalJson(output: string, rule: PersonalJsonRule, con
 
 export const BENCHMARK_OUTPUT_LIMIT = 12000;
 
-export function rescorePersonalAnswer(sample: Pick<AgentBenchmarkSample, "ok" | "outputText" | "outputTruncated">,
+export function rescorePersonalAnswer(sample: Pick<AgentBenchmarkSample, "ok" | "outputText" | "outputTruncated" | "finishReason" | "runtimeEvidence">,
   rule: PersonalJsonRule, configId: string): BenchmarkEvaluationResult {
   const text = sample.outputText;
-  if (!sample.ok || typeof text !== "string" || (sample.outputTruncated ?? text.length >= BENCHMARK_OUTPUT_LIMIT)) {
+  if (!sample.ok || typeof text !== "string" || isClippedAnswer(sample) || (sample.outputTruncated === undefined && text.length >= BENCHMARK_OUTPUT_LIMIT)) {
     const rationale = !sample.ok ? "运行未成功，待复核。" : "缺少完整答卷，待复核。";
     return { score: null, passed: null, rationale,
       evaluation: { evaluatorId: "personal-json", evaluatorVersion: PERSONAL_JSON_EVALUATOR_VERSION, configId, status: "unavailable", rationale } };

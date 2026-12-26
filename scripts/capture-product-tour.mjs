@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "docs/assets/product-tour/2026-10-06");
 const baseUrl = process.env.PRODUCT_TOUR_BASE_URL ?? "http://127.0.0.1:3013";
 const shots = [
-  { name: "agent.png", route: "/agent", select: "Local Qwen3 0.6B" },
+  { name: "agent.png", route: "/agent", select: "Local Qwen3.5 0.8B 4-bit" },
   { name: "compare.png", route: "/compare" },
   { name: "fine-tune.png", route: "/fine-tune", scrollY: 690 },
   { name: "benchmarks.png", route: "/benchmarks" },

@@ -10,6 +10,7 @@ import {
   readFileSync,
   readSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statfsSync,
@@ -19,6 +20,7 @@ import {
 import os from "os";
 import path from "path";
 import { prependDurableReceipt, readDurableReceipts } from "@/features/persistence/durable-receipt-store";
+import { assertModelFilesReady } from "./transfer-integrity";
 
 export const MODEL_EXTERNAL_STORAGE_SCHEMA_VERSION = "models.external-storage-migration.v2" as const;
 
@@ -138,12 +140,14 @@ function diskInfoField(output: string, label: string) {
   return output.match(new RegExp(`^\\s*${escaped}:\\s*(.+?)\\s*$`, "mu"))?.[1]?.trim() || "unknown";
 }
 
-function physicalVolumeEvidence(destinationRoot: string): VolumeEvidence {
+export function physicalVolumeEvidence(destinationRoot: string): VolumeEvidence {
   const resolved = path.resolve(destinationRoot);
   const parts = resolved.split(path.sep).filter(Boolean);
   if (parts[0] !== "Volumes" || !parts[1]) throw new Error("Physical migration destination must be under /Volumes/<volume>.");
   const mountPoint = path.join(path.sep, parts[0], parts[1]);
   const info = execFileSync("/usr/sbin/diskutil", ["info", mountPoint], { encoding: "utf8", timeout: 15_000 });
+  if (diskInfoField(info, "Mount Point") !== mountPoint || realpathSync(mountPoint)!==mountPoint ||
+      !/^[a-f0-9-]{36}$/iu.test(diskInfoField(info,"Volume UUID"))) throw Error("请接回原磁盘，核对卷标识和挂载位置。");
   const stats = statfsSync(mountPoint);
   const location = diskInfoField(info, "Device Location");
   const protocol = diskInfoField(info, "Protocol");
@@ -183,6 +187,26 @@ export function buildExternalStorageMigrationPlan(input: { sourcePath?: string; 
     destructiveApprovalPhrase: "REMOVE_SOURCE_AFTER_VERIFICATION",
     blockers: ["Physical migration is rejected unless operatorApproved=true and the destination is a writable external volume."],
   };
+}
+
+// A staged snapshot says nothing about files changed or added during a long copy.
+// Keep the original if either directory or the mounted destination changed.
+export function assertMigrationRemovalReady(
+  source: string,
+  destination: string,
+  digest: string,
+  verifyVolume: () => void,
+) {
+  verifyVolume();
+  if (realpathSync(source) !== source || realpathSync(destination) !== destination)
+    throw Error("迁移目录已改变，已保留原始模型。");
+  const files = inventory(destination).filter(f => f.relative !== ".first-llm-storage-owner.json");
+  assertModelFilesReady(destination, files);
+  if (inventoryDigest(files) !== digest)
+    throw Error("目标副本校验不符，已保留原始模型。");
+  if (inventoryDigest(inventory(source)) !== digest)
+    throw Error("迁移期间源目录有变化，已保留原始模型。");
+  verifyVolume();
 }
 
 export function migrateModelDirectoryToExternalStorage(input: {
@@ -230,11 +254,21 @@ export function migrateModelDirectoryToExternalStorage(input: {
   let destinationDigest: string | undefined;
   let sourceFiles: InventoryFile[] = [];
   let ownershipManifest: string | undefined;
+  const checkOriginalVolume = () => {
+    const current = physicalVolumeEvidence(destinationRoot);
+    if (!current.external || !current.writable || current.volumeUuid !== volume.volumeUuid ||
+        realpathSync(destinationRoot) !== destinationRoot)
+      throw Error("请接回原外置盘并检查目录和写入权限。");
+  };
   try {
     if (!volume.external || !volume.writable) throw new Error("Destination volume is not a writable external device.");
     mkdirSync(destinationRoot, { recursive: true });
+    if (realpathSync(destinationRoot)!==destinationRoot) throw Error("请直接选择外置盘上的目录。");
     sourceFiles = inventory(sourcePath);
+    if (sourceFiles.some(file=>file.relative===".first-llm-storage-owner.json"))
+      throw Error("请选择原始模型目录，避免覆盖现有副本清单。");
     if (!sourceFiles.length) throw new Error("Model migration source contains no files.");
+    assertModelFilesReady(sourcePath, sourceFiles);
     const bytes = sourceFiles.reduce((sum, file) => sum + file.bytes, 0);
     checks.spaceAvailable = volume.freeBytes > bytes * 1.1;
     if (!checks.spaceAvailable) throw new Error("External volume does not have enough free space for staging.");
@@ -243,6 +277,7 @@ export function migrateModelDirectoryToExternalStorage(input: {
       checks.expectedSourceDigestMatched = false;
       throw new Error(`Source digest mismatch: expected ${input.expectedSourceDigest}, received ${sourceDigest}.`);
     }
+    checkOriginalVolume();
     copyInventory(sourcePath, stagingPath, sourceFiles);
     const stagedFiles = inventory(stagingPath);
     checks.stagedCopyComplete = stagedFiles.length === sourceFiles.length;
@@ -254,10 +289,11 @@ export function migrateModelDirectoryToExternalStorage(input: {
     if (!checks.stagedCopyComplete || !checks.perFileChecksumsVerified || !checks.digestPreserved) {
       throw new Error("External staging verification failed.");
     }
-    renameSync(stagingPath, destinationPath);
-    checks.atomicDestination = existsSync(destinationPath) && !existsSync(stagingPath);
-    ownershipManifest = path.join(destinationPath, ".first-llm-storage-owner.json");
-    writeFileSync(ownershipManifest, `${JSON.stringify({
+    // Publish the directory and its ownership receipt in one move. A crash
+    // before the move must not leave a visible model without a repair record.
+    checkOriginalVolume();
+    const manifestName = ".first-llm-storage-owner.json";
+    writeFileSync(path.join(stagingPath, manifestName), `${JSON.stringify({
       schemaVersion: MODEL_EXTERNAL_STORAGE_SCHEMA_VERSION,
       generatedAt: new Date().toISOString(),
       sourcePath,
@@ -265,17 +301,38 @@ export function migrateModelDirectoryToExternalStorage(input: {
       sourceDigest,
       files: sourceFiles,
       volume,
-    }, null, 2)}\n`, "utf8");
+    }, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+    removeSystemMetadata(stagingPath);
+    checks.systemMetadataRemoved = !hasSystemMetadata(stagingPath);
+    checkOriginalVolume();
+    if (existsSync(destinationPath)) throw Error("目标目录已存在，请改用新目录。");
+    renameSync(stagingPath, destinationPath);
+    checks.atomicDestination = existsSync(destinationPath) && !existsSync(stagingPath);
+    ownershipManifest = path.join(destinationPath, manifestName);
     checks.ownershipManifestWritten = existsSync(ownershipManifest);
-    removeSystemMetadata(destinationPath);
-    checks.systemMetadataRemoved = !hasSystemMetadata(destinationPath);
-    if (removeSource) rmSync(sourcePath, { recursive: true, force: true });
+    if (removeSource) {
+      if (!Object.entries(checks).every(([name, passed]) => name === "sourceDispositionVerified" || passed))
+        throw Error("副本尚未通过全部检查，已保留原始模型。");
+      assertMigrationRemovalReady(sourcePath, destinationPath, sourceDigest, () => {
+        const current = physicalVolumeEvidence(destinationPath);
+        if (!current.external || current.volumeUuid !== volume.volumeUuid)
+          throw Error("目标磁盘已更换，已保留原始模型。");
+      });
+      rmSync(sourcePath, { recursive: true });
+    }
     checks.sourceDispositionVerified = removeSource ? !existsSync(sourcePath) : existsSync(sourcePath);
     if (!Object.values(checks).every(Boolean)) throw new Error("One or more physical migration checks failed.");
   } catch (caught) {
     status = "failed";
     error = caught instanceof Error ? caught.message : "Physical external-storage migration failed.";
-    rmSync(stagingPath, { recursive: true, force: true });
+    try {
+      if (existsSync(stagingPath)) {
+        checkOriginalVolume();
+        rmSync(stagingPath, { recursive: true, force: true });
+      }
+    } catch {
+      error += " 未清理临时目录，请在原磁盘上检查。";
+    }
   }
   const receipt: Receipt = {
     schemaVersion: MODEL_EXTERNAL_STORAGE_SCHEMA_VERSION,

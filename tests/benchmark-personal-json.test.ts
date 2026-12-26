@@ -128,7 +128,7 @@ test("personal output budget reaches both local protocols unchanged and reasonin
     caseId: "budget-check", sourceGroupId: "fixture", scenario: "核对", source: "用例", prompt, jsonRule: rule,
   }] });
   const local = {
-    id: "local-qwen3-0.6b", label: "Fixture", providerLabel: "Fixture",
+    id: "local-qwen35-0.8b-4bit", label: "Fixture", providerLabel: "Fixture",
     execution: "local" as const, transport: "openai-compatible" as const,
     description: "", modelEnv: "", modelDefault: "fixture-model", baseUrlEnv: "", baseUrlDefault: "",
     supportsTools: false, recommendedContext: "", memoryProfile: "", notes: [],
@@ -179,7 +179,7 @@ test("personal output budget reaches both local protocols unchanged and reasonin
   assert.equal((await scoreAndRecordBenchmarkSample(owned, task)).passed, false);
 });
 
-test("remote SSE records the finish marker or unknown, and drops incomplete responses from scoring", async (t) => {
+test("remote SSE requires a finish record followed by DONE before scoring", async (t) => {
   const { runRemoteBenchmarkSample } = await import("@/features/benchmark/remote-sample-runner");
   const target = {
     id: "remote-json-test", label: "Fixture", providerLabel: "Fixture",
@@ -190,7 +190,7 @@ test("remote SSE records the finish marker or unknown, and drops incomplete resp
   };
   let body = "";
   t.mock.method(globalThis, "fetch", async () => new Response(body));
-  for (const [stop, done, ok] of [["stop", false, true], [null, true, true], [null, false, false]] as const) {
+  for (const [stop, done, ok] of [["stop", true, true], ["stop", false, false], [null, true, false], [null, false, false]] as const) {
     const delta = { choices: [{ delta: { content: valid }, finish_reason: stop }] };
     body = "data: " + JSON.stringify(delta) + "\r\n\r\n" + (done ? "data: [DONE]\r\n\r\n" : "");
     const sample = await runRemoteBenchmarkSample(target, 4096, 160, "核对费用", "balanced");
@@ -199,7 +199,7 @@ test("remote SSE records the finish marker or unknown, and drops incomplete resp
       assert.equal(sample.outputText, valid);
       assert.equal(sample.finishReason, stop ?? "unknown");
     } else {
-      assert.match(sample.warning!, /completion record/);
+      assert.match(sample.warning!, done ? /finish reason/i : /completion marker/i);
     }
   }
 });

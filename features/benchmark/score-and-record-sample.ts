@@ -1,3 +1,4 @@
+import { replayChoice } from "@/lib/agent/benchmark-choice";
 import { captureMath500Binding } from "./math500-item-binding";
 import { evaluateBenchmarkDatasetOutput } from "@/lib/agent/benchmark-evaluation";
 import { BENCHMARK_OUTPUT_LIMIT } from "@/lib/agent/benchmark-personal-json";
@@ -8,7 +9,9 @@ import type { PlannedSampleTask } from "./run-plan";
 // the bounded text saved in checkpoints, history and the API response.
 export async function scoreAndRecordBenchmarkSample(sample: AgentBenchmarkSample, task: PlannedSampleTask): Promise<AgentBenchmarkSample> {
   const output = sample.outputText;
-  const result = sample.ok && task.evaluator && typeof output === "string"
+  const result = task.evaluator?.kind === "choice-v1"
+    ? replayChoice({...sample, outputTruncated:sample.outputTruncated || (output?.length ?? 0)>BENCHMARK_OUTPUT_LIMIT}, task.evaluator.rule, task.evaluator.configId)
+    : sample.ok && task.evaluator && typeof output === "string"
     ? await evaluateBenchmarkDatasetOutput({ id: task.itemId, prompt: task.prompt, evaluator: task.evaluator,
         expectedAnswerPreview: task.expectedAnswerPreview }, output)
     : undefined;
@@ -17,7 +20,7 @@ export async function scoreAndRecordBenchmarkSample(sample: AgentBenchmarkSample
     dispatched: sample.dispatched ?? !sample.skipped,
     ...(typeof output === "string" && {
       outputText: output.slice(0, BENCHMARK_OUTPUT_LIMIT),
-      outputTruncated: output.length > BENCHMARK_OUTPUT_LIMIT,
+      outputTruncated: sample.outputTruncated || output.length > BENCHMARK_OUTPUT_LIMIT,
     }),
     finishReason: sample.finishReason || "unknown",
     run: task.sampleRun,

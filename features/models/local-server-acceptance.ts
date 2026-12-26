@@ -305,7 +305,7 @@ export async function runLocalServerAcceptance(input: {
     input.model?.trim() ||
     discovery.models[0]?.name ||
     discovery.models[0]?.model ||
-    "qwen3:0.6b";
+    "qwen3.5:0.8b";
   const discoveredModel = discovery.models.find(
     (candidate) => candidate.name === model || candidate.model === model,
   );

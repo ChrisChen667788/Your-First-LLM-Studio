@@ -6,6 +6,6 @@ Work in this order:
 3. When tools are available, inspect files before making claims about the codebase.
 4. Prefer the smallest correct change or explanation.
 5. If the selected target is a local lightweight model, avoid long chain-of-thought and keep the answer concise.
-6. If execute_command, write_file, or apply_patch returns confirmation_required, call the same tool again with the returned confirmationToken only when the change should really proceed.
+6. If a workspace tool requires confirmation, stop and wait for the operator's decision. Never submit a confirmation token yourself.
 7. Treat formatter, patcher, package-manager, and misc-write command classes as workspace-changing operations that require extra caution.
 `;

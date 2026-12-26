@@ -1,9 +1,11 @@
+import { readTaskLanguage, validateLanguages, type TaskLanguage } from "./task-language";
 import type { BenchmarkPersonalCase } from "@/lib/agent/types";
-import { normalizePersonalCases } from "@/lib/agent/benchmark-personal-cases";
+import { normalizePersonalCases, UNASSIGNED_LEGACY_SOURCE_GROUP } from "@/lib/agent/benchmark-personal-cases";
 
-import { parseUpgradeScope, sameRegressionMaterial, sameUpgradeScope, type RegressionEntry, type UpgradeScope } from "./upgrade-regression-types";
+import { parseUpgradeScope, sameUpgradeScope, type RegressionEntry, type UpgradeScope } from "./upgrade-regression-types";
 
 export type UpgradePoolCase = BenchmarkPersonalCase & {
+  language?: TaskLanguage;
   stratum: string;
   critical: boolean;
   // A portable worksheet is a previously exposed source, even on a machine with an empty library.
@@ -15,16 +17,18 @@ export type UpgradeBudget =
   { kind: "calls"; calls: number } | { kind: "minutes"; minutes: number; secondsPerCall: number };
 export type UpgradePlanInput = {
   pack: UpgradePack;
+  entrySource?: import("./upgrade-entry").EntrySource;
   baselineId: string;
   candidateId: string;
   rounds: number;
   seed: string;
   mode: "quick" | "stratified";
   holdoutPercent: number;
-  subset: "all" | UpgradeCase["partition"];
+  subset: "all" | "regression" | UpgradeCase["partition"];
   budget: UpgradeBudget;
   regressionIds?: string[];
   reviewedSources?: string[];
+  reuseOf?: { id: string; runId: string };
   supplementOf?: string;
 };
 export type UpgradePlan = {
@@ -59,6 +63,15 @@ export type MaterialDigest = { sourceGroupId: string; materialDigest: string };
 // still matches, without passing its text into another pack's preview or manifest.
 export function materialKey(projectId: string, prompt: string) {
   return JSON.stringify(["upgrade-material-v1", projectId, prompt.trim().replace(/\r\n?/g, "\n").normalize("NFC")]);
+}
+
+// Only compare within a matched project and lineage. A new source label does not
+// make an old failure a new task. Distinct scenarios and scoring rules still do.
+function replayKey(row: UpgradePoolCase) {
+  const rule = row.jsonRule;
+  const fields = rule?.fields.slice().sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  return JSON.stringify([materialKey("", row.prompt), row.scenario.normalize("NFC"), row.contextProbe,
+    rule?.version, rule?.exactKeys === true, fields, row.choiceRule,...(row.language?[row.language]:[])]);
 }
 export function seenGroupIds(
   scope: UpgradeScope | undefined,
@@ -130,7 +143,7 @@ export function parseUpgradePack(value: unknown): UpgradePack {
     throw new Error("本地题包最大为 1 MiB。");
   const rows = raw.map(object);
   const normalized = normalizePersonalCases(pack.prompts ?? rows.map((row) => row.prompt), raw);
-  return {
+  const parsed = {
     label: text(pack.label, "题包名称", 200),
     ...(pack.scope !== undefined && { scope: parseUpgradeScope(pack.scope) }),
     ...(pack.sourcePackId != null && { sourcePackId: text(pack.sourcePackId, "原题包版本", 256) }),
@@ -141,6 +154,7 @@ export function parseUpgradePack(value: unknown): UpgradePack {
       if (prior && typeof prior.holdout !== "boolean") throw new Error(`第 ${index + 1} 题的历史用途不完整。`);
       return {
         ...row,
+        ...(rows[index].language !== undefined && {language: readTaskLanguage(rows[index].language,index)}),
         ...(prior && { previousRun: {
           holdout: prior.holdout === true,
           ...(prior.regressionId !== undefined && { regressionId: text(prior.regressionId, "历史错例编号", 256) }),
@@ -150,6 +164,8 @@ export function parseUpgradePack(value: unknown): UpgradePack {
       };
     }),
   };
+  validateLanguages(parsed.cases);
+  return parsed;
 }
 
 // Hash UTF-16 code units and break ties by the ID itself. This keeps the same
@@ -201,7 +217,13 @@ export function rebuildUpgradePlan(
   seenSources: string[] | ((pack: UpgradePack) => string[]) = [],
 ): UpgradePlan {
   const raw = object(object(value).input);
+  const entrySource = raw.entrySource;
+  if (entrySource !== undefined && entrySource !== "models" && entrySource !== "compare" && entrySource !== "history")
+    throw new Error("无法识别评测入口，请重新选择。");
   const supplementOf = raw.supplementOf === undefined ? undefined : text(raw.supplementOf, "原比较编号", 80);
+  const origin = raw.reuseOf === undefined ? null : object(raw.reuseOf);
+  const reuseOf = origin ? { id: text(origin.id, "原报告", 80), runId: text(origin.runId, "原运行", 160) } : undefined;
+  if (supplementOf && reuseOf) throw new Error("补测和新一轮比较不能共用记录。");
   const pack = parseUpgradePack(raw.pack);
   const baselineId = text(raw.baselineId, "基线模型", 256);
   const candidateId = text(raw.candidateId, "候选模型", 256);
@@ -210,7 +232,7 @@ export function rebuildUpgradePlan(
   const seed = text(raw.seed, "抽样种子", 100);
   const { mode, subset } = raw;
   if (mode !== "quick" && mode !== "stratified") throw new Error("请选择快筛或分层确认。");
-  if (subset !== "all" && subset !== "development" && subset !== "holdout")
+  if (subset !== "all" && subset !== "development" && subset !== "holdout" && !(reuseOf && subset === "regression"))
     throw new Error("请选择本次取题范围。");
   const holdoutPercent = number(raw.holdoutPercent, 0, 100, "留出比例", true);
   const budgetInput = object(raw.budget);
@@ -231,23 +253,36 @@ export function rebuildUpgradePlan(
   const relevant = scoped.filter((entry) => scenarios.has(entry.item.scenario));
   const active = relevant.filter((entry) => entry.active).sort((a, b) => a.id.localeCompare(b.id));
   const regressionIds = active.map((entry) => entry.id);
+  const localKeys = new Set(relevant.map(entry => replayKey(entry.item)));
   // All variants of material already reviewed are development data, even after retirement.
   const exposures = typeof seenSources === "function" ? seenSources(pack) : seenSources;
   const knownSources = new Set([...exposures, ...libraryExposure(pack, catalog)]);
   const cases: Array<UpgradePoolCase & { regressionId?: string }> = pack.cases.map((row) => {
-    if (row.previousRun) knownSources.add(row.sourceGroupId);
+    if (row.previousRun || row.choiceRule) knownSources.add(row.sourceGroupId);
     const oldId = row.previousRun?.regressionId;
     // Offline worksheet references only identify rows in this worksheet. They can never fetch a local original.
-    if (oldId && !scoped.some((entry) => sameRegressionMaterial(row, entry.item)))
+    if (oldId && !localKeys.has(replayKey(row)))
       return { ...row, critical: true, regressionId: oldId };
     return { ...row };
   });
   const occupied = new Set(cases.map((row) => row.caseId));
+  const matches = new Map<string, number[]>();
+  if (active.length) cases.forEach((row, index) => {
+    const key = replayKey(row);
+    matches.set(key, [...(matches.get(key) ?? []), index]);
+  });
+  const claimed = new Set<string>();
   for (const entry of active) {
-    const found = cases.find((row) => sameRegressionMaterial(row, entry.item));
-    if (found) {
-      found.regressionId = entry.id;
-      found.critical = true;
+    const key = replayKey(entry.item);
+    const rows = matches.get(key) ?? [];
+    if (claimed.has(key)) throw new Error("同场景、同规则的旧错例重复，请只启用一条后再试。");
+    if (rows.length > 1) throw new Error("多道题匹配同一旧错例，请合并重复题后再试。");
+    claimed.add(key);
+    if (rows.length) {
+      const found = cases[rows[0]];
+      // Keep the incoming case ID unique, but use the original material so a
+      // subsequent failure attaches to its existing history.
+      cases[rows[0]] = { ...entry.item, caseId: found.caseId, critical: true, regressionId: entry.id };
     } else {
       let caseId = "regression-" + entry.id;
       while (occupied.has(caseId)) caseId += "-old";
@@ -255,12 +290,9 @@ export function rebuildUpgradePlan(
       cases.push({ ...entry.item, caseId, critical: true, regressionId: entry.id });
     }
   }
-  const reviewedSources = [
-    ...new Set(cases.filter((row) => knownSources.has(row.sourceGroupId)).map((row) => row.sourceGroupId)),
-  ].sort();
-  const groups = [
-    ...new Set(cases.filter((row) => !knownSources.has(row.sourceGroupId)).map((row) => row.sourceGroupId)),
-  ].sort(seededOrder(seed + "/holdout"));
+  const assigned = [...new Set(cases.map(row => row.sourceGroupId))].filter(id => id !== UNASSIGNED_LEGACY_SOURCE_GROUP);
+  const reviewedSources = assigned.filter(id => knownSources.has(id)).sort();
+  const groups = assigned.filter(id => !knownSources.has(id)).sort(seededOrder(seed + "/holdout"));
   let reserved = Math.round((groups.length * holdoutPercent) / 100);
   if (groups.length >= 2 && holdoutPercent > 0 && holdoutPercent < 100)
     reserved = Math.min(groups.length - 1, Math.max(1, reserved));
@@ -272,6 +304,10 @@ export function rebuildUpgradePlan(
   const eligible = population.filter(
     (row) => row.regressionId || subset === "all" || row.partition === subset,
   );
+  if (subset === "regression" && !eligible.length)
+    throw new Error("当前没有适用的旧错例。 No active failures for these scenarios.");
+  if (reuseOf && subset !== "regression" && population.some(row => row.critical && !eligible.includes(row)))
+    throw new Error("有必过题不在取题范围内，请选择全部题目。 Select all tasks to include every required task.");
   if (!eligible.length) throw new Error("当前划分没有可运行的题目；请调整留出比例或取题范围。");
   const capacity = Math.min(
     eligible.length,
@@ -282,10 +318,17 @@ export function rebuildUpgradePlan(
   const required = eligible.filter((row) => row.critical);
   if (required.length > capacity)
     throw new Error("当前预算或快筛上限装不下本集合的全部关键题。请增加预算、使用分层模式或调整关键题。");
-  const selected =
+  // The adapter has already drawn a reproducible set of source-aligned
+  // variants. A second random draw could silently drop one side of a pair.
+  const publicOnly = eligible.some(r=>r.choiceRule) && eligible.every(r=>r.choiceRule||r.regressionId);
+  if (publicOnly && capacity < eligible.length)
+    throw new Error("请增加调用上限或减少公开题数，保留全部译本和旧错。 Increase the budget or sample fewer tasks to keep translations and retests together.");
+  const selected = publicOnly ? eligible :
     mode === "quick"
       ? [...required, ...eligible.filter((r) => !r.critical)].slice(0, capacity)
       : selectStratified(eligible, required, capacity, seed);
+  if(selected.some(r=>!r.regressionId && r.language?.translationOf && !selected.some(orig=>orig.caseId===r.language?.translationOf)))
+    throw Error("译本和原作需要一同选入，请增加预算。 Include the original and its translations together.");
   return {
     version: 1,
     input: {
@@ -300,6 +343,8 @@ export function rebuildUpgradePlan(
       holdoutPercent,
       ...(regressionIds.length && { regressionIds }),
       ...(reviewedSources.length && { reviewedSources }),
+      ...(entrySource && { entrySource }),
+      ...(reuseOf && { reuseOf }),
       ...(supplementOf && { supplementOf }),
     },
     baselineId,
@@ -309,7 +354,7 @@ export function rebuildUpgradePlan(
     mode,
     population,
     selected,
-    sourceCount: new Set(selected.map((r) => r.sourceGroupId)).size,
+    sourceCount: new Set(selected.map((r) => r.sourceGroupId).filter(id => id !== UNASSIGNED_LEGACY_SOURCE_GROUP)).size,
     totalCalls: selected.length * 2 * rounds,
   };
 }

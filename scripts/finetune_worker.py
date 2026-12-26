@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 
 import argparse
+import hashlib
+import importlib.metadata
 import json
 import os
 import re
 import signal
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -55,6 +58,90 @@ def append_log(path: Path, line: str) -> None:
     with path.open("a", encoding="utf-8") as handle:
         handle.write(line.rstrip("\n"))
         handle.write("\n")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        before = os.fstat(handle.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size <= 0:
+            raise ValueError("Pinned training input must be a nonempty regular file.")
+        bytes_read = 0
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+            bytes_read += len(chunk)
+        after = os.fstat(handle.fileno())
+        if (bytes_read != before.st_size or after.st_size != before.st_size
+                or after.st_mtime_ns != before.st_mtime_ns or after.st_ctime_ns != before.st_ctime_ns):
+            raise ValueError("Pinned training input changed during readback.")
+    return digest.hexdigest()
+
+
+def digest_json(value: Any) -> str:
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def hash_directory(root: Path, allow_external: bool = False) -> str:
+    root_real = root.resolve(strict=True)
+    entries: list[Dict[str, Any]] = []
+
+    def visit(directory: Path, ancestors: set[Path]) -> None:
+        real = directory.resolve(strict=True)
+        if real in ancestors:
+            raise ValueError("Cyclic pinned model or dataset directory.")
+        for child in sorted(directory.iterdir(), key=lambda entry: entry.name):
+            if child.name in {".cache", ".git"}:
+                continue
+            child_real = child.resolve(strict=True)
+            if not allow_external and child_real != root_real and root_real not in child_real.parents:
+                raise ValueError("Pinned dataset file escapes its directory.")
+            if child.is_dir():
+                visit(child, ancestors | {real})
+            else:
+                entries.append({"path": child.relative_to(root).as_posix(), "bytes": child.stat().st_size,
+                                "sha256": sha256_file(child)})
+
+    visit(root, set())
+    if not entries:
+        raise ValueError("Pinned model or dataset directory is empty.")
+    return digest_json(entries)
+
+
+def assert_pinned_launch(job_bundle_path: Path, bundle: Dict[str, Any]) -> None:
+    provenance_path = job_bundle_path.parent / "execution-provenance.json"
+    with provenance_path.open("r", encoding="utf-8") as handle:
+        provenance = json.load(handle)
+    identity = provenance.get("identity")
+    if (provenance.get("schemaVersion") != "finetune.run-provenance.v1"
+            or provenance.get("jobId") != job_bundle_path.parent.name
+            or provenance.get("blockers") != [] or not isinstance(identity, dict)):
+        raise ValueError("Fine-tune worker requires a pinned launch provenance record.")
+    payload = {key: value for key, value in provenance.items() if key != "provenanceDigest"}
+    if digest_json(payload) != provenance.get("provenanceDigest"):
+        raise ValueError("Fine-tune launch provenance digest mismatch.")
+    environment = identity.get("environment") or {}
+    plan = bundle.get("plan") or {}
+    model = identity.get("model") or {}
+    dataset = identity.get("dataset") or {}
+    dataset_spec = bundle.get("dataset") or {}
+    source_path = dataset_spec.get("sourcePath") or None
+    source = None
+    if source_path:
+        source_file = Path(source_path)
+        source = {"bytes": source_file.stat().st_size, "sha256": sha256_file(source_file)}
+    dataset_digest = digest_json({"sourcePath": source_path, "format": dataset_spec.get("format"),
+                                  "prepared": hash_directory(Path(plan["datasetDir"])), "source": source})
+    if (identity.get("backendId") != "mlx-lm"
+            or sha256_file(Path(__file__).resolve()) != environment.get("workerSha256")
+            or sha256_file(Path(sys.executable).resolve()) != environment.get("pythonSha256")
+            or sha256_file(Path(plan["configFile"])) != identity.get("configSha256")
+            or digest_json({"recipe": bundle.get("recipe"), "plan": plan}) != identity.get("recipeSha256")
+            or plan.get("modelRef") != model.get("ref")
+            or hash_directory(Path(plan["modelRef"]), allow_external=True) != model.get("sha256")
+            or dataset_spec.get("id") != dataset.get("id") or dataset_digest != dataset.get("sha256")
+            or importlib.metadata.version("mlx-lm") != identity.get("backendVersion")):
+        raise ValueError("Fine-tune worker or pinned training input changed after launch.")
 
 
 def update_state(state_file: Path, patch: Dict[str, Any]) -> Dict[str, Any]:
@@ -295,9 +382,22 @@ def run_bundle(job_bundle_path: Path) -> int:
 
     job_id = job_bundle_path.parent.name
     plan = bundle["plan"]
-    state_file = Path(plan["stateFile"])
-    log_file = Path(plan["logFile"])
-    metrics_file = Path(plan["metricsFile"])
+    job_root = job_bundle_path.parent.resolve(strict=True)
+    state_file = job_root / "state.json"
+    log_file = job_root / "worker.log"
+    metrics_file = job_root / "metrics.jsonl"
+    canonical_files = {"stateFile": state_file, "logFile": log_file, "metricsFile": metrics_file}
+    try:
+        if any(Path(plan.get(key, "")).resolve() != expected for key, expected in canonical_files.items()):
+            raise ValueError("Fine-tune worker paths must stay inside the pinned job directory.")
+        assert_pinned_launch(job_bundle_path, bundle)
+    except Exception:
+        if state_file.is_symlink() or log_file.is_symlink():
+            return 2
+        message = "Fine-tune worker refused an unpinned or changed launch."
+        update_state(state_file, {"status": "failed", "completedAt": iso_now(), "latestMessage": message, "errorMessage": message})
+        append_log(log_file, f"[{iso_now()}] {message}")
+        return 2
     total_steps = int(plan["totalSteps"])
     best_metric = str(plan.get("bestCheckpointMetric") or "eval_loss")
     load_best_at_end = bool(plan.get("loadBestCheckpointAtEnd", True))

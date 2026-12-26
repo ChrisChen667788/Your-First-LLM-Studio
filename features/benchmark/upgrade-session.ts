@@ -1,3 +1,4 @@
+import { languageRequirements } from "./task-language";
 import type { AgentBenchmarkProgress, BenchmarkModelIdentity } from "@/lib/agent/types";
 import type { StoredBenchmarkLog } from "@/lib/agent/log-store";
 import type { UpgradePlan } from "./upgrade-planner";
@@ -11,6 +12,7 @@ export type UpgradeSettings = {
   thinkingMode: "standard" | "thinking";
 };
 export type UpgradeJob = {
+  checkpoints?: true;
   previousRuns?: string[];
   retryable?: boolean;
   runId: string;
@@ -20,6 +22,9 @@ export type UpgradeJob = {
   message?: string;
 };
 export type UpgradeRevision = {
+  /** A saved verdict must never be re-exported against a later retry's answers. */
+  runId?: string;
+  beforeRetry?: boolean;
   id: string;
   createdAt: string;
   policy: UpgradePolicy;
@@ -27,6 +32,11 @@ export type UpgradeRevision = {
   report: UpgradeReport;
 };
 export type UpgradeSession = {
+  buildDigest?:string|null;
+  endpointKinds?: ("loopback"|"network"|null)[];
+  origins?: string[];
+  baselineChanged?: boolean;
+  worksheetChanges?: { added: number; changed: number; removed: number; common: number; priorCalls: number };
   recovery?: import("./upgrade-recovery").UpgradeRecoveryManifest;
   id: string;
   createdAt: string;
@@ -43,6 +53,7 @@ export type UpgradeProgressView = {
   progress: Pick<AgentBenchmarkProgress, "runId" | "status" | "completedSamples" | "totalSamples"> | null;
 };
 export type UpgradeDetail = {
+  recoveryReview?: Partial<Record<UpgradeStage, import("./upgrade-checkpoints").RecoveryReview>>;
   session: UpgradeSession;
   pilot: StoredBenchmarkLog | null;
   evaluation: StoredBenchmarkLog | null;
@@ -50,8 +61,14 @@ export type UpgradeDetail = {
 };
 export function reportInput(session: UpgradeSession, log: StoredBenchmarkLog): UpgradeReportInput {
   const { plan, identities, settings } = session;
+  const seen = new Set(plan.input.reviewedSources);
+  const selected = new Set(plan.selected.map(row => row.caseId));
+  const excludedRequired = plan.population
+    .filter(row => row.critical && (!row.choiceRule || row.regressionId) && !selected.has(row.caseId))
+    .map(({ scenario, caseId }) => ({ scenario, caseId }));
   return {
     log,
+    ...(plan.manifestDigest && { frozen: { identities, maxTokens: settings.maxTokens } }),
     baselineId: plan.baselineId,
     candidateId: plan.candidateId,
     baselineVariantKey: identities[0].variantKey,
@@ -65,7 +82,14 @@ export function reportInput(session: UpgradeSession, log: StoredBenchmarkLog): U
     } : {}),
     runs: plan.rounds,
     mode: plan.mode,
-    requiredStrata: plan.population.filter(row=>!row.regressionId).map(({ scenario, stratum }) => ({ scenario, stratum })),
-    cases: plan.selected.map((row) => ({ ...row, holdout: row.partition === "holdout" })),
+    ...(plan.population.some(row => row.language) && {requiredLanguages: languageRequirements(plan.population)}),
+    requiredStrata: plan.population.filter(row=>!row.regressionId && !row.choiceRule).map(({ scenario, stratum }) => ({ scenario, stratum })),
+    ...(excludedRequired.length && { excludedRequired }),
+    cases: plan.selected.map((row) => ({
+      ...row, holdout: row.partition === "holdout",
+      // Use the exposure at freeze time, never today's history or library.
+      ...(seen.has(row.sourceGroupId) || row.previousRun ? { seen: true }
+        : plan.manifestDigest && !row.regressionId && !row.choiceRule ? { seen: false } : {}),
+    })),
   };
 }

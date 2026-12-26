@@ -89,7 +89,7 @@ export function V164OfficialEvaluatorsPanel({ locale }: { locale: string }) {
         body: JSON.stringify({
           action: resume ? "resume" : "start",
           runId: resume ? payload?.officialRun.latestProgress?.runId : undefined,
-          targetId: "local-qwen3-0.6b",
+          targetId: "local-qwen35-0.8b-4bit",
           maxTokens: 512,
         }),
       });

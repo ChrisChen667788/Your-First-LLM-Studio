@@ -47,28 +47,10 @@ export function AgentSecondaryAnalysisPanel({
   const isEnglish = locale.startsWith("en");
 
   return (
-    <div className="border-t border-white/10 bg-[linear-gradient(180deg,rgba(15,23,42,0.28),rgba(2,6,23,0.16))] px-5 py-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-            {isEnglish ? "Secondary analysis cards" : "次级分析卡片"}
-          </p>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
-            {isEnglish
-              ? "Use the transcript and composer as the primary surface. The cards below keep prompt framing, launch hints, and provider checks nearby without stretching the workspace into a long single strip."
-              : "把对话记录和输入区作为主内容面，下面这组卡片专门承接提示词框架、启动提示和 provider 自检，避免工作区继续被拉成长条单列。"}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2 text-[11px]">
-          <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-1 text-cyan-100">
-            {isEnglish ? "Primary: transcript + compose" : "主内容：记录 + 输入"}
-          </span>
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-300">
-            {isEnglish ? "Secondary: analysis cards" : "次级：分析卡片"}
-          </span>
-        </div>
-      </div>
-
+    <details className="border-t border-white/10 px-5 py-4">
+      <summary className="cursor-pointer text-sm font-medium text-slate-200">
+        {isEnglish ? "System prompt and connection settings" : "系统提示词与连接设置"}
+      </summary>
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)] 2xl:grid-cols-[minmax(0,1.32fr)_minmax(420px,0.78fr)]">
         <div className="space-y-4">
           <div className="rounded-3xl border border-white/10 bg-black/25 px-4 py-4">
@@ -77,17 +59,10 @@ export function AgentSecondaryAnalysisPanel({
                 <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
                   {dictionary.agent.promptFrame}
                 </p>
-                <p className="mt-1.5 text-sm leading-6 text-slate-300">
-                  {isEnglish
-                    ? "Prompt framing stays beside the main workspace so you can refine agent behavior without burying the transcript."
-                    : "系统提示词直接放在主工作区旁边，边看输出边收口行为，不再把核心记录挤到侧栏里。"}
-                </p>
               </div>
-              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300">
-                {isEnglish ? "Live prompt frame" : "实时提示框架"}
-              </span>
             </div>
             <textarea
+              aria-label={dictionary.agent.promptFrame}
               value={systemPrompt}
               onChange={(event) => setSystemPrompt(event.target.value)}
               rows={12}
@@ -100,11 +75,6 @@ export function AgentSecondaryAnalysisPanel({
               <div>
                 <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
                   {dictionary.agent.launchHints}
-                </p>
-                <p className="mt-1.5 text-sm leading-6 text-slate-300">
-                  {isEnglish
-                    ? "Keep deployment and fallback hints in a card grid instead of a long sidebar, so high-density sessions remain easier to scan."
-                    : "把部署与 fallback 提示放进卡片网格，而不是继续堆在长侧栏里，高信息密度时更容易扫读。"}
                 </p>
               </div>
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300">
@@ -141,6 +111,6 @@ export function AgentSecondaryAnalysisPanel({
           description={dictionary.agent.selfCheckDescription}
         />
       </div>
-    </div>
+    </details>
   );
 }

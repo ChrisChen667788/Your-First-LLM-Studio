@@ -151,9 +151,8 @@ mlx_stream_generate = None
 mlx_import_error = None
 
 BASE_MODEL_REPOS = {
-    "local-qwen3-0.6b": os.getenv("LOCAL_QWEN_0_6B_REPO", "Qwen/Qwen3-0.6B-MLX-6bit"),
-    "local-qwen3-4b-4bit": os.getenv(
-        "LOCAL_QWEN_4B_4BIT_REPO", "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+    "local-qwen35-0.8b-4bit": os.getenv(
+        "LOCAL_QWEN35_0_8B_4BIT_REPO", "mlx-community/Qwen3.5-0.8B-4bit"
     ),
     "local-qwen35-4b-4bit": os.getenv(
         "LOCAL_QWEN35_4B_4BIT_REPO", "mlx-community/Qwen3.5-4B-4bit"
@@ -172,8 +171,7 @@ MAX_CONTENT_PREVIEW_CHARS = 2_000
 DEFAULT_COMMAND_TIMEOUT_MS = 20_000
 MAX_COMMAND_TIMEOUT_MS = 120_000
 CONFIRMATION_TTL_MS = 10 * 60 * 1000
-FORCED_TOOL_MODELS = {"local-qwen3-4b-4bit", "local-qwen35-4b-4bit"}
-PROTECTED_SOURCE_PREFIXES = ("app/", "lib/", "components/")
+FORCED_TOOL_MODELS = {"local-qwen35-4b-4bit"}
 NEVER_ALLOW_COMMAND_PATTERNS = [
     re.compile(r"\brm\s+-rf\b", re.IGNORECASE),
     re.compile(r"\bgit\s+reset\s+--hard\b", re.IGNORECASE),
@@ -577,7 +575,7 @@ Rules:
 - Prefer list_files before read_file when exploring.
 - execute_command only supports allowlisted read/build/formatter/patcher/package-manager/misc-write commands.
 - write_file and apply_patch return diff previews and verification details.
-- If execute_command, write_file, or apply_patch returns confirmation_required, call the same tool again with the returned confirmationToken only when the change should really proceed.
+- If execute_command, write_file, or apply_patch returns confirmation_required, stop and wait for the operator. Never submit a confirmation token.
 - Never invent file contents or claim a patch was applied unless a tool result confirms it.
 """
 
@@ -787,7 +785,7 @@ def stable_hash(value: dict[str, Any]) -> str:
 
 def safe_resolve(input_path: str = ".") -> Path:
     resolved = (WORKSPACE_ROOT / input_path).resolve()
-    if not str(resolved).startswith(str(WORKSPACE_ROOT)):
+    if not resolved.is_relative_to(WORKSPACE_ROOT):
         raise ValueError("Path escapes the current workspace.")
     return resolved
 
@@ -809,12 +807,14 @@ def classify_command(command: str) -> dict[str, Any]:
                 "reason": "Command requires privileged or environment-changing access. Run it outside the agent tool flow.",
             }
 
+    needs_review = bool(re.search(r"[;&|<>$\x60\r\n]|^(?:sed|find|python3?|git\s+branch)\b|--(?:fix|output|pre)\b", command, re.I))
     for pattern in READ_ONLY_COMMAND_PATTERNS:
         if pattern.search(command):
             return {
-                "level": "read",
+                "level": "misc-write" if needs_review else "read",
                 "allowed": True,
-                "reason": "Read-only inspection command allowed by the workspace policy.",
+                "requiresConfirmation": needs_review,
+                "reason": "This command may change workspace files." if needs_review else "Read-only inspection command allowed by the workspace policy.",
             }
 
     for pattern in BUILD_COMMAND_PATTERNS:
@@ -822,7 +822,8 @@ def classify_command(command: str) -> dict[str, Any]:
             return {
                 "level": "build",
                 "allowed": True,
-                "reason": "Build or test command allowed by the workspace policy.",
+                "requiresConfirmation": needs_review,
+                "reason": "This command may change workspace files." if needs_review else "Build or test command allowed by the workspace policy.",
             }
 
     for pattern in FORMATTER_COMMAND_PATTERNS:
@@ -868,16 +869,9 @@ def classify_command(command: str) -> dict[str, Any]:
     }
 
 
-def is_protected_source_path(relative_path: str) -> bool:
-    return any(
-        relative_path == prefix[:-1] or relative_path.startswith(prefix)
-        for prefix in PROTECTED_SOURCE_PREFIXES
-    )
-
-
 def get_protected_paths(relative_paths: list[str]) -> list[str]:
-    protected = [relative_path for relative_path in relative_paths if is_protected_source_path(relative_path)]
-    return list(dict.fromkeys(protected))
+    # Every non-preview file mutation needs review, including new files.
+    return list(dict.fromkeys(relative_paths))
 
 
 def cleanup_expired_confirmations():
@@ -1183,17 +1177,6 @@ def collect_reject_artifacts(affected_files: list[str]) -> list[dict[str, Any]]:
     return artifacts
 
 
-def clear_reject_artifacts(artifacts: list[dict[str, Any]]):
-    for artifact in artifacts:
-        reject_path = artifact.get("rejectPath")
-        if not isinstance(reject_path, str):
-            continue
-        try:
-            safe_resolve(reject_path).unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
 def tool_list_files(arguments: dict[str, Any]) -> str:
     relative_path = arguments.get("path") if isinstance(arguments.get("path"), str) else "."
     limit = arguments.get("limit") if isinstance(arguments.get("limit"), int) else 80
@@ -1250,8 +1233,10 @@ def tool_execute_command(arguments: dict[str, Any]) -> str:
     cwd = safe_resolve(relative_cwd)
     timeout_ms = arguments.get("timeoutMs") if isinstance(arguments.get("timeoutMs"), int) else DEFAULT_COMMAND_TIMEOUT_MS
     timeout_ms = max(1000, min(MAX_COMMAND_TIMEOUT_MS, timeout_ms))
-    payload_hash = stable_hash({"command": command, "cwd": relative_cwd, "timeoutMs": timeout_ms})
+    payload_hash = stable_hash({"command": command, "cwd": relative_cwd, "resolvedCwd": str(cwd), "timeoutMs": timeout_ms})
 
+    if "confirmationToken" in arguments and not policy.get("requiresConfirmation"):
+        raise ValueError("Confirmation does not match a protected command.")
     if policy.get("requiresConfirmation"):
         confirmation_token = arguments.get("confirmationToken") if isinstance(arguments.get("confirmationToken"), str) else None
         confirmed = consume_confirmation(confirmation_token, "execute_command", payload_hash, [])
@@ -1260,6 +1245,7 @@ def tool_execute_command(arguments: dict[str, Any]) -> str:
             payload = {
                 "status": "confirmation_required",
                 "command": command,
+                "timeoutMs": timeout_ms,
                 "cwd": str(cwd.relative_to(WORKSPACE_ROOT)) or ".",
                 "policyLevel": policy["level"],
                 "policyReason": policy["reason"],
@@ -1291,7 +1277,7 @@ def tool_execute_command(arguments: dict[str, Any]) -> str:
             timeout=timeout_ms / 1000,
         )
         payload = {
-            "status": "ok",
+            "status": "ok" if completed.returncode == 0 else "error",
             "command": command,
             "cwd": str(cwd.relative_to(WORKSPACE_ROOT)) or ".",
             "policyLevel": policy["level"],
@@ -1333,13 +1319,13 @@ def tool_write_file(arguments: dict[str, Any]) -> str:
     mode = arguments.get("mode") if isinstance(arguments.get("mode"), str) else "overwrite"
     if mode not in {"overwrite", "append", "error_if_exists"}:
         mode = "overwrite"
-    create_directories = arguments.get("createDirectories")
-    if create_directories is not False:
-        absolute_path.parent.mkdir(parents=True, exist_ok=True)
-
+    create_directories = arguments.get("createDirectories") is not False
     protected_paths = get_protected_paths([relative_path])
-    payload_hash = stable_hash({"path": relative_path, "content": content, "mode": mode})
     before_snapshot = read_snapshot(relative_path)
+    payload_hash = stable_hash({
+        "path": relative_path, "content": content, "mode": mode,
+        "createDirectories": create_directories, "resolvedPath": str(absolute_path), "beforeHash": before_snapshot["hash"],
+    })
     before_content = absolute_path.read_text(encoding="utf-8") if before_snapshot["exists"] else ""
     planned_after_content = f"{before_content}{content}" if mode == "append" else content
     diff_preview = build_diff_preview(before_content, planned_after_content, relative_path)
@@ -1353,15 +1339,18 @@ def tool_write_file(arguments: dict[str, Any]) -> str:
                 "status": "confirmation_required",
                 "path": relative_path,
                 "mode": mode,
+                "createDirectories": create_directories,
                 "protectedPaths": protected_paths,
                 "confirmationToken": confirmation["token"],
                 "expiresAt": confirmation["expiresAt"],
                 "diffPreview": diff_preview,
                 "contentPreview": preview_content(planned_after_content),
-                "message": "Protected source paths require a second confirmed write. Call write_file again with the returned confirmationToken if you want to apply this change.",
+                "message": "Review and approve the proposed change before execution.",
             }
             return json.dumps(payload, ensure_ascii=False, indent=2)
 
+    if create_directories:
+        absolute_path.parent.mkdir(parents=True, exist_ok=True)
     if before_snapshot["exists"] and mode == "error_if_exists":
         raise ValueError(f"Refusing to overwrite existing file: {relative_path}")
 
@@ -1402,11 +1391,23 @@ def tool_apply_patch(arguments: dict[str, Any]) -> str:
     validate_patch_paths(patch_text, strip_count)
     affected_files = extract_patch_paths(patch_text, strip_count)
     protected_paths = get_protected_paths(affected_files)
-    payload_hash = stable_hash({"patch": patch_text, "stripCount": strip_count})
+    if dry_run and "confirmationToken" in arguments:
+        raise ValueError("Preview does not accept a confirmation token.")
+    if not dry_run and not protected_paths:
+        raise ValueError("Cannot verify the affected files for this patch.")
     diff_preview = truncate_output(patch_text, MAX_DIFF_PREVIEW_CHARS)
-
-    if not dry_run and protected_paths:
-        preview_run = run_patch_command(patch_text, strip_count, True)
+    before_snapshots = {path: read_snapshot(path) for path in affected_files}
+    preview_run = run_patch_command(patch_text, strip_count, True)
+    repair_plan = build_repair_plan(patch_text, strip_count) if not dry_run and not preview_run["ok"] and attempt_auto_repair else None
+    if not preview_run["ok"] and (not repair_plan or "[truncated]" in repair_plan["patchText"]):
+        return json.dumps({**preview_run, "status": "dry_run_failed", "dryRun": True,
+                           "affectedFiles": affected_files, "diffPreview": diff_preview}, ensure_ascii=False)
+    if not dry_run:
+        payload_hash = stable_hash({
+            "patch": patch_text, "stripCount": strip_count, "attemptAutoRepair": attempt_auto_repair,
+            "replacements": repair_plan["replacements"] if repair_plan else None,
+            "beforeHashes": [(str(safe_resolve(path)), before_snapshots[path]["hash"]) for path in affected_files],
+        })
         confirmation_token = arguments.get("confirmationToken") if isinstance(arguments.get("confirmationToken"), str) else None
         confirmed = consume_confirmation(confirmation_token, "apply_patch", payload_hash, protected_paths)
         if not confirmed:
@@ -1414,7 +1415,9 @@ def tool_apply_patch(arguments: dict[str, Any]) -> str:
             payload = {
                 "status": "confirmation_required",
                 "dryRunStatus": "dry_run_ok" if preview_run["ok"] else "dry_run_failed",
+                "repairPatch": repair_plan["patchText"] if repair_plan else None,
                 "stripCount": strip_count,
+                "attemptAutoRepair": attempt_auto_repair,
                 "protectedPaths": protected_paths,
                 "affectedFiles": affected_files,
                 "confirmationToken": confirmation["token"],
@@ -1424,12 +1427,11 @@ def tool_apply_patch(arguments: dict[str, Any]) -> str:
                 "stderr": preview_run.get("stderr", ""),
                 "exitCode": preview_run.get("exitCode"),
                 "error": preview_run.get("error"),
-                "message": "Protected source paths require a second confirmed patch. Call apply_patch again with the returned confirmationToken if you want to apply this change.",
+                "message": "Review and approve the proposed change before execution.",
             }
             return json.dumps(payload, ensure_ascii=False, indent=2)
 
-    before_snapshots = {path: read_snapshot(path) for path in affected_files}
-    first_run = run_patch_command(patch_text, strip_count, dry_run)
+    first_run = preview_run if dry_run or repair_plan else run_patch_command(patch_text, strip_count, False)
     after_snapshots = {path: read_snapshot(path) for path in affected_files}
 
     if first_run["ok"]:
@@ -1458,14 +1460,12 @@ def tool_apply_patch(arguments: dict[str, Any]) -> str:
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
-    reject_artifacts = collect_reject_artifacts(affected_files)
-    repair_plan = build_repair_plan(patch_text, strip_count) if (not dry_run and attempt_auto_repair) else None
+    reject_artifacts = [] if repair_plan else collect_reject_artifacts(affected_files)
 
     if repair_plan:
         for replacement in repair_plan["replacements"]:
             safe_resolve(replacement["path"]).write_text(replacement["content"], encoding="utf-8")
         repaired_snapshots = {path: read_snapshot(path) for path in affected_files}
-        clear_reject_artifacts(reject_artifacts)
         payload = {
             "status": "patched_after_repair",
             "dryRun": dry_run,
@@ -1495,6 +1495,7 @@ def tool_apply_patch(arguments: dict[str, Any]) -> str:
                 }
                 for path in affected_files
             ],
+            "confirmationUsed": True,
             "repairMethod": "direct_write",
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
@@ -1603,6 +1604,37 @@ def fixed_standard_mode(repo, tokenizer, adapter):
         return False
 
 
+def configured_precision(config):
+    """Describe MLX tensor widths. A repository name is not proof of a training method."""
+    if not isinstance(config, dict):
+        return None
+    spec = config.get("quantization")
+    if not isinstance(spec, dict):
+        return None
+    default = spec.get("bits")
+    if type(default) is not int or not (1 <= default <= 32):
+        return None
+    widths = set()
+    for override in spec.values():
+        if isinstance(override, dict) and "bits" in override:
+            bits = override["bits"]
+            if type(bits) is not int or not (1 <= bits <= 32):
+                return None
+            if bits != default:
+                widths.add(bits)
+    return " + ".join(f"{width}-bit" for width in [default, *sorted(widths)])
+
+
+def registered_precision(metadata):
+    source = metadata.get("source_path") or metadata.get("repo")
+    if not source or not Path(source).is_absolute():
+        return None
+    try:
+        return configured_precision(json.loads((Path(source) / "config.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
 def describe_loaded_weights(repo, model, adapter_path):
     metrics = {}
     try:
@@ -1615,12 +1647,19 @@ def describe_loaded_weights(repo, model, adapter_path):
     try:
         root = Path(repo)
         config = json.loads((root / "config.json").read_text())
-        max_window = config.get("max_position_embeddings")
-        if type(max_window) is int and max_window > 0:
-            metrics["model_context_limit"] = max_window
-        bits = (config.get("quantization") or {}).get("bits")
-        if type(bits) is int and bits > 0:
-            metrics["quantization"] = f"{bits}-bit"
+        # Multimodal Qwen3.5 stores the language model ceiling under text_config.
+        # Never use the vision tower's limits. If two ceilings exist enforce the smaller.
+        text_config = config.get("text_config")
+        ceilings = [
+            section.get("max_position_embeddings")
+            for section in (config, text_config) if isinstance(section, dict)
+        ]
+        windows = [n for n in ceilings if type(n) is int and n > 0]
+        if windows:
+            metrics["model_context_limit"] = min(windows)
+        precision = configured_precision(config)
+        if precision:
+            metrics["quantization"] = precision
         active = config.get("num_active_parameters") if isinstance(config, dict) else None
         if type(active) is int and active > 0:
             metrics["active_parameters"] = active
@@ -1648,6 +1687,41 @@ def model_directory_stamp(repo):
     names = sorted(p for p in root.iterdir() if p.is_file() and p.suffix in {".json", ".safetensors", ".jinja", ".model"})
     stats = [p.stat() for p in names]
     return tuple((p.name, s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for p, s in zip(names, stats))
+
+
+@lru_cache(maxsize=8)
+def benchmark_weight_digest(repo, stamp):
+    """Hash sorted local weight shards once per file generation, never a path or model label."""
+    try:
+        if not stamp or model_directory_stamp(repo) != stamp:
+            return None
+        weights = [Path(repo) / s[0] for s in stamp if s[0].endswith(".safetensors")]
+        if not weights:
+            return None
+        parts = []
+        for weight in weights:
+            blob = weight.resolve(strict=True)
+            stat = blob.stat()
+            parts.append(snapshot_weight_digest(blob, (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)))
+        if model_directory_stamp(repo) != stamp:
+            return None
+        return parts[0] if len(parts) == 1 else hashlib.sha256("".join(parts).encode()).hexdigest()
+    except (OSError, RuntimeError):
+        return None
+
+
+def tokenizer_fingerprint(tokenizer):
+    """Hash the active fast tokenizer, including special-token rules. No fallback to repo names."""
+    try:
+        inner = getattr(tokenizer, "_tokenizer", tokenizer)
+        backend = getattr(inner, "backend_tokenizer", None)
+        serialized = backend.to_str()
+        if not serialized:
+            return None
+        spec = [serialized, getattr(inner, "bos_token_id", None), getattr(inner, "eos_token_id", None)]
+        return hashlib.sha256(json.dumps(spec, separators=(",", ":")).encode()).hexdigest()
+    except (AttributeError, TypeError, ValueError, RuntimeError):
+        return None
 
 
 def get_loaded_runtime(alias: str):
@@ -1712,6 +1786,7 @@ def get_loaded_runtime(alias: str):
                     loaded_model, loaded_tokenizer = load_fn(repo)
                 load_ms = round((time.time() - loading_started_at) * 1000, 1)
                 loaded_metrics = {"load_ms": load_ms, **describe_loaded_weights(repo, loaded_model, adapter_path)}
+                loaded_metrics["tokenizer_sha256"] = tokenizer_fingerprint(loaded_tokenizer)
                 loaded_metrics["fixed_standard_mode"] = fixed_standard_mode(repo, loaded_tokenizer, adapter_path)
                 if model_directory_stamp(repo) != base_stamp or (adapter_path and adapter_signature(adapter_path) != adapter_digest):
                     loaded_model = loaded_tokenizer = loaded_artifact = loaded_alias = None
@@ -1764,11 +1839,20 @@ def release_loaded_runtime():
     return released_alias
 
 
+def default_chat_template_kwargs(model_alias: str) -> dict[str, Any]:
+    # Runtime adapters use the chat template of their registered base.
+    base_alias = (MODEL_METADATA.get(model_alias) or {}).get("base_alias") or model_alias
+    if base_alias in {"local-qwen35-0.8b-4bit", "local-qwen35-4b-4bit", "local-gemma-4-e4b-it-qat-4bit"}:
+        return {"enable_thinking": False}
+    return {}
+
+
 def extract_chat_template_kwargs(request: ChatCompletionsRequest) -> dict[str, Any]:
-    if not request.extra_body or not isinstance(request.extra_body, dict):
-        return {}
-    raw = request.extra_body.get("chat_template_kwargs")
-    return raw if isinstance(raw, dict) else {}
+    raw = (request.extra_body or {}).get("chat_template_kwargs")
+    kwargs = default_chat_template_kwargs(request.model)
+    if isinstance(raw, dict):
+        kwargs.update(raw)
+    return kwargs
 
 
 def build_prompt(
@@ -1797,8 +1881,9 @@ def build_prompt(
 
 class VisibleAnswerStream:
     """Project visible deltas without rescanning previously generated tokens."""
-    tags = {"<think>": "</think>", "<thinking>": "</thinking>"}
-    markers = re.compile(r"</?think(?:ing)?>")
+    tags = {"<think>": "</think>", "<thinking>": "</thinking>", "<|channel>thought": "<channel|>"}
+    markers = re.compile("|".join(map(re.escape, (*tags, *tags.values()))))
+    marker_length = max(map(len, (*tags, *tags.values())))
 
     def __init__(self):
         self.pending = ""
@@ -1820,7 +1905,7 @@ class VisibleAnswerStream:
 
         tail = text[start:]
         # A tokenizer may split either delimiter anywhere, including after '<'.
-        marker = tail.rfind("<", max(0, len(tail) - len("</thinking>")))
+        marker = tail.rfind("<", max(0, len(tail) - self.marker_length))
         if marker >= 0:
             suffix = tail[marker:]
             candidates = (self.closing,) if self.closing else (*self.tags, *self.tags.values())
@@ -1848,9 +1933,9 @@ def tool_catalog_text() -> str:
         [
             "- list_files(path='.', limit=80): list files inside the workspace.",
             "- read_file(path, startLine=1, endLine=240): read UTF-8 file content.",
-            "- execute_command(command, cwd='.', timeoutMs=20000, confirmationToken?): run an allowlisted read/build/formatter/patcher/package-manager/misc-write command. workspace-changing classes require confirmation.",
-            "- write_file(path, content, mode='overwrite', createDirectories=true, confirmationToken?): write or append a file and return a diff preview plus verification.",
-            "- apply_patch(patch, stripCount=1, dryRun=false, confirmationToken?, attemptAutoRepair=true): apply a unified diff patch and return verification details.",
+            "- execute_command(command, cwd='.', timeoutMs=20000): run an allowlisted read/build/formatter/patcher/package-manager/misc-write command. workspace-changing classes require confirmation.",
+            "- write_file(path, content, mode='overwrite', createDirectories=true): write or append a file and return a diff preview plus verification.",
+            "- apply_patch(patch, stripCount=1, dryRun=false, attemptAutoRepair=true): apply a unified diff patch and return verification details.",
         ]
     )
 
@@ -2077,6 +2162,8 @@ def stream_plain_completion(
     chat_template_kwargs: dict[str, Any] | None = None,
     personal_benchmark: bool = False,
     context_window: int | None = None,
+    allow_recovery: bool = True,
+    residency: str | None = None,
 ):
     _, _, stream_generate_fn = get_mlx_runtime()
     prompt = build_prompt(tokenizer, messages, chat_template_kwargs)
@@ -2098,9 +2185,12 @@ def stream_plain_completion(
 
     # This ceiling is enforced on the formatted prompt and the reserved output.
     # Only attest the selected mode if toggling it actually changes the rendered template.
+    active_template = getattr(tokenizer, "chat_template", None)
     applied_window = None
     applied_mode = None
     runtime_metrics = loaded_metrics.copy() if loaded_model is model else {}
+    if personal_benchmark and runtime_metrics and loaded_artifact and loaded_artifact[1] == repo:
+        runtime_metrics["weights_sha256"] = benchmark_weight_digest(repo, loaded_artifact[2])
     if personal_benchmark and context_window and runtime_metrics.get("model_context_limit"):
         applied_window = min(context_window, runtime_metrics["model_context_limit"])
         encoded_count = submitted_tokens if submitted_tokens is not None else len(prompt if not isinstance(prompt, str) else tokenizer.encode(prompt))
@@ -2188,7 +2278,7 @@ def stream_plain_completion(
             total_completion_tokens = max(generation_tokens, count_tokens(tokenizer, completion_text))
             warning = None
 
-            if not personal_benchmark and not completion_text.strip():
+            if allow_recovery and not personal_benchmark and not completion_text.strip():
                 # The non-streaming retry returns text without a termination reason.
                 finish_reason = None
                 retry_messages = build_empty_response_recovery_messages(messages)
@@ -2207,6 +2297,7 @@ def stream_plain_completion(
                             "created": created,
                             "model": model_alias,
                             "delta": completion_text,
+                            "stream_source": "buffered",
                         },
                         ensure_ascii=False,
                     ) + "\n"
@@ -2221,6 +2312,10 @@ def stream_plain_completion(
                     "model": model_alias,
                     "repo": repo,
                     "runtime_fingerprint": GATEWAY_GENERATION_REVISION,
+                    "stream_source": "buffered" if warning else "upstream",
+                    "template_sha256": hashlib.sha256(active_template.encode()).hexdigest()
+                    if isinstance(active_template, str) and active_template else None,
+                    "actual_output_budget": max_tokens,
                     "effective_context_window": applied_window,
                     "effective_thinking_mode": applied_mode,
                     "quantization": runtime_metrics.get("quantization"),
@@ -2230,6 +2325,9 @@ def stream_plain_completion(
                         "mlx_peak_bytes": peak_bytes,
                         "input_tokens": input_tokens,
                         "submitted_input_tokens": submitted_tokens,
+                        "residency": residency if personal_benchmark and runtime_metrics else None,
+                        "input_ids_sha256": hashlib.sha256(json.dumps(stream_prompt, separators=(",", ":")).encode()).hexdigest()
+                        if submitted_tokens else None,
                         "input_truncated": input_tokens < submitted_tokens if input_tokens and submitted_tokens and input_tokens <= submitted_tokens else None,
                     },
                     "content": completion_text,
@@ -2298,7 +2396,7 @@ def run_tool_handler(tool_name: str, arguments: dict[str, Any]) -> str:
         return handler(arguments)
     except Exception as exc:  # pragma: no cover - tool error path
         return json.dumps(
-            {"status": "error", "tool": tool_name, "arguments": arguments, "error": str(exc)},
+            {"status": "error", "tool": tool_name, "error": str(exc)},
             ensure_ascii=False,
             indent=2,
         )
@@ -2318,6 +2416,17 @@ def run_local_tool_loop(model_alias: str, model: Any, tokenizer: Any, request: C
         "total_tokens": 0,
     }
 
+    def execute_proposal(tool_name: str, arguments: dict[str, Any]) -> bool:
+        # Never send a pending approval (or its token) back to the model.
+        if "confirmationToken" in arguments:
+            raise ValueError("Only the operator can approve a tool action.")
+        output = run_tool_handler(tool_name, arguments)
+        tool_runs.append({"name": tool_name, "input": arguments, "output": output})
+        if json.loads(output).get("status") == "confirmation_required":
+            return False
+        append_tool_result(working_messages, tool_name, arguments, output)
+        return True
+
     if model_alias in FORCED_TOOL_MODELS:
         forced_action = infer_forced_tool_action(latest_user_prompt(request.messages))
 
@@ -2325,9 +2434,8 @@ def run_local_tool_loop(model_alias: str, model: Any, tokenizer: Any, request: C
         if forced_action and not forced_used and not tool_runs:
             tool_name = forced_action["tool_name"]
             arguments = forced_action["arguments"]
-            output = run_tool_handler(tool_name, arguments)
-            tool_runs.append({"name": tool_name, "input": arguments, "output": output})
-            append_tool_result(working_messages, tool_name, arguments, output)
+            if not execute_proposal(tool_name, arguments):
+                return "Operator approval required.", tool_runs, warning, usage
             forced_used = True
             warning = warning or f"Forced tool routing was used for {tool_name} to stabilize the local 4-bit 4B agent."
             continue
@@ -2365,9 +2473,8 @@ def run_local_tool_loop(model_alias: str, model: Any, tokenizer: Any, request: C
             if forced_action and not forced_used:
                 tool_name = forced_action["tool_name"]
                 arguments = forced_action["arguments"]
-                output = run_tool_handler(tool_name, arguments)
-                tool_runs.append({"name": tool_name, "input": arguments, "output": output})
-                append_tool_result(working_messages, tool_name, arguments, output)
+                if not execute_proposal(tool_name, arguments):
+                    return "Operator approval required.", tool_runs, warning, usage
                 forced_used = True
                 warning = warning or f"Forced tool routing was used for {tool_name} to stabilize the local 4-bit 4B agent."
                 continue
@@ -2413,9 +2520,8 @@ def run_local_tool_loop(model_alias: str, model: Any, tokenizer: Any, request: C
                 continue
             return raw_output, tool_runs, warning or "Tool call arguments were not a JSON object.", usage
 
-        output = run_tool_handler(tool_name, arguments)
-        tool_runs.append({"name": tool_name, "input": arguments, "output": output})
-        append_tool_result(working_messages, tool_name, arguments, output)
+        if not execute_proposal(tool_name, arguments):
+            return "Operator approval required.", tool_runs, warning, usage
 
     final_output, final_usage = generate_with_usage(
         model,
@@ -2464,6 +2570,7 @@ def list_models():
                 "id": alias,
                 "object": "model",
                 "owned_by": "local-mlx-gateway",
+                "quantization": registered_precision(metadata),
                 "repo": metadata.get("repo"),
                 "repo_id": metadata.get("repo_id"),
                 "source_path": metadata.get("source_path"),
@@ -2498,6 +2605,7 @@ def prewarm_model(request: PrewarmModelRequest):
                 {"role": "user", "content": "READY"},
             ],
             request.max_tokens,
+            default_chat_template_kwargs(request.model),
         )
         warmup_ms = round((time.perf_counter() - warm_started_at) * 1000, 1)
         sample = finalize_visible_content(completion)
@@ -2525,10 +2633,12 @@ def release_model():
 
 
 def run_direct_tool(request: DirectToolRequest):
+    if "confirmationToken" in request.arguments and request.tool_name not in {"write_file", "execute_command", "apply_patch"}:
+        raise ValueError("This tool cannot be approved.")
     output = run_tool_handler(request.tool_name, request.arguments)
     return {
         "name": request.tool_name,
-        "input": request.arguments,
+        "input": {k: v for k, v in request.arguments.items() if k != "confirmationToken"},
         "output": output,
     }
 
@@ -2537,13 +2647,12 @@ def reject_direct_confirmation(request: RejectConfirmationRequest):
     cancelled = cancel_confirmation(request.confirmation_token)
     return {
         "name": "confirmation_reject",
-        "input": {"confirmationToken": request.confirmation_token},
+        "input": {},
         "output": json.dumps(
             {
-                "status": "rejected_by_user",
-                "confirmationToken": request.confirmation_token,
+                "status": "rejected_by_user" if cancelled else "unknown",
                 "cancelled": cancelled,
-                "message": "Pending confirmation was rejected and will not be executed.",
+                "message": "Rejected." if cancelled else "No pending confirmation found.",
             },
             ensure_ascii=False,
             indent=2,
@@ -2644,7 +2753,10 @@ def chat_completions(request: ChatCompletionsRequest):
 def chat_completions_stream(request: ChatCompletionsRequest):
     if request.tools and request.tool_choice != "none":
         raise HTTPException(status_code=400, detail="Streaming is available only for chat-only local requests.")
+    prior_metrics = loaded_metrics
     repo, model, tokenizer = get_loaded_runtime(request.model)
+    # A concurrent load may have completed while this request was waiting.
+    residency = ("resident" if prior_metrics is loaded_metrics else "cold") if loaded_model is model else None
 
     def event_stream():
         global queued_requests, active_requests
@@ -2669,6 +2781,8 @@ def chat_completions_stream(request: ChatCompletionsRequest):
                     extract_chat_template_kwargs(request),
                     personal_benchmark=request.personal_benchmark,
                     context_window=request.context_window,
+                    allow_recovery=not request.stream,
+                    residency=residency,
                 )
         finally:
             with state_lock:

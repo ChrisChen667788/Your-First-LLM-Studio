@@ -4,6 +4,7 @@ import {
   updateJsonFileDurably,
 } from "@/features/persistence/durable-json-file";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
+import { normalizeDatasetId } from "@/lib/agent/knowledge-index";
 import type { AgentRetrievalSummary } from "@/lib/agent/types";
 import type {
   RetrievalCitationDiagnostic,
@@ -13,7 +14,11 @@ import type {
 } from "@/features/retrieval/contracts";
 
 const RETRIEVAL_QUERY_REPLAY_SCHEMA_VERSION = "retrieval.query-replay.v1" as const;
-const REPLAY_FILE = getLocalAgentDataPath("retrieval-query-replays.json");
+function replayFile(datasetId: string) {
+  datasetId = normalizeDatasetId(datasetId);
+  return datasetId === "default" ? getLocalAgentDataPath("retrieval-query-replays.json")
+    : getLocalAgentDataPath("retrieval-datasets", datasetId, "query-replays.json");
+}
 const MAX_REPLAY_ENTRIES = 120;
 
 type ReplayStoreFile = {
@@ -37,12 +42,12 @@ function isReplayStore(value: unknown): value is ReplayStoreFile {
     && candidate.entries.every(isReplayEntry);
 }
 
-function readStore(): ReplayStoreFile {
-  return readJsonFileDurably(REPLAY_FILE, emptyStore, isReplayStore);
+function readStore(datasetId: string): ReplayStoreFile {
+  return readJsonFileDurably(replayFile(datasetId), emptyStore, isReplayStore);
 }
 
-function updateStore(mutator: (entries: RetrievalQueryReplayEntry[]) => RetrievalQueryReplayEntry[]) {
-  return updateJsonFileDurably(REPLAY_FILE, emptyStore, (store) => ({
+function updateStore(datasetId: string, mutator: (entries: RetrievalQueryReplayEntry[]) => RetrievalQueryReplayEntry[]) {
+  return updateJsonFileDurably(replayFile(datasetId), emptyStore, (store) => ({
     schemaVersion: RETRIEVAL_QUERY_REPLAY_SCHEMA_VERSION,
     updatedAt: new Date().toISOString(),
     entries: mutator(store.entries)
@@ -173,11 +178,13 @@ export function buildRetrievalCitationDiagnostics(
 
 function buildReplayEntry(input: {
   id?: string;
+  datasetId?: string;
   retrieval: AgentRetrievalSummary;
 }): RetrievalQueryReplayEntry {
   const retrieval = input.retrieval;
   return {
     id: input.id || `retrieval-query-${crypto.randomUUID()}`,
+    datasetId: normalizeDatasetId(input.datasetId),
     createdAt: new Date().toISOString(),
     query: retrieval.query,
     scope: retrieval.scope,
@@ -213,18 +220,21 @@ function buildReplayEntry(input: {
 
 export function appendRetrievalQueryReplay(input: {
   id?: string;
+  datasetId?: string;
   retrieval: AgentRetrievalSummary;
 }) {
   const entry = buildReplayEntry(input);
-  updateStore((entries) => [...entries.filter((item) => item.id !== entry.id), entry]);
+  updateStore(entry.datasetId!, (entries) => [...entries.filter((item) => item.id !== entry.id), entry]);
   return entry;
 }
 
 export function readRetrievalQueryReplaySummary(options?: {
   limit?: number;
+  datasetId?: string;
 }): RetrievalQueryReplaySummary {
   const limit = Math.max(1, Math.min(options?.limit || 30, MAX_REPLAY_ENTRIES));
-  const store = readStore();
+  const datasetId = normalizeDatasetId(options?.datasetId);
+  const store = readStore(datasetId);
   const entries = store.entries
     .slice()
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
@@ -235,7 +245,7 @@ export function readRetrievalQueryReplaySummary(options?: {
     ok: true,
     schemaVersion: RETRIEVAL_QUERY_REPLAY_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
-    path: REPLAY_FILE,
+    path: replayFile(datasetId),
     entries,
     totals: {
       entryCount: store.entries.length,

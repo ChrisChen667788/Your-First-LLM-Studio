@@ -1,3 +1,4 @@
+import { normalizeChoiceRule } from "./benchmark-choice";
 import { normalizePersonalJsonRule } from "./benchmark-personal-json";
 import type { AgentBenchmarkPromptSet, BenchmarkPersonalCase } from "@/lib/agent/types";
 
@@ -40,8 +41,11 @@ export function normalizePersonalCases(prompts: unknown, value: unknown): Benchm
     const scenario = requiredText(row?.scenario, "scenario", index);
     const source = requiredText(row?.source, "source", index);
     if (row.contextProbe !== undefined && row.contextProbe !== "verbatim-v1") throw new Error("Unknown context probe.");
+    if (row.choiceRule !== undefined && (row.jsonRule !== undefined || row.contextProbe !== undefined))
+      throw new Error("Only one grading protocol is allowed for a choice item.");
     const entry = { caseId, sourceGroupId, prompt, scenario, source,
       ...(row.contextProbe === "verbatim-v1" && { contextProbe: "verbatim-v1" as const }),
+      ...(row.choiceRule !== undefined && { choiceRule: normalizeChoiceRule(row.choiceRule) }),
       ...(row.jsonRule !== undefined && { jsonRule: normalizePersonalJsonRule(row.jsonRule) }) };
     if (row.concern === undefined) return entry;
     const kind = row.concern?.kind;

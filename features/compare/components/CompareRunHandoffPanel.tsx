@@ -46,7 +46,7 @@ export function CompareRunHandoffPanel(props: CompareRunHandoffPanelProps) {
   return (
     <section className="rounded-3xl border border-white/10 bg-white/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
       <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-        {locale.startsWith("en") ? "Execution handoff" : "执行交接"}
+        {locale.startsWith("en") ? "Execution handoff" : "运行"}
       </p>
       <div className="mt-4 space-y-3">
         <button
@@ -100,7 +100,7 @@ export function CompareRunHandoffPanel(props: CompareRunHandoffPanelProps) {
           <p className="text-xs leading-6 text-cyan-200">
             {locale.startsWith("en")
               ? "A chat run is already in flight. Compare execution will reuse the same runtime guardrails."
-              : "当前已有聊天请求进行中。compare 会继续复用同一套运行时保护逻辑。"}
+              : "对话仍在进行，请等待当前请求完成。"}
           </p>
         ) : null}
         {compareError ? (

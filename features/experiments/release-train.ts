@@ -9,10 +9,18 @@ import { EXTERNAL_EVIDENCE_RELAY_PLANS } from "@/features/evidence/external-rela
 import { EXTERNAL_EVIDENCE_ACTIVATION_PLANS } from "@/features/evidence/external-activation";
 import { ACTIVATION_INTAKE_PLANS } from "@/features/evidence/activation-intake/catalog";
 import { ACTIVATION_OPERATIONS_PLANS } from "@/features/evidence/activation-operations/catalog";
+import { ACTIVATION_REVIEW_PLANS } from "@/features/evidence/activation-operations/review-catalog";
+import { PRODUCT_RECOVERY_PLANS } from "./product-recovery-catalog";
+import { PRODUCT_CONTINUATION_PLANS } from "./product-continuation-catalog";
+import { RUNTIME_CONFORMANCE_CONTINUATION_PLANS } from "./runtime-conformance-continuation-catalog";
+import { PROVIDER_RESPONSE_LIFECYCLE_PLANS } from "./provider-response-lifecycle-catalog";
+import { COMPAT_SAFETY_PLANS } from "./compat-safety-catalog";
+import { REQUEST_BOUNDARY_PLANS } from "./request-boundary-catalog";
+import { POST_BOUNDARY_PLANS } from "./post-boundary-catalog";
 
 export const RELEASE_TRAIN_ACTIVE_VERSION = "v1.5.1" as const;
 export const RELEASE_TRAIN_DEVELOPMENT_VERSION =
-  "v1.7.0-v5.9.4 source" as const;
+  "v1.7.0-v6.6.19 source" as const;
 
 export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
   {
@@ -231,7 +239,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Postgres-http runtime cutover evidence.",
       "Failover rehearsal report with RPO/RTO, AWS KMS receipts, and S3 Object Lock archive proof.",
     ],
-    nextSlice: "Inject workload identity and run the cloud KMS/Object Lock rehearsal with requireCloud=true.",
+    nextSlice: "Inject workload identity and run the cloud KMS/Object Lock rehearsal with requireCloud=true. Global evaluation plan (2026-12-18). External acceptance. Require independent read-back of the exact signed and retained object version in an authorized account.",
   },
   {
     version: "v1.0.0",
@@ -508,7 +516,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Multi-node failover and fencing rehearsal",
       "Cloud KMS/HSM, immutable archive, billing, and organizational receipt bundle",
     ],
-    nextSlice: "The v1.5.1 local release candidate passes durable usage reconciliation, retry-safe settlement, audit, local signing, primary fencing, standby promotion, and measured local RPO/RTO; managed billing, cross-region failover, cloud KMS/Object Lock, and organization sign-off remain fail-closed external gates.",
+    nextSlice: "The v1.5.1 local release candidate passes durable usage reconciliation, retry-safe settlement, audit, local signing, primary fencing, standby promotion, and measured local RPO/RTO; managed billing, cross-region failover, cloud KMS/Object Lock, and organization sign-off remain fail-closed external gates. Global evaluation plan (2026-12-18). External acceptance. Rehearse regional recovery with authorized workers and billing sinks, checking recovery targets and duplicate settlement independently.",
   },
   {
     version: "v1.6.7",
@@ -610,7 +618,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Official multimodal execution and external submission receipts where required",
       "docs/release-evidence/v1.7.0-candidate-multimodal-source-gate-2026-08-21.md",
     ],
-    nextSlice: "The source gate now rejects duplicate candidate bindings and keeps official image/video execution on HOLD. Pin a 4B or promoted-adapter candidate, run a second complete MATH-500 evaluation, then retain official asset and native-execution receipts.",
+    nextSlice: "The source gate now rejects duplicate candidate bindings and keeps official image/video execution on HOLD. Pin a 4B or promoted-adapter candidate, run a second complete MATH-500 evaluation, then retain official asset and native-execution receipts. For each scored pair, verify the item, scorer revision and effective configuration on both sides. Record missing pairs and report independent source groups separately from repeated runs. Count a saved failure as fixed only after verifying the responding model. Normalize quantization aliases and verify distinct artifacts against the same upstream revision before attributing a difference to quantization. Global evaluation plan (2026-12-18). W03/W10. Confirm the last adopted baseline on return. Freeze all controls for single-factor quantization and context tests, or label the result as a configuration comparison.",
   },
   {
     version: "v1.7.1",
@@ -634,7 +642,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Enterprise retrieval leakage and quality report",
       "Public API load, quota, redaction, and trace-delivery receipts",
     ],
-    nextSlice: "Deploy the existing strict enterprise ports against real services and retain end-to-end query and trace evidence.",
+    nextSlice: "Deploy the existing strict enterprise ports against real services and retain end-to-end query and trace evidence. Global evaluation plan (2026-12-18). On demand. Validate tenant separation in search, caches, private results and restored backups only on an authorized multi-tenant deployment.",
   },
   {
     version: "v1.7.2",
@@ -658,7 +666,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Fresh-clone, route, browser, screenshot, migration, and compatibility sunset bundle",
       "Independent distribution and production acceptance bundle",
     ],
-    nextSlice: "Keep external gates blocked while completing every repository-owned release and architecture check.",
+    nextSlice: "Keep external gates blocked while completing every repository-owned release and architecture check. Verify the personal preview from a clean source checkout or installable artifact, then link the exact source revision, download, supported devices and offline replay instructions from one entry point. Use the W16 isolated import and restart as the compatibility baseline. Test the browser path to the deciding answer and a new paired generation on the exact handoff build. Global evaluation plan (2026-12-18). W02/W13/W14. Align Node 22.13–22.x and bilingual setup. Verify one hashed candidate from first launch through the second decision and rollback.",
   },
   {
     version: "v1.7.3",
@@ -670,7 +678,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Chat, responses, embeddings, models, and health contracts", "Streaming cancellation, timeout, retry, and backpressure policy", "Per-request profile, adapter, RAG, usage, and trace attribution", "SDK conformance for Python, JavaScript, curl, and remote nodes"],
     acceptance: ["Public API behavior matches the pinned compatibility contract across supported runtimes.", "Cancellation and retry never duplicate tool, usage, or billing side effects."],
     evidence: ["OpenAI-compatible SDK conformance suite", "Load, cancellation, and retry accounting report"],
-    nextSlice: "Extend the real Provider router beyond chat completions and retain SDK-level conformance receipts.",
+    nextSlice: "Extend the real Provider router beyond chat completions and retain SDK-level conformance receipts. Expose the source of stream events. Suppress first-token and inter-token measurements for buffered playback and verify cancellation before adding load. Global evaluation plan (2026-12-18). W07. Recover progress and pending work without rereading all answers. Test cancellation, late responses and full-page latency on large histories. After polling fallback or sign-in, reattach by run ID without redispatch; distinguish a disconnected client from a stopped worker.",
   },
   {
     version: "v1.7.4",
@@ -682,7 +690,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Resumable multi-file transfer and mirror reconciliation", "License, provenance, tokenizer, template, and malware policy", "MLX, GGUF, safetensors, and runtime-specific conversion plans", "External-volume migration, deduplication, repair, and garbage collection"],
     acceptance: ["Every runnable model resolves to immutable source bytes and a verified transformation chain.", "Interrupted transfer or migration cannot leave a falsely ready model."],
     evidence: ["Cross-hub multi-file transfer receipts", "Conversion, migration, corruption, and recovery suite"],
-    nextSlice: "Promote the existing Hub transfer and lifecycle ports into one signed model artifact ledger.",
+    nextSlice: "Promote the existing Hub transfer and lifecycle ports into one signed model artifact ledger. Global evaluation plan (2026-12-18). W06. Resolve missing pinned files before restoring a selection. Replace only verified shards and expose affected reports before removal.",
   },
   {
     version: "v1.7.5",
@@ -694,7 +702,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Connector ingestion with source identity and retention", "Chunking, embedding, hybrid recall, rerank, and citation experiments", "Document and chunk ACL propagation plus deletion proof", "Golden queries, leakage tests, freshness SLO, and regression gates"],
     acceptance: ["Retrieval quality and access leakage are measured against versioned corpora and identities.", "Source deletion is reflected in indexes, caches, citations, and audit evidence."],
     evidence: ["Governed ingestion and deletion rehearsal", "Retrieval quality, leakage, and freshness report"],
-    nextSlice: "Add durable corpus revisions and bind every retrieval evaluation to one immutable revision.",
+    nextSlice: "Add durable corpus revisions and bind every retrieval evaluation to one immutable revision. Global evaluation plan (2026-12-18). On demand. On a real private-document use case, freeze passages and distinguish retrieval misses, unsupported answers and valid abstentions.",
   },
   {
     version: "v1.8.0",
@@ -706,7 +714,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Turn lifecycle graph and resumable protected tools", "Memory, retrieval, tool, evaluator, and response node policies", "Budget-aware model and tool routing", "Replay, state diff, recovery, and user-visible execution evidence"],
     acceptance: ["Agent chat preserves current ergonomics while every side effect is attributable and resumable.", "Shadow and graph execution produce equivalent user-visible outcomes before cutover."],
     evidence: ["Shadow-equivalence and protected-tool recovery report", "Turn-level latency, cost, and quality comparison"],
-    nextSlice: "Promote protected-tool shadow graphs only after outcome, latency, and duplicate-side-effect gates pass.",
+    nextSlice: "Promote protected-tool shadow graphs only after outcome, latency, and duplicate-side-effect gates pass. Evaluate a Chinese work-order task from identical fresh stores for both candidates. Check argument values, approval before writes, final stored state and the number of side effects after a retry. Reconcile an interrupted write by action ID before allowing a retry. Treat missing confirmation as unresolved. Global evaluation plan (2026-12-18). W09. Keep pasted traces, protocol fixtures and native model tool events separate. Verify clarification and a single in-memory write after a lost reply.",
   },
   {
     version: "v1.8.1",
@@ -718,7 +726,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Workspace-owned experiments and immutable revisions", "Review, approval, annotation, pin, archive, and retention flows", "Concurrent edit detection and merge-ready diffs", "Cross-links across prompts, runs, adapters, datasets, and deployments"],
     acceptance: ["Concurrent users cannot silently overwrite experiment or promotion decisions.", "Every approval resolves to the exact artifact revisions reviewed."],
     evidence: ["Multi-user conflict and approval suite", "Retention, restore, and lineage report"],
-    nextSlice: "Move local experiment metadata behind the workspace persistence port and optimistic revision contract.",
+    nextSlice: "Move local experiment metadata behind the workspace persistence port and optimistic revision contract. Global evaluation plan (2026-12-18). On demand. When two authorized reviewers participate, collect independent masked votes before revealing disagreement or allowing withdrawal.",
   },
   {
     version: "v1.8.2",
@@ -730,7 +738,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Versioned quality policy and risk tiers", "Statistical regression, safety, latency, and cost gates", "Human and model judge calibration with disagreement review", "GitHub checks, artifact retention, waiver, rollback, and audit"],
     acceptance: ["A gate decision is reproducible from immutable artifacts and evaluator versions.", "Waivers expire, identify an accountable reviewer, and never rewrite source evidence."],
     evidence: ["Pull-request quality gate and rollback rehearsal", "Judge calibration and safety red-team report"],
-    nextSlice: "Bind current Quality CI evidence to repository checks and durable waiver policy.",
+    nextSlice: "Bind current Quality CI evidence to repository checks and durable waiver policy. Exercise the full planned-request denominator, missing pairs, inconclusive differences and mandatory-case regressions in behavioral checks. Show source-group counts and keep subjective judgments separately auditable. Freeze the decision scope before scoring. Make threshold results invariant to row order and prevent a repaired historical case from overriding failures on new material. Show lost coverage separately from a verdict change. Global evaluation plan (2026-12-18). W04/W08. Separate regressions, unseen private sources and public references. Preserve language-specific requirements and replay the same verdict across report formats.",
   },
   {
     version: "v1.8.3",
@@ -742,7 +750,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["OpenTelemetry and Langfuse trace correlation", "Provider, runtime, workspace, project, and model cost allocation", "SLOs, anomaly detection, alert routing, and incident evidence", "Prompt redaction, retention, export, restore, and deletion policy"],
     acceptance: ["Usage and cost reconcile with runtime and billing ledgers without leaking prompts by default.", "SLO alerts resolve to traceable executions and retained evidence."],
     evidence: ["Trace delivery, redaction, and restore receipt", "Billing reconciliation and capacity report"],
-    nextSlice: "Connect the telemetry adapter to a durable collector and reconcile one full workflow trace with usage outbox records.",
+    nextSlice: "Connect the telemetry adapter to a durable collector and reconcile one full workflow trace with usage outbox records. Global evaluation plan (2026-12-18). On demand. Reconcile retries and billable inference against actual invoices and effective prices, keeping unknown charges separate.",
   },
   {
     version: "v1.9.0",
@@ -754,7 +762,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Developer ID signing, notarization, staple, and Gatekeeper", "First-run diagnosis and managed background services", "Data migration, backup, rollback, uninstall, and external storage", "Update channels, crash recovery, privacy, and support bundles"],
     acceptance: ["A clean supported Mac installs, upgrades, rolls back, and uninstalls without terminal repair.", "The package, source, data migration, and support evidence identify the same release."],
     evidence: ["Notarized package and Gatekeeper receipts", "Independent clean-machine organization acceptance"],
-    nextSlice: "Keep distribution on HOLD until real Apple and independent-machine receipts are present.",
+    nextSlice: "Keep distribution on HOLD until real Apple and independent-machine receipts are present. Accept an opt-in offline receipt for each tested Apple Silicon hardware and runtime combination. Label author runs, user self-tests, independent installation and independent reruns separately. Run the portable recipe on the destination Mac through its own loopback endpoint. Keep missing execution-host fields unknown and import only a user-reviewed summary by default. Global evaluation plan (2026-12-18). W02/W06/W14. Share data-root resolution across startup and recovery. Label discovery, actual answers and verified settings separately on each platform.",
   },
   {
     version: "v1.9.1",
@@ -766,7 +774,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Registry federation and immutable read-back", "Organization trust roots, signatures, attestations, and revocation", "Dependency resolution, compatibility, policy, and quarantine", "Evidence-backed discovery, promotion, rollback, and mirror repair"],
     acceptance: ["Federated artifacts retain verifiable bytes, provenance, policy, and quality evidence.", "Revoked or tampered artifacts cannot be installed or promoted from any mirror."],
     evidence: ["Cross-registry publish, mirror, install, and revoke rehearsal", "Independent publisher and organization trust receipts"],
-    nextSlice: "Connect local artifact contracts to organization-controlled remote registries and independent signing roots.",
+    nextSlice: "Connect local artifact contracts to organization-controlled remote registries and independent signing roots. Global evaluation plan (2026-12-18). On demand. Compare one approved mirror with its origin by revision, rights, hashes and item mappings before enabling source substitution.",
   },
   {
     version: "v1.9.2",
@@ -789,7 +797,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Workspace/onboarding, cancellation, recovery, and provenance browser suite",
       "Apple Silicon runtime benchmark receipt with reproducible profile and raw telemetry",
     ],
-    nextSlice: "Use the LM Studio and Jan patterns for a project-aware first run, but preserve First LLM Studio's evidence and privacy labels at every local/remote boundary.",
+    nextSlice: "Use the LM Studio and Jan patterns for a project-aware first run, but preserve First LLM Studio's evidence and privacy labels at every local/remote boundary. Guide a new user from two configurations and a personal task pack to the deciding samples. Time setup, inference and review separately and verify unaided reuse of old failures at the next model change. Scope automatic retests by project and task-pack lineage. Recheck the dispatch manifest after preview. Restore original partitions for replay and exclude previously shown sources from new holdouts. Global evaluation plan (2026-12-18). W03/W04/W05. Resume a project with a changed task pack. Match stable tasks, show regression coverage and distinguish self-reports from verified second decisions after five confirmed opportunities.",
   },
   {
     version: "v1.9.3",
@@ -812,7 +820,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Streaming tool/cancellation/idempotency conformance suite",
       "Approval usability walkthrough and protected-action recovery trace bundle",
     ],
-    nextSlice: "Adopt the best of LM Studio's action clarity, Jan's branch/timeline affordances, and Ollama's streaming tools while retaining explicit policy enforcement.",
+    nextSlice: "Adopt the best of LM Studio's action clarity, Jan's branch/timeline affordances, and Ollama's streaming tools while retaining explicit policy enforcement. Global evaluation plan (2026-12-18). W06. Preview the destination and data of each action. Keep download, inference, file transfer and private archive consent independent.",
   },
   {
     version: "v1.10.0",
@@ -835,7 +843,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Node-locator/replay/recovery acceptance and browser walkthrough",
       "Deployment rollback, SSRF, and scoped-key regression suite",
     ],
-    nextSlice: "Bring Dify's node-to-log discoverability into the existing typed Workflow executor instead of adding a second graph engine.",
+    nextSlice: "Bring Dify's node-to-log discoverability into the existing typed Workflow executor instead of adding a second graph engine. Global evaluation plan (2026-12-18). W05. Link a deciding failure to its attempt, source key and scorer revision. Offer the correct repair without exporting private content.",
   },
   {
     version: "v1.10.1",
@@ -858,7 +866,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Fine-tune compatibility/import/export and model-card receipt bundle",
       "Governed corpus deletion, citation quality, leakage, and promotion-review suite",
     ],
-    nextSlice: "Borrow LlamaFactory's backend-depth discipline and AnythingLLM/Dify's ingest and retrieval UX, while keeping all quality claims evidence-bound.",
+    nextSlice: "Borrow LlamaFactory's backend-depth discipline and AnythingLLM/Dify's ingest and retrieval UX, while keeping all quality claims evidence-bound. Global evaluation plan (2026-12-18). On demand. Trace overlap across training, retrieval and evaluation when those datasets actually intersect, including translations and derivatives.",
   },
   {
     version: "v1.10.2",
@@ -883,7 +891,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Repeated-context Apple Silicon performance receipt bundle",
     ],
     nextSlice:
-      "Promote only reproducible runtime evidence; never label a remote action as local or infer a benchmark result across different hardware profiles.",
+      "Promote only reproducible runtime evidence; never label a remote action as local or infer a benchmark result across different hardware profiles. Extend the existing performance ledger with a bounded single-endpoint concurrency sweep, warm-up, effective engine settings and a device-local calibration. Report tail latency, errors and SLO goodput per stage. Compare on another Mac only against a fresh measurement for that device. Recommend only tested load levels that meet the declared goals across repeated windows. Keep client and execution-device telemetry separate and flag unavailable timing. Global evaluation plan (2026-12-18). W10/W11. Calibrate timing by language, input length and cold or warm state. Separate observed truncation from missed long-context facts and unknowns.",
   },
   {
     version: "v1.10.3",
@@ -908,7 +916,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Foreground provenance walkthrough with redacted audit references",
     ],
     nextSlice:
-      "Bind the existing request-context contract to visible project surfaces before adding collaboration or remote workspace claims.",
+      "Bind the existing request-context contract to visible project surfaces before adding collaboration or remote workspace claims. Global evaluation plan (2026-12-18). On demand. When operators switch workspaces, show identity and recipient together and invalidate prior authorizations.",
   },
   {
     version: "v1.10.4",
@@ -933,7 +941,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Protected-action approval and recovery trace bundle",
     ],
     nextSlice:
-      "Turn the existing LangGraph shadow and replay guarantees into a foreground trust experience before enabling more autonomous tools.",
+      "Turn the existing LangGraph shadow and replay guarantees into a foreground trust experience before enabling more autonomous tools. Global evaluation plan (2026-12-18). W06. Bind authorization to the actual operation and content. Reconcile uncertain writes by operation ID before any retry.",
   },
   {
     version: "v1.10.5",
@@ -958,7 +966,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Protected-effect breakpoint and controlled-resume regression suite",
     ],
     nextSlice:
-      "Complete node-to-receipt discovery on the typed executor before adding new canvas abstractions.",
+      "Complete node-to-receipt discovery on the typed executor before adding new canvas abstractions. Global evaluation plan (2026-12-18). W07. Restore confirmed stages, group unknown requests separately, and prove a second recovery cannot duplicate inference or overwrite a prior run. Reconcile background work by original ID after a lost response. A single-attempt run must not retry on 429 or treat an unknown outcome as a confirmed failure.",
   },
   {
     version: "v1.11.0",
@@ -983,7 +991,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Trust-root, tamper, dependency, and quarantine regression suite",
     ],
     nextSlice:
-      "Keep all remote mutation operator-approved and retain the local registry as the canonical staging source until independent registries are connected.",
+      "Keep all remote mutation operator-approved and retain the local registry as the canonical staging source until independent registries are connected. Global evaluation plan (2026-12-18). On demand. Review rights, attribution, recipient verification and withdrawal before redistributing any dataset text or adapter.",
   },
   {
     version: "v1.11.1",
@@ -1008,7 +1016,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Conversion and runtime-activation provenance receipt bundle",
     ],
     nextSlice:
-      "Use the existing session, reconciliation, and content-address foundations to add real transformations only after isolated executor evidence is available.",
+      "Use the existing session, reconciliation, and content-address foundations to add real transformations only after isolated executor evidence is available. Global evaluation plan (2026-12-18). W07. Copy selected shards to a verified volume and read them back before switching. Preserve originals on an interrupted move. Test low disk space, a disconnected destination and stale staging files without reclaiming original shards or switching to an incomplete copy.",
   },
   {
     version: "v1.11.2",
@@ -1033,7 +1041,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Golden-query citation/leakage/freshness regression report",
     ],
     nextSlice:
-      "Extend the current ACL retrieval and query replay contracts into versioned corpus operations before claiming connector or enterprise freshness SLOs.",
+      "Extend the current ACL retrieval and query replay contracts into versioned corpus operations before claiming connector or enterprise freshness SLOs. Global evaluation plan (2026-12-18). On demand. After a second corpus revision, verify selective replay against a full run and invalidate removed or inaccessible references.",
   },
   {
     version: "v1.11.3",
@@ -1058,7 +1066,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Recipe/checkpoint/model-card/quality-cost lineage receipt bundle",
     ],
     nextSlice:
-      "Use MLX-LM as the only implemented execution path; retain LlamaFactory and other backends as preview/planned until their own workers and receipts exist.",
+      "Use MLX-LM as the only implemented execution path; retain LlamaFactory and other backends as preview/planned until their own workers and receipts exist. Bind loaded base, adapter and template identities to source-disjoint evaluation data. Keep ties, repeated seeds and a failed critical case from promoting an adapter, and report deployment cost separately from quality. Check every expected sample and effective seed pair. Separate parsing, type and critical value accuracy, and remove training or checkpoint-selection sources from final confirmation. Global evaluation plan (2026-12-18). W12. Verify base, adapter and restored base on uncontaminated sources. Separate training, sampling and decoding seeds, and report coverage before any gain claim.",
   },
   {
     version: "v1.11.4",
@@ -1083,7 +1091,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Judge calibration, safety red-team, and regression evidence bundle",
     ],
     nextSlice:
-      "Keep Quality CI fail-closed until repository checks and organization review owners are independently configured.",
+      "Keep Quality CI fail-closed until repository checks and organization review owners are independently configured. Start with blinded human preferences on saved answers. Require independent held-out human labels, side-swap checks and critical false-accept counts before automated judging can affect decisions. Global evaluation plan (2026-12-18). W08/W09. Version blind review rubrics and freeze human choices. Evaluate judges on disjoint sources by language, with abstentions and factual errors visible.",
   },
   {
     version: "v1.12.0",
@@ -1108,7 +1116,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
       "Independent identity/security/HA/billing/organization acceptance bundle",
     ],
     nextSlice:
-      "Use this as the final source candidate before v2.0.0; retain BLOCKED until every managed and independently signed production receipt is present.",
+      "Use this as the final source candidate before v2.0.0; retain BLOCKED until every managed and independently signed production receipt is present. Global evaluation plan (2026-12-18). External acceptance. Reconcile all applicable external receipts for one candidate before v2.0.0, independent of the historical target months.",
   },
   {
     version: "v2.0.0",
@@ -1120,7 +1128,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     scope: ["Multi-region control plane and durable workers", "Managed identity, PostgreSQL, vector storage, telemetry, KMS, and archive", "Quality, safety, quota, billing, retention, and disaster-recovery policy", "Independent security, distribution, operator, and organization sign-off"],
     acceptance: ["Declared SLO, RPO, RTO, isolation, quality, and billing properties pass independent rehearsals.", "No local smoke, fixture, or preview receipt can promote the production state."],
     evidence: ["Independent production acceptance bundle", "Cross-region failover, immutable audit, KMS, billing, and organization receipts"],
-    nextSlice: "Remain BLOCKED until every externally controlled production gate has a verified receipt.",
+    nextSlice: "Remain BLOCKED until every externally controlled production gate has a verified receipt. Global evaluation plan (2026-12-18). External acceptance. After v1.12.0 approval, stage only verified combinations and require an independent rollback check before wider rollout.",
   },
   {
     version: "v2.0.1",
@@ -2379,28 +2387,28 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     objective: "Discover callable model identities and runtime capabilities rather than relying on static aliases that drift behind provider APIs.",
     scope: ["Models endpoint discovery", "Text, vision, tool and structured-output probes", "Thinking and context metadata", "Alias deprecation and availability"],
     acceptance: ["A removed or renamed model is classified before Agent or Benchmark execution.", "Unsupported multimodal work is rejected with the provider's official source."],
-    evidence: ["Capability probe receipt", "Alias migration and fallback report"], nextSlice: "Build workload-specific routing scorecards from measured evidence.",
+    evidence: ["Capability probe receipt", "Alias migration and fallback report"], nextSlice: "Planned follow-up (2026-12-21): retain v6.6.5 API-wire and v6.6.6 account-catalog controls; require GPT-6.2 tool calls through Responses, not the generic Chat Completions adapter. Review Kimi existing-user exceptions and MiniMax protocol limits without changing paid defaults. New catalog observations never establish runtime acceptance; v6.6.15 probes do not implement Agent dispatch. Gemini 2.5 Pro routing is now effective; retire Sonnet 4.5 on the Claude API without retiring Opus 4.8 when only fast mode ended. Validate migration signatures/parameters per host; mutable chat-latest and healthcare configurations do not establish pinned or clinical acceptance. Check the effective Argon route to Carbon for existing projects and rejection for new projects. Distinguish 2.5 Flash from Flash-Lite, M4 required thinking from M3 transport defaults and the DeepSeek 1214 revision from its alias. Bind requested and served IDs to host and account.",
   },
   {
     version: "v3.8.2", label: "Workload Routing Scorecards", status: "evidence-needed", track: "evaluation", targetWindow: "2026-Q4",
     objective: "Select models by workload quality, latency, cost, reliability, privacy, and locality using an explainable decision contract.",
     scope: ["Workload taxonomy", "Quality and reliability evidence", "Cost and latency budgets", "Explainable fallback chain"],
     acceptance: ["Every automatic route exposes its measured inputs and fallback reason.", "Missing quality evidence cannot be converted into a winning score."],
-    evidence: ["Pinned routing scorecard", "Fallback replay receipt"], nextSlice: "Run one Agent harness conformance suite across eligible providers.",
+    evidence: ["Pinned routing scorecard", "Fallback replay receipt"], nextSlice: "Planned follow-up (2026-12-21): preserve measured-quality eligibility and explicit fallback reasons; do not copy first/random-model routing when no rule matches. Bind cost estimates to provider, effective date, tier and actual served identity after Gemini routing and Carbon/Argon pricing changes. Unknown price is not zero cost or an invoice receipt; inspect missing-price behavior under a cost ceiling. Compare actual reasoning tokens even at equal rates. Split cache writes and reads by tier across the Jan 12, 2027 pricing boundary. Include explicit PDF text charges and paid host eligibility. With a hard cap, require a known price before selection; retain null when pricing is unavailable.",
   },
   {
     version: "v3.8.3", label: "Agent Harness Conformance", status: "evidence-needed", track: "agent", targetWindow: "2026-Q4",
     objective: "Compare local and hosted Agent harnesses through one protected-action and lifecycle conformance suite.",
     scope: ["Tool calls and protected approvals", "Resume, cancellation and idempotency", "Branching and session events", "Usage and failure normalization"],
     acceptance: ["Duplicate side effects are denied across retry and resume.", "Provider-specific Agent features remain visible instead of being flattened into false parity."],
-    evidence: ["Cross-provider Agent conformance run", "Protected-action recovery receipt"], nextSlice: "Add stateful interaction and cache-aware session adapters.",
+    evidence: ["Cross-provider Agent conformance run", "Protected-action recovery receipt"], nextSlice: "Planned follow-up (2026-12-21): retain owned-process cancellation and v6.6.11 human-only actor/workspace scopes; prove nested-workflow stop/resume and remote wait wake-up ownership. Approval edits must bind the final payload and expiry; classifier failure or timeout must not grant permission. Same-origin/cookie digests are not verified identity. Audit retry side effects and deferred tool schemas without adopting unmatched-command auto-approval. For goal controls, background archives and shared resident workspaces, prove writer/read-only ownership, crash-safe retry and cancellation before reattach. Vendor work-poll claiming is opt-in; nightly pull-held turns are not stable acceptance. For async tools bind running, wait and late results to the call ID. Race cancellation against completion and reconnect; a pause or closed session is not a stop receipt. Reject duplicate effects. Test out-of-order parallel tool results and background completion after disconnect. A 429 must not reset the attempt budget.",
   },
   {
     version: "v3.8.4", label: "Stateful Interaction and Cache", status: "evidence-needed", track: "agent", targetWindow: "2026-Q4",
     objective: "Normalize stateful and stateless provider conversations while measuring cache behavior, token use, and replay boundaries.",
     scope: ["Previous interaction linkage", "Stateful and stateless modes", "Cache diagnostics", "Compaction and token accounting"],
     acceptance: ["A session can resume without duplicating protected actions.", "Cache savings and misses are attributable to a concrete request chain."],
-    evidence: ["Stateful session replay", "Cache and token delta report"], nextSlice: "Add isolated multi-agent teams with bounded budgets.",
+    evidence: ["Stateful session replay", "Cache and token delta report"], nextSlice: "Planned follow-up (2026-12-14): retain v6.6.10 cache digests and v6.6.12 local atomic compaction; these are not native signed replay or authenticated end-user/organization binding. Validate complete system/tools/message prefix, GPT-6.2 instruction placement and reasoning invalidation, model-switch atomicity and retained project instructions. Keep provider async compaction, cache billing and linked-billing payer consent/revocation separate from local reuse. Test mid-turn system/tool revisions independently of cache hits. Distinguish conversation storage from implicit cache persistence, expiry and approved ZDR exceptions.",
   },
   {
     version: "v3.8.5", label: "Isolated Multi-agent Teams", status: "evidence-needed", track: "agent", targetWindow: "2026-Q4",
@@ -2414,35 +2422,35 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     objective: "Apply one resource, network, secret, artifact, and teardown policy to local and remote Agent execution environments.",
     scope: ["Filesystem and process policy", "Network and connector allowlist", "Scoped secret injection", "Resource budget and teardown receipt"],
     acceptance: ["A denied secret or network scope fails before tool execution.", "Sandbox lifecycle, output artifacts, and cleanup are independently auditable."],
-    evidence: ["Sandbox policy conformance", "Isolation and teardown receipt"], nextSlice: "Create the official multimodal capability and evaluator registry.",
+    evidence: ["Sandbox policy conformance", "Isolation and teardown receipt"], nextSlice: "Planned follow-up (2026-12-14): retain address-pinned Hub transfers and v6.6.13 inbound Host/Origin, byte-cap, symlink and CSV controls; validate real proxy/stream behavior and remaining media/connector URL consumers. Terminal sandboxing must fail closed and must not imply stdio MCP containment. Verify remote device consent, tool-specific egress and owner-private state; local fixtures are not deployed enforcement or authenticated identity. Retain current exact-loopback Origin normalization and loopback-only evaluation endpoint admission; neither permits LAN/remote URLs. Recheck peer-specific revocation and worker-version compatibility before any remote extension. Compare fresh and upgraded sandbox egress, including relay paths. Require separate grants for network and out-of-workspace access.",
   },
   {
     version: "v3.8.7", label: "Multimodal Capability and Evaluator Registry", status: "evidence-needed", track: "evaluation", targetWindow: "2026-Q4",
     objective: "Gate image, audio, video, and document tasks by official model support and a versioned evaluator contract.",
     scope: ["Official modality claims", "Media preflight", "Evaluator and dataset identity", "Unsupported-reason source links"],
     acceptance: ["Unsupported models are skipped with a clear official reason instead of hanging a run.", "Multimodal results identify native versus transformed inputs and evaluator versions."],
-    evidence: ["Multimodal preflight matrix", "Official evaluator comparison run"], nextSlice: "Move the complete runtime lifecycle onto canonical Model Hub cards.",
+    evidence: ["Multimodal preflight matrix", "Official evaluator comparison run"], nextSlice: "Planned follow-up (2026-12-21): retain v6.6.14 text-only admission and bounded synchronous long decode; a local decision route is not a vendor Decisions API. Assess Neon unified-budget, default synchronous output and opt-in long decode separately; document slicing and native tool-return media need evaluator provenance. Gemini tool retrieval is Interactions v1beta preview, not generateContent or universal tool support. Defer world/voice generation. Probe GPT-6.3 Responses audio and video_read separately from Chat and Gemini Live; require modality-specific usage and refusal records. Test Helium PDF image versus text layers, GLM-5.4 versus plain GLM-5.3, and beta MCP image results separately. Require calibration before using Decision 2 scores.",
   },
   {
     version: "v3.8.8", label: "Model Hub Operations v3", status: "evidence-needed", track: "models", targetWindow: "2026-Q4",
     objective: "Make download, verification, load, serve, switch, unload, migration, and diagnostics one canonical model-card workflow.",
     scope: ["Transfer and checksum lifecycle", "Hardware and storage fit", "Load, serve, hot-switch and unload", "Remote node and migration state"],
     acceptance: ["Agent, Compare, Benchmark, and Fine-tune consume one model identity and runtime state.", "Every state-changing action has progress, cancellation, recovery, and provenance."],
-    evidence: ["Model-card lifecycle smoke", "Transfer-to-runtime provenance receipt"], nextSlice: "Add multi-instance Local Server diagnostics and API parity checks.",
+    evidence: ["Model-card lifecycle smoke", "Transfer-to-runtime provenance receipt"], nextSlice: "Planned follow-up (2026-12-21): retain verified part-file promotion; test failed replacement leaves the prior model usable, with cancellation, crash and downgrade read-back. Pin model/engine and hardware compatibility before updates, including remote destinations. Preserve independent Sigstore/OCI and last-known-good receipts; LocalAI or Bionic packaging does not supply Studio transfer evidence. LM Studio per-model engine/version overrides and Bionic legacy Splash removal require explicit engine/draft compatibility and rollback tests; model name alone does not establish the loaded runtime. Record effective context size, memory offload and persistent prompt cache when switching engines or restoring a checkpoint. Record sampling defaults and their origin, user overrides and automatic engine settings. Unknown cache or sampling state cannot establish equivalence.",
   },
   {
     version: "v3.8.9", label: "Local Server Diagnostics v3", status: "evidence-needed", track: "runtime", targetWindow: "2026-Q4",
     objective: "Turn the Local Server into an observable multi-instance runtime with explicit concurrency, batching, eviction, logs, and accounting.",
     scope: ["Server instance registry", "Concurrency and batching", "Idle TTL and eviction", "Request logs, cancellation and API parity"],
     acceptance: ["Operators can identify model, caller, latency, token use, failure class, and cancellation for every request.", "Hot switching drains old work and preserves a rollback target."],
-    evidence: ["Local Server load and cancellation run", "OpenAI-compatible conformance report"], nextSlice: "Build governed connector and index lifecycle operations for Retrieval.",
+    evidence: ["Local Server load and cancellation run", "OpenAI-compatible conformance report"], nextSlice: "Planned follow-up (2026-12-21): retain v6.6.15 Responses truncation and empty-catalog probes; run pinned-engine concurrency, cancellation, migration/downgrade and pre-commit failover acceptance. Ollama 0.40.25 is stable upstream, not measured Studio throughput. Probe preserved JSON schema keywords and deferred tools; a passing envelope is not complete Agent protocol support or external runtime acceptance. User-managed text evaluation now records actual model, usage, cancellation and visible-token timing; it is not managed load/unload or a real engine matrix. Any output-token or stream_options recovery must preserve the budget, caller abort and no-side-effect boundary; test per-model engine/history changes. Verify closed-loop in-flight steps and bounded open-loop arrivals on one registered endpoint, using stream timing and complete terminal accounting. Compare a pinned vLLM bench serve reference only when endpoint and workload semantics match. Report timely requests per second separately from correct, timely tasks per minute. Include client queues, unsent demand, cancellation and drain time in the stage record. Test native Ollama done independently of SSE [DONE], including premature EOF after text. Compare cold and restored MLX state and record drafting changes under load. Check exact Ollama tags, seed, length termination and literal control-token text across native and compatible servers; record the engine build. Global evaluation plan (2026-12-18). W11. Use paired distractor controls to explain late or invalid answers. Recommend only contiguous passing load levels and retain the CLI fallback.",
   },
   {
     version: "v3.9.0", label: "Governed Connector and Index Lifecycle", status: "evidence-needed", track: "rag", targetWindow: "2026-Q4",
     objective: "Manage enterprise source sync, parsing, index revisions, hybrid retrieval, reranking, ACL, deletion, and rollback as one corpus lifecycle.",
     scope: ["Incremental connectors", "Parser and chunk revisions", "Hybrid retrieval and reranker", "ACL, deletion and rollback proof"],
     acceptance: ["A document deletion propagates through lexical, vector, cache, and citation stores.", "Every query binds a corpus, parser, embedding, reranker, and ACL revision."],
-    evidence: ["Connector-to-citation lineage", "Deletion and rollback rehearsal"], nextSlice: "Close the RAG quality and human-feedback regression loop.",
+    evidence: ["Connector-to-citation lineage", "Deletion and rollback rehearsal"], nextSlice: "Planned follow-up (2026-12-14): retain v6.6.16 hosted-search adapter and v6.6.17 embedding-space gates; verify exact official request, refusal/citation/usage contracts and full reindex/deletion with real accounts. Add opt-in pre-extraction malware scanning with content/scanner-bound verdicts, blocked failure handling and data-egress consent. Keep parser/index acceptance; forwarded MCP workspace context is not authenticated identity and alias equivalence is not a universal reindex exemption. Test parser revision and reindex for Unicode/legacy encodings; citation page links need actual page provenance. Memory-off/zero-retention claims must enumerate conversation, memory, logs, traces and worker files instead of promising universal erasure. Trace connector content into exported logs and disk checkpoints; test expiry and deletion independently of source removal.",
   },
   {
     version: "v3.9.1", label: "RAG Quality and Feedback Loop", status: "evidence-needed", track: "rag", targetWindow: "2026-Q4",
@@ -2456,14 +2464,14 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     objective: "Negotiate supported recipe parameters across MLX, LLaMA-Factory, and ModelScope SWIFT while retaining one artifact and report contract.",
     scope: ["Backend capability matrix", "Recipe parameter negotiation", "Preference and multimodal methods", "Distributed execution and unified artifacts"],
     acceptance: ["Unsupported parameter combinations fail preflight with an actionable alternative.", "Backend changes do not break dataset, checkpoint, eval, chart, or export lineage."],
-    evidence: ["Cross-backend recipe conformance", "Comparable training and export report"], nextSlice: "Productize governed team sharing and marketplace review.",
+    evidence: ["Cross-backend recipe conformance", "Comparable training and export report"], nextSlice: "Planned follow-up (2026-12-21): retain v6.6.18 checkpoint-plugin, media-path, HMAC, package-pin and topology preflight; operator-supplied values are not an executed worker or replay-proof control channel. Require independently observed dependencies, nonce consumption, decision-task calibration and resume/eval/export receipts. Federation remains preview-only and exact MLX optimizer/cursor resume unsupported. Pin SWIFT and mcore-bridge together; compare requested and observed PLE/Engram placement and trainable parameters before accepting a resumed recipe. Exclude retired OpenAI self-serve job and history endpoints from recovery. A 410 is terminal for those operations, not evidence that a fine-tuned model has stopped serving.",
   },
   {
     version: "v3.9.3", label: "Team Studio and Governed Marketplace", status: "evidence-needed", track: "governance", targetWindow: "2026-Q4",
     objective: "Share profiles, prompts, recipes, datasets, extensions, and workflows through workspace policy, review, provenance, and rollback.",
     scope: ["Workspace asset catalog", "Role and review policy", "Signed extension and recipe provenance", "Version, revocation and rollback"],
     acceptance: ["Cross-workspace access is denied by data-layer policy, not UI hiding.", "Every install or promotion identifies publisher, revision, permissions, reviewer, and rollback."],
-    evidence: ["Multi-user sharing conflict run", "Marketplace install and revocation receipt"], nextSlice: "Make competitive freshness a visible promotion gate.",
+    evidence: ["Multi-user sharing conflict run", "Marketplace install and revocation receipt"], nextSlice: "Planned follow-up (2026-12-21): retain v6.6.19 package lineage, destination binding and invocation grants; cleanup plans do not execute deletion or prove external package interoperability. Require verified HITL callback identities, raw-body signature checks, scoped/revocable tokens, data-layer checks and real MFA/recovery evidence. Distinguish OTLP transport acceptance from local traces, preserve migration conflicts and owned resources, and do not restore removed vendor snapshot formats. Remote peer grants, shared read-only workspaces and marketplace revisions require independent revocation/ownership receipts. Vendor beta Bedrock IAM/billing is separate from Studio identity; deprecated vendor configuration endpoints need explicit migration, not silent retries. Separate webhook caller from owner authority. Test scoped versus legacy full-access keys and revocation during a pending workflow. Distinguish latest, scanned and served plugin revisions. Verify trace redaction and downstream receipt independently of upstream OpenTelemetry availability.",
   },
   {
     version: "v3.9.4", label: "Competitive Promotion Gate", status: "evidence-needed", track: "release", targetWindow: "2026-Q4",
@@ -2917,6 +2925,75 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     acceptance: [plan.acceptance, "Local operational evidence cannot authorize distribution or production."],
     evidence: ["tests/activation-operations.test.ts", "docs/release-evidence/v5.8.0-v5.9.4-activation-operations-2026-09-10.md"],
     nextSlice: "Provision organization-controlled policy/trust state and independently issued evidence before changing readiness.",
+  })),
+  ...ACTIVATION_REVIEW_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: "governance",
+    targetWindow: "Source validation; organization acceptance pending",
+    objective: plan.acceptance,
+    scope: [plan.acceptance, "Existing activation operations API, CLI and bilingual workbench"],
+    acceptance: [plan.acceptance, "Review and restore retain distribution HOLD and production BLOCKED."],
+    evidence: ["tests/activation-review.test.ts", "docs/release-evidence/v6.0.0-v6.1.4-activation-review-2026-09-13.md"],
+    nextSlice: "Validate the workbench against organization-provisioned policy and independently signed evidence.",
+  })),
+  ...PRODUCT_RECOVERY_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Source validation; independent workload acceptance pending",
+    objective: plan.acceptance,
+    scope: [plan.acceptance, "Existing feature-owned execution and persistence paths"],
+    acceptance: [plan.acceptance, "No automatic paid-model migration, external acceptance or production promotion."],
+    evidence: [plan.test, "docs/release-evidence/v6.2.0-v6.3.4-product-recovery-2026-09-21.md"],
+    nextSlice: plan.externalGate,
+  })),
+  ...PRODUCT_CONTINUATION_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Source validation; independent workload acceptance pending",
+    objective: plan.acceptance,
+    scope: [plan.acceptance, plan.implementation],
+    acceptance: [plan.acceptance, "No local probe, fixture or manifest grants external distribution or production authority."],
+    evidence: [plan.test, "docs/release-evidence/v6.4.0-v6.5.4-product-continuation-2026-10-01.md"],
+    nextSlice: plan.externalGate,
+  })),
+  ...RUNTIME_CONFORMANCE_CONTINUATION_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Source validation; independent runtime acceptance pending",
+    objective: plan.acceptance,
+    scope: [plan.acceptance, plan.implementation],
+    acceptance: [plan.acceptance, "Local probes and fixtures do not authorize distribution or production."],
+    evidence: [plan.test, "docs/release-evidence/v6.5.5-v6.5.9-runtime-conformance-2026-10-06.md"],
+    nextSlice: plan.externalGate,
+  })),
+  ...PROVIDER_RESPONSE_LIFECYCLE_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Source validation; independent provider workload acceptance pending",
+    objective: plan.acceptance,
+    scope: [plan.acceptance, plan.implementation, "lib/agent/providers.ts", "features/agent/chat-stream-application.ts"],
+    acceptance: [plan.acceptance, "Distribution HOLD and production BLOCKED remain unchanged."],
+    evidence: [plan.test, "docs/release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md"],
+    nextSlice: plan.externalGate,
+  })),
+  ...COMPAT_SAFETY_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Local source validation; independent acceptance pending",
+    objective: plan.acceptance, scope: [plan.implementation],
+    acceptance: [plan.acceptance, "Distribution HOLD and production BLOCKED remain unchanged."],
+    evidence: ["tests/v669-compat-safety.test.ts", "docs/release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md"],
+    nextSlice: "Verify real account eligibility, deployed tool ownership and public CDN/TLS paths independently.",
+  })),
+  ...REQUEST_BOUNDARY_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Local source validation; independent acceptance pending",
+    objective: plan.acceptance, scope: [plan.implementation],
+    acceptance: [plan.acceptance, "Public version v1.5.1 stays active; distribution HOLD and production BLOCKED remain unchanged."],
+    evidence: ["docs/v6.6.10-v6.6.14-request-boundary-plan-2026-11-21.md", "docs/release-evidence/v6.6.10-v6.6.14-request-boundary-2026-11-21.md"],
+    nextSlice: plan.externalGate,
+  })),
+  ...POST_BOUNDARY_PLANS.map((plan): ReleaseTrainMilestone => ({
+    version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
+    targetWindow: "Local source validation; independent acceptance pending",
+    objective: plan.acceptance, scope: [plan.implementation, plan.acceptance],
+    acceptance: [plan.acceptance, "Public version v1.5.1 stays active; distribution HOLD and production BLOCKED remain unchanged."],
+    evidence: ["docs/v6.6.15-v6.6.19-post-review-plan-2026-11-21.md", "docs/release-evidence/v6.6.15-v6.6.19-post-review-2026-11-21.md"],
+    nextSlice: plan.externalGate,
   })),
 ];
 

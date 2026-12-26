@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { assertTrustedOperatorRequest, operatorAuthorizationStatus } from "@/features/security/operator-auth";
 
 import {
   probeProviderCapabilityTarget,
@@ -14,8 +15,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    assertTrustedOperatorRequest(request);
     const body = await request.json() as { targetId?: unknown; thinkingMode?: unknown };
-    if (typeof body.targetId !== "string" || !body.targetId.trim()) {
+    if (!body || Array.isArray(body) || Object.keys(body).some((key) => !["targetId", "thinkingMode"].includes(key)) || typeof body.targetId !== "string" || !body.targetId.trim() || body.targetId.length > 128 || (body.thinkingMode !== undefined && !["standard", "thinking"].includes(String(body.thinkingMode)))) {
       return NextResponse.json({ ok: false, error: "targetId is required." }, { status: 400 });
     }
     const thinkingMode = body.thinkingMode === "thinking" ? "thinking" : "standard";
@@ -23,7 +25,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : String(error) },
-      { status: 400 },
+      { status: operatorAuthorizationStatus(error) },
     );
   }
 }

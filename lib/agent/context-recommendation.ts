@@ -30,16 +30,16 @@ export function getCompareContextValidatedHelper(
 ) {
   const label = formatContextWindowShort(contextWindow);
   if (locale === "zh-TW") {
-    return `✓ ${label} 上下文已驗證`;
+    return `請求的上下文 ${label}`;
   }
   if (locale === "ja") {
-    return `✓ ${label} コンテキスト検証済み`;
+    return `要求コンテキスト ${label}`;
   }
   if (locale === "ko") {
-    return `✓ ${label} 컨텍스트 검증됨`;
+    return `요청한 컨텍스트 ${label}`;
   }
   if (locale.startsWith("en")) {
-    return `✓ ${label} context validated`;
+    return `Requested context ${label}`;
   }
-  return `✓ ${label} 上下文已验证`;
+  return `请求上下文 ${label}`;
 }

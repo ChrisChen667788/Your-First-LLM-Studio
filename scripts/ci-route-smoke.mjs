@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baseUrl = (process.env.BASE_URL || "http://127.0.0.1:3011").replace(/\/+$/, "");
-const reportPath = path.join(root, "output", "ci-route-smoke.json");
+const reportPath = path.resolve(root, process.env.CI_ROUTE_SMOKE_REPORT_PATH || "output/ci-route-smoke.json");
 const configuredTimeoutMs = Number(process.env.CI_ROUTE_SMOKE_TIMEOUT_MS || "90000");
 const routeTimeoutMs = Number.isInteger(configuredTimeoutMs) && configuredTimeoutMs >= 1_000 && configuredTimeoutMs <= 300_000
   ? configuredTimeoutMs
@@ -15,6 +15,7 @@ const routeTimeoutMs = Number.isInteger(configuredTimeoutMs) && configuredTimeou
 const checks = [
   { id: "activation-intake", path: "/api/experiments/activation-intake", kind: "json", contract: "ok" },
   { id: "activation-operations", path: "/api/experiments/activation-operations", kind: "json", contract: "ok" },
+  { id: "activation-review", path: "/api/experiments/activation-operations?view=review", kind: "json", contract: "ok" },
   { id: "home", path: "/", kind: "html" },
   { id: "agent", path: "/agent", kind: "html" },
   { id: "compare", path: "/compare", kind: "html" },
@@ -22,6 +23,8 @@ const checks = [
   { id: "models", path: "/models", kind: "html" },
   { id: "model-runtime", path: "/models/runtime", kind: "html" },
   { id: "benchmarks", path: "/benchmarks", kind: "html" },
+  { id: "benchmark-rescue", path: "/benchmarks/rescue", kind: "html" },
+  { id: "benchmark-history", path: "/api/benchmarks/history", kind: "json", contract: "benchmark-history" },
   { id: "benchmark-standards", path: "/api/benchmarks/standards?refresh=manual", kind: "json", contract: "ok" },
   { id: "benchmark-qualification", path: "/api/benchmarks/qualification", kind: "json", contract: "ok" },
   { id: "benchmark-official-runs", path: "/api/benchmarks/official-runs", kind: "json", contract: "ok" },
@@ -40,6 +43,7 @@ const checks = [
   { id: "workflow-api", path: "/api/workflows", kind: "json", contract: "ok" },
   { id: "finetune-capabilities-api", path: "/api/finetune/training-capabilities", kind: "json", contract: "object" },
   { id: "runtime-profiles-api", path: "/api/models/runtime-profiles", kind: "json", contract: "ok" },
+  { id: "openai-conformance-api", path: "/api/runtime/openai-conformance", kind: "json", contract: "ok" },
   { id: "agent-action-trust-recovery-api", path: "/api/agent/action-trust-recovery", kind: "json", contract: "ok" },
   { id: "workflow-debugger-closure-api", path: "/api/workflows/debugger-closure", kind: "json", contract: "ok" },
   { id: "artifact-federation-trust-api", path: "/api/artifacts/federation-trust", kind: "json", contract: "ok" },
@@ -97,7 +101,7 @@ const checks = [
   { id: "v171-v190-source-train", path: "/api/experiments/v171-v190-source-train", kind: "json", contract: "ok" },
   { id: "v1102-v1200-source-train", path: "/api/experiments/v1102-v1200-source-train", kind: "json", contract: "ok" },
   { id: "competitive-source-registry", path: "/api/competitive/registry", kind: "json", contract: "ok" },
-  { id: "provider-capability-discovery", path: "/api/providers/capabilities", kind: "json", contract: "ok" },
+  { id: "provider-capability-discovery", path: "/api/providers/capabilities", kind: "json", contract: "provider-lifecycle" },
   { id: "workload-routing-scorecard", path: "/api/providers/routing", kind: "json", contract: "ok" },
   { id: "competitive-product-train", path: "/api/experiments/competitive-product-train", kind: "json", contract: "ok" },
   { id: "evidence-operations-train", path: "/api/experiments/evidence-operations-train", kind: "json", contract: "ok" },
@@ -114,7 +118,13 @@ function validateJsonContract(body, contract) {
   try {
     const parsed = JSON.parse(body);
     if (!parsed || typeof parsed !== "object") return false;
-    if (contract === "release-train") return parsed.ok === true && Array.isArray(parsed.milestones);
+    if (contract === "benchmark-history") return Array.isArray(parsed.benchmarkHistory)
+      && parsed.benchmarkReleaseEvidenceSummary?.schemaVersion === "benchmark.release-evidence-summary.v1";
+    if (contract === "release-train") return parsed.ok === true && Array.isArray(parsed.milestones)
+      && parsed.milestones.length === 420 && parsed.milestones.at(-1)?.version === "v6.6.19";
+    if (contract === "provider-lifecycle") return parsed.ok === true
+      && parsed.policy?.automaticModelMigration === false && parsed.policy?.accountIsolatedCache === true
+      && Array.isArray(parsed.targets) && parsed.targets.every((target) => target.modelContract?.model && target.modelContract.status);
     if (contract === "ok") return parsed.ok === true;
     return true;
   } catch {

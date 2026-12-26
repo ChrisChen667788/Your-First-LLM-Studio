@@ -67,7 +67,7 @@ export function TargetCatalogPanel({
                 : "扫描中..."
               : locale.startsWith("en")
                 ? "Scan models / APIs"
-                : "一键扫描新模型 / API"}
+                : "扫描模型和接口"}
           </button>
           <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
             {targets.length}

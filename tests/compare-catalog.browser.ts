@@ -19,7 +19,7 @@ test("Compare keeps an external pinned model through a catalog error and require
   await page.goto(base + "/robots.txt");
   await page.evaluate(id => localStorage.setItem("compare-studio:v1", JSON.stringify({selectedTargetId:id,compareTargetIds:[id]})),user.id);
   await page.goto(base + "/compare");
-  const selector = page.getByRole("combobox",{name:/固定对比模型|Pinned comparison model/});
+  const selector = page.getByRole("combobox",{name:/固定模型|Pinned comparison model/});
   const retry = page.getByRole("button",{name:/^重试$|^Retry$/});
   await retry.waitFor();
   assert.ok(await selector.isDisabled());
@@ -32,7 +32,7 @@ test("Compare keeps an external pinned model through a catalog error and require
   await second.goto(base+"/robots.txt");
   mode="removed";
   await second.evaluate(() => localStorage.setItem("evaluation-targets-changed","removed"));
-  await page.getByRole("alert").filter({hasText:/已不可用|unavailable/}).waitFor();
+  await page.getByRole("alert").filter({hasText:/固定模型不可用|unavailable/}).waitFor();
   assert.equal(await selector.inputValue(),user.id);
   assert.ok(await page.locator("fieldset:disabled").count());
   await selector.selectOption(local.id);

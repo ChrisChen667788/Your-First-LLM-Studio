@@ -3,11 +3,13 @@ import os from "os";
 import path from "path";
 import { readDurableJsonStore, updateDurableJsonStore } from "@/features/persistence/durable-json-store";
 import { dispatchPersistedWorkflowEvent, readWorkflowExecutions, type WorkflowExecutionState } from "@/features/workflows/execution-reducer";
+import { checkpointIssue } from "./recovery-policy";
 import { resolveWorkflowGraph } from "@/features/workflows/graph-registry";
 import {
   claimWorkflowLeasePolicy,
   heartbeatWorkflowLeasePolicy,
   releaseWorkflowLeasePolicy,
+  WorkflowLeasePolicyError,
   type WorkflowWorkerLease,
 } from "@/features/workflows/worker-lease-policy";
 import { executeWorkflowModelNode } from "@/features/workflows/model-provider-port";
@@ -31,9 +33,14 @@ const storeOptions = { filePath: STORE_FILE, initial: (): Store => ({ schemaVers
 function readStore() { return readDurableJsonStore(storeOptions); }
 function executionById(id: string) { return readWorkflowExecutions().executions.find((entry) => entry.id === id) || null; }
 function acquireLease(executionId: string, workerId: string) {
-  const now = Date.now();
   const updated = updateDurableJsonStore(storeOptions, (store) => {
+    const now = Date.now();
     const current = store.leases.find((entry) => entry.executionId === executionId) || null;
+    const others = store.leases.filter((entry) => entry.executionId !== executionId);
+    // Never evict an active worker in order to admit a new one.
+    if (others.length >= 100 && others.every((entry) => Date.parse(entry.expiresAt) > now)) {
+      throw new Error("All workflow workers are busy. Try again later.");
+    }
     const lease = claimWorkflowLeasePolicy({
       executionId,
       workerId,
@@ -44,7 +51,8 @@ function acquireLease(executionId: string, workerId: string) {
     });
     return {
       ...store,
-      leases: [lease, ...store.leases.filter((entry) => entry.executionId !== executionId)].slice(0, 100),
+      leases: [lease, ...others.filter((entry) => Date.parse(entry.expiresAt) > now),
+        ...others.filter((entry) => !(Date.parse(entry.expiresAt) > now))].slice(0, 100),
       fenceTokens: { ...(store.fenceTokens || {}), [executionId]: lease.fenceToken },
     };
   });
@@ -76,6 +84,21 @@ type WorkflowModelNodeRunner = (input: {
   node: WorkflowNode;
   state: WorkflowExecutionState;
 }) => Promise<{ output: string }>;
+
+function commitNode(
+  lease: WorkflowWorkerLease,
+  state: WorkflowExecutionState,
+  event: Parameters<typeof dispatchPersistedWorkflowEvent>[1],
+) {
+  return dispatchPersistedWorkflowEvent(state.id, event, undefined, {
+    checkpoint: state.checkpointDigest || "",
+    assertLease() {
+      const current = readStore().leases.find(entry => entry.executionId === state.id) || null;
+      // Validate ownership without extending an expired worker's lease.
+      heartbeatWorkflowLeasePolicy({ ...lease, current, now: Date.now(), ttlMs: 30_000 });
+    },
+  });
+}
 
 type WorkflowWorkerDependencies = {
   runModelNode?: WorkflowModelNodeRunner;
@@ -111,12 +134,29 @@ export async function runWorkflowSafeWorker(
     dependencies.executeNode ||
     ((nodeInput: Parameters<typeof executeWorkflowNode>[0]) =>
       executeWorkflowNode(nodeInput, registry));
-  const lease = acquireLease(input.executionId, workerId); let state = executionById(input.executionId); let steps = 0; let outcome: WorkerReceipt["outcome"] = "failed"; let error: string | undefined; const executedNodes: NonNullable<WorkerReceipt["executedNodes"]> = [];
+  const lease = acquireLease(input.executionId, workerId);
+  let state: WorkflowExecutionState | null = null;
+  let steps = 0;
+  let outcome: WorkerReceipt["outcome"] = "failed";
+  let error: string | undefined;
+  const executedNodes: NonNullable<WorkerReceipt["executedNodes"]> = [];
+  // Long generations can outlast the lease. A transient lock may skip a
+  // heartbeat, but any late result must still pass the commit-time check.
+  const timer = setInterval(() => {
+    try { heartbeatWorkflowWorkerLease(lease); }
+    catch (issue) {
+      if (issue instanceof WorkflowLeasePolicyError) clearInterval(timer);
+    }
+  }, 10_000);
+  timer.unref();
   try {
+    state = executionById(input.executionId);
     if (!state) throw new Error("Workflow execution was not found.");
-    if (state.status === "idle") state = dispatchPersistedWorkflowEvent(state.id, { type: "start" });
+    if (state.status === "idle") state = commitNode(lease, state, { type: "start" });
     while (state.status === "running" && steps < maxSteps) {
       const graph = resolveWorkflowGraph(state.graphId, state.graphVersion); if (!graph) throw new Error("Workflow graph version is unavailable.");
+      const issue = checkpointIssue(state, graph);
+      if (issue) throw new Error(issue);
       const node = graph.nodes.find((entry) => entry.id === state?.currentNodeId); if (!node) throw new Error("Current workflow node is unavailable.");
       if (node.sideEffect === "write" || node.sideEffect === "external") { outcome = "protected-side-effect"; break; }
       const nodeResult = await runNode({ graph, node, state });
@@ -126,7 +166,7 @@ export async function runWorkflowSafeWorker(
         kind: node.kind,
         executorId: nodeResult.executorId,
       });
-      state = dispatchPersistedWorkflowEvent(state.id, {
+      state = commitNode(lease, state, {
         type: "node-succeeded",
         nodeId: node.id,
         condition,
@@ -145,14 +185,25 @@ export async function runWorkflowSafeWorker(
     outcome = "failed";
     if (state?.status === "running") {
       try {
-        state = dispatchPersistedWorkflowEvent(state.id, { type: "failed", error });
+        state = commitNode(lease, state, { type: "failed", error, nodeId: state.currentNodeId });
       } catch {
         // Preserve the original provider or worker error in the receipt.
       }
     }
+  } finally {
+    clearInterval(timer);
   }
   const receipt: WorkerReceipt = { id: `workflow-worker-${randomUUID()}`, generatedAt: new Date().toISOString(), executionId: input.executionId, workerId, fenceToken: lease.fenceToken, recoveryCount: lease.recoveryCount, status: outcome === "failed" ? "failed" : "pass", outcome, steps, leaseAcquired: true, leaseReleased: true, executorSchemaVersion: "workflows.node-executor-registry.v1", executedNodes, error };
-  releaseLease(lease, receipt);
+  try {
+    releaseLease(lease, receipt);
+  } catch (issue) {
+    if (!(issue instanceof WorkflowLeasePolicyError)) throw issue;
+    // A replacement worker owns this execution. Never release its lease or
+    // attach a passing receipt to the replacement's result.
+    receipt.leaseReleased = false;
+    receipt.status = receipt.outcome = "failed";
+    receipt.error = issue.message;
+  }
   return { receipt, execution: executionById(input.executionId) as WorkflowExecutionState | null };
 }
 

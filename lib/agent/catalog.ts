@@ -2,26 +2,26 @@ import type { AgentTarget, AgentToolSpec } from "@/lib/agent/types";
 
 export const agentTargets: AgentTarget[] = [
   {
-    id: "local-qwen3-0.6b",
-    label: "Local Qwen3 0.6B",
+    id: "local-qwen35-0.8b-4bit",
+    label: "Local Qwen3.5 0.8B 4-bit",
     providerLabel: "Local MLX Gateway",
     transport: "openai-compatible",
     execution: "local",
     description:
       "Fast local profile for prompt iteration, repo Q&A, and low-pressure agent flows on your M1 Max.",
-    modelEnv: "LOCAL_QWEN_0_6B_MODEL",
-    modelDefault: "local-qwen3-0.6b",
+    modelEnv: "LOCAL_QWEN35_0_8B_4BIT_MODEL",
+    modelDefault: "local-qwen35-0.8b-4bit",
     baseUrlEnv: "LOCAL_AGENT_BASE_URL",
     baseUrlDefault: "http://127.0.0.1:4000/v1",
     supportsTools: true,
     recommendedContext: "4K-8K",
     recommendedContextWindow: 8192,
     memoryProfile: "Lowest pressure. Best fit for your normal workday state.",
-    parameterScale: "0.6B",
-    quantizationLabel: "6-bit MLX",
+    parameterScale: "0.8B",
+    quantizationLabel: "4-bit",
     sourceKind: "configured",
     sourceLabel: "Configured gateway target",
-    sourceRepoId: "Qwen/Qwen3-0.6B-MLX-6bit",
+    sourceRepoId: "mlx-community/Qwen3.5-0.8B-4bit",
     notes: [
       "Use this when PyCharm, WeChat, Safari tabs, and background apps are still open.",
       "Good for planning, summary, and small file reasoning.",
@@ -57,41 +57,10 @@ export const agentTargets: AgentTarget[] = [
     notes: [
       "This target maps to mlx-community/Qwen3.5-4B-4bit in the Python gateway.",
       "Standard mode now forces enable_thinking=false so formal benchmark runs stay in a direct-answer shape.",
-      "If memory pressure is already yellow or swap is high, fall back to 0.6B."
+      "If memory pressure is already yellow or swap is high, fall back to 0.8B."
     ],
     launchHints: [
       "export LOCAL_QWEN35_4B_4BIT_REPO=mlx-community/Qwen3.5-4B-4bit",
-      "python scripts/local_model_gateway_supervisor.py"
-    ]
-  },
-  {
-    id: "local-qwen3-4b-4bit",
-    label: "Local Qwen3 4B 4-bit",
-    providerLabel: "Local MLX Gateway",
-    transport: "openai-compatible",
-    execution: "local",
-    description:
-      "Legacy local 4B comparison profile kept for side-by-side checks against the newer Qwen3.5 4B target.",
-    modelEnv: "LOCAL_QWEN_4B_4BIT_MODEL",
-    modelDefault: "local-qwen3-4b-4bit",
-    baseUrlEnv: "LOCAL_AGENT_BASE_URL",
-    baseUrlDefault: "http://127.0.0.1:4000/v1",
-    supportsTools: true,
-    recommendedContext: "8K-16K",
-    recommendedContextWindow: 16384,
-    memoryProfile: "Legacy 4B comparison slot. Use it only when you need an apples-to-apples check against Qwen3.5 4B.",
-    parameterScale: "4B",
-    quantizationLabel: "4-bit",
-    sourceKind: "configured",
-    sourceLabel: "Configured gateway target",
-    sourceRepoId: "mlx-community/Qwen3-4B-Instruct-2507-4bit",
-    notes: [
-      "This target maps to mlx-community/Qwen3-4B-Instruct-2507-4bit in the Python gateway.",
-      "Keep it as a comparison target while we validate Qwen3.5 4B in real usage and formal benchmarks.",
-      "If memory pressure or swap is already elevated, fall back to 0.6B instead of keeping two 4B models active."
-    ],
-    launchHints: [
-      "export LOCAL_QWEN_4B_4BIT_REPO=mlx-community/Qwen3-4B-Instruct-2507-4bit",
       "python scripts/local_model_gateway_supervisor.py"
     ]
   },
@@ -172,7 +141,7 @@ export const agentTargets: AgentTarget[] = [
     transport: "openai-compatible",
     execution: "remote",
     description:
-      "DeepSeek V4 flagship target wired through the official OpenAI-compatible endpoint. The runtime probes the account model catalog before inference and automatically falls back from V4 Pro to V4 Flash when required.",
+      "DeepSeek V4 flagship target wired through the official OpenAI-compatible endpoint. The runtime probes the account model catalog before inference; fallback requires an explicitly configured compatible model.",
     modelEnv: "DEEPSEEK_MODEL",
     modelDefault: "deepseek-v4-pro",
     thinkingModelEnv: "DEEPSEEK_THINKING_MODEL",
@@ -353,11 +322,6 @@ export const agentToolSpecs: AgentToolSpec[] = [
           description: "Optional timeout in milliseconds. Defaults to 20000 and caps at 120000.",
           minimum: 1000,
           maximum: 120000
-        },
-        confirmationToken: {
-          type: "string",
-          description:
-            "Required only after the tool returns confirmation_required for a repo-write command."
         }
       },
       required: ["command"]
@@ -386,11 +350,6 @@ export const agentToolSpecs: AgentToolSpec[] = [
         createDirectories: {
           type: "boolean",
           description: "Create missing parent directories when true."
-        },
-        confirmationToken: {
-          type: "string",
-          description:
-            "Required only after the tool returns confirmation_required for protected source paths."
         }
       },
       required: ["path", "content"]
@@ -416,11 +375,6 @@ export const agentToolSpecs: AgentToolSpec[] = [
         dryRun: {
           type: "boolean",
           description: "Run patch in dry-run mode without modifying files."
-        },
-        confirmationToken: {
-          type: "string",
-          description:
-            "Required only after the tool returns confirmation_required for protected source paths."
         },
         attemptAutoRepair: {
           type: "boolean",

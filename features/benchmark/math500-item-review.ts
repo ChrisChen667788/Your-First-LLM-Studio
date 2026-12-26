@@ -1,3 +1,4 @@
+import { isClippedAnswer } from "./answer-completeness";
 import { createHash } from "node:crypto";
 import type { StoredBenchmarkLog } from "@/lib/agent/log-store";
 import type { AgentBenchmarkSample as Sample } from "@/lib/agent/types";
@@ -6,14 +7,14 @@ import { inspectMath500Bindings } from "./math500-run-analysis";
 import { MATH500_EVALUATOR_CONFIG_ID, MATH_VERIFY_EVALUATOR_ID, MATH_VERIFY_VERSION } from "./math-evaluator-port";
 
 export type ReviewRow = { unique_id: string; subject: string; level: number; answer: string; problem?: string };
-type Issue = "missing" | "duplicate" | "foreign" | "runtime" | "scorer" | "question" | "gold" | "unknown";
+type Issue = "truncated" | "identity" | "budget" | "missing" | "duplicate" | "foreign" | "runtime" | "scorer" | "question" | "gold" | "unknown";
 type Change = "regression" | "improvement" | "both-pass" | "both-fail" | "unpaired" | "baseline";
 
 function configuration(log: StoredBenchmarkLog) {
   const r = log.results[0], m = r.modelIdentity;
   return {
     runId: log.runId || log.id,
-    model: r.resolvedModel,
+    model: m?.requestedModel || r.resolvedModel,
     requestedContext: m?.requestedContextWindow ?? r.contextWindow ?? log.contextWindow ?? null,
     requestedThinking: m?.requestedThinkingMode ?? r.thinkingMode ?? log.thinkingMode ?? null,
     actualModel: m?.actualModel ?? null,
@@ -48,6 +49,13 @@ function inspectSide(indexed: ReturnType<typeof index>, id: string, row?: Review
     const ev = sample.evaluation;
     const frozen = sample.math500Binding;
     if (!sample.ok || sample.skipped || !sample.outputText?.trim()) issues.add("runtime");
+    if (isClippedAnswer(sample))
+      issues.add("truncated");
+    const measured = sample.runtimeEvidence;
+    if (measured?.actualModel && indexed.config.model && measured.actualModel!==indexed.config.model)
+      issues.add("identity");
+    if (measured?.actualOutputBudget && sample.outputBudgetTokens && measured.actualOutputBudget!==sample.outputBudgetTokens)
+      issues.add("budget");
     if (sample.legacyIdentityUnverified || !frozen || !row?.problem) issues.add("unknown");
     if (sample.ok && (ev?.status !== "scored" || ev.evaluatorId !== MATH_VERIFY_EVALUATOR_ID ||
         ev.evaluatorVersion !== MATH_VERIFY_VERSION || ev.configId !== MATH500_EVALUATOR_CONFIG_ID ||
@@ -83,6 +91,12 @@ function answer(sample: Sample) {
     model: sample.runtimeEvidence?.actualModel ?? null,
     quantization: sample.runtimeEvidence?.actualQuantization ?? null,
     latencyMs: sample.latencyMs,
+    finish: sample.finishReason ?? null,
+    inputTokens: sample.runtimeEvidence?.inputTokens ?? null,
+    budget: sample.outputBudgetTokens ?? null,
+    effectiveBudget: sample.runtimeEvidence?.actualOutputBudget ?? null,
+    template: sample.runtimeEvidence?.templateSha256 ?? null,
+    revision: sample.runtimeEvidence?.actualArtifactRevision ?? null,
   };
 }
 
@@ -99,6 +113,9 @@ export function buildMath500ItemReview(baseline: StoredBenchmarkLog, candidate: 
     const left = inspectSide(a, id, row);
     const right = b && inspectSide(b, id, row);
     const issues = [...new Set([...left.issues, ...(right?.issues ?? [])])];
+    const leftSample=a.byId.get(id)?.[0], rightSample=b?.byId.get(id)?.[0];
+    if (leftSample?.outputBudgetTokens && rightSample?.outputBudgetTokens &&
+        leftSample.outputBudgetTokens!==rightSample.outputBudgetTokens && !issues.includes("budget")) issues.push("budget");
     const change: Change = issues.length ? "unpaired" : !right ? "baseline" :
       left.passed ? (right.passed ? "both-pass" : "regression") :
         right.passed ? "improvement" : "both-fail";

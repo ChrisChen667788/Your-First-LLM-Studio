@@ -1,0 +1,16 @@
+description: 中文采购单更正后金额
+prompts:
+  - '[{"role":"system","content":"Reply directly and keep the answer concise."},{"role":"user","content":"{{question}}"}]'
+providers:
+  - id: openai:chat:qwen3:0.6b
+    config:
+      apiBaseUrl: http://127.0.0.1:11434/v1
+      apiKey: local-only
+      max_tokens: 768
+      showThinking: false
+tests:
+  - vars:
+      question: 报价先写 90 元，最终签批 79 元。仅返回 JSON 对象，amount 为最终金额的数字。
+    assert:
+      - type: javascript
+        value: file://amount.cjs

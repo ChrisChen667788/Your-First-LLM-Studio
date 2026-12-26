@@ -1,7 +1,8 @@
 "use client";
 
 import { UpgradeRegressionControl } from "./UpgradeRegressionControl";
-import { useEffect, useRef, useState } from "react";
+import { isClippedAnswer } from "./answer-completeness";
+import React, { useEffect, useRef, useState } from "react";
 import type { AgentBenchmarkPromptSet, AgentBenchmarkSample } from "@/lib/agent/types";
 import { BENCHMARK_OUTPUT_LIMIT } from "@/lib/agent/benchmark-personal-json";
 import { BENCHMARK_HISTORY_API_PATH, type BenchmarkAnswerPage } from "./contracts";
@@ -34,18 +35,29 @@ function RuleResult({ evaluation, passed, title, isEnglish }: {
   const verdict = evaluation.status !== "scored" || passed == null ? (isEnglish ? "Needs review" : "待复核") : statuses[passed ? "pass" : "fail"];
   return <div className="my-2 border-l-2 border-slate-600 pl-2 text-xs">
     <p className="font-semibold">{title} · {verdict}</p>
-    {evaluation.checks ? <ul>{evaluation.checks.map((c, index) => <li key={index} className="break-words">
+    {evaluation.evaluatorId === "choice-v1" ? <p>
+      {isEnglish ? "Answer key" : "预期选项"} <bdi>{evaluation.extractedGold?.join(", ") || "—"}</bdi>{" · "}
+      {isEnglish ? "Parsed choice" : "提取选项"} <bdi>{evaluation.extractedPrediction?.join(", ") ||
+        (evaluation.status === "scored" ? (isEnglish ? "Invalid format" : "格式无效") : "—")}</bdi>
+    </p> : evaluation.checks ? <ul>{evaluation.checks.map((c, index) => <li key={index} className="break-words">
       {statuses[c.status]} · {kinds[c.kind]} {c.differencePath ?? c.key} · {isEnglish ? "Expected" : "预期"} {checkText(c.expected, c.kind, isEnglish)}
       {c.actual !== undefined && <> · {isEnglish ? "Actual" : "实际"} {checkText(c.actual, c.kind, isEnglish)}</>}
-      {c.reason === "unsafe-integer" && <> · {isEnglish ? "Cannot verify integer precision. Quote long identifiers and compare them as strings." : "此整数无法精确复核，请将长编号作为带引号的字符串比较。"}</>}
+      {c.reason === "unsafe-integer" && <> · {isEnglish ? "Cannot verify integer precision. Quote long identifiers and compare them as strings." : "此整数无法精确复核，请给长编号加引号，按文本比较。"}</>}
     </li>)}</ul> : <p>{evaluation.rationale}</p>}
     <p className="mt-1 break-all text-slate-400">{evaluation.evaluatorId} v{evaluation.evaluatorVersion} · {evaluation.configId}</p>
   </div>;
 }
 
+type SavedSample = BenchmarkAnswerPage["results"][number]["samples"][number];
+
+function incomplete(sample: SavedSample) {
+  return isClippedAnswer(sample) || !sample.outputText ||
+    (sample.outputTruncated !== false && sample.outputText.length >= BENCHMARK_OUTPUT_LIMIT);
+}
+
 function RecordedAnswer({ sample, isEnglish, rescoring }: {
   rescoring: boolean;
-  sample?: BenchmarkAnswerPage["results"][number]["samples"][number];
+  sample?: SavedSample;
   isEnglish: boolean;
 }) {
   if (!sample) return <p>{isEnglish ? "Not measured" : "未测"}</p>;
@@ -54,12 +66,12 @@ function RecordedAnswer({ sample, isEnglish, rescoring }: {
   return (
     <>
       {!sample.ok && <p className="text-amber-200">{sample.warning || (isEnglish ? "Run failed" : "运行失败")}</p>}
-      {sample.evaluation ? <RuleResult evaluation={sample.evaluation} passed={sample.passed} title={isEnglish ? "Original scoring" : "运行时判分"} isEnglish={isEnglish} /> :
+      {sample.evaluation ? <RuleResult evaluation={sample.evaluation} passed={sample.ok ? sample.passed : null} title={isEnglish ? "Original scoring" : "运行时判分"} isEnglish={isEnglish} /> :
         <p className="text-xs text-slate-400">{sample.ok && typeof sample.passed === "boolean"
           ? (isEnglish ? "Recorded rule verdict" : "历史规则判定") + " · " + (sample.passed ? (isEnglish ? "Pass" : "通过") : (isEnglish ? "Fail" : "未通过"))
           : (isEnglish ? "Original answer unscored" : "原答卷未评分")}</p>}
-      {sample.rescore?.evaluation ? <RuleResult evaluation={sample.rescore.evaluation} passed={sample.rescore.passed} title={isEnglish ? "Rescore" : "按所选版本复判"} isEnglish={isEnglish} /> :
-        rescoring && <p className="text-xs text-slate-400">{isEnglish ? "No matching rule for this question and prompt." : "所选版本中没有适用于此题及原题文的规则。"}</p>}
+      {sample.rescore?.evaluation ? <RuleResult evaluation={sample.rescore.evaluation} passed={sample.rescore.passed} title={rescoring ? (isEnglish ? "Rescore" : "按所选版本复判") : (isEnglish ? "Original rule replay" : "按原规则复核")} isEnglish={isEnglish} /> :
+        rescoring && <p className="text-xs text-slate-400">{isEnglish ? "No matching rule for this question and prompt." : "所选版本没有匹配的规则。"}</p>}
       {sample.ok && <p className="text-xs text-slate-400">{isEnglish ? "Finish reason" : "停止原因"} · {(!sample.finishReason || sample.finishReason === "unknown") ? (isEnglish ? "Unknown" : "未知") : sample.finishReason}
         {sample.outputBudgetTokens !== undefined && <> · {isEnglish ? "Requested output limit" : "请求输出上限"} {sample.outputBudgetTokens} tokens</>}</p>}
       {sample.firstVisibleTokenLatencyMs !== undefined && <p className="text-xs text-slate-400">
@@ -69,15 +81,15 @@ function RecordedAnswer({ sample, isEnglish, rescoring }: {
       </p>}
       {answer?.trim() ? (
         <>
-          {(!sample.outputText || (sample.outputTruncated ?? sample.outputText.length >= BENCHMARK_OUTPUT_LIMIT)) && (
+          {incomplete(sample) && (
             <p className="text-xs text-slate-400">
-              {isEnglish ? "Recorded excerpt; the full answer may be longer." : "此处为已保存的内容，原回答可能更长。"}
+              {isEnglish ? "Incomplete input or answer. Check context and output limits before retesting." : "输入或回答可能不完整。请核对上下文和输出上限，重测后再收录错例。"}
             </p>
           )}
-          <p className="mt-1 whitespace-pre-wrap break-words text-slate-200">{answer}</p>
+          <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-slate-200">{answer}</p>
         </>
       ) : sample.ok ? <p>{sample.finishReason === "length"
-          ? (isEnglish ? "The model reached its output limit before producing a visible answer. Try increasing the per-question output budget." : "模型已达到输出上限，尚未生成可见回答。可调高每题最大输出 token 后重测。")
+          ? (isEnglish ? "The model reached its output limit before producing a visible answer. Try increasing the per-question output budget." : "已达输出上限，没有可见回答。可调高每题上限后重测。")
           : (isEnglish ? "No answer text recorded" : "未记录回答文本")}</p> : null}
     </>
   );
@@ -93,7 +105,7 @@ export function PersonalRunReview({ logId, isEnglish, questionCount, sets = [] }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const ruleSets = sets.filter((set) => set.personalCases?.some((q) => q.jsonRule));
+  const ruleSets = sets.filter((set) => set.personalCases?.some((q) => q.jsonRule || q.choiceRule));
   const [ruleSetId, setRuleSetId] = useState("");
   const [originalFailuresOnly, setOriginalFailuresOnly] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
@@ -112,7 +124,7 @@ export function PersonalRunReview({ logId, isEnglish, questionCount, sets = [] }
       if (failuresOnly) params.set("filter", "original-failures");
       const response = await fetch(`${BENCHMARK_HISTORY_API_PATH}?${params}`, { cache: "no-store", signal: request.signal });
       if (!response.ok) {
-        throw new Error(isEnglish ? "Could not read these recorded answers." : "未能读取这页历史回答。");
+        throw new Error(isEnglish ? "Could not read these recorded answers." : "未能加载历史回答，请重试。");
       }
       const next = await response.json() as BenchmarkAnswerPage;
       if (!request.signal.aborted) setPage(next);
@@ -125,7 +137,7 @@ export function PersonalRunReview({ logId, isEnglish, questionCount, sets = [] }
 
   const showLabel = questionCount
     ? (isEnglish ? `Review answers (${questionCount} questions)` : `查看逐题回答（${questionCount} 题）`)
-    : (isEnglish ? "Review five answers" : "查看五题逐题回答");
+    : (isEnglish ? "Review five answers" : "查看逐题回答");
   return (
     <section className="mt-3 border-t border-white/10 pt-3 text-sm">
       <button type="button" aria-expanded={expanded} onClick={() => {
@@ -149,15 +161,15 @@ export function PersonalRunReview({ logId, isEnglish, questionCount, sets = [] }
             {isEnglish ? "Only questions that originally failed" : "只看原始判分未通过或运行失败的题"}
             {page?.originalFailureCount !== undefined && (isEnglish ? ` (${page.originalFailureCount})` : `（${page.originalFailureCount}）`)}
           </label>
-          {ruleSets.length > 0 && <label className="block text-xs text-slate-300">{isEnglish ? "Rescore recorded answers with a saved rule version" : "选择题包规则版本，复判已保存的回答"}
+          {ruleSets.length > 0 && <label className="block text-xs text-slate-300">{isEnglish ? "Rescore recorded answers with a saved rule version" : "按题包规则重新评分"}
             <select className="ml-2 max-w-full rounded border border-white/15 bg-slate-950 p-1" value={ruleSetId}
               onChange={(event) => { setRuleSetId(event.target.value); setPage(null); void load(requestedOffset, event.target.value); }}>
-              <option value="">{isEnglish ? "Original scoring only" : "查看原始判分"}</option>
+              <option value="">{isEnglish ? "Original scoring" : "查看原始判分"}</option>
               {ruleSets.map((set) => <option key={set.id} value={set.id}>{set.label} · {set.id.slice(-8)}</option>)}
             </select>
           </label>}
           {loading && <p role="status">{isEnglish ? "Loading answers…" : "正在读取回答…"}</p>}
-          {page?.total === 0 && originalFailuresOnly && <p role="status">{isEnglish ? "No execution or rule failures were recorded." : "没有记录到运行失败或规则未通过的题。"}</p>}
+          {page?.total === 0 && originalFailuresOnly && <p role="status">{isEnglish ? "No execution or rule failures were recorded." : "没有失败或未通过的题目。"}</p>}
           {error && (
             <div role="alert" className="text-amber-200">
               {error} <button type="button" onClick={() => void load(requestedOffset)} className="underline">{isEnglish ? "Retry" : "重试"}</button>
@@ -179,9 +191,9 @@ export function PersonalRunReview({ logId, isEnglish, questionCount, sets = [] }
           {page?.questions.map((question, index) => (
             <details key={question.itemId} open={index === 0} className="rounded-xl border border-white/10 p-3">
               <summary className="cursor-pointer break-words font-medium text-slate-100">
-                {page.questionNumbers?.[index] ?? page.offset + index + 1}. {question.prompt}
+                {page.questionNumbers?.[index] ?? page.offset + index + 1}. <bdi>{question.prompt}</bdi>
               </summary>
-              <p className="mt-2 break-words text-xs text-slate-400">{question.scenario}</p>
+              <p className="mt-2 break-words text-xs text-slate-400"><bdi>{question.scenario}</bdi>{question.choiceRule && <> · <bdi>{question.choiceRule.locale}</bdi></>}</p>
               {question.source && question.source !== question.sourceGroup?.label && <p className="break-words text-xs text-slate-400">
                 {isEnglish ? "Source" : "来源"} · {question.source}
               </p>}
@@ -210,9 +222,8 @@ export function PersonalRunReview({ logId, isEnglish, questionCount, sets = [] }
                       return (
                         <div key={repeat} className="mt-2">
                           <p className="text-xs text-slate-400">{isEnglish ? `Round ${repeat + 1}` : `第 ${repeat + 1} 轮`}</p>
-                          {question.caseId && sample?.ok && sample.outputText && !sample.outputTruncated &&
-                            (sample.outputTruncated===false || sample.outputText.length<12000) &&
-                            <UpgradeRegressionControl source={{action:"history",logId,itemId:question.itemId,targetId:result.targetId,profile:result.providerProfile,thinkingMode:result.thinkingMode,run:sampleNumber}} initialReason={sample.passed===false?"未通过原判分规则":""}/>}
+                          {question.caseId && sample?.ok && !sample.skipped && sample.outputText?.trim() && !incomplete(sample) &&
+                            <UpgradeRegressionControl isEnglish={isEnglish} source={{action:"history",logId,itemId:question.itemId,targetId:result.targetId,profile:result.providerProfile,thinkingMode:result.thinkingMode,run:sampleNumber}} initialReason={sample.passed === false && (!sample.evaluation || sample.evaluation.status === "scored") ? (isEnglish ? "Failed the original rule" : "未通过原判分规则") : ""}/>}
                           <RecordedAnswer rescoring={Boolean(page.ruleSetId)} sample={sample} isEnglish={isEnglish} />
                         </div>
                       );

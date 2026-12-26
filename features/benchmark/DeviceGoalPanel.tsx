@@ -1,5 +1,6 @@
 "use client";
 
+import type { DeviceLanguage } from "./device-tasks";
 import { useState } from "react";
 import { evalDeviceGoals, isDeviceGoals, type DeviceGoals } from "./device-goals";
 
@@ -41,7 +42,7 @@ export function RunGoals({ report }: { report: DeviceReceipt & {recipe: {deadlin
         </div>)}
       </div>
     </div>)}
-    <p className="text-xs leading-5 text-slate-600">每档至少 3 窗，逐窗都达标才计入连续通过的档位。超时、未派发和答错均占计划分母。短窗折算量只适用于本次收据任务，无法推断持续容量。</p>
+    <p className="text-xs leading-5 text-slate-600">{result.highestLevel && report.pressure && `从不超过 ${result.highestLevel} 个在途请求开始复测。 `}{!report.pressure && "旧摘要未记录内存压力，仅回看历史结果。"}每档至少 3 窗，逐窗都达标才计入连续通过的档位。超时、未派发和答错均占计划分母。窗口折算量只适用于本次收据任务，无法推断长期容量。</p>
   </section>;
 }
 
@@ -63,10 +64,15 @@ export function goalArgs(g?: DeviceGoals) {
 }
 
 const inputStyle = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base tabular-nums text-slate-950 focus:border-teal-700";
-export function GoalSetup() {
-  const [values, setValues] = useState({ model: "qwen3:0.6b", deadline: "5000", min: "80", miss: "0", first: "250" });
+export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
+  const [values, setValues] = useState({ model: "qwen3.5:0.8b", deadline: "5000", min: "80", miss: "0", first: "250" });
   const [single, setSingle] = useState(false);
   const [local, setLocal] = useState(false);
+  const [mixed, setMixed] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
+  const [extended, setExtended] = useState(false);
+  const [privateLog, setPrivateLog] = useState(false);
+  const [cautious, setCautious] = useState(false);
   const [copied, setCopied] = useState("");
   const goals = { minGoodput: Number(values.min), maxMissPct: Number(values.miss), firstP50Ms: values.first === "" ? null : Number(values.first) };
   const deadline = Number(values.deadline);
@@ -74,12 +80,20 @@ export function GoalSetup() {
     && isDeviceGoals(goals) && !!values.miss && Number.isInteger(deadline) && deadline > 0 && deadline <= 300000;
   // Preserve the default recipe. For longer deadlines allow room for slower devices,
   // still cap the whole run even when the per-request deadline is very large.
-  const budgetSeconds = deadline > 5000
-    ? Math.min(1800, Math.max(180, Math.ceil((single ? 25 : 43) * deadline / 1000))) : 180;
+  const requests = extended ? 24 : 8, windows = extended ? 5 : 3;
+  const count = requests * windows * ((single ? 1 : 3) + Number(scheduled));
+  const serial = 1 + requests * windows * ((single ? 1 : 1.75) + Number(scheduled));
+  const plannedSeconds = Math.ceil(serial * deadline / 1000);
+  const budgetSeconds = deadline > 5000 || scheduled || extended
+    ? Math.min(1800, Math.max(180, plannedSeconds)) : 180;
   const cmd = valid ? "node scripts/local-device-check.mjs --model " + values.model + " --levels " + (single ? "1" : "1,2,4") +
-    " --requests 8 --windows 3 --deadline-ms " + deadline + " " + goalArgs(goals) +
+    " --requests " + requests + " --windows " + windows + " --deadline-ms " + deadline + " " + goalArgs(goals) +
     (deadline > 30000 ? " --timeout-ms " + deadline : "") +
     (budgetSeconds > 180 ? " --max-seconds " + budgetSeconds : "") +
+    (language === "zh" ? "" : " --language " + language) +
+    (mixed ? " --workload mixed" : "") + (scheduled ? " --rate 2 --queue 1" : "") +
+    (cautious ? " --pressure-limit warning" : "") +
+    (privateLog ? " --details private.json --failure-answers" : "") +
     (local ? " --local-execution" : "") + " --verify-artifact --out goals.json" : "";
   const field = (k: keyof typeof values, title: string, min?: number, max?: number) =>
     <label className="block text-sm font-medium text-slate-700">{title}
@@ -104,13 +118,25 @@ export function GoalSetup() {
       {field("miss","允许未达标（%）",0,99)}
       {field("first","首字 P50 上限（ms）",1,300000)}
     </div>
+    <div className="grid gap-x-4 gap-y-2 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+      {!single && <p className="text-sm leading-6 text-slate-600">从 1 个在途请求开始。每窗达到目标、内存压力读数完整且正常，才会增加至 2、4 个。定时到达另列。</p>}
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={mixed} onChange={e=>setMixed(e.target.checked)}/>长短收据交替，每窗各 {requests / 2} 题</label>
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={scheduled} onChange={e=>setScheduled(e.target.checked)}/>加测每秒 2 项，允许排队 1 项</label>
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={cautious} onChange={e=>setCautious(e.target.checked)}/>内存警告即停（默认严重时停）</label>
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={privateLog} onChange={e=>setPrivateLog(e.target.checked)}/>本机保留逐题时间线和失败原答</label>
+      <label className="sm:col-span-2"><input type="checkbox" className="mr-2 accent-teal-700" checked={extended} onChange={e=>setExtended(e.target.checked)}/>加长测试 · 每档 5 窗，每窗 24 题</label>
+      {extended && <p className="text-xs leading-5 text-slate-600 sm:col-span-2">建议先跑完短测。每窗成功至少 20 次才显示 P95。长时间运行可能增加内存和散热压力。</p>}
+      {valid && plannedSeconds > 1800 && <p className="text-xs leading-5 text-amber-800 sm:col-span-2">总时限为 30 分钟。按每题最长等待估算，可能无法测完。建议先只测单请求或减少测试项目。</p>}
+      {scheduled && <p className="text-xs leading-5 text-slate-600 sm:col-span-2">请先确认固定档表现稳定。定时档只观察排队与排空，不参与建议档位计算。</p>}
+      {privateLog && <p className="text-xs leading-5 text-amber-800 sm:col-span-2">private.json 可能包含模型原答，仅供本地导入核查。不要分享此文件。</p>}
+    </div>
     <label className="flex items-start gap-2 text-sm leading-6">
       <input type="checkbox" className="mt-1 size-4 accent-teal-700" checked={local} onChange={e=>setLocal(e.target.checked)}/>
       我确认模型在执行命令的设备上运行。未确认时只展示观测值。
     </label>
     <div className="rounded-xl bg-slate-950 p-4 text-white">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span>1 次预热 + {single ? 24 : 72} 次计时请求 · 每档 3 窗 × 8 题 · 总时限 {valid ? budgetSeconds : "—"} 秒</span>
+        <span>1 次预热 + {count} 次计时请求 · 每档 {windows} 窗 × {requests} 题 · 总时限 {valid ? budgetSeconds : "—"} 秒</span>
         <button type="button" disabled={!cmd} className="rounded-lg bg-teal-300 px-3 py-2 font-medium text-slate-950 disabled:opacity-50"
           onClick={async()=>{try {await navigator.clipboard.writeText(cmd);setCopied(cmd);}catch{setCopied("manual");}}}>
           {cmd && copied === cmd ? "已复制" : copied === "manual" ? "请手动复制" : "复制自测命令"}

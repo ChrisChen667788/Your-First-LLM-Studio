@@ -77,7 +77,7 @@ export function findLatestWorkflowNodeEvent(
   graph: WorkflowGraph,
   kind?: WorkflowNodeKind,
 ) {
-  return [...state.events].reverse().find((event) => {
+  return [...(state.resumedFrom?.outputs || []), ...state.events].reverse().find((event) => {
     if (!event.output || !event.nodeId) return false;
     if (!kind) return true;
     return graph.nodes.find((node) => node.id === event.nodeId)?.kind === kind;
@@ -97,7 +97,7 @@ export function buildWorkflowUpstreamContext(
   state: WorkflowExecutionState,
   graph: WorkflowGraph,
 ) {
-  const lines = state.events.flatMap((event) => {
+  const lines = [...(state.resumedFrom?.outputs || []), ...state.events].flatMap((event) => {
     if (!event.nodeId || !event.output) return [];
     const node = graph.nodes.find((entry) => entry.id === event.nodeId);
     if (!node || node.kind === "input" || node.kind === "output") return [];

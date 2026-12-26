@@ -193,20 +193,9 @@ export function RuntimeStatusRail({
     >
       <div className="border-b border-white/10 px-5 py-3.5">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-slate-500">
-              {dictionary.nav.agent}
-            </p>
-            <h3 className="mt-1.5 text-base font-semibold text-white">
-              {dictionary.agent.localRuntime} /{" "}
-              {locale.startsWith("en") ? "Status rail" : "状态侧栏"}
-            </h3>
-            <p className="mt-2 text-sm leading-6 text-slate-400">
-              {locale.startsWith("en")
-                ? "Keep the right rail high-signal: a compact status strip first, then expand model, process, and compare details only when needed."
-                : "右侧只保留高信号状态条；模型、进程和 compare 细节按需展开，避免一整列长条同权堆叠。"}
-            </p>
-          </div>
+          <h3 className="text-base font-semibold text-white">
+            {locale.startsWith("en") ? "Service status" : "服务状态"}
+          </h3>
           <button
             type="button"
             onClick={onToggleRuntimeRail}
@@ -235,7 +224,7 @@ export function RuntimeStatusRail({
                   ? dictionary.agent.localRuntime
                   : locale.startsWith("en")
                     ? "Remote target"
-                    : "远端目标"}
+                    : "远端服务"}
               </p>
               <p className="mt-1.5 text-sm leading-6 text-slate-200">
                 {selectedTarget.execution === "local"
@@ -498,7 +487,7 @@ export function RuntimeStatusRail({
             subtitle={
               locale.startsWith("en")
                 ? "Expand for process ids, runtime stage, switch history, load errors, and the current log excerpt."
-                : "展开后看进程号、运行阶段、切换历史、加载错误和当前日志摘录。"
+                : "进程、模型切换记录和最近日志。"
             }
             badge={runtimePhase.label}
           >
@@ -689,7 +678,7 @@ export function RuntimeStatusRail({
               subtitle={
                 locale.startsWith("en")
                   ? "Only expand when you need to adjust the compare prompt frame from the side."
-                  : "需要从侧边改 compare 提示框架时再展开，不让它默认常驻占位。"
+                  : "更改下次对比使用的系统提示词。"
               }
             >
               <textarea
@@ -705,7 +694,7 @@ export function RuntimeStatusRail({
               subtitle={
                 locale.startsWith("en")
                   ? "Deployment and fallback hints stay tucked away until you need operational context."
-                  : "部署与 fallback 提示折叠收纳，需要运维上下文时再展开。"
+                  : "查看启动命令和备用配置。"
               }
               badge={
                 selectedTarget.execution === "local"
@@ -732,7 +721,7 @@ export function RuntimeStatusRail({
               subtitle={
                 locale.startsWith("en")
                   ? "Run connection checks and inspect stage-by-stage latency without keeping the whole report visible."
-                  : "把连接自检和分阶段耗时折叠起来，需要时再展开查看，不让整份报告一直占据右栏。"
+                  : "查看连接结果和各阶段耗时。"
               }
               badge={
                 connectionCheck

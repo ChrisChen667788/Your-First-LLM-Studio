@@ -17,8 +17,8 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   try {
     const { slug } = await context.params;
     const body = (await request.json().catch(() => ({}))) as WorkflowInvocationBody;
-    authorizeWorkflowHttpRequest(request, slug);
-    const result = await executeDeployedWorkflowCompletion(slug, body);
+    const auth = authorizeWorkflowHttpRequest(request, slug);
+    const result = await executeDeployedWorkflowCompletion(auth, body);
     if (body.stream) {
       return new Response(
         buildOpenAIWorkflowStream(slug, result.execution, body.stream_options?.include_usage === true),
@@ -50,7 +50,9 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
                 executionId: boundary.execution.id,
                 status: boundary.execution.status,
                 outcome: boundary.outcome,
-                resumeReason: boundary.execution.error || null,
+                graphId: boundary.execution.graphId, graphVersion: boundary.execution.graphVersion,
+                nodeId: boundary.execution.currentNodeId, deployment: boundary.execution.deployment,
+                graphDigest: boundary.execution.graphDigest, resumeReason: boundary.outcome,
               },
             }
           : {}),

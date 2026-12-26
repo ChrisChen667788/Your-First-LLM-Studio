@@ -170,10 +170,14 @@ test(
     assert.throws(manifest, /空间不足/);
     stop = async () => {
       assert.equal((await post("stop")).status, 200);
+      assert.equal((await post("stop")).status, 200, "repeated stop must be a no-op");
     };
     const first: UpgradeDetail = await (await post("run", { stage: "evaluation" })).json();
     const old = first.session.jobs.evaluation!;
     assert.equal(old.status, "stopped", JSON.stringify(old));
+    const interruptedReview = first.recoveryReview?.evaluation!;
+    assert.deepEqual(interruptedReview.counts, { reuse:1, rescore:0, waiting:4, failed:1, unknown:0 });
+    assert.equal(interruptedReview.calls,5);
     assert.equal(generated.length, 2);
     const resume = (previousRunId: string) => post("resume", { stage: "evaluation", previousRunId });
     runtime = "changed";
@@ -196,19 +200,66 @@ test(
     const next = second.session.jobs.evaluation!;
     assert.equal(next.retryable, true);
     assert.notEqual(next.runId, old.runId);
+    assert.equal(second.recoveryReview?.evaluation?.calls,1);
+    const {finishUpgrade}=await import("../features/benchmark/upgrade-store");
+    finishUpgrade(id, "evaluation", "failed", "late result", true, old.runId);
+    const lost:UpgradeDetail=await (await resume(old.runId)).json();
+    assert.deepEqual(lost.session.jobs.evaluation,next);
     assert.equal(generated.length, 7, "first successful row restored, remaining five attempted");
     assert.equal(
       second.evaluation!.results.flatMap((g) => g.samples).filter((s) => s.resumedFromCheckpoint).length,
       1,
     );
-    const final: UpgradeDetail = await (await resume(next.runId)).json();
+    const retry = (previousRunId: string, extra = {}) =>
+      post("retry-failed", { stage: "evaluation", previousRunId, ...extra });
+    const { callState, requestAccounting } = await import("../features/benchmark/upgrade-accounting");
+    const { exportUpgradePackage, inspectPackage } = await import("../features/benchmark/upgrade-portable");
+    const { readBenchmarkProgress } = await import("../lib/agent/benchmark-progress-store");
+    const original = exportUpgradePackage(second, "summary");
+    const interrupted = first.evaluation!.results.flatMap(g => g.samples);
+    assert.deepEqual(interrupted.map(s => callState(s)), ["completed", "cancelled"]);
+    const initialSamples = second.evaluation!.results.flatMap(g => g.samples);
+    const failed = initialSamples.find(s => !s.ok)!;
+    assert.equal(requestAccounting(initialSamples).attempted, 7);
+    assert.equal((await retry(next.runId, { tasks: ["caller-selected"] })).status, 400);
+    assert.equal(generated.length, 7);
+    const response = await retry(next.runId);
+    assert.equal(response.status, 200);
+    const final: UpgradeDetail = await response.json();
     assert.equal(final.session.jobs.evaluation!.retryable, false);
     assert.equal(generated.length, 8, "only one failed row generated on third attempt");
     assert.equal(
       final.evaluation!.results.flatMap((g) => g.samples).filter((s) => s.resumedFromCheckpoint).length,
       5,
     );
-    const replay: UpgradeDetail = await (await resume(next.runId)).json();
+    const after = final.evaluation!.results.flatMap(g => g.samples);
+    assert.equal(generated[7], generated[3], "the precise failed model and prompt are retried");
+    const repaired = after.find(s => !s.resumedFromCheckpoint)!;
+    assert.equal(repaired.run, failed.run);
+    assert.equal(repaired.itemId, failed.itemId);
+    assert.equal(repaired.priorAttempts!.at(-1)?.elapsedMs, failed.latencyMs);
+    const counts = requestAccounting(after);
+    assert.deepEqual([counts.planned, counts.attempted, counts.completed, counts.failed, counts.cancelled],
+      [6, 8, 6, 2, 1]);
+    assert.equal(counts.attemptedRequestMs, requestAccounting(initialSamples).attemptedRequestMs! + repaired.latencyMs);
+    const latest = final.session.jobs.evaluation!;
+    const progress = readBenchmarkProgress(latest.runId)!;
+    assert.deepEqual([progress.totalSamples, progress.completedSamples], [1, 1]);
+    const pinned = final.session.revisions.find(r => r.runId === next.runId)!;
+    assert.equal(pinned.beforeRetry, true);
+    assert.deepEqual(exportUpgradePackage(final, "summary", pinned.id), original);
+    const legacy = structuredClone(final);
+    delete legacy.session.revisions.find(r => r.id === pinned.id)!.runId;
+    assert.deepEqual(exportUpgradePackage(legacy, "summary", pinned.id), original);
+    const originalPrivate = inspectPackage(exportUpgradePackage(final, "private", pinned.id));
+    if (originalPrivate.kind !== "private") assert.fail();
+    assert.equal(originalPrivate.data.input.log.id, second.evaluation!.id);
+    const fresh = inspectPackage(exportUpgradePackage(final, "receipt"));
+    if (fresh.kind !== "receipt") assert.fail();
+    assert.equal(fresh.data.rows.length, 6);
+    assert.equal(fresh.data.rows.flatMap(row => row.priorAttempts ?? []).length, 7);
+    const replay: UpgradeDetail = await (await retry(next.runId)).json();
+    assert.equal((await retry(latest.runId)).status, 409);
     assert.equal(replay.evaluation!.id, final.evaluation!.id);
     assert.equal(generated.length, 8);
   },

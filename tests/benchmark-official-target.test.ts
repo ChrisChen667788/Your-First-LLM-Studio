@@ -45,11 +45,11 @@ test("official run API preserves the requested or recorded target before launchi
         body: JSON.stringify(body),
       }),
     );
-  const defaultTarget = "local-qwen3-0.6b";
+  const defaultTarget = "local-qwen35-0.8b-4bit";
   const candidate = "local-qwen35-4b-4bit";
   const logDir = path.join(root, "official-benchmark-runs");
 
-  for (const targetId of ["wrong-4b", "", null, 4]) {
+  for (const targetId of ["wrong-4b", "local-qwen3-0.6b", "local-qwen3-4b-4bit", "", null, 4]) {
     const rejected = await post({ action: "start", targetId });
     assert.equal(rejected.status, 400);
     assert.match(

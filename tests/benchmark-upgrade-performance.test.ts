@@ -62,7 +62,7 @@ test("managed prewarm can wait or cancel after 125 seconds and reports an explic
   const { registerBenchmarkRunController, abortBenchmarkRun, clearBenchmarkRunController } = await import("@/lib/agent/benchmark-run-control");
   for (const outcome of ["ready", "cancelled", "oom"] as const) {
     await t.test(outcome, async sub => {
-      const targetId = "local-qwen3-0.6b";
+      const targetId = "local-qwen35-0.8b-4bit";
       let clock = Date.now();
       let healthChecks = 0, posts = 0;
       const id = "simulated-long-load-" + outcome;

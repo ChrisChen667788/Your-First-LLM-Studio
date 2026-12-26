@@ -112,6 +112,20 @@ test("connector lifecycle requires deletion propagation and rollback lineage", (
   assert.equal(lifecycle.checks.rollbackAvailable, true);
 });
 
+test("connector lifecycle rejects duplicate, cyclic, cross-connector and stale-index revisions", () => {
+  const base = [
+    { id: "r1", parentId: null, connectorId: "c", parserVersion: "p1", documentIds: ["keep", "old"], deletedDocumentIds: [], indexVersion: "i1", state: "staged" as const },
+    { id: "r2", parentId: "r1", connectorId: "c", parserVersion: "p2", documentIds: ["keep"], deletedDocumentIds: ["old"], indexVersion: "i2", state: "active" as const },
+  ];
+  const evaluate = (revisions: typeof base, indexedDocumentIds = ["keep"]) =>
+    evaluateConnectorIndexLifecycle({ revisions, activeRevisionId: "r2", indexedDocumentIds });
+  assert.equal(evaluate(base, ["keep", "stale"]).checks.indexMatchesActiveRevision, false);
+  assert.equal(evaluate([...base, { ...base[0], id: "r2" }]).checks.uniqueRevisionIds, false);
+  assert.equal(evaluate([{ ...base[0], parentId: "r2" }, base[1]]).checks.parentChainAcyclic, false);
+  assert.equal(evaluate([base[0], { ...base[1], connectorId: "other" }]).checks.parentConnectorConsistent, false);
+  assert.equal(evaluate([base[0], { ...base[1], deletedDocumentIds: ["keep"] }]).checks.activeDeletionDisjoint, false);
+});
+
 test("RAG quality requires paired, cited, fresh and leakage-free evidence", () => {
   const baseline = Array.from({ length: 20 }, (_, index) => ({ id: String(index), retrievalRecall: 0, citationPrecision: 0, answerScore: 0.5, leakage: false, fresh: true, humanAccepted: null }));
   const candidate = baseline.map((sample) => ({ ...sample, retrievalRecall: 0.9, citationPrecision: 0.95, answerScore: 0.7, humanAccepted: true }));

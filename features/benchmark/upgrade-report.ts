@@ -1,5 +1,13 @@
-import { ruleGrade } from "./upgrade-accounting";
+import { validReviewEvidence } from "./review-calibration";
+import { languageScore, type TaskLanguage, type LanguageRequirement } from "./task-language";
+import { replayChoice, sameChoice } from "@/lib/agent/benchmark-choice";
+import { normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
+import { isClippedAnswer, generationClipped } from "./answer-completeness";
+import { assessment, canChoose, type SwapCheck, type Assessment } from "./blind-review";
+import { countsForDecision, materialKind, scoreBreakdown, type ScoreBreakdown } from "./upgrade-score-breakdown";
+import { requestAccounting, ruleGrade } from "./upgrade-accounting";
 import { loraAttributionGap } from "./lora-quality";
+import { controlGap } from "./controlled-comparison";
 import { citationDiagnosis } from "./long-context";
 import { isBenchmarkOutOfMemory } from "./upgrade-performance";
 import { compareSources, qualityGates, summarizeSources } from "./upgrade-decision";
@@ -8,11 +16,17 @@ import type { StoredBenchmarkLog } from "@/lib/agent/log-store";
 import type {
   AgentBenchmarkResult,
   AgentBenchmarkSample,
+  BenchmarkModelIdentity,
   BenchmarkPersonalCase,
   PersonalJsonCheck,
 } from "@/lib/agent/types";
 
 export type UpgradeReportCase = {
+  language?: TaskLanguage;
+  seen?: boolean;
+  jsonRule?: BenchmarkPersonalCase["jsonRule"];
+  choiceRule?: BenchmarkPersonalCase["choiceRule"];
+  source?: string;
   regressionId?: string;
   contextProbe?: "verbatim-v1";
   caseId: string;
@@ -24,6 +38,8 @@ export type UpgradeReportCase = {
   holdout: boolean;
 };
 export type UpgradeReportInput = {
+  /** Older portable reports carry JSON rules only on the answer snapshot. */
+  frozen?: { identities: [BenchmarkModelIdentity, BenchmarkModelIdentity]; maxTokens: number };
   log: StoredBenchmarkLog;
   baselineId: string;
   candidateId: string;
@@ -34,6 +50,8 @@ export type UpgradeReportInput = {
   changeKind?: "model" | "quantization" | "lora";
   loraTemplates?: { baseline: string | null; candidate: string | null };
   mode?: "quick" | "stratified";
+  excludedRequired?: { scenario: string; caseId: string }[];
+  requiredLanguages?: LanguageRequirement[];
   requiredStrata?: { scenario: string; stratum: string }[];
   /** Observed adapter identifiers (including measured absence); omitted when the runtime cannot attest them. */
   actualAdapters?: { baseline: string | null; candidate: string | null };
@@ -130,7 +148,13 @@ export function parseUpgradePolicy(raw: unknown): UpgradePolicy {
   return parsed;
 }
 export type UpgradeChoice = "baseline" | "candidate" | "tie" | "both-bad" | "skip";
-export type UpgradeVote = { pairId: string; choice: UpgradeChoice; reason: string };
+export type UpgradeVote = {
+  pairId: string;
+  choice: UpgradeChoice;
+  reason: string;
+  check?: Assessment;
+  swap?: SwapCheck;
+};
 type Side = "baseline" | "candidate";
 export type UpgradePair = UpgradeReportCase & {
   id: string;
@@ -146,11 +170,11 @@ export type UpgradePair = UpgradeReportCase & {
   baselineVerified: boolean;
   candidateVerified: boolean;
 };
-function outputAvailable(s?: AgentBenchmarkSample) {
+export function outputAvailable(s?: AgentBenchmarkSample) {
   return Boolean(
     s?.ok &&
     !s.skipped &&
-    !s.outputTruncated &&
+    !isClippedAnswer(s) &&
     s.outputText?.trim() &&
     (s.outputTruncated === false || s.outputText!.length < 12000),
   );
@@ -171,7 +195,30 @@ function quantization(label?: string | null) {
   );
 }
 
-function observedAsRequested(group?: AgentBenchmarkResult, sample?: AgentBenchmarkSample) {
+// A log can agree with itself even if both its request and its response differ
+// from the saved plan. Missing identity and output evidence are handled by
+// observedAsRequested, separately from contradictory values.
+export function conflictsWithPlan(
+  frozen: UpgradeReportInput["frozen"],
+  side: number,
+  group?: AgentBenchmarkResult,
+  sample?: AgentBenchmarkSample,
+) {
+  if (!frozen || !sample?.ok || sample.skipped || sample.dispatched === false) return false;
+  const actual = group?.modelIdentity;
+  const expected = frozen.identities[side];
+  return (sample.outputBudgetTokens !== undefined && sample.outputBudgetTokens !== frozen.maxTokens) ||
+    !!actual && (
+      actual.requestedModel !== expected.requestedModel ||
+      actual.requestedContextWindow !== expected.requestedContextWindow ||
+      actual.requestedThinkingMode !== expected.requestedThinkingMode ||
+      quantization(actual.quantization) !== quantization(expected.quantization) ||
+      actual.artifactRevision !== expected.artifactRevision ||
+      actual.adapterId !== expected.adapterId || actual.adapterDigest !== expected.adapterDigest
+    );
+}
+
+export function observedAsRequested(group?: AgentBenchmarkResult, sample?: AgentBenchmarkSample) {
   const identity = group?.modelIdentity;
   const evidence = sample?.runtimeEvidence;
   return !!(
@@ -179,6 +226,9 @@ function observedAsRequested(group?: AgentBenchmarkResult, sample?: AgentBenchma
     evidence &&
     sample?.ok &&
     !sample.skipped &&
+    sample.dispatched !== false &&
+    !generationClipped(sample) &&
+    (evidence.actualOutputBudget === undefined || evidence.actualOutputBudget === sample.outputBudgetTokens) &&
     !sample.legacyIdentityUnverified &&
     evidence.actualModel &&
     evidence.actualModel === identity.requestedModel &&
@@ -214,7 +264,7 @@ function conditionProblems(
     reasons.push("配置身份缺失、重复或已变更");
   if (!left || !right) reasons.push(!left && !right ? "两侧都缺答卷" : !left ? "缺基线答卷" : "缺候选答卷");
   if (!a || !b || !left || !right) return reasons;
-  if (left.skipped || right.skipped) reasons.push("存在跳过的调用");
+  if (left.skipped || right.skipped || left.dispatched === false || right.dispatched === false) reasons.push("存在跳过的调用");
   if ((!left.ok && !left.skipped) || (!right.ok && !right.skipped)) reasons.push("存在未完成的推理调用");
   const sides = [
     [a, left],
@@ -250,6 +300,13 @@ function conditionProblems(
     reasons.push("实际思考模式未知或条件不同");
   if (!positive(left.outputBudgetTokens) || left.outputBudgetTokens !== right.outputBudgetTokens)
     reasons.push("输出预算未知或不同");
+  if (sides.some(([,s]) => isClippedAnswer(s) && !s.runtimeEvidence?.inputTruncated)) reasons.push("输出被截断，缺少完整答卷");
+  if (sides.some(([,s])=>s.runtimeEvidence?.actualOutputBudget !== undefined &&
+    s.runtimeEvidence.actualOutputBudget !== s.outputBudgetTokens))
+    reasons.push("输出上限与运行时回执不符");
+  if (input.changeKind==="quantization" && (evidenceA?.templateSha256 || evidenceB?.templateSha256)
+      && evidenceA?.templateSha256!==evidenceB?.templateSha256)
+    reasons.push("量化对照的实测模板不同或仅有单侧回执");
   if (sides.some(([, s]) => !positive(s.runtimeEvidence?.inputTokens))) reasons.push("实际输入 token 数缺失");
   if (sides.some(([, s]) => s.runtimeEvidence?.inputTruncated)) reasons.push("实际输入已被截断");
   if (
@@ -290,10 +347,22 @@ function conditionProblems(
       a.modelIdentity.repository !== b.modelIdentity?.repository)
   )
     reasons.push("同基座与两份不同的实际量化制品尚未确认");
+  if (input.changeKind === "quantization" && positive(evidenceA?.inputTokens) && positive(evidenceB?.inputTokens)
+    && evidenceA?.inputTokens !== evidenceB?.inputTokens)
+    reasons.push("两侧实际输入长度不同，无法单独判断量化影响");
+  if (input.changeKind === "quantization" && (input.frozen || evidenceA?.weightsSha256 || evidenceB?.weightsSha256)
+      && controlGap(left,right,"quantization"))
+    reasons.push("量化对照缺少一致的输入、模板、后端或权重凭据");
   const adapterA = evidenceA?.actualAdapterId ?? input.actualAdapters?.baseline;
   const adapterB = evidenceB?.actualAdapterId ?? input.actualAdapters?.candidate;
   const leftAdapter = evidenceA?.actualAdapterId === null ? null : adapterA;
   const rightAdapter = evidenceB?.actualAdapterId === null ? null : adapterB;
+  if (input.changeKind !== "lora" && sides.some(([group, answer]) => {
+    const identity = group.modelIdentity;
+    return identity?.adapterId && (!identity.adapterDigest ||
+      identity.adapterId !== answer.runtimeEvidence?.actualAdapterId ||
+      identity.adapterDigest !== answer.runtimeEvidence?.actualAdapterDigest);
+  })) reasons.push("基座与实际适配器尚未确认");
   if (
     input.changeKind === "lora" &&
     (leftAdapter === undefined ||
@@ -321,8 +390,35 @@ function indexSamples(group?: AgentBenchmarkResult) {
   }
   return map;
 }
+
+// Field order is immaterial. Normalization sorts object members and preserves
+// array order, amount tolerances and the exact-keys requirement.
+function ruleIdentity(value: NonNullable<BenchmarkPersonalCase["jsonRule"]>) {
+  const rule = normalizePersonalJsonRule(value);
+  rule.fields.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  return JSON.stringify(rule);
+}
+
+export function mismatchedJsonRules(input: UpgradeReportInput) {
+  const mismatches = new Set<string>();
+  if (!input.frozen) return mismatches;
+  const tasks = new Map(input.cases.map(row => [row.caseId, row]));
+  for (const observed of input.log.personalCaseSnapshot ?? []) {
+    const task = tasks.get(observed.caseId);
+    if (!task || (task.jsonRule === undefined && observed.jsonRule === undefined)) continue;
+    try {
+      if (!task.jsonRule || !observed.jsonRule || ruleIdentity(task.jsonRule) !== ruleIdentity(observed.jsonRule))
+        mismatches.add(task.caseId);
+    } catch {
+      mismatches.add(task.caseId);
+    }
+  }
+  return mismatches;
+}
+
 export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
   const { log } = input;
+  const ruleMismatches = mismatchedJsonRules(input);
   function single(id: string) {
     const matches = log.results.filter((g) => g.targetId === id);
     return matches.length === 1 ? matches[0] : undefined;
@@ -351,18 +447,36 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
   return input.cases.flatMap((c) => {
     const snapshot = snapshots.get(c.caseId);
     const matches =
+      !ruleMismatches.has(c.caseId) &&
       !duplicates.has(c.caseId) &&
       snapshot?.item.prompt === c.prompt &&
       snapshot.item.scenario === c.scenario &&
       snapshot.item.sourceGroupId === c.sourceGroupId &&
       snapshot.item.contextProbe === c.contextProbe &&
+      sameChoice(c.choiceRule, snapshot.item.choiceRule) &&
+      (!c.choiceRule || (c.source === snapshot.item.source && !snapshot.item.jsonRule && !c.holdout)) &&
       input.runs === log.runs;
     return Array.from({ length: input.runs }, (_, i) => {
       const key = snapshot && JSON.stringify([snapshot.item.itemId, snapshot.index * log.runs + i + 1]);
       const a = (key && base.get(key)) || undefined,
         b = (key && candidate.get(key)) || undefined;
-      const preference = !snapshot?.item.jsonRule;
+      const preference = input.frozen
+        ? !c.jsonRule && !c.choiceRule
+        : !snapshot?.item.jsonRule && !snapshot?.item.choiceRule && !c.choiceRule;
+      const consistent = (sample?: AgentBenchmarkSample) => {
+        if (!c.choiceRule || !sample?.ok || sample.skipped) return true;
+        if (sample.evaluation?.evaluatorId !== "choice-v1" || sample.evaluation.evaluatorVersion !== "1") return false;
+        if (!snapshot || sample.evaluation.configId !== snapshot.item.itemId) return false;
+        const replay = replayChoice(sample,c.choiceRule,snapshot.item.itemId);
+        return replay.passed === sample.passed && replay.evaluation?.status === sample.evaluation.status
+          && JSON.stringify(replay.evaluation?.extractedGold)===JSON.stringify(sample.evaluation.extractedGold)
+          && JSON.stringify(replay.evaluation?.extractedPrediction)===JSON.stringify(sample.evaluation.extractedPrediction);
+      };
+      const validA=consistent(a),validB=consistent(b);
+      const driftA = conflictsWithPlan(input.frozen, 0, baseGroup, a);
+      const driftB = conflictsWithPlan(input.frozen, 1, candidateGroup, b);
       const problems = conditionProblems(input, baseGroup, candidateGroup, a, b);
+      if (driftA || driftB) problems.push("运行配置与冻结清单不符");
       if (key && (base.get(key) === null || candidate.get(key) === null))
         problems.push("同一题同一轮存在重复答卷");
       if (c.contextProbe === "verbatim-v1") {
@@ -375,7 +489,11 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
           if (issue) problems.push(label + " · " + issue);
         }
       }
-      if (!matches) problems.unshift("题面、来源、场景或轮次与冻结清单不符");
+      if (c.language?.format === "regional" && !c.language.locale)
+        problems.push("日期或小数缺少地区依据，请人工核实");
+      if (!validA || !validB) problems.push("选择题原答和判分版本不一致");
+      if (ruleMismatches.has(c.caseId)) problems.unshift("判分规则与冻结清单不符");
+      else if (!matches) problems.unshift("题面、来源、场景或轮次与冻结清单不符");
       if (!c.sourceGroupId || c.sourceGroupId === "legacy:unassigned") problems.push("来源未分组");
       return {
         ...c,
@@ -396,10 +514,10 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
         baseBound: Boolean(matches && bound(baseGroup, input.baselineVariantKey)),
         candidateBound: Boolean(matches && bound(candidateGroup, input.candidateVariantKey)),
         baselineVerified: Boolean(
-          matches && bound(baseGroup, input.baselineVariantKey) && observedAsRequested(baseGroup, a),
+          validA && !driftA && matches && bound(baseGroup, input.baselineVariantKey) && observedAsRequested(baseGroup, a),
         ),
         candidateVerified: Boolean(
-          matches &&
+          validB && !driftB && matches &&
           bound(candidateGroup, input.candidateVariantKey) &&
           observedAsRequested(candidateGroup, b),
         ),
@@ -419,10 +537,11 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
 }
 export function parseUpgradeVote(raw: unknown, input: UpgradeReportInput): UpgradeVote {
   const value = object(raw);
+  const pair=buildUpgradePairs(input).find(p=>p.id===value.pairId && p.canVote);
   const choices = ["baseline", "candidate", "tie", "both-bad", "skip"];
   if (
     typeof value.pairId !== "string" ||
-    !buildUpgradePairs(input).some((p) => p.id === value.pairId && p.canVote) ||
+    !pair ||
     typeof value.choice !== "string" ||
     !choices.includes(value.choice) ||
     typeof value.reason !== "string" ||
@@ -430,7 +549,13 @@ export function parseUpgradeVote(raw: unknown, input: UpgradeReportInput): Upgra
   ) {
     throw new Error("请选择本次运行中可盲评的完整答卷，理由最多 1000 字");
   }
-  return { pairId: value.pairId, choice: value.choice as UpgradeChoice, reason: value.reason.trim() };
+  const choice = value.choice as UpgradeChoice;
+  const check = assessment.optional().safeParse(value.check);
+  if (!check.success || (check.data && !canChoose(choice, check.data)))
+    throw new Error("关键事实尚未核实，或所选回答有事实错误。");
+  const vote = { pairId: value.pairId, choice, reason: value.reason.trim(), ...(check.data && {check: check.data}) };
+  if(!validReviewEvidence(pair,vote))throw Error("请填写评审语言，并摘录题中原文或注明跳过原因。 Supply a language and a source quote or skip reason.");
+  return vote;
 }
 
 function scored(sample?: AgentBenchmarkSample) {
@@ -471,6 +596,9 @@ export type UpgradeDecisionRow = {
   missing: Side | "both" | null;
 };
 export type UpgradeScenarioReport = {
+  languageResults?: ReturnType<typeof languageScore>;
+  breakdown?: ScoreBreakdown;
+  excludedRequired?: string[];
   scenario: string;
   verdict: UpgradeVerdict;
   reason: string;
@@ -509,7 +637,8 @@ function measure(pair: UpgradePair, policy: UpgradePolicy, vote?: UpgradeVote): 
   const issues = [...pair.problems];
   const a = pair.baseline,
     b = pair.candidate;
-  const human = Boolean(pair.canVote && vote && vote.choice !== "skip");
+  const human = Boolean(pair.canVote && vote && vote.choice !== "skip" &&
+    (!vote.check || canChoose(vote.choice,vote.check)) && validReviewEvidence(pair,vote));
   let left = scored(a),
     right = scored(b);
   if (pair.preference) {
@@ -625,21 +754,37 @@ function evaluateScenario(
   policy: UpgradeSettings,
   votes: Map<string, UpgradeVote>,
   strata: string[],
+  excludedRequired: string[],
   quick: boolean,
   attributionGap: string | null,
+  requirements: LanguageRequirement[],
 ): UpgradeScenarioReport {
   const rows = pairs.map((p) => measure(p, policy, votes.get(p.id)));
   const pairsById = new Map(pairs.map((p) => [p.id, p]));
   const evaluated = rows.filter(
-    (row) => !pairsById.get(row.pairId)?.regressionId && (!policy.requireHoldout || row.holdout),
+    row => countsForDecision(pairsById.get(row.pairId)!, policy.requireHoldout),
   );
   const summary = summarizeSources(evaluated);
-  const comparison = compareSources(summary, policy);
-  const { score, quality } = summary;
+  const languageResults = languageScore(pairs,rows,policy,requirements);
+  const weighted = languageResults && languageResults.groups.length > 1;
+  const score = languageResults ? languageResults.score : summary.score;
+  const quality = languageResults ? languageResults.quality : summary.quality;
+  const comparison = weighted ? {
+    verdict: score === null || policy.decisionScope === "confirmation" ? "insufficient" as const
+      : score > 0 && score >= policy.minGain ? "replace" as const : "retain" as const,
+    // The equal-source interval and deletion diagnostics would be misleading here.
+    interval: null, coverageDependencies: 0, pivotal:false,
+    representatives: languageResults.groups.flatMap(group=>{
+      const row=evaluated.find(r=>r.delta!==null&&r.delta!==0&&pairsById.get(r.pairId)?.language?.answer===group.language);
+      return row?[row]:[];
+    }),
+  } : compareSources(summary,policy);
   const sources = summary.sources.length;
   const { interval, coverageDependencies } = comparison;
   const confirmation = policy.decisionScope === "confirmation";
   const gaps = new Set<string>();
+  for(const issue of languageResults?.issues ?? []) gaps.add(issue);
+  if (excludedRequired.length) gaps.add("有关键题未纳入本次计划");
   if (pairs.some((p) => p.preference) && !rows.some((r) => r.human))
     gaps.add("缺本人偏好票，请盲评已保存的完整原答");
   if (attributionGap) gaps.add(attributionGap);
@@ -648,12 +793,15 @@ function evaluateScenario(
   if (policy.minimumQuality && !quality) gaps.add("最低严格通过率需要可核实的规则判分");
   if (quick) gaps.add("使用冻结的分层留出题确认快筛结果");
   for (const row of evaluated) for (const issue of row.problems) gaps.add(row.stratum + " · " + issue);
-  for (const stratum of new Set([...strata, ...pairs.filter((p) => !p.regressionId).map((r) => r.stratum)])) {
+  for (const stratum of new Set([...strata, ...pairs.filter((p) => !p.regressionId && !p.choiceRule).map((r) => r.stratum)])) {
     if (!evaluated.some((r) => r.stratum === stratum && r.delta !== null))
       gaps.add(stratum + " · 补测独立" + (policy.requireHoldout ? "留出" : "") + "材料");
   }
   if (sources < policy.minSources) gaps.add("再补 " + (policy.minSources - sources) + " 个可判分的独立来源");
-  for (const row of rows)
+  // An explicitly retained regression remains a gate, even when it came
+  // from a public question. Ordinary public references never decide a switch.
+  const decisionRows = rows.filter(r => materialKind(pairsById.get(r.pairId)!) !== "public");
+  for (const row of decisionRows)
     if (row.critical && row.delta === null && row.problems.length)
       gaps.add(row.stratum + " · 关键题仍待核实");
   const completeQuality =
@@ -662,24 +810,24 @@ function evaluateScenario(
     completeQuality ? quality : null,
     policy,
   );
-  const candidateHard = rows.filter((r) => r.candidateHard);
-  const baselineHard = rows.filter((r) => r.baselineHard);
+  const candidateHard = decisionRows.filter((r) => r.candidateHard);
+  const baselineHard = decisionRows.filter((r) => r.baselineHard);
   let verdict: UpgradeVerdict = "insufficient";
   let reason = "先补足覆盖或运行证据";
   // Legacy reports listed only unverified evaluation rows as deciding IDs.
   // Retain that selection for replay while still surfacing every critical gap.
-  let deciding = rows.filter(
+  let deciding = decisionRows.filter(
     (r) =>
       r.delta === null &&
       ((policy.decisionScope !== undefined && r.critical) ||
-        (!pairsById.get(r.pairId)?.regressionId && (!policy.requireHoldout || r.holdout))),
+        countsForDecision(pairsById.get(r.pairId)!, policy.requireHoldout)),
   );
   let influence: UpgradeScenarioReport["influence"] = "unverified";
   if ((candidateHard.length || belowCandidate) && (baselineHard.length || belowBaseline)) {
     influence = "hard";
     verdict = "both-fail";
     reason = "两个配置各自触发了本场景的硬门槛";
-    deciding = rows.filter(
+    deciding = decisionRows.filter(
       (r) =>
         r.baselineHard ||
         r.candidateHard ||
@@ -689,7 +837,7 @@ function evaluateScenario(
     // If baseline evidence is itself absent, the candidate failure does not establish that baseline meets the gate.
     const established =
       !belowBaseline &&
-      rows.every((r) => !r.critical || r.delta !== null || r.candidateHard) &&
+      decisionRows.every((r) => !r.critical || r.delta !== null || r.candidateHard) &&
       candidateHard.every((r) => {
         const p = pairsById.get(r.pairId)!;
         return (
@@ -743,12 +891,12 @@ function evaluateScenario(
         : evaluated.filter((r) => !r.human && (r.outcome === "improved" || r.outcome === "both-failed"));
     } else {
       verdict = comparison.verdict;
-      reason = verdict === "replace" ? "来源等权改善达到预设幅度" : "已测差异未达到预设的换用幅度";
+      reason = verdict === "replace" ? weighted ? "按预设语言权重计算的改善达到换用幅度" : "来源等权改善达到预设幅度" : "已测差异未达到预设的换用幅度";
       deciding = comparison.representatives;
       influence = comparison.pivotal ? "pivotal" : "representative";
       if (comparison.pivotal) reason += "。去掉标出的任一完整来源，换用判断都会翻转";
       else if (coverageDependencies) reason += "。去掉部分来源后会缺少覆盖，代表题只说明差异";
-      else if (deciding.length) reason += "。列出贡献最大的来源代表题";
+      else if (deciding.length && !weighted) reason += "。列出贡献最大的来源代表题";
     }
   } else if (baselineHard.length) {
     reason = "当前配置已有硬性失败，候选是否达标仍需补证";
@@ -770,6 +918,9 @@ function evaluateScenario(
   }
   return {
     scenario,
+    ...(languageResults && { languageResults }),
+    breakdown: scoreBreakdown(pairs, rows),
+    ...(excludedRequired.length && { excludedRequired }),
     verdict,
     reason,
     rows,
@@ -793,11 +944,10 @@ function evaluateScenario(
     },
     pairs: rows.length,
     regressionPairs: regressions.length,
-    newHoldoutPairs: pairs.filter((p) => !p.regressionId && p.holdout).length,
+    newHoldoutPairs: pairs.filter((p) => countsForDecision(p,true)).length,
     newHoldoutAnswered: pairs.filter(
       (p) =>
-        !p.regressionId &&
-        p.holdout &&
+        countsForDecision(p,true) &&
         p.sameCase &&
         p.baseline?.ok &&
         p.candidate?.ok &&
@@ -807,13 +957,7 @@ function evaluateScenario(
     regressionPassed,
     regressionFailed,
     regressionUnverified: regressions.length - regressionPassed - regressionFailed,
-    calls: pairs.reduce(
-      (n, p) =>
-        n +
-        Number(Boolean(p.baseline && !p.baseline.skipped)) +
-        Number(Boolean(p.candidate && !p.candidate.skipped)),
-      0,
-    ),
+    calls: requestAccounting(pairs.flatMap(pair => [pair.baseline, pair.candidate])).attempted,
     scoredPairs: evaluated.filter((r) => r.delta !== null).length,
     sources,
     reviewed: rows.filter((r) => r.human).length,
@@ -847,19 +991,25 @@ export function buildUpgradeReport(
     group.push(p);
     byScenario.set(p.scenario, group);
   }
+  for (const lang of input.requiredLanguages ?? [])
+    if (!byScenario.has(lang.scenario)) byScenario.set(lang.scenario, []);
   for (const stratum of input.requiredStrata ?? [])
     if (!byScenario.has(stratum.scenario)) byScenario.set(stratum.scenario, []);
+  for (const task of input.excludedRequired ?? [])
+    if (!byScenario.has(task.scenario)) byScenario.set(task.scenario, []);
   const byId = new Map(votes.map((v) => [v.pairId, v]));
+  const publicScenes = new Set([...input.cases, ...input.log.personalCaseSnapshot??[]].filter(c=>c.choiceRule).map(c=>c.scenario));
   return {
     version: 1,
     policy,
-    scenarios: [...byScenario].map(([scene, rows]) =>
-      evaluateScenario(
+    scenarios: [...byScenario].map(([scene, rows]) => {
+      const result = evaluateScenario(
         scene,
         rows,
         scenarioPolicy(policy, scene),
         byId,
         (input.requiredStrata ?? []).filter((s) => s.scenario === scene).map((s) => s.stratum),
+        (input.excludedRequired ?? []).filter(task => task.scenario === scene).map(task => task.caseId),
         input.mode === "quick",
         input.changeKind === "quantization" &&
           input.log.results.some(
@@ -867,7 +1017,12 @@ export function buildUpgradeReport(
           )
           ? "基座仓库没有固定到同一修订，仅显示配置实测，暂不可归因于量化"
           : loraAttributionGap(input, rows, scenarioPolicy(policy, scene)),
-      ),
-    ),
+        (input.requiredLanguages ?? []).filter(row => row.scenario === scene),
+      );
+      if (!publicScenes.has(scene) || rows.some(row => materialKind(row)!=="public" && row.sameCase)) return result;
+      return {...result, verdict: "insufficient" as const,
+        reason: "公开题展示当前题单的表现。请用自己的任务确认能否换用。",
+        decidingIds: [], influence: "unverified" as const};
+    }),
   };
 }

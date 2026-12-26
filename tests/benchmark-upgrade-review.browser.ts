@@ -72,6 +72,9 @@ test("anonymous left/right swaps retain the canonical vote and revised weights r
       const before = await left.innerText();
       await blind.getByRole("button", { name: "交换左右" }).click();
       assert.notEqual(before, await left.innerText());
+      assert.ok(await blind.getByRole("button", { name: "更喜欢甲" }).isDisabled());
+      await blind.getByLabel("核对甲的关键事实").selectOption("pass");
+      await blind.getByLabel("核对乙的关键事实").selectOption("pass");
       await blind.getByLabel(/偏好理由/).fill("喜欢短句");
       await blind
         .getByRole("button", { name: (await left.innerText()).includes("old") ? "更喜欢甲" : "更喜欢乙" })
@@ -79,6 +82,13 @@ test("anonymous left/right swaps retain the canonical vote and revised weights r
       await blind.getByRole("status").filter({ hasText: "已保存" }).waitFor();
       assert.equal(votes[i].choice, "baseline");
       assert.equal(votes[i].reason, "喜欢短句");
+      const order = await left.innerText();
+      await select.selectOption({ index: (i + 1) % 3 });
+      await select.selectOption({ index: i });
+      assert.equal(await left.innerText(), order);
+      await blind.getByRole("button", { name: "交换左右" }).click();
+      assert.ok(await blind.getByRole("button", { name: "更喜欢甲" }).isDisabled());
+      assert.equal(await blind.getByLabel("核对甲的关键事实").inputValue(), "");
     }
     await page.getByText(/给熟人回消息 · 保留当前配置/).waitFor();
     await page.getByText("调整判定条件并复用这份答卷", { exact: true }).click();

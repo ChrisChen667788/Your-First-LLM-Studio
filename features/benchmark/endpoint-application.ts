@@ -19,11 +19,11 @@ function catalogResponse(discovered?: UserManagedEndpoint | void) {
 
 export function GET() { return catalogResponse(); }
 
-async function update(request: Request, mutation: (baseUrl: unknown) => Promise<UserManagedEndpoint> | void) {
+async function update(request: Request, mutation: (baseUrl: unknown, protocol?: unknown) => Promise<UserManagedEndpoint> | void) {
   try {
     assertTrustedOperatorRequest(request);
     const body = await request.json();
-    return catalogResponse(await mutation(body?.baseUrl));
+    return catalogResponse(await mutation(body?.baseUrl, body?.service));
   } catch (error) {
     if (error instanceof DurableJsonStoreError) {
       const locked = error.code === "store_locked";

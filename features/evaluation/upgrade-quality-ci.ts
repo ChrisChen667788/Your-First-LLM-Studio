@@ -52,11 +52,18 @@ export function verifyUpgradeQuality(value: unknown): UpgradeQualityReceipt {
   const input = reportInput(session, evaluation);
   const report = buildUpgradeReport(input, policy, votes);
   const accounting = upgradeAccounting(buildUpgradePairs(input), report);
-  const scenarios: UpgradeQualityReceipt["scenarios"] = report.scenarios.map(row => {
+  const scenarios: UpgradeQualityReceipt["scenarios"] = report.scenarios.map((row, i) => {
     const { scenario, verdict, sources, pairs, scoredPairs, score, interval, decidingIds,
       scope, plannedCalls, successfulCalls, strictPasses } = row;
     if (!scope || plannedCalls === undefined || successfulCalls === undefined || !strictPasses) {
       throw new UpgradeVerificationError(409, "无法核对原始判定范围和分母。");
+    }
+    const { baseline, candidate } = accounting[i];
+    if (plannedCalls !== baseline.planned + candidate.planned ||
+        row.calls !== baseline.attempted + candidate.attempted ||
+        strictPasses.plannedPerSide !== baseline.rulePlanned || baseline.rulePlanned !== candidate.rulePlanned ||
+        strictPasses.baseline !== baseline.strictPassed || strictPasses.candidate !== candidate.strictPassed) {
+      throw new UpgradeVerificationError(409, "报告与派发、重试或规则题记录不一致。");
     }
     return {
       scenario, verdict, sources, pairs, scoredPairs, score, interval, decidingIds,

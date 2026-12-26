@@ -1,3 +1,4 @@
+import { checkpointIssue, confirmedActions, recoveryErrors, recoveryIssue } from "./recovery-policy";
 import { createHash, randomUUID } from "node:crypto";
 
 import {
@@ -54,6 +55,12 @@ export type WorkflowDebuggerClosureState = {
     status: WorkflowExecutionState["status"];
     graphId: string;
     graphVersion: number;
+    nodeId: string;
+    deployment?: WorkflowExecutionState["deployment"];
+    checkpointDigest?: string;
+    resumedFrom?: string;
+    completed: number;
+    confirmed: number;
   } | null;
   graph: {
     id: string;
@@ -187,9 +194,12 @@ export function buildWorkflowDebuggerClosureState(input: {
 }): WorkflowDebuggerClosureState {
   const execution = input.execution || null;
   const graph = input.graph || null;
-  if (!execution || !graph) return emptyState("No persisted workflow execution and graph version are available for node-level debugging.");
+  if (!execution) return emptyState("No persisted workflow execution and graph version are available for node-level debugging.");
 
-  const current = graph.nodes.find((node) => node.id === execution.currentNodeId) || null;
+  const graphBound = !!graph && !!execution.graphDigest && execution.graphDigest === input.graphDigest &&
+    execution.graphId === graph.id && execution.graphVersion === graph.version &&
+    execution.graphDigest === digestWorkflowGraph(graph);
+  const current = graphBound ? graph?.nodes.find((node) => node.id === execution.currentNodeId) || null : null;
   const cards = {
     input: redactWorkflowDebuggerValue(execution.input, "input"),
     output: redactWorkflowDebuggerValue(execution.output, "output"),
@@ -210,9 +220,9 @@ export function buildWorkflowDebuggerClosureState(input: {
     return !normalized || (card.state === "redacted" && !card.display.includes(normalized));
   };
   const checks = {
-    graphVersionBound: execution.graphId === graph.id && execution.graphVersion === graph.version,
-    graphDigestPresent: Boolean(input.graphDigest),
-    immutableGraphVersion: input.immutablePublishedVersion === true,
+    graphVersionBound: graphBound,
+    graphDigestPresent: Boolean(execution.graphDigest),
+    immutableGraphVersion: graphBound && input.immutablePublishedVersion === true,
     nodeLocated: Boolean(current),
     cardsRedacted:
       cardDoesNotExpose(cards.input, execution.input) &&
@@ -222,10 +232,15 @@ export function buildWorkflowDebuggerClosureState(input: {
     replayOmitsProtectedSideEffects: Boolean(replay?.copiedSideEffects === false),
     stateDiffPassed: Boolean(stateDiff?.status === "pass" && stateDiff.checks.breakpointPausedReplay),
   };
-  const canResume = execution.status === "failed" && current?.resumePolicy !== "manual-review";
-  const canContinue = execution.status === "paused-breakpoint";
-  const canForkReplay = !["completed", "rejected"].includes(execution.status);
+  const issue = checkpointIssue(execution, graph) || (!graphBound ? recoveryErrors.revision : null);
+  const replayIssue = issue || recoveryIssue(execution, graph) || (replay ? recoveryErrors.forked : null);
+  const canContinue = !issue && execution.status === "paused-breakpoint";
+  const canForkReplay = !replayIssue;
+  const canResume = canForkReplay && execution.status === "failed";
+  const reason = canContinue ? "Breakpoint is active; continue is operator-controlled."
+    : replayIssue || (canResume ? "Continue from the failed node in a separate run." : "Only the output node will run again.");
   const blockers = [
+    ...(issue ? [issue] : []),
     ...(checks.graphVersionBound ? [] : ["Execution graph id/version does not match the resolved graph."]),
     ...(checks.graphDigestPresent ? [] : ["Resolved graph has no immutable digest."]),
     ...(checks.immutableGraphVersion ? [] : ["Debugger receipts require a published immutable graph version."]),
@@ -238,8 +253,14 @@ export function buildWorkflowDebuggerClosureState(input: {
   const withoutDigest = {
     localStatus: blockers.length === 1 ? ("pass" as const) : ("hold" as const),
     productionStatus: "hold" as const,
-    execution: { id: execution.id, status: execution.status, graphId: execution.graphId, graphVersion: execution.graphVersion },
-    graph: { id: graph.id, version: graph.version, digest: input.graphDigest || "unavailable", immutablePublishedVersion: input.immutablePublishedVersion === true },
+    execution: {
+      id: execution.id, status: execution.status, graphId: execution.graphId, graphVersion: execution.graphVersion,
+      nodeId: execution.currentNodeId, deployment: execution.deployment, checkpointDigest: execution.checkpointDigest,
+      resumedFrom: execution.resumedFrom?.executionId, completed: execution.completedNodeIds.length,
+      confirmed: graphBound && graph ? confirmedActions(execution, graph).length : 0,
+    },
+    graph: { id: execution.graphId, version: execution.graphVersion,
+      digest: execution.graphDigest || "unavailable", immutablePublishedVersion: checks.immutableGraphVersion },
     node: current ? { id: current.id, label: current.label, kind: current.kind, sideEffect: current.sideEffect, resumePolicy: current.resumePolicy } : null,
     cards,
     trace,
@@ -247,7 +268,7 @@ export function buildWorkflowDebuggerClosureState(input: {
       canResume,
       canContinue,
       canForkReplay,
-      reason: canResume ? "Failed replay-safe/idempotent node may resume under the existing operator boundary." : canContinue ? "Breakpoint is active; continue is operator-controlled." : current?.resumePolicy === "manual-review" ? "Manual-review node requires a new approval decision." : "Create a replay fork or select a failed execution to recover.",
+      reason,
     },
     replayBoundary: { replay, stateDiff },
     checks,

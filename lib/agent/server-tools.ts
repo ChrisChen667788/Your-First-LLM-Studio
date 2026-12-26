@@ -1,14 +1,14 @@
-import { promises as fs } from "fs";
-import { exec as execCallback } from "child_process";
+import { existsSync, realpathSync, promises as fs } from "fs";
+import { runWorkspaceProcess } from "./workspace-process";
 import { createHash, randomUUID } from "crypto";
 import os from "os";
 import path from "path";
-import { promisify } from "util";
 import type { AgentToolRun } from "@/lib/agent/types";
+import { currentToolApprovalScope, matchesToolApprovalOwner, type ToolApprovalScope } from "./tool-approval-scope";
 
-const exec = promisify(execCallback);
 
-const WORKSPACE_ROOT = process.cwd();
+const WORKSPACE_ROOT = realpathSync(process.cwd());
+const REAL_WORKSPACE_ROOT = WORKSPACE_ROOT;
 const MAX_LINE_WINDOW = 240;
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_COMMAND_OUTPUT_CHARS = 16_000;
@@ -17,7 +17,8 @@ const MAX_CONTENT_PREVIEW_CHARS = 2_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 20_000;
 const MAX_COMMAND_TIMEOUT_MS = 120_000;
 const CONFIRMATION_TTL_MS = 10 * 60 * 1000;
-const PROTECTED_SOURCE_PREFIXES = ["app/", "lib/", "components/"];
+export const WORKSPACE_TOOL_POLICY_REVISION = "workspace-tools-2026-12-16.1" as const;
+
 const NEVER_ALLOW_COMMAND_PATTERNS = [
   /\brm\s+-rf\b/i,
   /\bgit\s+reset\s+--hard\b/i,
@@ -100,6 +101,7 @@ type ToolConfirmation = {
   toolName: "execute_command" | "write_file" | "apply_patch";
   payloadHash: string;
   protectedPaths: string[];
+  owner: ToolApprovalScope;
   expiresAt: number;
 };
 
@@ -116,7 +118,12 @@ type RepairPlan = {
   }>;
 };
 
-const pendingConfirmations = new Map<string, ToolConfirmation>();
+const processState = globalThis as typeof globalThis & {
+  studioToolConfirmations?: Map<string, ToolConfirmation>;
+  studioToolCleanup?: Map<string, () => void>;
+};
+const pendingConfirmations = processState.studioToolConfirmations ??= new Map<string, ToolConfirmation>();
+const confirmationCleanup = processState.studioToolCleanup ??= new Map<string, () => void>();
 
 function truncateOutput(value: string, maxChars = MAX_COMMAND_OUTPUT_CHARS) {
   if (value.length <= maxChars) return value;
@@ -137,10 +144,43 @@ function stableHash(value: Record<string, unknown>) {
 
 function safeResolve(inputPath = ".") {
   const resolved = path.resolve(WORKSPACE_ROOT, inputPath);
-  if (!resolved.startsWith(WORKSPACE_ROOT)) {
+  const isWithinRoot = (candidate: string) => {
+    const relative = path.relative(REAL_WORKSPACE_ROOT, candidate);
+    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  };
+  if (!isWithinRoot(resolved)) {
     throw new Error("Path escapes the current workspace.");
   }
-  return resolved;
+  let ancestor = resolved;
+  const suffix: string[] = [];
+  while (!existsSync(ancestor)) {
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) throw new Error("Path has no existing workspace ancestor.");
+    suffix.unshift(path.basename(ancestor));
+    ancestor = parent;
+  }
+  const canonicalAncestor = realpathSync(ancestor);
+  const canonicalPath = path.resolve(canonicalAncestor, ...suffix);
+  if (!isWithinRoot(canonicalPath)) throw new Error("Path resolves through a symlink outside the current workspace.");
+  return canonicalPath;
+}
+
+async function readBoundedTextFile(absolutePath: string) {
+  const handle = await fs.open(absolutePath, "r");
+  try {
+    const limit = MAX_FILE_BYTES + 1;
+    const buffer = Buffer.alloc(limit);
+    let offset = 0;
+    while (offset < limit) {
+      const { bytesRead } = await handle.read(buffer, offset, limit - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    if (offset > MAX_FILE_BYTES) throw new Error(`Workspace file exceeds the ${MAX_FILE_BYTES}-byte tool read limit.`);
+    return buffer.subarray(0, offset).toString("utf8");
+  } finally {
+    await handle.close();
+  }
 }
 
 function normalizePatchPath(rawPath: string, stripCount: number) {
@@ -172,21 +212,16 @@ function validatePatchPaths(patchText: string, stripCount: number) {
   }
 }
 
-function isProtectedSourcePath(relativePath: string) {
-  return PROTECTED_SOURCE_PREFIXES.some(
-    (prefix) => relativePath === prefix.slice(0, -1) || relativePath.startsWith(prefix)
-  );
-}
-
+// Review every file mutation, including new files outside source directories.
 function getProtectedPaths(relativePaths: string[]) {
-  return [...new Set(relativePaths.filter((relativePath) => isProtectedSourcePath(relativePath)))];
+  return [...new Set(relativePaths)];
 }
 
 function cleanupExpiredConfirmations() {
   const now = Date.now();
   for (const [token, confirmation] of pendingConfirmations.entries()) {
     if (confirmation.expiresAt <= now) {
-      pendingConfirmations.delete(token);
+      forgetConfirmation(token);
     }
   }
 }
@@ -194,18 +229,34 @@ function cleanupExpiredConfirmations() {
 function issueConfirmation(
   toolName: "execute_command" | "write_file" | "apply_patch",
   payloadHash: string,
-  protectedPaths: string[]
+  protectedPaths: string[],
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   cleanupExpiredConfirmations();
   const confirmation: ToolConfirmation = {
     token: randomUUID(),
     toolName,
     payloadHash,
     protectedPaths,
+    owner: currentToolApprovalScope(),
     expiresAt: Date.now() + CONFIRMATION_TTL_MS
   };
   pendingConfirmations.set(confirmation.token, confirmation);
+  const revoke = () => { forgetConfirmation(confirmation.token); };
+  const timer = setTimeout(revoke, CONFIRMATION_TTL_MS).unref();
+  signal?.addEventListener("abort", revoke, { once: true });
+  confirmationCleanup.set(confirmation.token, () => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", revoke);
+  });
   return confirmation;
+}
+
+function forgetConfirmation(token: string) {
+  confirmationCleanup.get(token)?.();
+  confirmationCleanup.delete(token);
+  return pendingConfirmations.delete(token);
 }
 
 function consumeConfirmation(
@@ -222,6 +273,10 @@ function consumeConfirmation(
     throw new Error("Invalid or expired confirmation token.");
   }
 
+  if (!matchesToolApprovalOwner(confirmation.owner, currentToolApprovalScope())) {
+    throw new Error("Confirmation belongs to a different actor or workspace.");
+  }
+
   const sameProtectedPaths =
     confirmation.protectedPaths.length === protectedPaths.length &&
     confirmation.protectedPaths.every((value, index) => value === protectedPaths[index]);
@@ -234,13 +289,21 @@ function consumeConfirmation(
     throw new Error("Confirmation token does not match the pending protected change.");
   }
 
-  pendingConfirmations.delete(token);
+  forgetConfirmation(token);
   return true;
 }
 
 export function cancelWorkspaceConfirmation(token: string) {
   cleanupExpiredConfirmations();
-  return pendingConfirmations.delete(token);
+  const confirmation = pendingConfirmations.get(token);
+  if (!confirmation || !matchesToolApprovalOwner(confirmation.owner, currentToolApprovalScope())) return false;
+  return forgetConfirmation(token);
+}
+
+export function isPendingWorkspaceConfirmation(token: string, name: string) {
+  cleanupExpiredConfirmations();
+  const confirmation = pendingConfirmations.get(token);
+  return confirmation?.toolName === name && matchesToolApprovalOwner(confirmation.owner, currentToolApprovalScope());
 }
 
 function classifyCommand(command: string): CommandPolicy {
@@ -265,12 +328,15 @@ function classifyCommand(command: string): CommandPolicy {
     }
   }
 
+  // A read/build prefix alone cannot authorize shell chaining or write flags.
+  const needsReview = /[;&|<>$\x60\r\n]|^(?:sed|find|python3?|git\s+branch)\b|--(?:fix|output|pre)\b/i.test(command);
   for (const pattern of READ_ONLY_COMMAND_PATTERNS) {
     if (pattern.test(command)) {
       return {
-        level: "read",
+        level: needsReview ? "misc-write" : "read",
         allowed: true,
-        reason: "Read-only inspection command allowed by the workspace policy."
+        requiresConfirmation: needsReview,
+        reason: needsReview ? "This command may change workspace files." : "Read-only inspection command allowed by the workspace policy."
       };
     }
   }
@@ -280,7 +346,8 @@ function classifyCommand(command: string): CommandPolicy {
       return {
         level: "build",
         allowed: true,
-        reason: "Build or test command allowed by the workspace policy."
+        requiresConfirmation: needsReview,
+        reason: needsReview ? "This command may change workspace files." : "Build or test command allowed by the workspace policy."
       };
     }
   }
@@ -337,19 +404,16 @@ function classifyCommand(command: string): CommandPolicy {
   };
 }
 
-async function buildUnifiedDiffPreview(before: string, after: string, label: string) {
+async function buildUnifiedDiffPreview(before: string, after: string, label: string, signal?: AbortSignal) {
   const beforePath = path.join(os.tmpdir(), `agent-before-${Date.now()}-${Math.random().toString(16).slice(2)}.txt`);
   const afterPath = path.join(os.tmpdir(), `agent-after-${Date.now()}-${Math.random().toString(16).slice(2)}.txt`);
   await fs.writeFile(beforePath, before, "utf8");
   await fs.writeFile(afterPath, after, "utf8");
 
   try {
-    const command = `diff -u -L ${JSON.stringify(`a/${label}`)} -L ${JSON.stringify(`b/${label}`)} ${JSON.stringify(beforePath)} ${JSON.stringify(afterPath)}`;
     try {
-      const { stdout } = await exec(command, {
-        shell: "/bin/zsh",
-        timeout: DEFAULT_COMMAND_TIMEOUT_MS,
-        maxBuffer: 4 * 1024 * 1024
+      const { stdout } = await runWorkspaceProcess("diff", ["-u", "-L", `a/${label}`, "-L", `b/${label}`, beforePath, afterPath], {
+        timeout: DEFAULT_COMMAND_TIMEOUT_MS, signal,
       });
       return truncateOutput(stdout || `No diff for ${label}.`, MAX_DIFF_PREVIEW_CHARS);
     } catch (error) {
@@ -379,7 +443,7 @@ async function readSnapshot(relativePath: string): Promise<FileSnapshot> {
     };
   }
 
-  const content = await fs.readFile(absolutePath, "utf8");
+  const content = await readBoundedTextFile(absolutePath);
   return {
     exists: true,
     hash: sha256Text(content),
@@ -387,18 +451,14 @@ async function readSnapshot(relativePath: string): Promise<FileSnapshot> {
   };
 }
 
-async function runPatchCommand(patchText: string, stripCount: number, dryRun: boolean) {
-  const tempPatchPath = path.join(os.tmpdir(), `agent-patch-${Date.now()}.diff`);
+async function runPatchCommand(patchText: string, stripCount: number, dryRun: boolean, signal?: AbortSignal) {
+  const tempPatchPath = path.join(os.tmpdir(), `agent-patch-${randomUUID()}.diff`);
   await fs.writeFile(tempPatchPath, patchText, "utf8");
 
   try {
-    const command = `patch -p${stripCount} --batch --forward ${dryRun ? "--dry-run " : ""}-i ${JSON.stringify(tempPatchPath)}`;
     try {
-      const result = await exec(command, {
-        cwd: WORKSPACE_ROOT,
-        shell: "/bin/zsh",
-        timeout: DEFAULT_COMMAND_TIMEOUT_MS,
-        maxBuffer: 4 * 1024 * 1024
+      const result = await runWorkspaceProcess("patch", [`-p${stripCount}`, "--batch", "--forward", ...(dryRun ? ["--dry-run"] : []), "-i", tempPatchPath], {
+        cwd: WORKSPACE_ROOT, timeout: DEFAULT_COMMAND_TIMEOUT_MS, signal,
       });
       return {
         ok: true,
@@ -519,7 +579,7 @@ async function buildRepairPlan(patchText: string, stripCount: number): Promise<R
       .catch(() => false);
     if (!exists) return null;
 
-    const currentContent = await fs.readFile(absolutePath, "utf8");
+    const currentContent = await readBoundedTextFile(absolutePath);
     const repairedContent = applyRepairHunks(currentContent, hunks);
     if (typeof repairedContent !== "string" || repairedContent === currentContent) {
       return null;
@@ -547,7 +607,7 @@ async function collectRejectArtifacts(affectedFiles: string[]) {
 
       if (!exists) return null;
 
-      const content = await fs.readFile(absoluteRejectPath, "utf8");
+      const content = await readBoundedTextFile(absoluteRejectPath);
       return {
         path: relativePath,
         rejectPath,
@@ -559,17 +619,12 @@ async function collectRejectArtifacts(affectedFiles: string[]) {
   return artifacts.filter((artifact): artifact is NonNullable<typeof artifact> => Boolean(artifact));
 }
 
-async function clearRejectArtifacts(artifacts: Array<{ rejectPath: string }>) {
-  await Promise.all(
-    artifacts.map((artifact) => fs.unlink(safeResolve(artifact.rejectPath)).catch(() => undefined))
-  );
-}
-
-async function walkFiles(rootDir: string, limit: number) {
+async function walkFiles(rootDir: string, limit: number, signal?: AbortSignal) {
   const queue = [rootDir];
   const files: string[] = [];
 
   while (queue.length > 0 && files.length < limit) {
+    signal?.throwIfAborted();
     const currentDir = queue.shift();
     if (!currentDir) break;
 
@@ -593,14 +648,14 @@ async function walkFiles(rootDir: string, limit: number) {
   return files.sort((left, right) => left.localeCompare(right));
 }
 
-async function runListFiles(input: Record<string, unknown>) {
+async function runListFiles(input: Record<string, unknown>, signal?: AbortSignal) {
   const relativePath = typeof input.path === "string" && input.path.trim() ? input.path.trim() : ".";
   const limit = Math.min(
     200,
     Math.max(1, typeof input.limit === "number" ? Math.trunc(input.limit) : 80)
   );
   const absoluteDir = safeResolve(relativePath);
-  const files = await walkFiles(absoluteDir, limit);
+  const files = await walkFiles(absoluteDir, limit, signal);
   return JSON.stringify(
     {
       status: "ok",
@@ -613,14 +668,16 @@ async function runListFiles(input: Record<string, unknown>) {
   );
 }
 
-async function runReadFile(input: Record<string, unknown>) {
+async function runReadFile(input: Record<string, unknown>, signal?: AbortSignal) {
   if (typeof input.path !== "string" || !input.path.trim()) {
     throw new Error("read_file requires a relative file path.");
   }
 
   const relativePath = input.path.trim();
   const absolutePath = safeResolve(relativePath);
-  const raw = (await fs.readFile(absolutePath, "utf8")).slice(0, MAX_FILE_BYTES);
+  signal?.throwIfAborted();
+  const raw = await readBoundedTextFile(absolutePath);
+  signal?.throwIfAborted();
   const lines = raw.split("\n");
   const requestedStart = typeof input.startLine === "number" ? Math.max(1, Math.trunc(input.startLine)) : 1;
   const startLine = Math.min(requestedStart, lines.length);
@@ -645,7 +702,7 @@ async function runReadFile(input: Record<string, unknown>) {
   );
 }
 
-async function runExecuteCommand(input: Record<string, unknown>) {
+async function runExecuteCommand(input: Record<string, unknown>, signal?: AbortSignal) {
   if (typeof input.command !== "string" || !input.command.trim()) {
     throw new Error("execute_command requires a non-empty command string.");
   }
@@ -661,21 +718,25 @@ async function runExecuteCommand(input: Record<string, unknown>) {
       typeof input.timeoutMs === "number" ? Math.trunc(input.timeoutMs) : DEFAULT_COMMAND_TIMEOUT_MS
     )
   );
-  const payloadHash = stableHash({ command, cwd: relativeCwd, timeoutMs });
+  const payloadHash = stableHash({ revision: WORKSPACE_TOOL_POLICY_REVISION, command, cwd: relativeCwd, resolvedCwd: cwd, timeoutMs });
+  if (input.confirmationToken !== undefined && !policy.requiresConfirmation) throw new Error("Confirmation does not match a protected command.");
 
   if (policy.requiresConfirmation) {
     const confirmationToken = typeof input.confirmationToken === "string" ? input.confirmationToken : undefined;
     const confirmed = consumeConfirmation(confirmationToken, "execute_command", payloadHash, []);
     if (!confirmed) {
-      const confirmation = issueConfirmation("execute_command", payloadHash, []);
+      const confirmation = issueConfirmation("execute_command", payloadHash, [], signal);
       return JSON.stringify(
         {
           status: "confirmation_required",
           command,
+          timeoutMs,
           cwd: path.relative(WORKSPACE_ROOT, cwd) || ".",
           policyLevel: policy.level,
           policyReason: policy.reason,
           confirmationToken: confirmation.token,
+          traceId: currentToolApprovalScope().traceId,
+          policyRevision: WORKSPACE_TOOL_POLICY_REVISION,
           expiresAt: confirmation.expiresAt,
           message:
             "Workspace-changing commands require an explicit approval before execution. Approve this step only if the command should mutate workspace files."
@@ -703,12 +764,7 @@ async function runExecuteCommand(input: Record<string, unknown>) {
   const startedAt = Date.now();
 
   try {
-    const { stdout, stderr } = await exec(command, {
-      cwd,
-      shell: "/bin/zsh",
-      timeout: timeoutMs,
-      maxBuffer: 4 * 1024 * 1024
-    });
+    const { stdout, stderr } = await runWorkspaceProcess("/bin/zsh", ["-c", command], { cwd, timeout: timeoutMs, signal });
 
     return JSON.stringify(
       {
@@ -727,6 +783,7 @@ async function runExecuteCommand(input: Record<string, unknown>) {
       2
     );
   } catch (error) {
+    signal?.throwIfAborted();
     const execError = error as { code?: number | string; stdout?: string; stderr?: string; signal?: string };
     return JSON.stringify(
       {
@@ -749,7 +806,7 @@ async function runExecuteCommand(input: Record<string, unknown>) {
   }
 }
 
-async function runWriteFile(input: Record<string, unknown>) {
+async function runWriteFile(input: Record<string, unknown>, signal?: AbortSignal) {
   if (typeof input.path !== "string" || !input.path.trim()) {
     throw new Error("write_file requires a relative file path.");
   }
@@ -763,29 +820,40 @@ async function runWriteFile(input: Record<string, unknown>) {
   const mode = input.mode === "append" || input.mode === "error_if_exists" ? input.mode : "overwrite";
   const createDirectories = input.createDirectories !== false;
   const protectedPaths = getProtectedPaths([relativePath]);
-  const payloadHash = stableHash({ path: relativePath, content: input.content, mode });
+  if (input.confirmationToken !== undefined && !protectedPaths.length) throw new Error("Confirmation does not match a protected write.");
   const beforeSnapshot = await readSnapshot(relativePath);
-  const beforeContent = beforeSnapshot.exists ? await fs.readFile(absolutePath, "utf8") : "";
+  const payloadHash = stableHash({
+    revision: WORKSPACE_TOOL_POLICY_REVISION, path: relativePath, content: input.content, mode,
+    createDirectories, resolvedPath: absolutePath, beforeHash: beforeSnapshot.hash,
+  });
+  const beforeContent = beforeSnapshot.exists ? await readBoundedTextFile(absolutePath) : "";
   const plannedAfterContent = mode === "append" ? `${beforeContent}${input.content}` : input.content;
-  const diffPreview = await buildUnifiedDiffPreview(beforeContent, plannedAfterContent, relativePath);
+  if (Buffer.byteLength(plannedAfterContent, "utf8") > MAX_FILE_BYTES) {
+    throw new Error(`The resulting file exceeds the ${MAX_FILE_BYTES}-byte verification limit. No changes were made.`);
+  }
+  const diffPreview = await buildUnifiedDiffPreview(beforeContent, plannedAfterContent, relativePath, signal);
+  signal?.throwIfAborted();
 
   if (protectedPaths.length > 0) {
     const confirmationToken = typeof input.confirmationToken === "string" ? input.confirmationToken : undefined;
     const confirmed = consumeConfirmation(confirmationToken, "write_file", payloadHash, protectedPaths);
     if (!confirmed) {
-      const confirmation = issueConfirmation("write_file", payloadHash, protectedPaths);
+      const confirmation = issueConfirmation("write_file", payloadHash, protectedPaths, signal);
       return JSON.stringify(
         {
           status: "confirmation_required",
           path: relativePath,
           mode,
+          createDirectories,
           protectedPaths,
           confirmationToken: confirmation.token,
+          traceId: currentToolApprovalScope().traceId,
+          policyRevision: WORKSPACE_TOOL_POLICY_REVISION,
           expiresAt: confirmation.expiresAt,
           diffPreview,
           contentPreview: previewContent(plannedAfterContent),
           message:
-            "Protected source paths require a second confirmed write. Call write_file again with the returned confirmationToken if you want to apply this change."
+            "This protected write is pending an operator decision."
         },
         null,
         2
@@ -801,15 +869,15 @@ async function runWriteFile(input: Record<string, unknown>) {
     throw new Error(`Refusing to overwrite existing file: ${relativePath}`);
   }
 
+  signal?.throwIfAborted();
   if (mode === "append") {
     await fs.appendFile(absolutePath, input.content, "utf8");
   } else {
     await fs.writeFile(absolutePath, input.content, "utf8");
   }
 
-  const afterContent = await fs.readFile(absolutePath, "utf8");
   const afterSnapshot = await readSnapshot(relativePath);
-  const verified = mode === "append" ? afterContent.endsWith(input.content) : afterContent === input.content;
+  const verified = afterSnapshot.hash === sha256Text(plannedAfterContent);
 
   return JSON.stringify(
     {
@@ -830,7 +898,7 @@ async function runWriteFile(input: Record<string, unknown>) {
   );
 }
 
-async function runApplyPatch(input: Record<string, unknown>) {
+async function runApplyPatch(input: Record<string, unknown>, signal?: AbortSignal) {
   if (typeof input.patch !== "string" || !input.patch.trim()) {
     throw new Error("apply_patch requires unified diff text.");
   }
@@ -842,23 +910,47 @@ async function runApplyPatch(input: Record<string, unknown>) {
   validatePatchPaths(patchText, stripCount);
   const affectedFiles = extractPatchPaths(patchText, stripCount);
   const protectedPaths = getProtectedPaths(affectedFiles);
-  const payloadHash = stableHash({ patch: patchText, stripCount });
+  if (input.confirmationToken !== undefined && (dryRun || !protectedPaths.length)) throw new Error("Confirmation does not match a protected patch.");
+  if (!dryRun && !protectedPaths.length) throw new Error("Cannot verify the affected files for this patch.");
   const diffPreview = truncateOutput(patchText, MAX_DIFF_PREVIEW_CHARS);
-
-  if (!dryRun && protectedPaths.length > 0) {
-    const previewRun = await runPatchCommand(patchText, stripCount, true);
+  const beforeSnapshots = await Promise.all(
+    affectedFiles.map(async relativePath => ({
+      path: relativePath,
+      resolvedPath: safeResolve(relativePath),
+      snapshot: await readSnapshot(relativePath),
+    }))
+  );
+  // No automatic rewrite after a failed patch. If a repair is possible,
+  // show it before approval and bind the exact replacement bytes.
+  const previewRun = await runPatchCommand(patchText, stripCount, true, signal);
+  const repairPlan = !dryRun && !previewRun.ok && attemptAutoRepair
+    ? await buildRepairPlan(patchText, stripCount) : null;
+  signal?.throwIfAborted();
+  if (!previewRun.ok && (!repairPlan || /\[truncated\]|diff preview unavailable/.test(repairPlan.patchText))) {
+    return JSON.stringify({ ...previewRun, status: "dry_run_failed", dryRun: true, affectedFiles, diffPreview });
+  }
+  if (!dryRun) {
+    const payloadHash = stableHash({
+      revision: WORKSPACE_TOOL_POLICY_REVISION, patch: patchText, stripCount, attemptAutoRepair,
+      replacements: repairPlan?.replacements,
+      beforeHashes: beforeSnapshots.map(item => [item.resolvedPath, item.snapshot.hash]),
+    });
     const confirmationToken = typeof input.confirmationToken === "string" ? input.confirmationToken : undefined;
     const confirmed = consumeConfirmation(confirmationToken, "apply_patch", payloadHash, protectedPaths);
     if (!confirmed) {
-      const confirmation = issueConfirmation("apply_patch", payloadHash, protectedPaths);
+      const confirmation = issueConfirmation("apply_patch", payloadHash, protectedPaths, signal);
       return JSON.stringify(
         {
           status: "confirmation_required",
           dryRunStatus: previewRun.ok ? "dry_run_ok" : "dry_run_failed",
+          repairPatch: repairPlan?.patchText,
           stripCount,
+          attemptAutoRepair,
           protectedPaths,
           affectedFiles,
           confirmationToken: confirmation.token,
+          traceId: currentToolApprovalScope().traceId,
+          policyRevision: WORKSPACE_TOOL_POLICY_REVISION,
           expiresAt: confirmation.expiresAt,
           diffPreview,
           stdout: previewRun.stdout,
@@ -866,7 +958,7 @@ async function runApplyPatch(input: Record<string, unknown>) {
           exitCode: previewRun.exitCode,
           error: previewRun.error,
           message:
-            "Protected source paths require a second confirmed patch. Call apply_patch again with the returned confirmationToken if you want to apply this change."
+            "This protected patch is pending an operator decision."
         },
         null,
         2
@@ -874,14 +966,8 @@ async function runApplyPatch(input: Record<string, unknown>) {
     }
   }
 
-  const beforeSnapshots = await Promise.all(
-    affectedFiles.map(async (relativePath) => ({
-      path: relativePath,
-      snapshot: await readSnapshot(relativePath)
-    }))
-  );
-
-  const firstRun = await runPatchCommand(patchText, stripCount, dryRun);
+  const firstRun = dryRun || repairPlan ? previewRun : await runPatchCommand(patchText, stripCount, false, signal);
+  signal?.throwIfAborted();
   const afterSnapshots = await Promise.all(
     affectedFiles.map(async (relativePath) => ({
       path: relativePath,
@@ -919,11 +1005,11 @@ async function runApplyPatch(input: Record<string, unknown>) {
     );
   }
 
-  const rejectArtifacts = await collectRejectArtifacts(affectedFiles);
-  const repairPlan = !dryRun && attemptAutoRepair ? await buildRepairPlan(patchText, stripCount) : null;
+  const rejectArtifacts = repairPlan ? [] : await collectRejectArtifacts(affectedFiles);
 
   if (repairPlan) {
     for (const replacement of repairPlan.replacements) {
+      signal?.throwIfAborted();
       await fs.writeFile(safeResolve(replacement.path), replacement.content, "utf8");
     }
     const repairedSnapshots = await Promise.all(
@@ -963,6 +1049,7 @@ async function runApplyPatch(input: Record<string, unknown>) {
             contentPreview: entry.snapshot.preview
           };
         }),
+        confirmationUsed: true,
         repairMethod: "direct_write"
       },
       null,
@@ -988,13 +1075,14 @@ async function runApplyPatch(input: Record<string, unknown>) {
   );
 }
 
-export async function runWorkspaceTool(name: string, input: Record<string, unknown>): Promise<AgentToolRun> {
+export async function runWorkspaceTool(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<AgentToolRun> {
+  signal?.throwIfAborted();
   try {
     if (name === "list_files") {
       return {
         name,
         input,
-        output: await runListFiles(input)
+        output: await runListFiles(input, signal)
       };
     }
 
@@ -1002,7 +1090,7 @@ export async function runWorkspaceTool(name: string, input: Record<string, unkno
       return {
         name,
         input,
-        output: await runReadFile(input)
+        output: await runReadFile(input, signal)
       };
     }
 
@@ -1010,7 +1098,7 @@ export async function runWorkspaceTool(name: string, input: Record<string, unkno
       return {
         name,
         input,
-        output: await runExecuteCommand(input)
+        output: await runExecuteCommand(input, signal)
       };
     }
 
@@ -1018,7 +1106,7 @@ export async function runWorkspaceTool(name: string, input: Record<string, unkno
       return {
         name,
         input,
-        output: await runWriteFile(input)
+        output: await runWriteFile(input, signal)
       };
     }
 
@@ -1026,7 +1114,7 @@ export async function runWorkspaceTool(name: string, input: Record<string, unkno
       return {
         name,
         input,
-        output: await runApplyPatch(input)
+        output: await runApplyPatch(input, signal)
       };
     }
 
@@ -1043,6 +1131,7 @@ export async function runWorkspaceTool(name: string, input: Record<string, unkno
       )
     };
   } catch (error) {
+    signal?.throwIfAborted();
     return {
       name,
       input,

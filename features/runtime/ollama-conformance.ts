@@ -61,7 +61,7 @@ export function readOllamaConformanceEvidence() {
 }
 
 export async function runOllamaModelConformance(modelInput?: string) {
-  const model = modelInput?.trim() || "qwen3:0.6b";
+  const model = modelInput?.trim() || "qwen3.5:0.8b";
   const checks = { reachable: false, discovered: false, prewarmed: false, generated: false, unloaded: false };
   const metrics: Record<string, number | null> = {
     totalDurationMs: null,

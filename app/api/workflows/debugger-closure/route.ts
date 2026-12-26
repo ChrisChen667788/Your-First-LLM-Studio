@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: result.receipt.localStatus === "pass",
-        ...result,
+        receipt: result.receipt,
         evidence: readWorkflowDebuggerClosureEvidence(result.source.id),
       },
       { status: result.receipt.localStatus === "pass" ? 200 : 422 },

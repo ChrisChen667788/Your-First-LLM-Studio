@@ -29,6 +29,7 @@ type GoalReceipt = {
   };
   execution: { source: string };
   artifact?: { status: string };
+  pressure?: { missing: boolean; peak?: string|null };
   warmup: { status: string };
   stopped: string | null;
   stages: Measurement[];
@@ -82,6 +83,11 @@ export function evalDeviceGoals(receipt: GoalReceipt) {
   if (!goals) reasons.push("缺少有效的预设目标，请先设置目标后重测。");
   if (recipe.windows < 3) reasons.push("每档至少需要 3 个完整窗口。");
   if (warmup.status !== "success") reasons.push("预热未完成。");
+  // Legacy scorecards did not record a pressure sensor. Preserve their
+  // historical window scores, but never promote a failed sensor reading.
+  if (receipt.pressure?.missing) reasons.push("内存压力读数不完整，请检查传感器后重测。");
+  if (receipt.pressure?.peak === "warning" || receipt.pressure?.peak === "critical")
+    reasons.push("运行中出现内存压力警告或超限。仅列观测值，请在压力恢复正常后重测。");
   if (execution.source !== "user-declared-local") reasons.push("尚未确认模型在本机执行。");
   if (recipe.api !== "ollama" || artifact?.status !== "catalog-match")
     reasons.push(artifact?.status === "changed" ? "测试前后的模型或引擎记录不同。" : "缺少测试前后的一致目录记录。");
@@ -118,7 +124,8 @@ export function evalDeviceGoals(receipt: GoalReceipt) {
   // Without a matching post-run catalog the entire receipt stays observation-only.
   if (receipt.stopped) reasons.push("测试提前结束，仅统计已测窗口。");
   const summary = highestLevel !== null
-    ? "本次短测连续达标至 " + highestLevel + " 个在途请求。"
+    ? (recipe.windows >= 5 && recipe.requests >= 24 ? "本次加长测试" : "本次短测") +
+      "连续达标至 " + highestLevel + " 个在途请求。"
     : levels.some(l => l.status === "fail")
       ? "未找到从 1 档开始连续达标的负载。"
       : "仅供观察，暂时无法确定达标档位。";

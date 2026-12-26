@@ -2,26 +2,6 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PRIMARY_NODE="/opt/homebrew/opt/node@22/bin/node"
-NODE22="${NODE22_BIN:-}"
-CURRENT_NODE="$(command -v node || true)"
-
-node_major_version() {
-  local binary="$1"
-  [[ -x "$binary" ]] || return 1
-  "$binary" -p 'process.versions.node.split(".")[0]' 2>/dev/null
-}
-
-if [[ -z "$NODE22" ]]; then
-  if [[ -x "$PRIMARY_NODE" ]]; then
-    NODE22="$PRIMARY_NODE"
-  elif [[ -n "$CURRENT_NODE" ]] && [[ "$(node_major_version "$CURRENT_NODE")" == "22" ]]; then
-    NODE22="$CURRENT_NODE"
-  else
-    echo "Node 22 binary not found. Install node@22 or set NODE22_BIN." >&2
-    exit 1
-  fi
-fi
 PORT="${PORT:-3011}"
 LOGFILE="${LOGFILE:-/tmp/local-agent-lab-dev.log}"
 PIDFILE="${PIDFILE:-/tmp/local-agent-lab-dev.pid}"
@@ -83,6 +63,8 @@ case "${1:-start}" in
       echo "already-running $pid"
       exit 0
     fi
+    # Refuse a bad runtime or data root before touching any old server.
+    "$ROOT/scripts/run-next.sh" check
     stop_processes
     : > "$LOGFILE"
     if [[ "$MODE" != "dev" ]]; then

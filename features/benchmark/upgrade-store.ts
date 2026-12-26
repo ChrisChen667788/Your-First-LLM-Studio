@@ -1,14 +1,20 @@
+import { assertReviewBinding } from "./review-binding-server";
+import { initializeCheckpoints, recoveryReview } from "./upgrade-checkpoints";
+import {buildDigest,endpointKind} from "./public-environment-server";
+import { revisionSummary } from "./worksheet-revision";
+import { changedBaseline } from "./reuse-upgrade";
+import { sameUpgradeScope } from "./upgrade-regression-types";
+import { recordBlindVote } from "./blind-review";
 import { captureUpgradeRecovery, prepareRecoveryFiles, probeRecoveryDisk, UpgradeRecoveryConflict } from "./upgrade-recovery";
 import { getLocalAgentDataDir } from "@/lib/agent/data-dir";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dispatchManifest, type SeenGroup, type UpgradePlan } from "./upgrade-planner";
-import { materialDigest, projectExposure } from "./upgrade-exposure";
-import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
-import { readJsonFileDurably, updateJsonFileDurably } from "@/features/persistence/durable-json-file";
+import { projectExposure } from "./upgrade-exposure";
+import { withHistory, exposedGroups } from "./upgrade-history";
 import { readBenchmarkAnswerLog } from "@/lib/agent/log-store";
 import { readBenchmarkProgress } from "@/lib/agent/benchmark-progress-store";
 import { readBenchmarkProgressRecord } from "./application";
-import { buildUpgradeReport, parseUpgradePolicy, parseUpgradeVote } from "./upgrade-report";
+import { buildUpgradePairs, buildUpgradeReport, parseUpgradePolicy, parseUpgradeVote } from "./upgrade-report";
 import { missingStrataInput } from "./upgrade-supplement";
 import { regressionCatalog } from "./upgrade-regression-store";
 import { rebuildUpgradePlan } from "./upgrade-planner";
@@ -22,30 +28,9 @@ import {
 import { benchmarkModelIdentity } from "./model-identity";
 import { getEvaluationTarget, listEvaluationTargets, resolveEvaluationTarget } from "./evaluation-targets";
 
-const storePath = () => getLocalAgentDataPath("benchmark-upgrades-v1.json");
-const empty = (): UpgradeSession[] => [];
-function list() {
-  return readJsonFileDurably(storePath(), empty, Array.isArray);
-}
-function update(fn: (rows: UpgradeSession[]) => UpgradeSession[]) {
-  if (getLocalAgentDataDir().startsWith("/Volumes/")) probeRecoveryDisk(getLocalAgentDataDir());
-  return updateJsonFileDurably(storePath(), empty, fn, Array.isArray);
-}
 export class UpgradeConflict extends Error {}
-// Only exposure keys, never old prompts, are needed for the local preview.
-export function previouslyTestedGroups(rows: UpgradeSession[] = list()) {
-  const seen = new Map<string, SeenGroup>();
-  for (const { plan, jobs } of rows) {
-    const scope = plan.input.pack.scope;
-    if (!scope || !jobs.evaluation) continue;
-    for (const {sourceGroupId, prompt} of plan.selected) {
-      const digest = materialDigest(scope.projectId, prompt);
-      seen.set(JSON.stringify([scope.projectId, scope.lineageId, sourceGroupId, digest]), {
-        scope, sourceGroupId, materialDigest: digest,
-      });
-    }
-  }
-  return [...seen.values()];
+export function previouslyTestedGroups(rows?: UpgradeSession[]): SeenGroup[] {
+  return rows ? exposedGroups(rows) : withHistory("read", history => history.seen());
 }
 export function previewVariants() {
   const entries: [string, string][] = [];
@@ -66,19 +51,12 @@ export function upgradeId(value: unknown) {
     throw new Error("无效的比较记录编号。");
   return value;
 }
-function find(rows: UpgradeSession[], id: string) {
-  const row = rows.find((s) => s.id === id);
-  if (!row) throw new Error("找不到这次比较记录。");
-  return row;
-}
 function edit(id: string, fn: (session: UpgradeSession) => void) {
-  return find(
-    update((rows) => {
-      fn(find(rows, id));
-      return rows;
-    }),
-    id,
-  );
+  return withHistory("write", history => {
+    const row = history.get(id);
+    fn(row);
+    return history.put(row);
+  });
 }
 function settings(value: unknown): UpgradeSettings {
   const raw = value as Partial<UpgradeSettings> | null;
@@ -134,73 +112,88 @@ export function freezeUpgrade(id: string, draft: unknown, configuration: unknown
   const recipe = settings(configuration);
   const policy = parseUpgradePolicy(declaration);
   const proposed = draft as { input?: UpgradePlan["input"]; manifestDigest?: unknown };
-  return find(
-    update((rows) => {
-      const previous = rows.find((row) => row.id === id);
-      if (previous) {
-        if (previous.plan.manifestDigest) {
-          if (previous.plan.manifestDigest !== proposed?.manifestDigest ||
-              JSON.stringify([previous.plan.input, previous.settings, previous.policy]) !== JSON.stringify([proposed.input, recipe, policy]))
-            throw new UpgradeConflict("同一记录编号已用于另一份计划。");
-          return rows;
-        }
-        const oldCatalog = previous.plan.selected.filter(r=>r.regressionId).map(item=>({id:item.regressionId!,active:true,item,scope:previous.plan.input.pack.scope}));
-        for(const source of previous.plan.input.reviewedSources ?? []) {
-          if(oldCatalog.some(r=>r.item.sourceGroupId===source)) continue;
-          const item=previous.plan.population.find(c=>c.sourceGroupId===source);
-          if(item) oldCatalog.push({id:source,active:false,item,scope:previous.plan.input.pack.scope});
-        }
-        const base = rebuildUpgradePlan(draft,oldCatalog,previous.plan.input.reviewedSources);
-        if (!previous.plan.input.reviewedSources) delete base.input.reviewedSources;
-        if (
-          JSON.stringify([previous.plan.input, previous.settings, previous.policy]) !==
-          JSON.stringify([base.input, recipe, policy])
-        )
+  return withHistory("write", history => {
+    const previous = history.has(id) ? history.get(id) : undefined;
+    if (previous) {
+      if (previous.plan.manifestDigest) {
+        if (previous.plan.manifestDigest !== proposed?.manifestDigest ||
+            JSON.stringify([previous.plan.input, previous.settings, previous.policy]) !== JSON.stringify([proposed.input, recipe, policy]))
           throw new UpgradeConflict("同一记录编号已用于另一份计划。");
-        return rows;
+        return previous;
       }
-      const catalog = regressionCatalog();
-      const parent = (draft as {input?: {supplementOf?:unknown}})?.input?.supplementOf;
-      const seen = previouslyTestedGroups(rows);
-      const plan = rebuildUpgradePlan(draft, parent ? [] : catalog, pack => projectExposure(pack, seen));
-      if (parent !== undefined) {
-        const prior = readUpgrade(upgradeId(parent));
-        const canonical = missingStrataInput(prior,catalog,rows.filter(r=>r.plan.input.supplementOf===prior.session.id), seen);
-        if(!canonical || JSON.stringify(rebuildUpgradePlan({input:canonical}).input)!==JSON.stringify(plan.input) ||
-           JSON.stringify(recipe)!==JSON.stringify(prior.session.settings) || JSON.stringify(policy)!==JSON.stringify(prior.session.policy)) {
-          throw new UpgradeConflict("补测来源或判定条件已变化，请重新打开原报告。");
-        }
+      const oldCatalog = previous.plan.selected.filter(r=>r.regressionId).map(item=>({id:item.regressionId!,active:true,item,scope:previous.plan.input.pack.scope}));
+      for(const source of previous.plan.input.reviewedSources ?? []) {
+        if(oldCatalog.some(r=>r.item.sourceGroupId===source)) continue;
+        const item=previous.plan.population.find(c=>c.sourceGroupId===source);
+        if(item) oldCatalog.push({id:source,active:false,item,scope:previous.plan.input.pack.scope});
       }
-      const expected = (draft as {input?: {regressionIds?: string[]}})?.input?.regressionIds ?? [];
-      const reviewed = (draft as {input?: {reviewedSources?: string[]}})?.input?.reviewedSources ?? [];
-      if (JSON.stringify(expected) !== JSON.stringify(plan.input.regressionIds ?? []) ||
-          JSON.stringify(reviewed) !== JSON.stringify(plan.input.reviewedSources ?? []))
-        throw new UpgradeConflict("错例库已更新，请刷新题单确认实际调用数。");
-      const identities: UpgradeSession["identities"] = [identity(plan.baselineId, recipe), identity(plan.candidateId, recipe)];
-      if (!parent && (plan.input.pack.scope || proposed?.manifestDigest !== undefined)) {
-        const digest = createHash("sha256").update(dispatchManifest(plan, recipe, policy, identities.map(item => item.variantKey))).digest("hex");
-        if (digest !== proposed.manifestDigest)
-          throw new UpgradeConflict("预览与当前派发清单不一致，请刷新后核对项目、题目、配置与端点。");
-        plan.manifestDigest = digest;
+      const base = rebuildUpgradePlan(draft,oldCatalog,previous.plan.input.reviewedSources);
+      if (!previous.plan.input.reviewedSources) delete base.input.reviewedSources;
+      if (
+        JSON.stringify([previous.plan.input, previous.settings, previous.policy]) !==
+        JSON.stringify([base.input, recipe, policy])
+      )
+        throw new UpgradeConflict("同一记录编号已用于另一份计划。");
+      return previous;
+    }
+    const catalog = regressionCatalog();
+    const parent = (draft as {input?: {supplementOf?:unknown}})?.input?.supplementOf;
+    const plan = rebuildUpgradePlan(draft, parent ? [] : catalog, pack =>
+      pack.scope ? projectExposure(pack, history.seen(pack.scope.projectId)) : []);
+    const source = plan.input.reuseOf && history.get(upgradeId(plan.input.reuseOf.id));
+    if (plan.input.reuseOf && source) {
+      const job = source.jobs.evaluation;
+      if (!source.plan.manifestDigest || !sameUpgradeScope(source.plan.input.pack.scope, plan.input.pack.scope)
+          || job?.status !== "completed" || job.runId !== plan.input.reuseOf.runId)
+        throw new UpgradeConflict("原评测或题包系列已变化，请重新打开原报告。 Reopen the original report to review this revision.");
+    }
+    if (parent !== undefined) {
+      const prior = detail(history.get(upgradeId(parent)));
+      const scope = prior.session.plan.input.pack.scope;
+      const seen = scope ? history.seen(scope.projectId) : [];
+      const canonical = missingStrataInput(prior,catalog,history.children(prior.session.id), seen);
+      if(!canonical || JSON.stringify(rebuildUpgradePlan({input:canonical}).input)!==JSON.stringify(plan.input) ||
+         JSON.stringify(recipe)!==JSON.stringify(prior.session.settings) || JSON.stringify(policy)!==JSON.stringify(prior.session.policy)) {
+        throw new UpgradeConflict("补测来源或判定条件已变化，请重新打开原报告。");
       }
-      return [
-        ...rows,
-        {
-          id,
-          createdAt: new Date().toISOString(),
-          plan,
-          settings: recipe,
-          recovery: currentRecovery(plan,recipe),
-          policy,
-          identities,
-          jobs: {},
-          votes: [],
-          revisions: [],
-        },
-      ];
-    }),
-    id,
-  );
+    }
+    const expected = (draft as {input?: {regressionIds?: string[]}})?.input?.regressionIds ?? [];
+    const reviewed = (draft as {input?: {reviewedSources?: string[]}})?.input?.reviewedSources ?? [];
+    if (JSON.stringify(expected) !== JSON.stringify(plan.input.regressionIds ?? []) ||
+        JSON.stringify(reviewed) !== JSON.stringify(plan.input.reviewedSources ?? []))
+      throw new UpgradeConflict("错例库已更新，请刷新题单确认实际调用数。");
+    const identities: UpgradeSession["identities"] = [identity(plan.baselineId, recipe), identity(plan.candidateId, recipe)];
+    if (!parent && (plan.input.pack.scope || proposed?.manifestDigest !== undefined)) {
+      const digest = createHash("sha256").update(dispatchManifest(plan, recipe, policy, identities.map(item => item.variantKey))).digest("hex");
+      if (digest !== proposed.manifestDigest)
+        throw new UpgradeConflict("预览与当前派发清单不一致，请刷新后核对项目、题目、配置与端点。");
+      plan.manifestDigest = digest;
+    }
+    const recovery = currentRecovery(plan, recipe);
+    const revision = source && revisionSummary(source.plan, plan.input.pack, plan.selected);
+    const origins=[plan.baselineId,plan.candidateId].map(key=>{
+      const url = new URL(resolveEvaluationTarget(getEvaluationTarget(key)!,recipe.thinkingMode).resolvedBaseUrl);
+      if (!/^https?:$/.test(url.protocol)) throw new UpgradeConflict("无法核实目标服务地址。");
+      return url.origin;
+    });
+    return history.put({
+      id, origins, buildDigest:buildDigest(), endpointKinds:origins.map(endpointKind),
+      ...(source && revision && { worksheetChanges: {
+        added: revision.added.length, changed: revision.changed.length, removed: revision.removed.length,
+        common: revision.common, priorCalls: source.plan.totalCalls,
+      } }),
+      ...(source && changedBaseline(source, { recovery, plan, identities }) && { baselineChanged: true }),
+      createdAt: new Date().toISOString(),
+      plan,
+      settings: recipe,
+      recovery,
+      policy,
+      identities,
+      jobs: {},
+      votes: [],
+      revisions: [],
+    });
+  });
 }
 function alive(pid: number) {
   try {
@@ -220,34 +213,43 @@ function reconcile(job: UpgradeJob | undefined, planned: number) {
   }
 }
 export function hasUpgrade(id:string) {
-  return list().some(s=>s.id===id);
+  return withHistory("read", history => history.has(id));
 }
 export function readUpgradeSession(id:string) {
-  const row=find(list(),id);
+  const row = withHistory("read", history => history.get(id));
   reconcileSession(row);
   return row;
 }
 export function listUpgrades() {
-  return list()
-    .reverse()
-    .map(({ id, createdAt, plan }) => ({ id, createdAt, label: plan.input.pack.label }));
+  return withHistory("read", history => history.list());
+}
+export function upgradeHistoryPage(params: URLSearchParams) {
+  const cursor = params.get("cursor");
+  return withHistory("read", history => history.page({
+    recent: params.get("recent") === "1",
+    limit: params.has("limit") ? Number(params.get("limit")) : undefined,
+    projectId: params.get("projectId") ?? undefined,
+    query: params.get("q")?.trim(),
+    cursor: cursor === null ? undefined : upgradeId(cursor),
+  }));
 }
 function reconcileSession(row: UpgradeSession) {
   reconcile(row.jobs.pilot,2);
   reconcile(row.jobs.evaluation,row.plan.totalCalls);
 }
-function currentProgress(row: UpgradeSession) {
-  reconcileSession(row);
-  const active = Object.values(row.jobs).find((j) => j.status === "running");
+function currentProgress(jobs: UpgradeSession["jobs"]) {
+  const active = Object.values(jobs).find((j) => j.status === "running");
   return active && readBenchmarkProgress(active.runId)
     ? readBenchmarkProgressRecord({ runId: active.runId })
     : null;
 }
 export function readUpgradeProgress(id: string) {
-  const row = find(list(), id);
-  const progress = currentProgress(row);
+  const { jobs, total } = withHistory("read", history => history.progress(id));
+  reconcile(jobs.pilot, 2);
+  reconcile(jobs.evaluation, total);
+  const progress = currentProgress(jobs);
   return {
-    jobs: row.jobs,
+    jobs,
     progress: progress && {
       runId: progress.runId,
       status: progress.status,
@@ -256,16 +258,31 @@ export function readUpgradeProgress(id: string) {
     },
   };
 }
-export function supplementRuns(parent: string) { return list().filter(r=>r.plan.input.supplementOf===parent); }
+export function supplementRuns(parent: string) {
+  return withHistory("read", history => history.children(parent));
+}
 export function readUpgrade(id: string) {
-  const row = find(list(), id);
-  const progress = currentProgress(row);
+  return detail(withHistory("read", history => history.get(id)));
+}
+function detail(row: UpgradeSession) {
+  reconcileSession(row);
+  const progress = currentProgress(row.jobs);
   const log = (stage: UpgradeStage) => {
     const job = row.jobs[stage];
     return job && job.status !== "running" ? (readBenchmarkAnswerLog(job.runId) ?? null) : null;
   };
+  // A damaged dispatch record must block resumption, but never hide the
+  // original report. The mutation path independently verifies every slot.
+  const review = (stage: UpgradeStage) => {
+    try { return recoveryReview(row,stage); }
+    catch { return undefined; }
+  };
   return {
     session: row,
+    recoveryReview: {
+      ...(!row.jobs.evaluation && {pilot:review("pilot")}),
+      evaluation:review("evaluation"),
+    },
     pilot: log("pilot"),
     evaluation: log("evaluation"),
     progress,
@@ -273,20 +290,24 @@ export function readUpgrade(id: string) {
 }
 export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: string) {
   let claimed = false;
-  const rows = update((rows) => {
-    const row = find(rows, id);
-    for (const other of rows) reconcileSession(other);
+  const session = withHistory("write", history => {
+    const row = history.get(id);
+    const active = history.active().map(key => key === id ? row : history.get(key));
+    for (const other of active) {
+      reconcileSession(other);
+      if (!Object.values(other.jobs).some(job => job.status === "running")) history.put(other);
+    }
     const previous = row.jobs[stage];
-    if (!previousRunId && previous) return rows;
+    if (!previousRunId && previous) return row;
     if (previousRunId) {
-      if (previous?.previousRuns?.includes(previousRunId)) return rows;
+      if (previous?.previousRuns?.includes(previousRunId)) return row;
       if (!row.recovery || !previous || previousRunId !== previous.runId || previous.status === "running" ||
           !(previous.retryable || previous.status === "failed" || previous.status === "stopped")) {
         throw new UpgradeConflict("仅可继续有未测或执行失败样本的原运行。");
       }
     }
     if (stage === "pilot" && row.jobs.evaluation) throw new UpgradeConflict("正式评测已启动。");
-    if (rows.some((other) => Object.values(other.jobs).some((job) => job.status === "running")))
+    if (active.some((other) => Object.values(other.jobs).some((job) => job.status === "running")))
       throw new UpgradeConflict("另一次换模评测正在使用本机。请等待或停止该运行。");
     const ids = [row.plan.baselineId, row.plan.candidateId];
     if (
@@ -297,9 +318,18 @@ export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: st
       throw new UpgradeConflict("配置从冻结后已更改，请新建比较以记录当前配置。");
     if (row.recovery && currentRecovery(row.plan,row.settings).fingerprint !== row.recovery.fingerprint)
       throw new UpgradeConflict("卷身份、制品、模板或运行配方已改变。请恢复原环境，或新建比较。");
+    if (row.plan.manifestDigest && previousRunId) {
+      // Retrying must keep the original frozen selection even if the user has
+      // since edited the regression library. Verify it without rebuilding it.
+      const digest = createHash("sha256")
+        .update(dispatchManifest(row.plan, row.settings, row.policy, row.identities.map(t => t.variantKey)))
+        .digest("hex");
+      if (digest !== row.plan.manifestDigest) throw new UpgradeConflict("冻结清单已变化，无法继续原运行。");
+    }
     if (row.plan.manifestDigest && !previousRunId) {
       // A second frozen comparison can consume the same holdout before this one starts.
-      const seen = previouslyTestedGroups(rows);
+      const scope = row.plan.input.pack.scope;
+      const seen = scope ? history.seen(scope.projectId) : [];
       let live: UpgradePlan;
       try {
         live = rebuildUpgradePlan(row.plan, regressionCatalog(), pack => projectExposure(pack, seen));
@@ -312,18 +342,34 @@ export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: st
       if (digest !== row.plan.manifestDigest)
         throw new UpgradeConflict("冻结后错例或已见材料发生变化，请核对新题单后再运行。");
     }
+    if (stage === "evaluation" && previous) {
+      const log = readBenchmarkAnswerLog(previous.runId);
+      if (log) {
+        row.revisions.push({
+          id: randomUUID(), runId: previous.runId, beforeRetry: true,
+          createdAt: new Date().toISOString(), policy: row.policy, votes: row.votes,
+          report: buildUpgradeReport(reportInput(row, log), row.policy, row.votes),
+        });
+      }
+      // A vote refers to a specific pair of original answers and log id.
+      row.votes = [];
+    }
     const previousRuns = previous ? [...(previous.previousRuns ?? []), previous.runId] : [];
+    if (previous && !previous.checkpoints)
+      throw new UpgradeConflict("旧版记录没有逐题派发凭据，请新建比较。 This older run lacks dispatch records. Start a new comparison.");
     row.jobs[stage] = {
+      ...(row.recovery && {checkpoints:true as const}),
       ...(previousRuns.length ? {previousRuns} : {}),
       runId: "upgrade-" + id + "-" + stage + (previousRuns.length ? "-r"+(previousRuns.length+1) : ""),
       startedAt: new Date().toISOString(),
       pid: process.pid,
       status: "running",
     };
+    if (!previous && row.recovery) initializeCheckpoints(history,row,stage);
     claimed = true;
-    return rows;
+    return history.put(row);
   });
-  return { claimed, session: find(rows, id) };
+  return { claimed, session };
 }
 export function finishUpgrade(
   id: string,
@@ -331,9 +377,11 @@ export function finishUpgrade(
   status: UpgradeJob["status"],
   message?: string,
   retryable = status === "failed" || status === "stopped",
+  runId?: string,
 ) {
   return edit(id, (row) => {
     const job = row.jobs[stage]!;
+    if (runId && (job?.runId !== runId || job.status !== "running")) return;
     job.status = status;
     job.retryable = retryable;
     job.message = message;
@@ -342,28 +390,35 @@ export function finishUpgrade(
 export function saveUpgradeVote(id: string, raw: unknown) {
   const { session, evaluation } = readUpgrade(id);
   if (!evaluation) throw new Error("需要先取得正式答卷。");
-  const vote = parseUpgradeVote(raw, reportInput(session, evaluation));
+  const input=reportInput(session,evaluation);
+  const vote = parseUpgradeVote(raw,input);
+  if(vote.check?.binding)assertReviewBinding(buildUpgradePairs(input).find(p=>p.id===vote.pairId),vote);
   return edit(id, (row) => {
-    row.votes = [...row.votes.filter((v) => v.pairId !== vote.pairId), vote];
+    if (row.jobs.evaluation?.runId !== session.jobs.evaluation?.runId)
+      throw new UpgradeConflict("原答卷已更新，请刷新后再评阅。");
+    row.votes = recordBlindVote(row.votes, vote);
   });
 }
 export function saveUpgradeRevision(id: string, key: string, raw: unknown) {
-  const { evaluation } = readUpgrade(id);
+  const { evaluation, session } = readUpgrade(id);
   if (!evaluation) throw new Error("需要先取得正式答卷。");
   return edit(id, (row) => {
+    if (row.jobs.evaluation?.runId !== session.jobs.evaluation?.runId)
+      throw new UpgradeConflict("原答卷已更新，请刷新后再保存。");
     const policy = parseUpgradePolicy(raw);
     if ([policy, ...Object.values(policy.byScenario ?? {})].some(p => p.decisionScope === "confirmation") &&
         JSON.stringify(policy) !== JSON.stringify(row.policy))
       throw new UpgradeConflict("确认规则须在开跑前冻结。请将修改后的判定保存为本题包探索，或用新材料确认。");
     const previous = row.revisions.find((r) => r.id === key);
     if (previous) {
-      if (JSON.stringify(policy) !== JSON.stringify(previous.policy))
+      if ((previous.runId && previous.runId !== row.jobs.evaluation?.runId) || JSON.stringify(policy) !== JSON.stringify(previous.policy))
         throw new UpgradeConflict("判定版本已绑定其他设置。");
       return;
     }
     const report = buildUpgradeReport(reportInput(row, evaluation), policy, row.votes);
     row.revisions.push({
       id: key,
+      runId: row.jobs.evaluation?.runId,
       createdAt: new Date().toISOString(),
       policy,
       votes: [...row.votes],

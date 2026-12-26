@@ -277,3 +277,68 @@ test("dispatch evidence distinguishes a real zero-duration failure from a missin
   assert.equal(counts.failedRequestMs, null);
   assert.equal(counts.attemptedRequestMs, null);
 });
+
+test("December 13 counts and a synthetic retry reconcile across the report, three exports, reimport, and CI", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { priorRequests } = await import("@/features/benchmark/upgrade-accounting");
+  const { exportUpgradePackage, inspectPackage } = await import("@/features/benchmark/upgrade-portable");
+  const { importPortable, reopenPortable } = await import("@/features/benchmark/upgrade-portable-store");
+  const { baseline, candidate } = (await import("./fixtures/upgrade-attempts.json")).default;
+  const historical = inspectPackage(JSON.parse(readFileSync("docs/assets/decision-2026-12-13/failed-summary.json", "utf8")));
+  if (historical.kind !== "summary") assert.fail();
+  for (const recovered of [false, true]) {
+    const { body, session, log } = fixture(4, 1, "pack", false, input => {
+      for (const [side, rows] of [baseline, candidate].entries()) {
+        for (const [index, original] of rows.entries()) {
+          const sample = input.log.results[side].samples[index];
+          Object.assign(sample, original, { dispatched: true });
+          if (recovered) {
+            sample.priorAttempts = priorRequests(sample);
+            if (sample.ok) sample.resumedFromCheckpoint = true;
+            else Object.assign(sample, { latencyMs: 170, ok: true, passed: true });
+          }
+          sample.outputText = sample.ok ? JSON.stringify({ n: sample.passed ? 42 : 41 }) : undefined;
+        }
+      }
+    });
+    const detail = { session, pilot: null, evaluation: log, progress: null };
+    const input = sessions.reportInput(session, log);
+    const page = report.buildUpgradeReport(input, session.policy, []);
+    const totals = upgradeAccounting(report.buildUpgradePairs(input), page);
+    const c = totals[0].candidate;
+    if (!recovered) assert.deepEqual(totals[0], historical.data.scenarios[0].accounting);
+    assert.deepEqual([c.strictPassed, c.scored, c.rulePlanned, c.attempted, c.failed, c.failedRequestMs, c.attemptedRequestMs],
+      recovered ? [4, 4, 4, 5, 1, 113, 900] : [3, 3, 4, 4, 1, 113, 730]);
+    assert.equal(estimateUpgradePerformance(log.results[1], 4).attemptedRequestMs, c.attemptedRequestMs);
+    for (const kind of ["summary", "private", "receipt"] as const) {
+      const imported = importPortable(JSON.parse(JSON.stringify(exportUpgradePackage(detail, kind))));
+      const reopened = reopenPortable(imported.sha256);
+      assert.deepEqual(imported, reopened);
+      if (reopened.kind === "summary") assert.deepEqual(reopened.data.scenarios.map(r => r.accounting), totals);
+      if (reopened.kind === "receipt") assert.deepEqual(reopened.accounting, totals[0]);
+      if (reopened.kind === "private") assert.deepEqual(reopened.accounting, totals);
+    }
+    const { receipt } = await (await post(body)).json();
+    assert.deepEqual(receipt.accounting, totals);
+  }
+});
+
+test("a missing clock remains unknown after retry and private JSON replay", async () => {
+  const { exportUpgradePackage, inspectPackage } = await import("@/features/benchmark/upgrade-portable");
+  const { portableView } = await import("@/features/benchmark/upgrade-portable-store");
+  const { body, session, log } = fixture(2, 1, "pack", false, input => {
+    const [a, b] = input.log.results[1].samples;
+    a.latencyMs = Number.NaN;
+    b.priorAttempts = [{ state: "timeout", elapsedMs: null }];
+  });
+  const detail = { session, pilot: null, evaluation: log, progress: null };
+  for (const kind of ["summary", "private", "receipt"] as const) {
+    const view = portableView(inspectPackage(JSON.parse(JSON.stringify(exportUpgradePackage(detail, kind)))));
+    const c = (view.kind === "summary" ? view.data.scenarios[0].accounting :
+      view.kind === "private" ? view.accounting[0] : view.accounting)!.candidate;
+    assert.deepEqual([c.planned, c.attempted, c.timeouts, c.successfulRequestMs, c.failedRequestMs, c.attemptedRequestMs],
+      [2, 3, 1, null, null, null]);
+  }
+  const { receipt } = await (await post(body)).json();
+  assert.equal(receipt.accounting[0].candidate.attemptedRequestMs, null);
+});

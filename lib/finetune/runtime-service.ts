@@ -96,6 +96,8 @@ export function buildAttachedAdapterTarget(
     quantizationLabel: entry.baseQuantizationLabel,
     sourceKind: "adapter-runtime",
     sourceLabel: "Fine-tune adapter runtime",
+    adapterPath: entry.adapterPath,
+    adapterId: entry.jobId,
     sourcePath: entry.baseSourcePath,
     sourceRepoId: entry.baseSourceRepoId,
     recommendedContextWindow: entry.baseRecommendedContextWindow,

@@ -81,8 +81,8 @@ test("old original JSON failures deduplicate without inference, stay out of new 
         },
       ],
     },
-    candidateId: "local-qwen3-4b-4bit",
-    baselineId: "local-qwen3-0.6b",
+    candidateId: "local-qwen35-4b-4bit",
+    baselineId: "local-qwen35-0.8b-4bit",
     mode: "stratified",
     subset: "holdout",
     rounds: 1,
@@ -189,7 +189,7 @@ test("dispatch rejects a competing frozen run once its independent materials wer
   const fixture = upgradeReportFixture(3);
   const cases = fixture.log.personalCaseSnapshot!.map(row=>({...row,stratum:"常规",critical:false}));
   const plan = rebuildUpgradePlan({input:{
-    pack:{label:"事前冻结",cases,scope},baselineId:"local-qwen3-0.6b",candidateId:"local-qwen3-4b-4bit",
+    pack:{label:"事前冻结",cases,scope},baselineId:"local-qwen35-0.8b-4bit",candidateId:"local-qwen35-4b-4bit",
     seed:"probe",rounds:1,mode:"stratified",subset:"all",holdoutPercent:100,budget:{kind:"calls",calls:6}
   }});
   const ids = [randomUUID(),randomUUID()];
@@ -206,7 +206,7 @@ test("a new file cannot refresh tested material by changing its lineage, questio
   const row = { ...upgradeReportFixture(1).log.personalCaseSnapshot![0], stratum: "常规", critical: false,
     sourceGroupId: "r1", prompt: "旧票\r\n123" };
   const first = rebuildUpgradePlan({ input: {
-    pack: { label: "旧", cases: [row], scope }, baselineId: "local-qwen3-0.6b", candidateId: "local-qwen3-4b-4bit",
+    pack: { label: "旧", cases: [row], scope }, baselineId: "local-qwen35-0.8b-4bit", candidateId: "local-qwen35-4b-4bit",
     seed: "probe", rounds: 1, mode: "stratified", subset: "all", holdoutPercent: 100, budget: { kind: "calls", calls: 6 },
   } });
   const freeze = (plan: UpgradePlan) =>
@@ -243,6 +243,7 @@ test("supplements reserve unused source groups exclusively for missing strata", 
     { ...first, caseId: "b", sourceGroupId: "new-ok", stratum: "常规" },
     { ...first, caseId: "c", sourceGroupId: "used-variant", stratum: "边界" },
     { ...first, caseId: "d", sourceGroupId: first.sourceGroupId, stratum: "边界" },
+    { ...first, caseId: "ungrouped", sourceGroupId: "legacy:unassigned", stratum: "边界" },
   ];
   const plan = rebuildUpgradePlan({
     input: {
@@ -295,8 +296,8 @@ test("supplement preview, freeze and replay keep the first sheet and reserve eac
     stratum: i === 0 ? "日常" : "边界",
   }));
   const input: UpgradePlanInput = {
-    baselineId: "local-qwen3-0.6b",
-    candidateId: "local-qwen3-4b-4bit",
+    baselineId: "local-qwen35-0.8b-4bit",
+    candidateId: "local-qwen35-4b-4bit",
     rounds: 1,
     holdoutPercent: 100,
     subset: "all",

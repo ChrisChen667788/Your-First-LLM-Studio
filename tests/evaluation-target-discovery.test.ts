@@ -47,4 +47,14 @@ test("overlapping catalog reads share a probe, unchanged responses skip the disk
   const renewed = await scan();
   assert.ok(!renewed.some(target => target.id === id));
   assert.ok(renewed.some(target => target.id === "gateway-user-endpoint-demo" && target.modelDefault === "user-endpoint-demo"));
+
+  const gemmaId = "local-gemma-4-e4b-it-qat-4bit";
+  makeReply = () => Response.json({ data: [{
+    id: gemmaId, repo_id: "mlx-community/gemma-4-E4B-it-qat-4bit", source_kind: "lm-studio",
+  }] });
+  const gemma = (await scan()).find(target => target.id === gemmaId);
+  assert.equal(gemma?.modelDefault, gemmaId);
+  assert.equal(gemma?.label, "Local Gemma 4 E4B IT QAT 4-bit");
+  assert.equal(gemma?.parameterScale, "E4B");
+  assert.equal(gemma?.quantizationLabel, "4-bit · QAT");
 });

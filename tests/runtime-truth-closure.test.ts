@@ -15,11 +15,11 @@ function deepSeekTarget(): ResolvedTarget {
     ...target,
     resolvedApiKey: "test-key",
     resolvedBaseUrl: "https://api.deepseek.test/v1",
-    resolvedModel: "deepseek-reasoner",
+    resolvedModel: "deepseek-v4-pro",
   };
 }
 
-test("DeepSeek capability routing selects account-advertised V4 and keeps Flash fallback", async () => {
+test("DeepSeek capability routing preserves configured V4 and explicit advertised Flash fallback", async () => {
   const route = await resolveProviderCapabilityRoute({
     target: deepSeekTarget(),
     thinkingMode: "standard",

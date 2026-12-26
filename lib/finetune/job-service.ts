@@ -1,9 +1,8 @@
-import { splitFineTuneSources } from "./dataset-split";
 import crypto from "crypto";
+import { splitFineTuneSources } from "./dataset-split";
 import { spawn } from "child_process";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from "fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
 import path from "path";
-import { replaceJsonFileDurably } from "@/features/persistence/durable-json-file";
 import { appendExperimentEvent } from "@/features/experiments/timeline-service";
 import type {
   AgentFineTuneDataset,
@@ -41,6 +40,14 @@ import {
   assertMlxBackendExecutionContract,
   type MlxLearningRateSchedule,
 } from "@/features/finetune/backend-execution-contract";
+import {
+  captureFineTuneRecoveryIdentity, pinFineTuneRunProvenance, RECOVERY_MANIFEST_FILE,
+  readFineTuneRecoveryBundle, readFineTuneRecoveryFile, RUN_PROVENANCE_FILE, verifyFineTuneRecoveryInputs,
+} from "./recovery-service";
+import type { FineTuneRecoveryManifest } from "@/features/finetune/backend-recovery";
+import { replaceJsonFileDurably } from "@/features/persistence/durable-json-file";
+import { getFineTuneJobControls } from "@/features/finetune/job-control-state";
+
 export function writeFineTuneJobTextAtomically(filePath: string, content: string) {
   const temporary = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
   try {
@@ -432,13 +439,46 @@ export function stageFineTuneJob(input: { recipeId: string; notes?: string }) {
   return mergeJobState(job);
 }
 
-export function startFineTuneJob(input: { jobId: string }) {
+export function preflightFineTuneJobResume(input: { jobId: string; manifestDigest: string }) {
+  const job = readJobs().find((entry) => entry.id === input.jobId);
+  if (!job) throw new Error("Fine-tune job not found.");
+  if (job.status === "running" || job.status === "queued") throw new Error("Fine-tune job is already running.");
+  const paths = getJobPaths(job.id);
+  if (!existsSync(path.join(paths.bundlePath, RUN_PROVENANCE_FILE)) ||
+      !existsSync(path.join(paths.bundlePath, RECOVERY_MANIFEST_FILE))) {
+    throw new Error("This job has no pinned recovery manifest. Keep its artifacts; use Rerun to create a new job with launch provenance, then export its exact evaluated checkpoint to pin recovery artifacts. Legacy evidence cannot be retroactively certified.");
+  }
+  const bundle = readFineTuneRecoveryBundle(paths.bundlePath);
+  const recipe = readRecipes().find((entry) => entry.id === job.recipeId);
+  const target = listFineTuneTargetOptions().find((entry) => entry.id === recipe?.baseTargetId);
+  const dataset = readDatasets().find((entry) => entry.id === recipe?.datasetId);
+  if (!recipe || !target || !dataset) throw new Error("Fine-tune recovery dependencies are missing.");
+  const identity = captureFineTuneRecoveryIdentity({
+    bundle: { ...bundle, recipe, dataset,
+      plan: { ...bundle.plan, modelRef: resolveBaseModelRef(target) } },
+    python: VENV_PYTHON, worker: WORKER_SCRIPT,
+  });
+  readFineTuneRecoveryFile(paths.bundlePath, RECOVERY_MANIFEST_FILE);
+  const manifest = JSON.parse(readFileSync(path.join(paths.bundlePath, RECOVERY_MANIFEST_FILE), "utf8")) as FineTuneRecoveryManifest;
+  return verifyFineTuneRecoveryInputs({ root: paths.bundlePath, jobId: job.id, manifest,
+    expectedManifestDigest: input.manifestDigest, identity }).preflight;
+}
+
+export function startFineTuneJob(input: { jobId: string; resumeManifestDigest?: string }) {
   const job = readJobs().find((entry) => entry.id === input.jobId);
   if (!job) {
     throw new Error("Fine-tune job not found.");
   }
   if (job.status === "running" || job.status === "queued") {
     throw new Error("Fine-tune job is already running.");
+  }
+  if (input.resumeManifestDigest) {
+    const preflight = preflightFineTuneJobResume({ jobId: job.id, manifestDigest: input.resumeManifestDigest });
+    throw new Error(preflight.blockers.join(" "));
+  }
+  if (existsSync(path.join(getJobPaths(job.id).bundlePath, RUN_PROVENANCE_FILE)) ||
+      !getFineTuneJobControls(job).canStart) {
+    throw new Error("Existing execution requires pinned resume preflight; the MLX worker cannot resume. Use rerun to stage a fresh job.");
   }
   const recipe = readRecipes().find((entry) => entry.id === job.recipeId);
   const dataset = readDatasets().find((entry) => entry.id === job.datasetId);
@@ -478,6 +518,8 @@ export function startFineTuneJob(input: { jobId: string }) {
   );
 
   const now = new Date().toISOString();
+  pinFineTuneRunProvenance({ jobId: job.id, bundlePath: paths.bundlePath, bundle,
+    python: VENV_PYTHON, worker: WORKER_SCRIPT });
   writeJobRuntimeState(job.id, {
     status: "queued",
     startedAt: now,

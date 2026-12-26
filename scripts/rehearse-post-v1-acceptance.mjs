@@ -56,18 +56,18 @@ execFileSync(
 const desktop = await post("/api/desktop/data-lifecycle", {});
 const storage = await post("/api/models/external-storage", {});
 const compatibility = await post("/api/models/compatibility", {
-  modelId: "qwen3:0.6b",
+  modelId: "qwen3.5:0.8b",
   format: "gguf",
   license: "Apache-2.0",
   tokenizerFiles: ["tokenizer.json"],
   chatTemplate: "qwen",
-  parameterBillions: 0.6,
+  parameterBillions: 0.8,
   quantizationBits: 4,
   runtime: "ollama",
 });
 const handoff = await post("/api/models/benchmark-handoff", {
-  modelId: "qwen3:0.6b",
-  targetId: "local-qwen3-0.6b",
+  modelId: "qwen3.5:0.8b",
+  targetId: "local-qwen35-0.8b-4bit",
   promptSetId: "milestone-formal",
   runs: 1,
   contextWindow: 4096,

@@ -100,7 +100,7 @@ export function FineTuneTrainRunSection({
           helper={
             isEnglish
               ? "This stage is written into the preview and staged bundle metadata."
-              : "训练阶段会写入预览和暂存 bundle 元数据。"
+              : "所选阶段会写入命令预览和任务包。"
           }
           className="mt-4"
         >

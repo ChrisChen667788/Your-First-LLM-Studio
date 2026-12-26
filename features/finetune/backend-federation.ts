@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { readTrainingCapabilityRegistry } from "@/features/finetune/training-capabilities";
 import { readTrainingExecutionPlanCatalog } from "@/features/finetune/training-execution-plan";
+import { FINETUNE_RECOVERY_SCHEMA_VERSION, fineTuneWorkerSupport } from "./backend-recovery";
 
 export const FINETUNE_BACKEND_FEDERATION_SCHEMA_VERSION =
   "finetune.backend-federation.v1" as const;
@@ -19,6 +20,14 @@ export function readFineTuneBackendFederation() {
     platforms: backend.platforms,
     methods: backend.methods,
     distributed: backend.distributed,
+    worker: fineTuneWorkerSupport(backend.id),
+    recovery: {
+      schemaVersion: FINETUNE_RECOVERY_SCHEMA_VERSION,
+      slices: ["v6.3.2", "v6.3.3", "v6.3.4"],
+      pinnedFields: ["backendId", "backendVersion", "environment", "model", "dataset", "configSha256", "recipeSha256", "checkpoint"],
+      requiredReadBack: ["checkpoint", "adapter-config", "evaluation", "export-archive"],
+      externalWorkerParity: false,
+    },
     negotiatedFields: [
       "method",
       "quantizationBits",
@@ -50,6 +59,8 @@ export function readFineTuneBackendFederation() {
       unsupportedParameterFailsBeforeQueue: true,
       previewBackendExecutionAllowed: false,
       unifiedArtifactContractRequired: true,
+      recoveryRequiresArtifactReadBack: true,
+      resumeExecutionAllowed: false,
     },
   };
   return { ...withoutDigest, federationDigest: digest(withoutDigest) };

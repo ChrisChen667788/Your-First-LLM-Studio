@@ -60,7 +60,7 @@ export async function runLocalBenchmarkResultGroups({
   requestedContextWindow,
   profileModes,
   profileBatchScope,
-  plannedTasks,
+  plannedTasks: allTasks,
   remoteComparisonTasks,
   comparisonLocalContextWindow,
 }: BenchmarkGroupExecutionInput & {
@@ -72,29 +72,22 @@ export async function runLocalBenchmarkResultGroups({
   const results: AgentBenchmarkResult[] = [];
 
   for (const target of localTargets) {
+    const select = resolvedPlan.executionBudget?.attempts?.select;
+    const plannedTasks = select ? allTasks.filter(task => select(target.id, task)) : allTasks;
+    if (!plannedTasks.length) continue;
     lifecycle.assertActive();
     if (resolvedPlan.executionBudget?.deadlineMs && Date.now() >= resolvedPlan.executionBudget.deadlineMs) break;
-    if (!hasRunnableBenchmarkTask(target, plannedTasks)) {
-      results.push(
-        await runBenchmarkResultGroup({
-          runId,
-          target,
-          mode: {
-            providerProfile: requestedProviderProfile,
-            thinkingMode: requestedThinkingMode,
-          },
-          resolvedPlan,
-          contextWindow,
-          requestedContextWindow,
-          reuseUnverifiedLegacy,
-          profileModes,
-          profileBatchScope,
-          plannedTasks,
-          remoteComparisonTasks,
-          comparisonLocalContextWindow,
-          heartbeat: lifecycle.heartbeat,
-        }),
-      );
+    const journal = resolvedPlan.executionBudget?.recovery?.checkpoints;
+    const collect = (unavailable?: string) => runBenchmarkResultGroup({
+      runId, target, unavailable,
+      mode: { providerProfile: requestedProviderProfile, thinkingMode: requestedThinkingMode },
+      resolvedPlan, contextWindow, requestedContextWindow, reuseUnverifiedLegacy,
+      profileModes, profileBatchScope, plannedTasks, remoteComparisonTasks,
+      comparisonLocalContextWindow, heartbeat: lifecycle.heartbeat,
+    });
+    if (!hasRunnableBenchmarkTask(target, plannedTasks) ||
+        (journal && !plannedTasks.some(task => journal.needsCall(target.id,task)))) {
+      results.push(await collect());
       continue;
     }
     let benchmarkBaseUrl: string | null;
@@ -107,6 +100,12 @@ export async function runLocalBenchmarkResultGroups({
     } catch (error) {
       clearLocalBenchmarkRuntimePrewarmState(runId);
       lifecycle.assertActive();
+      if (journal) {
+        // Keep confirmed answers and uncertain calls separate from rows
+        // that could not be sent because the model was unavailable.
+        results.push(await collect(error instanceof Error && error.message || "Prewarm failed."));
+        continue;
+      }
       results.push(
         recordLocalBenchmarkPrewarmFailure({
           runId,
@@ -123,24 +122,7 @@ export async function runLocalBenchmarkResultGroups({
     }
 
     try {
-      const group = await runBenchmarkResultGroup({
-        runId,
-        target,
-        mode: {
-          providerProfile: requestedProviderProfile,
-          thinkingMode: requestedThinkingMode,
-        },
-        resolvedPlan,
-        contextWindow,
-        requestedContextWindow,
-        reuseUnverifiedLegacy,
-        profileModes,
-        profileBatchScope,
-        plannedTasks,
-        remoteComparisonTasks,
-        comparisonLocalContextWindow,
-        heartbeat: lifecycle.heartbeat,
-      });
+      const group = await collect();
       if (loadEvidence) group.loadEvidence = loadEvidence;
       results.push(group);
     } finally {

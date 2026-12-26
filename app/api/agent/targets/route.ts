@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { listServerAgentTargets, syncDiscoveredLocalTargetsFromGateway } from "@/lib/agent/server-targets";
+import { readPreviewIdentity } from "@/features/desktop/preview-identity";
+import { previewGatewayTargets, listServerAgentTargets, syncDiscoveredLocalTargetsFromGateway } from "@/lib/agent/server-targets";
 import { listEvaluationTargets } from "@/features/benchmark/evaluation-targets";
 import { runRemoteConnectionCheck } from "@/lib/agent/connection-check";
 import { clearProviderEnvCache } from "@/lib/agent/providers";
@@ -37,9 +38,13 @@ function decorateTargetsWithLoadGuardrails(targets: AgentTarget[]) {
 }
 
 export async function GET(request?: Request) {
-  const evaluation = request && new URL(request.url).searchParams.get("scope") === "evaluation";
+  const query = request && new URL(request.url).searchParams;
+  const evaluation = query?.get("scope") === "evaluation";
+  // The upgrade picker must not mistake a configured preset for an observed MLX model.
+  // Other workbenches still need their configured targets for history and management.
+  const observedOnly = evaluation && (query?.get("observed") === "1" || !!readPreviewIdentity());
   try {
-    const targets = await syncDiscoveredLocalTargetsFromGateway();
+    const targets = observedOnly ? await previewGatewayTargets() : await syncDiscoveredLocalTargetsFromGateway();
     return NextResponse.json({
       ok: true,
       targets: evaluation ? listEvaluationTargets(targets) : decorateTargetsWithLoadGuardrails(targets)
@@ -48,7 +53,7 @@ export async function GET(request?: Request) {
     return NextResponse.json({
       ok: false,
       error: error instanceof Error ? error.message : "Failed to load agent targets.",
-      targets: evaluation ? listEvaluationTargets() : decorateTargetsWithLoadGuardrails(listServerAgentTargets())
+      targets: observedOnly ? [] : evaluation ? listEvaluationTargets() : decorateTargetsWithLoadGuardrails(listServerAgentTargets())
     });
   }
 }

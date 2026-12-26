@@ -18,6 +18,8 @@ const EXEMPTIONS = new Map([
   ["lib/agent/retrieval-vector-store.ts", "Derived and rebuildable vector index cache."],
   ["lib/agent/timeline-store.ts", "Append-only JSONL timeline."],
   ["lib/finetune/dataset-service.ts", "Materialized dataset export files; dataset metadata uses the durable repository."],
+  ["lib/finetune/export-package-service.ts", "Immutable per-export package artifacts in an exclusively created directory; manifests and receipts use create-only writes, and incomplete packages are removed on failure."],
+  ["lib/finetune/recovery-service.ts", "Immutable per-job launch provenance and recovery pins use create-only wx writes; existing pins are validated, never updated or silently replaced."],
 ]);
 
 function walk(directory) {

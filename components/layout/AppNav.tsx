@@ -2,96 +2,79 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { APP_LOCALES, LOCALE_LABELS, useLocale } from "@/components/layout/LocaleProvider";
+import { useEffect, useRef } from "react";
+import { APP_LOCALES, LOCALE_LABELS, useLocale } from "./LocaleProvider";
 
-const links = [
-  { href: "/agent", key: "agent" },
-  { href: "/compare", key: "compare" },
-  { href: "/fine-tune", key: "fineTune" },
-  { href: "/models", key: "models" },
-  { href: "/benchmarks", key: "benchmarks" },
-  { href: "/retrieval", key: "retrieval" },
-  { href: "/experiments", key: "experiments" },
-  { href: "/workflows", key: "workflows" },
-  { href: "/release", key: "release" },
-  { href: "/admin", key: "dashboard" }
+const primary = [
+  ["/models", "模型", "Models"],
+  ["/agent", "对话", "Chat"],
+  ["/compare", "并排对比", "Compare"],
+  ["/benchmarks", "评测", "Benchmarks"],
+  ["/fine-tune", "微调", "Fine-tune"],
+  ["/experiments", "实验记录", "Experiments"],
+];
+const secondary = [
+  ["/retrieval", "知识检索", "Retrieval"],
+  ["/workflows", "工作流", "Workflows"],
+  ["/admin", "监控与设置", "Monitoring"],
+  ["/release", "发布状态", "Release status"],
 ];
 
-function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  return pathname.startsWith(href);
-}
-
 export function AppNav({ version }: { version?: string }) {
-  const pathname = usePathname();
-  const currentPath = pathname ?? "/";
+  const pathname = usePathname() ?? "/";
+  const menu = useRef<HTMLDetailsElement>(null);
   const { locale, setLocale, dictionary } = useLocale();
-  const navLabels: Record<string, string> = {
-    agent: dictionary.nav.agent,
-    compare: locale.startsWith("en") ? "Compare" : "对比",
-    fineTune: locale.startsWith("en") ? "Fine-tune" : "微调",
-    models: locale.startsWith("en") ? "Models" : "模型",
-    benchmarks: locale.startsWith("en") ? "Benchmarks" : "评测",
-    retrieval: locale.startsWith("en") ? "Retrieval" : "检索",
-    experiments: locale.startsWith("en") ? "Experiments" : "实验",
-    workflows: locale.startsWith("en") ? "Workflows" : "工作流",
-    release: locale.startsWith("en") ? "Release" : "发布",
-    dashboard: dictionary.nav.dashboard
-  };
-
+  const english = locale === "en";
+  const active = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const close = () => { if (menu.current) menu.current.open = false; };
+  useEffect(() => {
+    close();
+    const outside = (event: Event) => {
+      if (!menu.current?.contains(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [pathname]);
+  const link = ([href, zh, en]: string[]) => (
+    <Link key={href} href={href} prefetch={false} aria-current={active(href) ? "page" : undefined}
+      onClick={close}>{english ? en : href === "/agent" && !locale.startsWith("zh") ? dictionary.nav.agent : zh}</Link>
+  );
   return (
-    <nav className="z-30 w-full overflow-x-auto border-b border-slate-200/70 bg-white/92 backdrop-blur sm:sticky sm:top-0">
-      <div className="mx-auto flex w-full max-w-[1960px] items-center justify-between gap-4 px-3 py-3 sm:px-5 xl:px-7 2xl:px-8">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-full bg-slate-100/90 p-1">
-            {links.map((link) => {
-              const active = isActive(currentPath, link.href);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                    active
-                      ? "bg-slate-950 text-white shadow-[0_6px_20px_rgba(15,23,42,0.16)]"
-                      : "text-slate-700 hover:bg-white"
-                  }`}
-                >
-                  {navLabels[link.key]}
-                </Link>
-              );
-            })}
+    <nav className="studio-nav" aria-label={english ? "Main navigation" : "主导航"}>
+      <div className="studio-nav-inner">
+        <Link className="studio-mark" href="/" prefetch={false} aria-label="First LLM Studio">
+          <svg aria-hidden="true" viewBox="0 0 32 32" width="28" height="28">
+            <rect width="32" height="32" rx="8" fill="var(--action)" />
+            <path d="M8 23V10h16M13 23v-8h8M18 23v-3h4" stroke="white" strokeWidth="2.4" fill="none" strokeLinejoin="round"/>
+          </svg>
+          First LLM Studio
+        </Link>
+        <div className="studio-tabs">{primary.map(link)}</div>
+        <details ref={menu} className="studio-menu" onKeyDown={e=>{
+          if (e.key === "Escape") { close(); menu.current?.querySelector("summary")?.focus(); }
+        }}>
+          <summary className={secondary.some(([href])=>active(href)) ? "current" : undefined}>
+            <span className="menu-wide">{english ? "More" : "更多"}</span>
+            <span className="menu-small">{english ? "Menu" : "菜单"}</span>
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
+          </summary>
+          <div className="menu-list">
+            <div className="menu-small">{primary.map(link)}</div>
+            {secondary.map(link)}
+            {version && <small>{english ? "Source" : "源码版本"} v{version}</small>}
           </div>
-          {version ? (
-            <span className="hidden whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold tracking-wide text-slate-500 sm:inline-flex">
-              {locale.startsWith("en") ? "Source" : "源码"} v{version}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-medium tracking-[0.18em] text-slate-500">
-            {dictionary.nav.language}
-          </span>
-          <div className="flex items-center gap-1 rounded-full bg-slate-100/90 p-1">
-            {APP_LOCALES.map((option) => {
-              const active = option === locale;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setLocale(option)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "bg-slate-950 text-white shadow-[0_4px_16px_rgba(15,23,42,0.14)]"
-                      : "text-slate-700 hover:bg-white"
-                  }`}
-                >
-                  {LOCALE_LABELS[option]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        </details>
+        <label className="studio-language">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><ellipse cx="8" cy="8" rx="3" ry="6.5"/><path d="M2 8h12"/></svg>
+          <select value={locale} aria-label={dictionary.nav.language}
+            onChange={e=>setLocale(APP_LOCALES.find(l=>l===e.currentTarget.value) ?? "zh-CN")}>
+            {APP_LOCALES.map(l=><option key={l} value={l}>{LOCALE_LABELS[l]}</option>)}
+          </select>
+        </label>
       </div>
     </nav>
   );

@@ -1,3 +1,4 @@
+import { listEvaluationTargets, resolveEvaluationTarget } from "@/features/benchmark/evaluation-targets";
 import { missingStrataInput } from "@/features/benchmark/upgrade-supplement";
 import {
   readUpgrade,
@@ -56,7 +57,18 @@ export function GET(request?: Request) {
         strata: [...new Set(draft?.selected.map((r) => r.scenario + " / " + r.stratum))],
       });
     }
-    return Response.json({ regressions: regressionCatalog(), seen: previouslyTestedGroups(), variants: previewVariants() });
+    const destinations: Record<string,string> = {};
+    for (const target of listEvaluationTargets().filter(t=>t.execution==="local")) {
+      for (const mode of ["standard","thinking"] as const) {
+        try {
+          const resolved = resolveEvaluationTarget(target,mode);
+          const origin = new URL(resolved.resolvedBaseUrl).origin;
+          if (/^https?:/.test(origin))
+            destinations[JSON.stringify([target.id,mode])] = origin + " · " + resolved.resolvedModel;
+        } catch { /* An unavailable target cannot be confirmed. */ }
+      }
+    }
+    return Response.json({ regressions: regressionCatalog(), seen: previouslyTestedGroups(), variants: previewVariants(), destinations });
   } catch (e) {
     return failure(e);
   }

@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import path from "path";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 export type RetrievalVectorChunk = {
   chunkId: string;
@@ -12,8 +13,9 @@ export type RetrievalVectorChunk = {
   charCount: number;
 };
 
-type RetrievalVectorIndex = {
+export type RetrievalVectorIndex = {
   version: "local-hash-embedding-v1";
+  indexRevision: "sha256-content-v2";
   generatedAt: string;
   dims: number;
   chunkCount: number;
@@ -99,15 +101,14 @@ function cosineSimilarity(left: number[], right: number[]) {
   return Number(sum.toFixed(6));
 }
 
-function buildChunkSignature(chunks: RetrievalVectorChunk[]) {
-  return chunks
-    .map((chunk) => `${chunk.chunkId}:${chunk.charCount}:${chunk.order}:${chunk.title.slice(0, 24)}`)
-    .join("|");
+export function buildChunkSignature(chunks: RetrievalVectorChunk[]) {
+  return createHash("sha256").update(JSON.stringify(chunks)).digest("hex");
 }
 
-function buildIndex(chunks: RetrievalVectorChunk[]): RetrievalVectorIndex {
+export function buildRetrievalVectorIndex(chunks: RetrievalVectorChunk[]): RetrievalVectorIndex {
   return {
     version: "local-hash-embedding-v1",
+    indexRevision: "sha256-content-v2",
     generatedAt: new Date().toISOString(),
     dims: VECTOR_DIMS,
     chunkCount: chunks.length,
@@ -125,18 +126,34 @@ export function ensureRetrievalVectorIndex(indexFile: string, chunks: RetrievalV
   const nextSignature = buildChunkSignature(chunks);
   if (existsSync(indexFile)) {
     try {
-      const current = JSON.parse(readFileSync(indexFile, "utf8")) as RetrievalVectorIndex;
-      if (current.chunkSignature === nextSignature && current.chunkCount === chunks.length) {
-        return current;
-      }
-    } catch {
-      // rebuild below
-    }
+      const current: unknown = JSON.parse(readFileSync(indexFile, "utf8"));
+      if (isRetrievalVectorIndex(current) && current.chunkSignature === nextSignature
+        && current.chunkCount === chunks.length) return current;
+    } catch { /* This is a derived cache, not the authoritative corpus. */ }
   }
+  const next = buildRetrievalVectorIndex(chunks);
   mkdirSync(path.dirname(indexFile), { recursive: true });
-  const next = buildIndex(chunks);
-  writeFileSync(indexFile, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  const temporary = `${indexFile}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    const descriptor = openSync(temporary, "r");
+    try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+    renameSync(temporary, indexFile);
+  } finally { rmSync(temporary, { force: true }); }
   return next;
+}
+
+export function isRetrievalVectorIndex(value: unknown): value is RetrievalVectorIndex {
+  if (!value || typeof value !== "object") return false;
+  const index = value as RetrievalVectorIndex;
+  return index.version === "local-hash-embedding-v1"
+    && index.indexRevision === "sha256-content-v2"
+    && index.dims === VECTOR_DIMS && typeof index.generatedAt === "string"
+    && typeof index.chunkSignature === "string" && Array.isArray(index.items)
+    && index.chunkCount === index.items.length
+    && index.items.every((item) => typeof item.chunkId === "string"
+      && Array.isArray(item.vector) && item.vector.length === VECTOR_DIMS
+      && item.vector.every((value) => typeof value === "number" && Number.isFinite(value)));
 }
 
 export function searchVectorIndex(

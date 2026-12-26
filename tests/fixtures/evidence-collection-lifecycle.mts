@@ -36,6 +36,7 @@ const address = server.address();
 assert.ok(address && typeof address !== "string");
 process.env.DEEPSEEK_BASE_URL = `http://127.0.0.1:${address.port}/v1`;
 process.env.DEEPSEEK_API_KEY = "integration-only";
+process.env.DEEPSEEK_FALLBACK_MODELS = "deepseek-v4-flash";
 const nativeFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));

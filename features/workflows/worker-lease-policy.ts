@@ -30,18 +30,13 @@ export function claimWorkflowLeasePolicy(input: {
     input.current && Date.parse(input.current.expiresAt) > input.now
       ? input.current
       : null;
-  if (active && active.workerId !== input.workerId) {
+  // A process can receive several invocations under the same worker name.
+  // Only a heartbeat with the original fence token can renew that lease.
+  if (active) {
     throw new WorkflowLeasePolicyError(
       "lease_conflict",
       `Workflow execution is leased by ${active.workerId}.`,
     );
-  }
-  if (active) {
-    return {
-      ...active,
-      heartbeatAt: new Date(input.now).toISOString(),
-      expiresAt: new Date(input.now + input.ttlMs).toISOString(),
-    };
   }
   const previousFenceToken = Math.max(
     input.previousFenceToken || 0,
@@ -75,7 +70,7 @@ export function heartbeatWorkflowLeasePolicy(input: {
       "Workflow lease owner or fence token no longer matches.",
     );
   }
-  if (Date.parse(input.current.expiresAt) <= input.now) {
+  if (!(Date.parse(input.current.expiresAt) > input.now)) {
     throw new WorkflowLeasePolicyError(
       "lease_expired",
       "Workflow lease expired before the heartbeat.",

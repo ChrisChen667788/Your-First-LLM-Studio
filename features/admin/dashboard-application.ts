@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerAgentTarget, listServerAgentTargets } from "@/lib/agent/server-targets";
-import { calculateTokenThroughputTps, percentile } from "@/lib/agent/metrics";
+import { normalizeBenchmarkResult } from "@/features/benchmark/history-metrics";
 import { collectDashboardDataWithFilters } from "@/lib/agent/admin-metrics";
 import { getObservabilityPaths, readBenchmarkLogs, readChatLogs } from "@/lib/agent/log-store";
 import { resolveTargetWithMode } from "@/lib/agent/providers";
@@ -14,20 +14,6 @@ import { readProviderOpsEvidenceSummary } from "@/features/providers/provider-op
 
 export const runtime = "nodejs";
 
-function average(values: Array<number | null | undefined>) {
-  const filtered = values.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  if (!filtered.length) return 0;
-  return Number((filtered.reduce((sum, value) => sum + value, 0) / filtered.length).toFixed(2));
-}
-
-function buildPercentiles(values: Array<number | null | undefined>) {
-  return {
-    p50: percentile(values, 0.5),
-    p95: percentile(values, 0.95),
-    p99: percentile(values, 0.99)
-  };
-}
-
 function safeResolveModelVersion(targetId: string, thinkingMode: "standard" | "thinking") {
   const target = getServerAgentTarget(targetId);
   if (!target) return null;
@@ -39,39 +25,6 @@ function safeResolveModelVersion(targetId: string, thinkingMode: "standard" | "t
       ? target.thinkingModelDefault || target.modelDefault
       : target.modelDefault;
   }
-}
-
-function normalizeBenchmarkResult<T extends {
-  avgTokenThroughputTps: number;
-  avgFirstTokenLatencyMs: number;
-  avgLatencyMs: number;
-  samples: Array<{
-    firstTokenLatencyMs: number | null;
-    latencyMs: number;
-    completionTokens: number;
-    tokenThroughputTps: number | null;
-    ok: boolean;
-  }>;
-}>(result: T, compactSamples = false) {
-  const normalizedSamples = result.samples.map((sample) => ({
-    ...sample,
-    tokenThroughputTps:
-      calculateTokenThroughputTps(sample.completionTokens, sample.latencyMs, sample.firstTokenLatencyMs) ?? null
-  }));
-  const successfulSamples = normalizedSamples.filter((sample) => sample.ok);
-
-  return {
-    ...result,
-    avgFirstTokenLatencyMs: average(successfulSamples.map((sample) => sample.firstTokenLatencyMs)),
-    avgLatencyMs: average(successfulSamples.map((sample) => sample.latencyMs)),
-    avgTokenThroughputTps: average(successfulSamples.map((sample) => sample.tokenThroughputTps)),
-    firstTokenLatencyPercentiles: buildPercentiles(successfulSamples.map((sample) => sample.firstTokenLatencyMs)),
-    totalLatencyPercentiles: buildPercentiles(successfulSamples.map((sample) => sample.latencyMs)),
-    tokenThroughputPercentiles: buildPercentiles(successfulSamples.map((sample) => sample.tokenThroughputTps)),
-    samples: compactSamples
-      ? normalizedSamples.filter((sample) => !sample.ok).slice(-100)
-      : normalizedSamples
-  };
 }
 
 export async function GET(request: Request) {

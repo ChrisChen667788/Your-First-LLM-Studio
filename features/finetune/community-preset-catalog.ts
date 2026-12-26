@@ -60,8 +60,8 @@ export const COMMUNITY_DATASET_PRESETS: CommunityDatasetPreset[] = [
       zh: "内置的项目语境 SFT starter，覆盖 compare、benchmark、运行时、检索、模型发现、发布和微调状态回复。",
     },
     bestFor: {
-      en: "Default beginner path: safe local LoRA practice on 0.6B or 4B models with enough rows for hundreds of steps.",
-      zh: "默认新手路径：适合 0.6B 或 4B 本地模型做安全 LoRA 体验，样本量足够支撑数百 step。",
+      en: "Practice local LoRA on a 0.8B or 4B model with enough rows for hundreds of steps.",
+      zh: "适合用 0.8B 或 4B 本地模型练习 LoRA，样本量足够支撑数百步训练。",
     },
     source: "Bundled",
     sourceUrl: "https://github.com/ChrisChen667788/local-agent-lab",
@@ -517,7 +517,7 @@ export function getCommunityPresetModelFit(
   isEnglish: boolean,
 ) {
   if (preset.recommendedSamples <= 1000) {
-    return isEnglish ? "0.6B-4B safe" : "0.6B-4B 安全";
+    return isEnglish ? "0.8B–4B suggested" : "建议 0.8B–4B";
   }
   if (preset.recommendedSamples <= 2000) {
     return isEnglish ? "4B preferred" : "更适合 4B";

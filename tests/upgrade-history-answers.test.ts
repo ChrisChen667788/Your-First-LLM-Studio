@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, renameSync, appendFileSync, readdirSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {upgradeReportFixture} from "./fixtures/upgrade-report";
+import { withDurableFileLockSync } from "@/features/persistence/durable-json-store";
+
+test("a busy index lock preserves archive reads and defers private atomic replacement", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "studio-index-lock-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { withLogIndex } = await import("@/lib/agent/benchmark-log-index");
+  const file = path.join(dir, "history.jsonl");
+  const offsets = file + ".offsets-v1.json";
+  const archive = JSON.stringify({ id: "retained", generatedAt: "2026-01-01" }) + "\n";
+  writeFileSync(file, archive);
+  writeFileSync(offsets, "stale index");
+  const read = () => withLogIndex(file, index => index.read(index.rows[0]).id);
+  withDurableFileLockSync(offsets, () => {
+    assert.equal(read(), "retained");
+    assert.equal(readFileSync(offsets, "utf8"), "stale index");
+  });
+  assert.equal(read(), "retained");
+  assert.equal(JSON.parse(readFileSync(offsets, "utf8")).rows[0].id, "retained");
+  if (process.platform !== "win32") assert.equal(statSync(offsets).mode & 0o077, 0);
+  assert.deepEqual(readdirSync(dir).sort(), ["history.jsonl", "history.jsonl.offsets-v1.json"]);
+  assert.equal(readFileSync(file, "utf8"), archive);
+});
+
+test("answer index follows replacement and partial append, seeks across UTF-8 block boundaries and stores no answer text", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(),"studio-index-"));
+  const saved = process.env.LOCAL_AGENT_DATA_DIR;
+  process.env.LOCAL_AGENT_DATA_DIR = dir;
+  t.after(()=>{
+    if (saved === undefined) delete process.env.LOCAL_AGENT_DATA_DIR;
+    else process.env.LOCAL_AGENT_DATA_DIR = saved;
+    rmSync(dir,{recursive:true,force:true});
+  });
+  const {readBenchmarkAnswerLog,appendBenchmarkLog,withBenchmarkLogIndex} = await import("@/lib/agent/log-store");
+  const file = path.join(dir,"benchmark-history.jsonl");
+  const offsets = file+".offsets-v1.json";
+  const base = upgradeReportFixture(2).log;
+  const big = "do not cache this answer "+"🧪比較".repeat(30000);
+  base.results[0].samples[0].outputText=big;
+  const first = {...base,id:"entry-1",runId:"resume",generatedAt:"2026-01-01"};
+  const second = {...first,id:"entry-2"};
+  writeFileSync(file,JSON.stringify(first));
+  assert.equal(readBenchmarkAnswerLog("resume")?.results[0].samples[0].outputText,big);
+  assert.doesNotMatch(readFileSync(offsets,"utf8"),/do not cache|題目|题目|回答|outputText/);
+  appendBenchmarkLog(second);
+  assert.equal(readBenchmarkAnswerLog("entry-1")?.id,first.id);
+  assert.equal(readBenchmarkAnswerLog("resume")?.id,second.id);
+  appendFileSync(file,'{"broken":');
+  appendBenchmarkLog({...first,id:"older",generatedAt:"2023-12-01"});
+  assert.equal(readBenchmarkAnswerLog("resume")?.id,second.id);
+  assert.equal(readBenchmarkAnswerLog("older")?.id,"older");
+  const replacement = {...first,id:"new",generatedAt:"2026-04-03"};
+  writeFileSync(file+".new",JSON.stringify(replacement)+"\n");
+  renameSync(file+".new",file);
+  writeFileSync(offsets,"invalid companion");
+  assert.equal(readBenchmarkAnswerLog("resume")?.id,"new");
+  assert.equal(readBenchmarkAnswerLog("entry-1"),undefined);
+  const metadata = JSON.parse(readFileSync(offsets,"utf8"));
+  assert.equal(metadata.rows.length,1);
+  assert.equal(metadata.rows[0].start,0);
+  assert.equal(metadata.rows[0].bytes,Buffer.byteLength(JSON.stringify(replacement)));
+  assert.equal(withBenchmarkLogIndex(index=>index.read(index.rows[0]).id),"new");
+  rmSync(file);
+  assert.equal(readBenchmarkAnswerLog("resume"),undefined);
+});

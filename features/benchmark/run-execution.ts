@@ -87,6 +87,20 @@ export async function executeBenchmarkRunRequest({
   }
 
   requestContext.resolvedPlan.executionBudget = executionBudget;
+  const attempts = executionBudget?.attempts;
+  if (attempts?.select) {
+    if (requestContext.remoteTargets.length) return buildBenchmarkRunValidationErrorOutcome("失败重试仅允许冻结的本地配置。");
+    const select = attempts.select;
+    const progress = requestContext.progressPlan;
+    progress.plannedGroups = progress.plannedGroups.map((group, i) => ({
+      ...group,
+      sampleCount: requestContext.plannedTasks.filter(task => select(requestContext.localTargets[i].id, task)).length,
+    })).filter(group => group.sampleCount > 0);
+    progress.totalGroups = progress.plannedGroups.length;
+    progress.totalSamples = progress.plannedGroups.reduce((n, group) => n + group.sampleCount, 0);
+    if (progress.totalSamples !== attempts.selectedCount)
+      return buildBenchmarkRunValidationErrorOutcome("失败请求与冻结题单不一致，已停止派发。");
+  }
   return withTelemetrySpan(
     "benchmark.run",
     {
@@ -124,7 +138,7 @@ export async function executeBenchmarkRunRequest({
         });
         const payload = completeBenchmarkRunExecution({
           responseContext: requestContext.responseContext,
-          results,
+          results: attempts ? attempts.combine(results) : results,
           targetIds: requestContext.targetIds,
           experimentContext: requestContext.experimentContext,
         });

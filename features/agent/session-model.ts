@@ -6,8 +6,10 @@ import type {
   AgentProviderProfile,
   AgentRetrievalSummary,
   AgentThinkingMode,
+  AgentUsage,
   AgentToolRun,
 } from "@/lib/agent/types";
+import { isReplayableAgentTurn, type AgentTurnCompletion } from "./replay-validation";
 
 export const SESSIONS_STORAGE_KEY = "agent-workbench:sessions:v1";
 export const MAX_STORED_SESSIONS = 12;
@@ -23,6 +25,7 @@ const THINKING_MODE_OPTIONS: AgentThinkingMode[] = ["standard", "thinking"];
 
 export type AgentTurn = {
   id: string;
+  completion?: AgentTurnCompletion;
   kind?: "chat" | "check";
   targetId: string;
   prompt: string;
@@ -45,6 +48,7 @@ export type AgentTurn = {
   memorySummary?: string;
   retrieval?: AgentRetrievalSummary;
   verification?: AgentGroundedVerification;
+  usage?: AgentUsage;
   toolRuns: AgentToolRun[];
   warning?: string;
   connectionCheck?: AgentConnectionCheckResponse;
@@ -145,7 +149,8 @@ export function normalizeStoredSessions(input: unknown): StoredAgentSession[] {
               ? candidate.systemPrompt
               : "",
           turns: Array.isArray(candidate.turns)
-            ? (candidate.turns as AgentTurn[])
+            ? (candidate.turns as AgentTurn[]).filter((turn) => turn && typeof turn.prompt === "string" && typeof turn.response === "string")
+                .map((turn) => turn.completion === "pending" ? { ...turn, completion: "interrupted" as const } : turn)
             : [],
           connectionChecksByTargetId:
             candidate.connectionChecksByTargetId &&
@@ -230,7 +235,7 @@ export function createSessionTitle(
 
 export function flattenTurns(turns: AgentTurn[]): AgentMessage[] {
   return turns
-    .filter((turn) => turn.kind !== "check")
+    .filter((turn) => turn.kind !== "check" && isReplayableAgentTurn(turn))
     .flatMap((turn) => [
       { role: "user" as const, content: turn.prompt },
       { role: "assistant" as const, content: turn.response },

@@ -1,5 +1,5 @@
 export function getDefaultAdminBenchmarkTargetIds(targetIds: string[]) {
-  const preferred = ["local-qwen3-0.6b", "local-qwen35-4b-4bit"].filter(
+  const preferred = ["local-qwen35-0.8b-4bit", "local-qwen35-4b-4bit"].filter(
     (id) => targetIds.includes(id),
   );
   return preferred.length ? preferred : targetIds;

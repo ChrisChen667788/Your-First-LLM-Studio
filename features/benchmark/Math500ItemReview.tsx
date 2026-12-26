@@ -7,6 +7,7 @@ type Item = Review["items"][number];
 type Detail = NonNullable<Review["detail"]>;
 type Language = { en: boolean };
 const issues = {
+  truncated: ["输出截断", "Truncated"], identity: ["实返型号不符","Model mismatch"], budget: ["输出预算不同","Output limit mismatch"],
   missing: ["缺题", "Missing ID"], duplicate: ["重复题号", "Duplicate ID"],
   foreign: ["题包外", "Outside dataset"], runtime: ["失败或缺答", "Failed or missing answer"],
   scorer: ["评分异常", "Scorer mismatch"], question: ["题面变化", "Changed prompt"],
@@ -40,6 +41,10 @@ function Answer({ entries, side, en }: { entries: Detail["left"]; side: string }
       <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-black/40 p-3 text-xs text-white">{entry.text || (en ? "No answer saved" : "无原答")}</pre>
       <p>{en ? "Scorer" : "评分规则"}　{entry.evaluator ?? unknown}</p>
       <p>{en ? "Observed" : "实测模型与量化"}　{entry.model || unknown} · {entry.quantization || unknown}</p>
+      <p>{en?"Stop reason":"结束原因"}　{entry.finish??unknown} · {en?"Input tokens":"实际输入"} {entry.inputTokens??unknown}</p>
+      <p>{en?"Output limit (requested → measured)":"输出上限（请求 → 实返）"}　{entry.budget??unknown} → {entry.effectiveBudget??unknown}</p>
+      <p>{en?"Template":"模板摘要"}　{entry.template??unknown}</p>
+      <p>{en?"Artifact reference":"制品引用摘要"}　{entry.revision??unknown}</p>
       {entry.prompt && <details><summary className="cursor-pointer text-cyan-200">{en ? "Frozen prompt" : "展开运行时题面"}</summary>
         <p className="mt-2 whitespace-pre-wrap">{entry.prompt}</p></details>}
     </div>)}

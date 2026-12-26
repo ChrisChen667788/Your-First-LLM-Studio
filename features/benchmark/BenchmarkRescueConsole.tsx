@@ -15,7 +15,7 @@ const SUITE_OPTIONS = [
 export function BenchmarkRescueConsole() {
   const [availableTargets, setAvailableTargets] = useState(builtinAgentTargets);
   const agentTargets = availableTargets;
-  const [targetId, setTargetId] = useState("local-qwen3-0.6b");
+  const [targetId, setTargetId] = useState("local-qwen35-0.8b-4bit");
   const [suiteId, setSuiteId] = useState("milestone-formal");
   const [contextWindow, setContextWindow] = useState(32768);
   const [runs, setRuns] = useState(1);
@@ -88,7 +88,7 @@ export function BenchmarkRescueConsole() {
   }
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,_#1c2438,_#020617_55%)] px-4 py-8 text-slate-100 sm:px-6">
+    <main className="workbench px-4 py-8 text-slate-100 sm:px-6">
       <div className="mx-auto w-full max-w-6xl space-y-6">
         <section className="rounded-[28px] border border-white/10 bg-slate-950/80 p-6 shadow-[0_30px_80px_rgba(2,6,23,0.55)]">
           <p className="text-xs uppercase tracking-[0.28em] text-cyan-300">Benchmark Studio</p>

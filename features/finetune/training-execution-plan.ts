@@ -3,6 +3,7 @@ import {
   type TrainingBackendCapability,
   type TrainingMethod,
 } from "@/features/finetune/training-capabilities";
+import { fineTuneWorkerSupport, fineTuneRecoveryDigest, preflightFineTuneResume } from "./backend-recovery";
 
 export const TRAINING_EXECUTION_PLAN_SCHEMA_VERSION =
   "finetune.training-execution-plan.v1" as const;
@@ -30,6 +31,7 @@ export type TrainingExecutionPlanInput = {
   loadBestCheckpointAtEnd: boolean;
   seed: number;
   distributed?: boolean;
+  recovery?: Parameters<typeof preflightFineTuneResume>[0];
 };
 
 function requiredText(value: string, label: string) {
@@ -96,7 +98,14 @@ export function buildTrainingExecutionPlan(input: TrainingExecutionPlanInput) {
 
   const reasons = compatibilityReasons(backend, input);
   const planSupported = reasons.length === 0;
-  const executable = planSupported && backend.status === "implemented";
+  const worker = fineTuneWorkerSupport(backend.id);
+  const recovery = input.recovery ? preflightFineTuneResume(input.recovery) : null;
+  if (recovery && (input.recovery!.identity.backendId !== backend.id ||
+      input.recovery!.identity.model.ref !== modelId)) {
+    recovery.inputsMatch = false;
+    recovery.blockers.push("Recovery identity does not match the requested plan backend/model.");
+  }
+  const executable = planSupported && backend.status === "implemented" && worker.training && !recovery;
   const config = {
     backend: backend.id,
     model: modelId,
@@ -125,6 +134,11 @@ export function buildTrainingExecutionPlan(input: TrainingExecutionPlanInput) {
     loadBestCheckpointAtEnd: input.loadBestCheckpointAtEnd,
     bestCheckpointMetric: input.bestCheckpointMetric,
   };
+  const configDigest = fineTuneRecoveryDigest(config);
+  if (recovery && input.recovery!.identity.configSha256 !== configDigest) {
+    recovery.inputsMatch = false;
+    recovery.blockers.push("Recovery config does not match this canonical execution plan; worker YAML requires worker-bound preflight.");
+  }
   const argv = backend.id === "mlx-lm"
     ? ["python", "-m", "mlx_lm.lora", "--config", "training-plan.json"]
     : backend.id === "llama-factory"
@@ -140,18 +154,23 @@ export function buildTrainingExecutionPlan(input: TrainingExecutionPlanInput) {
     planSupported,
     executable,
     executionMode: executable ? "worker-ready" as const : "preview-only" as const,
+    worker,
+    recovery,
     reasons,
-    blockers: executable
+    blockers: recovery ? [...reasons, ...recovery.blockers] : executable
       ? []
       : planSupported
         ? [`${backend.id} has a validated plan adapter but no production executor in this checkout.`]
         : reasons,
     argv,
     config,
+    configDigest,
     safety: {
       shellInterpolation: false,
       executeRequested: false,
       previewBackendsFailClosed: true,
+      recoveryRequiresPinnedReadBack: true,
+      planIsNotRuntimeAttestation: true,
     },
   };
 }

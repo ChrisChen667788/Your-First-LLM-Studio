@@ -1,6 +1,8 @@
+import { getLocalizedTargetDescription, normalizeLocale } from "@/lib/i18n";
 import type { AgentTarget } from "@/lib/agent/types";
 
 export type CompareLaneMatrixProps = {
+  locale: string;
   copy: Record<string, string>;
   targets: AgentTarget[];
   selectedTargetId: string;
@@ -11,6 +13,7 @@ export type CompareLaneMatrixProps = {
 };
 
 export function CompareLaneMatrix({
+  locale,
   copy,
   targets,
   selectedTargetId,
@@ -43,7 +46,7 @@ export function CompareLaneMatrix({
         </span>
       </div>
       <div className="mt-4 max-h-[460px] overflow-auto rounded-2xl border border-white/10 bg-slate-950/60">
-        <div className="min-w-0 lg:min-w-[780px]">
+        <div className="min-w-0 lg:min-w-[580px]">
           <div className="hidden grid-cols-[36px_minmax(220px,1.35fr)_minmax(170px,0.62fr)_108px] items-center gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-3 text-[11px] uppercase tracking-[0.18em] text-slate-500 lg:grid">
             <span />
             <span>{copy.targetMatrixTarget}</span>
@@ -66,7 +69,8 @@ export function CompareLaneMatrix({
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={pinned}
+                    aria-label={target.label}
+                    disabled={pinned || (!checked && compareTargetIds.length >= maxCompareLanes)}
                     onChange={() => onToggleCompareTarget(target.id)}
                     className="mt-1 rounded border-white/20 bg-slate-950 lg:mt-0 disabled:cursor-not-allowed"
                   />
@@ -91,7 +95,7 @@ export function CompareLaneMatrix({
                       ) : null}
                     </div>
                     <p className="mt-2 line-clamp-2 text-xs leading-6 text-slate-400">
-                      {target.description}
+                      {getLocalizedTargetDescription(normalizeLocale(locale), target.id, target.description)}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-500">
                       {target.providerLabel}
@@ -101,7 +105,7 @@ export function CompareLaneMatrix({
                     <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:hidden">
                       {copy.targetMatrixContext}
                     </p>
-                    <p className="mt-1 lg:mt-0">{target.recommendedContext}</p>
+                    <p className="mt-1 lg:mt-0">{target.recommendedContext === "Server-side" && locale.startsWith("zh") ? "由服务端设置" : target.recommendedContext}</p>
                     {target.execution === "local" && target.runtimeOwnership !== "user-managed" ? (
                       <p className="mt-1 text-[11px] leading-5 text-emerald-200/85">
                         {compareContextValidated}
@@ -110,7 +114,7 @@ export function CompareLaneMatrix({
                   </div>
                   <div className="flex items-center lg:justify-end">
                     <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-slate-200">
-                      {checked ? copy.laneReady : copy.lanePending}
+                      {locale.startsWith("en") ? (checked ? "Selected" : "Not selected") : (checked ? "已选择" : "未选择")}
                     </span>
                   </div>
                 </label>

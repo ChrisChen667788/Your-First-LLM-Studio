@@ -110,7 +110,7 @@ export function CompareLockedControls({
         </label>
         <label className="space-y-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3">
           <span className="text-[11px] font-medium text-slate-400">
-            {locale.startsWith("en") ? "Profile" : "Provider 档位"}
+            {locale.startsWith("en") ? "Profile" : "服务策略"}
           </span>
           <select
             value={providerProfile}

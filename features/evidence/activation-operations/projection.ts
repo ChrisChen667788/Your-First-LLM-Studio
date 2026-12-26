@@ -1,23 +1,21 @@
 import { EVIDENCE_COLLECTION_SOURCE_MILESTONES } from "@/features/evidence/collection-catalog";
 import { EXTERNAL_EVIDENCE_ACTIVATION_STAGES } from "@/features/evidence/external-activation";
 import { projectActivationIntake } from "@/features/evidence/activation-intake/read-model";
-import { verifyActivationEnvelope, type IntakeContext } from "@/features/evidence/activation-intake/verify";
+import type { IntakeContext } from "@/features/evidence/activation-intake/verify";
 import type { ActivationLedger } from "@/features/evidence/activation-intake/contracts";
 import { operationsSha256 } from "./canonical";
 import type { ActivationOperationsPolicy, ActivationOperationsStore, ActivationTrustSnapshot } from "./contracts";
+import { classifyActivationRecords } from "./record-state";
 
 function liveRecords(ledger: ActivationLedger, context: IntakeContext, now: number) {
-  const revoked = new Set(ledger.records.flatMap(({ envelope }) => envelope.kind === "revocation" ? [envelope.body.targetEnvelopeDigest] : []));
-  const superseded = new Set(ledger.records.flatMap(({ envelope }) => envelope.kind === "observation" && envelope.body.supersedesDigest ? [envelope.body.supersedesDigest] : []));
-  return ledger.records.filter((record) => !revoked.has(record.digest) && !superseded.has(record.digest))
-    .filter((record) => { try { verifyActivationEnvelope(record.envelope, context, now); return true; } catch { return false; } });
+  return classifyActivationRecords(ledger, context, now).filter((entry) => entry.status === "current").map((entry) => entry.record);
 }
 
 function quarantineCases(ledger: ActivationLedger, operations: ActivationOperationsStore, now: number) {
   const resolutions = new Set(ledger.records.flatMap(({ envelope }) => envelope.kind === "resolution" ? [envelope.body.quarantineId] : []));
   return ledger.quarantines.map((quarantine) => {
     const stored = operations.quarantineCases.find((entry) => entry.id === quarantine.id);
-    const resolved = resolutions.has(quarantine.id) || stored?.status === "resolved";
+    const resolved = resolutions.has(quarantine.id);
     const claimed = !resolved && stored?.status === "claimed" && stored.leaseUntil && Date.parse(stored.leaseUntil) > now;
     return { id: quarantine.id, manifestDigest: quarantine.manifestDigest, code: quarantine.code,
       status: resolved ? "resolved" as const : claimed ? "claimed" as const : "open" as const,

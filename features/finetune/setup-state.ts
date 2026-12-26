@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type {
   AgentFineTuneBestCheckpointSelection,
+  AgentFineTuneDataset,
   AgentFineTuneDatasetFormat,
   AgentFineTuneDatasetQuality,
   AgentFineTuneDatasetValidation,
@@ -193,7 +194,28 @@ export function useFineTuneSetupState() {
     Record<string, FineTuneDatasetWatchDraft>
   >({});
 
+  const getDatasetWatchDraft = useCallback(
+    (dataset: AgentFineTuneDataset) =>
+      datasetWatchDrafts[dataset.id] || {
+        upstreamQuery: dataset.upstreamQuery || dataset.label,
+        refreshCadenceHours: dataset.refreshCadenceHours || 24,
+      },
+    [datasetWatchDrafts],
+  );
+  const updateRecipeNumber = useCallback(
+    (key: NumericRecipeFieldKey, value: string) => {
+      const nextValue = Number(value);
+      setRecipeForm((current) => ({
+        ...current,
+        [key]: Number.isFinite(nextValue) ? nextValue : current[key],
+      }));
+    },
+    [],
+  );
+
   return {
+    updateRecipeNumber,
+    getDatasetWatchDraft,
     datasetForm,
     setDatasetForm,
     communityImportForm,

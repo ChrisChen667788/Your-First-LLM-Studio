@@ -48,22 +48,36 @@ An accepted decision is an audit fact, not a local deployment command.
 
 ```bash
 npm run evidence:activation-operations -- --action status
+npm run evidence:activation-operations -- --action review --search <text> --status <status> --offset <n> --limit <n>
+npm run evidence:activation-operations -- --action review --manifest-digest <64-hex> --record-status <status> --record-offset <n> --kind <kind> --case-status <status>
 npm run evidence:activation-operations -- --action preflight-rotation --envelope-digest <64-hex>
-npm run evidence:activation-operations -- --action admit-rotation --envelope-digest <64-hex> --expected-revision <n>
+npm run evidence:activation-operations -- --action admit-rotation --envelope-digest <64-hex> --expected-revision <n> --expected-state-digest <64-hex>
 npm run evidence:activation-operations -- --action claim-quarantine --case-id <64-hex> --expected-revision <n>
 npm run evidence:activation-operations -- --action release-quarantine --case-id <64-hex> --expected-revision <n>
-npm run evidence:activation-operations -- --action admit-decision --envelope-digest <64-hex> --expected-revision <n>
+npm run evidence:activation-operations -- --action preflight-decision --envelope-digest <64-hex>
+npm run evidence:activation-operations -- --action admit-decision --envelope-digest <64-hex> --expected-revision <n> --expected-state-digest <64-hex>
 npm run evidence:activation-operations -- --action export --output /secure/activation-operations.json
-npm run evidence:activation-operations -- --action restore --file /secure/activation-operations.json --expected-revision <n>
+npm run evidence:activation-operations -- --action preview-restore --file /secure/activation-operations.json --expected-revision <n>
+npm run evidence:activation-operations -- --action restore --file /secure/activation-operations.json --expected-revision <n> --expected-state-digest <64-hex>
 ```
 
 Use `FIRST_LLM_OPERATOR_TOKEN` for remote HTTPS and
 `FIRST_LLM_OPERATOR_ID` for claim ownership. Do not put credentials into URLs,
-files, or source control. `status` is read-only. Export requires operator
-authorization. Restore first verifies bundle checksum, trust snapshot, policy,
-and every signed ledger record; it then merges operation metadata only when the
-current ledger already contains the referenced records. It never replaces newer
-state or removes tombstones.
+files, or source control. `status`, `review`, `preflight-rotation`,
+`preflight-decision`, and `preview-restore` are read-only. Admission must use a
+fresh preflight response: pass both its optimistic `revision` and
+`stateDigest`, otherwise the service rejects the request when intake, policy,
+trust, or operations state changed. Export has a read-only GET path; the
+explicit CLI `export` action records a bounded audit receipt and writes the
+bundle. Restore first verifies the bundle checksum, trust snapshot, policy, and
+every signed ledger record; `preview-restore` reports a read-only merge diff,
+then `restore` merges only operation metadata whose referenced signed records
+already exist. It never replaces newer state or removes tombstones.
+
+The bilingual review workbench is available at `/experiments#activation-operations`.
+The operator ID and token are held in memory for the session and are not
+persisted by the browser. UI actions use the same review, preflight, snapshot
+fencing, export, restore-preview, and recovery handlers as the CLI.
 
 ## Evidence Meaning
 

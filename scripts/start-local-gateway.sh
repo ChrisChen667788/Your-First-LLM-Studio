@@ -7,7 +7,7 @@ PIDFILE="$DATA_DIR/local-gateway.pid"
 LOGFILE="$DATA_DIR/local-gateway.log"
 VENV_PYTHON="$ROOT/.venv/bin/python"
 SCREEN_NAME="${LOCAL_AGENT_GATEWAY_SCREEN_NAME:-local-agent-gateway}"
-AUTO_PREWARM_MODEL="${LOCAL_AGENT_AUTO_PREWARM_MODEL:-local-qwen3-0.6b}"
+AUTO_PREWARM_MODEL="${LOCAL_AGENT_AUTO_PREWARM_MODEL:-local-qwen35-0.8b-4bit}"
 
 load_env_file() {
   local file="$1"

@@ -1,6 +1,7 @@
 import {
   freezeUpgrade,
   listUpgrades,
+  upgradeHistoryPage,
   prepareUpgradeTargets,
   hasUpgrade,
   readUpgrade,
@@ -12,6 +13,7 @@ import {
 } from "@/features/benchmark/upgrade-store";
 import { UpgradeRecoveryConflict } from "@/features/benchmark/upgrade-recovery";
 import { runUpgrade } from "@/features/benchmark/upgrade-execution";
+import { readBenchmarkProgress } from "@/lib/agent/benchmark-progress-store";
 import { requestBenchmarkProgressAction } from "@/features/benchmark/application";
 
 import {
@@ -65,6 +67,9 @@ export function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
+    if (params.get("view") === "history") return Response.json(upgradeHistoryPage(params), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
     if (params.get("view") === "progress") return Response.json(readUpgradeProgress(upgradeId(id)));
     return Response.json(id === null ? { sessions: listUpgrades() } : readUpgrade(upgradeId(id)));
   } catch (error) {
@@ -82,12 +87,26 @@ export async function POST(request: Request) {
     const id = upgradeId(body.id);
     switch (body.action) {
       case "freeze":
-        if (!hasUpgrade(id)) await prepareUpgradeTargets([body.plan?.input?.baselineId,body.plan?.input?.candidateId],body.settings?.thinkingMode);
+        if (!hasUpgrade(id)) {
+          const {parseUpgradePack}=await import("@/features/benchmark/upgrade-planner");
+          const pack=parseUpgradePack(body.plan?.input?.pack);
+          if(pack.cases.some(row=>row.choiceRule)){
+            const {verifiedPublicSelection}=await import("@/features/benchmark/public-restore");
+            try {await verifiedPublicSelection(pack.cases);}
+            catch {throw new UpgradeConflict("请核对本地公开题库和题目版本。Check installed public tasks and answer keys.");}
+          }
+          await prepareUpgradeTargets([body.plan?.input?.baselineId,body.plan?.input?.candidateId],body.settings?.thinkingMode);
+        }
         freezeUpgrade(id, body.plan, body.settings, body.policy);
         break;
       case "run":
         if (body.stage !== "pilot" && body.stage !== "evaluation") throw new Error("未知的评测阶段。");
-        return Response.json(await runUpgrade(id, body.stage));
+        return Response.json(await runUpgrade(id, body.stage, undefined, false, body.reviewedBaseline));
+      case "retry-failed":
+        if (body.stage !== "evaluation" || typeof body.previousRunId !== "string" || !body.previousRunId ||
+            Object.keys(body).some(key => !["action", "id", "stage", "previousRunId"].includes(key)))
+          throw new Error("只补失败项需指定正式评测原运行，不能修改请求清单。");
+        return Response.json(await runUpgrade(id, body.stage, body.previousRunId, true));
       case "resume":
         if ((body.stage !== "pilot" && body.stage !== "evaluation") || typeof body.previousRunId !== "string" || !body.previousRunId)
           throw new Error("请指定原运行。");
@@ -95,7 +114,13 @@ export async function POST(request: Request) {
       case "stop": {
         const { session } = readUpgrade(id);
         const job = Object.values(session.jobs).find((j) => j.status === "running");
-        if (job) requestBenchmarkProgressAction({ runId: job.runId, action: "stop" });
+        // Legacy clients can stop the initial attempt only. A delayed stop
+        // must never cancel a new run or a different stage.
+        if (job && (body.runId !== undefined ? job.runId !== body.runId
+          : !!job.previousRuns?.length || !!(session.jobs.pilot && session.jobs.evaluation)))
+          throw new UpgradeConflict("运行已变化，请重新读取。 Run changed. Reload before stopping.");
+        if (job && !readBenchmarkProgress(job.runId)?.controlAction)
+          requestBenchmarkProgressAction({ runId: job.runId, action: "stop" });
         break;
       }
       case "vote":

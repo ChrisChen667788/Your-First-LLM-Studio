@@ -1,0 +1,47 @@
+{
+  "source": "2026-12-13 first-lora: original durations and outcomes only. Replay uses synthetic prompts and answers.",
+  "baseline": [
+    {
+      "latencyMs": 156,
+      "ok": true,
+      "passed": false
+    },
+    {
+      "latencyMs": 154,
+      "ok": true,
+      "passed": true
+    },
+    {
+      "latencyMs": 153,
+      "ok": true,
+      "passed": true
+    },
+    {
+      "latencyMs": 168,
+      "ok": true,
+      "passed": true
+    }
+  ],
+  "candidate": [
+    {
+      "latencyMs": 113,
+      "ok": false,
+      "passed": null
+    },
+    {
+      "latencyMs": 292,
+      "ok": true,
+      "passed": true
+    },
+    {
+      "latencyMs": 136,
+      "ok": true,
+      "passed": true
+    },
+    {
+      "latencyMs": 189,
+      "ok": true,
+      "passed": true
+    }
+  ]
+}

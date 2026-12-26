@@ -2,33 +2,45 @@ import {
   readProviderDiscoveryPolicy,
   resolveProviderCapabilityRoute,
 } from "@/lib/agent/provider-capabilities";
-import { resolveTargetWithMode } from "@/lib/agent/providers";
+import { configuredProviderFallbackModels, resolveTargetWithMode } from "@/lib/agent/providers";
 import { listServerAgentTargets } from "@/lib/agent/server-targets";
 import type { AgentThinkingMode } from "@/lib/agent/types";
+import { effectiveModelCapabilities, readProviderModelContract } from "@/lib/agent/provider-model-lifecycle";
+import { isOfficialMessagesBase, messagesEndpoint } from "@/lib/agent/anthropic-wire";
+import { requiresAccountCatalog } from "@/lib/agent/provider-request-policy";
 
 export const PROVIDER_CAPABILITY_APPLICATION_SCHEMA_VERSION =
   "providers.capability-discovery.v1" as const;
 
-function configured(target: ReturnType<typeof listServerAgentTargets>[number]) {
-  if (target.execution === "local" || !target.apiKeyEnv) return true;
-  return Boolean(process.env[target.apiKeyEnv]);
-}
-
 export function readProviderCapabilityCatalog() {
   const targets = listServerAgentTargets().map((target) => {
     const policy = readProviderDiscoveryPolicy(target.id);
+    let model = target.modelDefault;
+    let modelsEndpoint = `${target.baseUrlDefault.replace(/\/$/u, "")}/models`;
+    let isConfigured = target.execution === "local";
+    try {
+      const resolved = resolveTargetWithMode(target.id, "standard");
+      model = resolved.resolvedModel;
+      if (resolved.transport === "anthropic" && isOfficialMessagesBase(resolved.resolvedBaseUrl)) {
+        modelsEndpoint = messagesEndpoint(resolved.resolvedBaseUrl, "models");
+      }
+      isConfigured = true;
+    } catch { /* Unconfigured targets still have a read-only catalog. */ }
+    const modelContract = readProviderModelContract(target.id, model);
     return {
       targetId: target.id,
       label: target.label,
       provider: target.providerLabel,
       execution: target.execution,
-      configured: configured(target),
-      configuredModel: target.modelDefault,
-      modelsEndpoint: `${target.baseUrlDefault.replace(/\/$/u, "")}/models`,
+      configured: isConfigured,
+      configuredModel: model,
+      modelContract,
+      modelsEndpoint,
+      requiresCurrentAccountCatalog: requiresAccountCatalog(target.id, model),
       sourceUrl: policy?.sourceUrl || null,
       officialCandidates: policy?.candidates || [],
       deprecatedModels: policy?.deprecatedModels || [],
-      capabilities: policy?.capabilities || {
+      capabilities: target.execution === "remote" ? effectiveModelCapabilities(modelContract) : {
         text: true,
         vision: "probe-required" as const,
         tools: target.supportsTools,
@@ -38,7 +50,7 @@ export function readProviderCapabilityCatalog() {
       discoveryState:
         target.execution === "local"
           ? "local-registry"
-          : configured(target)
+          : isConfigured
             ? "probe-ready"
             : "configuration-required",
     };
@@ -65,6 +77,8 @@ export function readProviderCapabilityCatalog() {
       modelListProbeBeforeInference: true,
       unsupportedCapabilityFailsClosed: true,
       sourceLinkRequired: true,
+      automaticModelMigration: false,
+      accountIsolatedCache: true,
     },
   };
 }
@@ -105,7 +119,7 @@ export async function probeProviderCapabilityTarget(input: {
   const route = await resolveProviderCapabilityRoute({
     target: resolved,
     thinkingMode: input.thinkingMode || "standard",
-    candidateModels: catalogTarget.officialCandidates,
+    candidateModels: configuredProviderFallbackModels(resolved),
     fetchImpl: input.fetchImpl,
     freshProbe: input.freshProbe,
   });
@@ -121,6 +135,9 @@ export async function probeProviderCapabilityTarget(input: {
       probed: route.probed,
       warning: route.warning || null,
       capabilities: route.capabilities || catalogTarget.capabilities,
+      modelContract: route.modelContract || catalogTarget.modelContract,
+      dispatchAllowed: route.dispatchAllowed ?? true,
+      migrationCandidates: route.migrationCandidates || [],
       sourceUrl: route.sourceUrl || catalogTarget.sourceUrl,
     },
     state: route.probed ? "probed" as const : "configured-fallback" as const,

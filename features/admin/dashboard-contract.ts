@@ -8,6 +8,27 @@ import type {
   AgentProviderHealthDeskItem,
 } from "@/lib/agent/types";
 
+export const ADMIN_DASHBOARD_ROUTE_CONTRACT_VERSION =
+  "admin.dashboard-route.v1" as const;
+
+export const ADMIN_DASHBOARD_ROUTE_CONTRACT = {
+  contractVersion: ADMIN_DASHBOARD_ROUTE_CONTRACT_VERSION,
+  route: "/admin",
+  owner: "features/admin",
+  productHandoffs: ["/fine-tune", "/models", "/retrieval", "/benchmarks"],
+  responsibilities: [
+    "provider-health",
+    "runtime-health",
+    "runtime-configuration",
+    "regression-history",
+    "release-evidence",
+    "coverage-governance",
+    "workspace-governance",
+    "worker-queue",
+    "audit",
+  ],
+} as const;
+
 type MetricPercentiles = AgentMetricPercentiles;
 
 export type AdminDashboardResponse = {

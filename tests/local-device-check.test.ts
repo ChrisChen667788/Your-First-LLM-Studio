@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { test, type TestContext } from "node:test";
-import { check, options, summarize } from "../scripts/local-device-check.mjs";
+import { execFile } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { portableRecipe as browserRecipe } from "../features/benchmark/device-receipt";
+import { readDetails } from "../features/benchmark/DeviceTimeline";
+import { evalDeviceGoals } from "../features/benchmark/device-goals";
+import { check, options, summarize, portableRecipe } from "../scripts/local-device-check.mjs";
 import { comparisonBlockers, parseDeviceReceipt } from "../features/benchmark/DeviceCheckPanel";
 
 type Respond = (res: ServerResponse, amount: number, i: number, path: string) => void;
@@ -58,7 +66,8 @@ test("1/2/4 bounded windows preserve counters and explicit local execution witho
     assert.equal(path, "/api/chat");
     setTimeout(() => reply(res, i === 2 ? amount - 1 : amount), 7);
   });
-  const data = await check(service.config("--local-execution"));
+  const data = await check(service.config("--local-execution", "--min-goodput", "1", "--max-miss-pct", "25"),
+    undefined, () => ({ sensor:"darwin-vm", level:"normal" }));
   assert.equal(data.summary.stopped, null);
   assert.equal(service.calls(), 13);
   assert.equal(data.summary.execution.source, "user-declared-local");
@@ -111,6 +120,9 @@ test("fixed arrivals account for full queue, wait, unsent requests and drain", a
   assert.equal(open.unsent, 2);
   assert.equal(open.dispatched + open.unsent, open.planned);
   assert.ok(open.durationMs >= 500);
+  assert.equal(open.scheduleMs, 200);
+  assert.equal(open.queued, 1);
+  assert.equal(open.drainMs, Math.round((open.durationMs - 200) * 1000) / 1000);
   assert.deepEqual(details.stages[1].rows.map(r => r.plannedMs), [0, 50, 100, 150]);
   assert.ok(details.stages[1].rows[1].queueMs! > 0);
 });
@@ -140,21 +152,81 @@ test("a mismatched response identity stops escalation, buffered output has no fi
   assert.equal(details.stages[0].rows[0].status, "identity-mismatch");
 });
 
-test("timeout and cancellation retain incomplete work and suppress capacity claims", async t => {
-  const stop = new AbortController();
+test("timeout and cancellation each stop admission immediately and suppress capacity claims", async t => {
+  for (const cancel of [false, true]) {
+    const stop = new AbortController();
+    const service = await serve(t, (res, amount, i) => {
+      if (!i) return reply(res, amount);
+      if (cancel) stop.abort();
+    });
+    const { summary } = await check(service.config("--timeout-ms", "250"), stop.signal);
+    assert.equal(summary.stopped, cancel ? "cancelled" : "stage-failed");
+    const stage = (await parseSummary(summary)).stages[0];
+    assert.equal(stage.timeouts, Number(!cancel));
+    assert.equal(stage.cancelled, Number(cancel));
+    assert.equal(stage.unsent, 3);
+    assert.equal(stage.serverCancellationUnknown, 1);
+    assert.equal(stage.serviceGoodputRps, null);
+    assert.equal(stage.businessGoodputPerMin, null);
+    assert.equal(service.calls(), 2);
+  }
+});
+
+test("on HTTP overload no queued work escapes; a clean run can start in a new window", async t => {
   const service = await serve(t, (res, amount, i) => {
-    if (!i) return reply(res, amount);
-    if (i === 2) stop.abort();
+    if (i === 9) {
+      setTimeout(() => res.writeHead(429).end("private service message"), 190);
+      return;
+    }
+    reply(res, amount);
   });
-  const { summary } = await check(service.config("--timeout-ms", "150"), stop.signal);
-  assert.equal(summary.stopped, "cancelled");
-  const stage = summary.stages[0];
-  assert.equal(stage.timeouts, 1);
-  assert.equal(stage.cancelled, 1);
-  assert.equal(stage.unsent, 2);
-  assert.equal(stage.serviceGoodputRps, null);
-  assert.equal(stage.businessGoodputPerMin, null);
-  assert.equal(service.calls(), 3);
+  const cfg = service.config("--levels", "1", "--rate", "20", "--requests", "8", "--queue", "2");
+  const { summary, details } = await check(cfg);
+  const r = await parseSummary(summary);
+  const s = r.stages[1];
+  assert.equal(service.calls(), 10);
+  assert.equal(r.stopped, "stage-failed");
+  assert.equal(s.queued, 2);
+  assert.equal(s.dispatched, 1);
+  assert.equal(s.unsent, 7);
+  assert.equal(s.businessGoodputPerMin, null);
+  assert.deepEqual(s.failure, { index: 0, status: "http-error", httpStatus: 429 });
+  assert.doesNotMatch(JSON.stringify(r), /private service/);
+  await readDetails(receiptFile(details), r);
+  s.failure!.httpStatus = 503;
+  await assert.rejects(readDetails(receiptFile(details), r));
+  s.failure!.status = "timeout";
+  await assert.rejects(parseSummary(r));
+  const repeat = await parseSummary((await check(cfg)).summary);
+  assert.notEqual(repeat.runId, r.runId);
+  assert.equal(repeat.stopped, null);
+  assert.equal(repeat.stages[1].scheduleMs, 400);
+  assert.equal(repeat.stages[1].succeeded, 8);
+});
+
+test("a request or terminal mismatch cannot turn a fragmented stream into a pass", async t => {
+  const frame = (id: string, content: string, reason: string | boolean | null) =>
+    'data: {"id":"' + id + '","model":"' + endpointModel + '",\r\n' +
+    'data: "choices":' + JSON.stringify([{ delta: { content }, finish_reason: reason }]) + '}\r\n\r\n';
+  const done = "data: [DONE]\n\n";
+  const entry = frame("a", '{"amount":110}', null);
+  for (const [tail, status] of [
+    [frame("b", "", "stop"), "identity-mismatch"],
+    ["", "incomplete"],
+    [frame("a", "", true), "invalid-payload"],
+    [frame("a", "", "stop") + frame("a", "", null), "invalid-payload"],
+  ]) {
+    const service = await serve(t, (res, amount, i) => {
+      res.setHeader("content-type", "text/event-stream");
+      res.end((i ? entry + tail : frame("warm", JSON.stringify({amount}), "stop")) + done);
+    });
+    const result = await check(service.config("--api", "openai"));
+    const stage = (await parseSummary(result.summary)).stages[0];
+    assert.equal(service.calls(), 2);
+    assert.equal(stage.failure?.status, status);
+    assert.equal(stage.succeeded, 0);
+    assert.equal(stage.unsent, 3);
+  }
 });
 
 test("one-second result distinguishes on-time HTTP success from on-time correct answers", () => {
@@ -202,6 +274,7 @@ test("only two different complete local runs with stable matching catalog entrie
   let drift = false;
   const service = await serve(t, reply, path => {
     if (path === "/api/version") return { version: "0.31.1" };
+    if (path === "/api/ps") return { models: [] };
     assert.equal(path, "/api/tags");
     if (drift) digest = digest === "a".repeat(64) ? "b".repeat(64) : "a".repeat(64);
     return { models: [{ name: "other-private-model", digest }, {
@@ -260,9 +333,286 @@ test("a failed later stage still checks the catalog after completed windows", as
     models: [{ name: endpointModel, digest: "a".repeat(64), details: { quantization_level: "Q4_K_M" } }],
   });
   const { summary } = await check(service.config("--levels", "1,2", "--requests", "2",
-    "--windows", "3", "--verify-artifact", "--local-execution", "--min-goodput", "1", "--max-miss-pct", "0"));
+    "--windows", "3", "--verify-artifact", "--local-execution", "--min-goodput", "1", "--max-miss-pct", "0"),
+      undefined, () => ({sensor:"darwin-vm",level:"normal"}));
   assert.equal(summary.stopped, "stage-failed");
   assert.equal(summary.artifact?.status, "catalog-match");
   assert.equal(summary.stages.length, 4);
   assert.equal(summary.stages[3].level, 2);
+});
+
+const receiptFile = (value: unknown) => new File([JSON.stringify(value)], "summary.json");
+const parseSummary = (value: unknown) => parseDeviceReceipt(receiptFile(value));
+function sandbox(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "llm-lab-check-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("a true first delta precedes completion by two seconds, replay and non-streaming have no TTFT, dropped SSE stays incomplete", async t => {
+  const service = await serve(t, (res, amount, i) => {
+    const obj = (content: string) => ({ model: endpointModel, choices: [{ delta: { content } }] });
+    if (i === 3) {
+      res.setHeader("content-type", "application/json");
+      return res.end(JSON.stringify({ ...obj(""), choices: [{ message: { content: JSON.stringify({ amount }) }, finish_reason: "stop" }] }));
+    }
+    res.setHeader("content-type", "text/event-stream");
+    res.setHeader("x-studio-stream-source", i === 2 ? "buffered" : "upstream");
+    res.write("data: " + JSON.stringify(obj("{")) + "\n\n");
+    setTimeout(() => res.end("data: " + JSON.stringify({
+      ...obj('"amount":' + amount + "}"), usage: { prompt_tokens: 96, prompt_tokens_details: { cached_tokens: 32 } },
+    }) + "\n\n" + (i === 4 ? "" : "data: [DONE]\n\n")), i === 1 ? 2000 : 5);
+  });
+  const { summary, details } = await check(service.config("--levels", "1", "--api", "openai", "--remote-execution"));
+  const [stream, replay, buffered, dropped] = details.stages[0].rows;
+  assert.ok(stream.endedMs! - stream.firstVisibleMs! >= 1800);
+  assert.equal(stream.cachedTokens, 32);
+  assert.equal(summary.execution.source, "user-declared-remote");
+  assert.deepEqual([stream.source, replay.source, buffered.source], ["upstream", "replay", "non-stream"]);
+  for (const row of [replay, buffered]) {
+    assert.equal(row.firstVisibleMs, null);
+    assert.equal(row.firstDeltaMs, null);
+    assert.equal(row.correct, true);
+  }
+  assert.equal(dropped.status, "incomplete");
+  assert.equal(summary.stopped, "stage-failed");
+  const stage = (await parseSummary(summary)).stages[0];
+  assert.equal(stage.succeeded, 3);
+  assert.equal(stage.firstVisibleCount, 1);
+  assert.equal(stage.incomplete, true);
+  assert.equal(stage.businessGoodputPerMin, null);
+});
+
+test("pressure aborts before inference or while draining, no server-side cancellation is inferred and recovery starts over", async t => {
+  const dir = sandbox(t);
+  let hang = true;
+  const service = await serve(t, (res, amount, i) => {
+    if (!hang || i !== 5) reply(res, amount);
+  });
+  const cfg = service.config("--levels", "1", "--pressure-limit", "warning", "--rate", "20", "--queue", "1");
+  const warning = () => ({ sensor: "darwin-vm", level: "warning" });
+  const early = await check(cfg, undefined, warning);
+  assert.equal(service.calls(), 0);
+  assert.equal((await parseSummary(early.summary)).stopped, "memory-pressure");
+  const run = await check(cfg, undefined, () => service.calls() >= 6 ? warning() : null);
+  const d = await parseSummary(run.summary);
+  assert.equal(d.stopped, "memory-pressure");
+  const stage = d.stages[1];
+  assert.deepEqual([stage.cancelled, stage.serverCancellationUnknown, stage.unsent, stage.queueFull, stage.queued], [1, 1, 3, 2, 1]);
+  assert.equal(stage.drainMs, null);
+  assert.equal(stage.serviceGoodputRps, null);
+  assert.ok(d.pressure?.missing);
+  const recipePath = join(dir, "resume.json");
+  writeFileSync(recipePath, JSON.stringify(browserRecipe(d)));
+  hang = false;
+  const replay = await check(service.config("--recipe", recipePath), undefined, () => null);
+  const r = await parseSummary(replay.summary);
+  assert.notEqual(r.runId, d.runId);
+  assert.deepEqual(r.repeat, { originRunId: d.runId, restart: true });
+  assert.equal(r.stopped, null);
+  assert.deepEqual(r.stages.map(s => [s.window, s.succeeded]), [[1, 4], [1, 4]]);
+  assert.equal(r.pressure?.peak, null);
+});
+
+test("CLI round-trips browser recipes in a fresh directory, requires local rebinding and refuses conflicting artifacts before POST", async t => {
+  const dir = sandbox(t);
+  let digest = "a".repeat(64);
+  const service = await serve(t, (res, amount, i) => reply(res, i === 1 ? -1 : amount), path => {
+    if (path === "/api/version") return { version: "0.31.1" };
+    if (path === "/api/ps") return { models: [] };
+    return { models: [{ name: endpointModel, digest, details: { quantization_level: "Q4_K_M" } }] };
+  });
+  const script = resolve("scripts/local-device-check.mjs");
+  const invoke = (...args: string[]) => promisify(execFile)(process.execPath, [script,
+    "--base", service.config().endpoint.origin, "--model", endpointModel, "--local-execution", "--verify-artifact", ...args], { cwd: dir });
+  const read = (file: string) => JSON.parse(readFileSync(join(dir, file), "utf8"));
+  await invoke("--levels", "1", "--requests", "2", "--workload", "mixed", "--min-goodput", "80", "--max-miss-pct", "0",
+    "--out", "summary.json", "--save-recipe", "recipe.json", "--details", "private.json", "--failure-answers");
+  const d = await parseSummary(read("summary.json"));
+  const recipe = read("recipe.json");
+  assert.equal(d.residencyBeforeWarmup, "not-resident");
+  assert.deepEqual(d.stages[0].correctTimelyByLength, { short: 0, long: 1 });
+  assert.deepEqual(browserRecipe(d), recipe);
+  assert.deepEqual(portableRecipe(d), recipe);
+  assert.doesNotMatch(JSON.stringify(recipe), /private-identifier|127\.0\.0\.1|controller|modelHash|answer|local-execution/);
+  const privateLog = read("private.json");
+  const [short, long] = (await readDetails(receiptFile(privateLog), d))[0];
+  assert.ok(long.inputChars! > short.inputChars! * 10);
+  assert.match(short.answer!, /-1/);
+  assert.equal(long.answer, undefined);
+  assert.doesNotMatch(JSON.stringify(d), /private-identifier|127\.0\.0\.1|answer|prompt"|实付/);
+  await assert.rejects(readDetails(receiptFile({ ...privateLog, runId: "fake" }), d));
+  privateLog.stages[0].rows[0].correct = true;
+  await assert.rejects(readDetails(receiptFile(privateLog), d));
+  await assert.rejects(invoke("--recipe", "recipe.json", "--out", "summary.json"));
+  await assert.rejects(invoke("--recipe", "recipe.json", "--out", "x.json", "--details", "./x.json"));
+  await assert.rejects(invoke("--recipe", "recipe.json", "--windows", "5"));
+  assert.throws(() => options(["--recipe", join(dir, "recipe.json")]));
+  const stale = { ...recipe, recipeSha256: "0".repeat(64) };
+  writeFileSync(join(dir, "stale.json"), JSON.stringify(stale));
+  await assert.rejects(invoke("--recipe", "stale.json", "--out", "invalid.json"), /checksum mismatch/);
+  assert.equal(service.calls(), 3);
+  await invoke("--recipe", "recipe.json", "--out", "other.json");
+  const other = await parseSummary(read("other.json"));
+  assert.deepEqual(comparisonBlockers(d, other), []);
+  assert.equal(other.repeat?.originRunId, d.runId);
+  digest = "b".repeat(64);
+  await assert.rejects(invoke("--recipe", "recipe.json", "--out", "conflict.json"));
+  assert.equal((await parseSummary(read("conflict.json"))).stopped, "artifact-mismatch");
+  recipe.tasks[1].prompt = "untrusted replacement";
+  writeFileSync(join(dir, "edited.json"), JSON.stringify(recipe));
+  await assert.rejects(invoke("--recipe", "edited.json", "--out", "invalid.json"));
+  assert.equal(service.calls(), 6);
+});
+
+test("archived receipts retain their 4/2 common prefix and identify window 3, forged metadata cannot enter portable recipes", async () => {
+  const read = (id: string) => parseDeviceReceipt(new File([readFileSync("docs/assets/verified-goals-2026-12-13/load-" + id + ".json")], id));
+  const a = await read("a"), b = await read("b");
+  assert.deepEqual(comparisonBlockers(a, b), []);
+  const first = evalDeviceGoals(a), second = evalDeviceGoals(b);
+  assert.deepEqual([first.highestLevel, second.highestLevel], [4, 2]);
+  assert.equal(Math.min(first.highestLevel!, second.highestLevel!), 2);
+  const event = second.levels[2].windows[2];
+  assert.equal(event.firstP50Ms, 265.521);
+  assert.deepEqual(event.reasons, ["首字等待超标"]);
+  for (const modified of [
+    { ...a, warmup: { ...a.warmup, answer: "private" } },
+    { ...a, recipe: { ...a.recipe, path: "private" } },
+    { ...a, controller: { ...a.controller, hostname: "private" } },
+    { ...a, stages: [{...a.stages[0], businessGoodputPerMin: 9999}, ...a.stages.slice(1)] },
+  ]) await assert.rejects(parseSummary(modified));
+});
+
+
+test("read-only output directories are rejected before contacting the model", {
+  skip: process.platform === "win32" || process.getuid?.() === 0,
+}, async t => {
+  const dir = sandbox(t);
+  const folder = join(dir, "目录 只读");
+  mkdirSync(folder, { mode: 0o500 });
+  const service = await serve(t, reply);
+  try {
+    await assert.rejects(promisify(execFile)(process.execPath, [
+      resolve("scripts/local-device-check.mjs"), "--model", endpointModel, "--base", service.config().endpoint.origin,
+      "--out", join(folder, "summary.json"),
+    ]), /EACCES|EPERM/);
+    assert.equal(service.calls(), 0);
+  } finally { chmodSync(folder, 0o700); }
+});
+
+test("paired receipt control balances ordering, preserves denominators and rejects altered groups", async t => {
+  const service = await serve(t, (res, amount, i) => reply(res, i === 3 ? 0 : amount));
+  assert.throws(() => service.config("--workload", "control", "--requests", "6"));
+  const { summary, details } = await check(service.config("--workload","control","--levels","1","--requests","16"));
+  const parsed = await parseSummary(summary);
+  const portable = browserRecipe(parsed);
+  assert.deepEqual(portable, portableRecipe(summary));
+  assert.deepEqual(portable.tasks.slice(1,5).map(t => t.amount), [117,117,117,117]);
+  assert.deepEqual(portable.tasks.slice(1,5).map(t => t.prompt.match(/商品已打包/g)?.length), [1,1,24,24]);
+  assert.deepEqual(parsed.stages[0].conditions?.map(x=>x.correct), [4,4,3,4]);
+  await readDetails(receiptFile(details), parsed);
+  const groups = summary.stages[0].conditions!;
+  [groups[1],groups[2]] = [groups[2],groups[1]];
+  await assert.rejects(parseSummary(summary));
+  // Legacy control summaries have only aggregate counters. Private records
+  // still catch a swapped group even without the new ordered results.
+  delete (summary.stages[0] as {outcomes?:string}).outcomes;
+  await assert.rejects(readDetails(receiptFile(details), await parseSummary(summary)));
+  groups[0].correct = 6;
+  await assert.rejects(parseSummary(summary));
+});
+
+test("receipt controls avoid conflicting prices and distinguish integer amounts from rounded or malformed values", async t => {
+  const service = await serve(t, (res, amount, i) => {
+    const content = i === 1 ? '{"amount":110.000000000000001}' :
+      i === 2 ? '{"amount":\u00a0117}' : '{"amount":' + amount + '.00}';
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ model: endpointModel, done: true, message: { content } }));
+  });
+  const { summary } = await check(service.config("--levels", "1", "--requests", "3"));
+  assert.equal(summary.stages[0].correct, 1);
+  const cfg = service.config("--workload", "control", "--requests", "120");
+  const recipe = portableRecipe({ recipe:cfg.recipe, runId:summary.runId, stopped:null });
+  for (const task of recipe.tasks) assert.ok(task.amount < 210 || task.amount > 233);
+});
+
+test("only a passing window with known safe pressure can admit a higher load", async t=>{
+ const service=await serve(t,(res,amount)=>reply(res,amount));
+ const normal=()=>({sensor:"darwin-vm",level:"normal"});
+ const args=["--levels","1,2","--rate","1","--requests","2","--min-goodput","1","--max-miss-pct","0"];
+ const fixed=service.config(...args);
+ for(const bad of ["2","1,4","4","2,4"])assert.throws(()=>service.config("--levels",bad));
+ for(const sample of [()=>null,()=>({sensor:"darwin-vm",level:"warning"})]){
+   const {summary}=await check(fixed,undefined,sample);
+   const receipt=await parseSummary(summary);
+   assert.equal(receipt.stopped,"unsafe-escalation");
+   assert.equal(receipt.stages.length,1);
+   assert.equal(receipt.stages[0].maxInFlight,1);
+   assert.equal(receipt.stages[0].correctTimely,2);
+ }
+ const noFirst=service.config(...args,"--first-p50-ms","5000","--timing","buffered");
+ const receipt=await parseSummary((await check(noFirst,undefined,normal)).summary);
+ assert.equal(receipt.stopped,"window-below-target");
+ assert.equal(receipt.stages.length,1);
+ assert.equal(receipt.stages[0].firstVisibleP50Ms,null);
+ assert.equal(service.calls(),9);
+ const gate=await import("../scripts/local-device-check.mjs");
+ const strict=service.config(...args,"--first-p50-ms","25");
+ const base={...receipt.stages[0],firstVisibleCount:2,firstVisibleP50Ms:25,durationMs:120000};
+ assert.equal(gate.clearsWindow(base,strict.recipe),true);
+ assert.equal(gate.clearsWindow({...base,firstVisibleP50Ms:25.001},strict.recipe),false);
+ assert.equal(gate.clearsWindow({...base,durationMs:120000.001},strict.recipe),false);
+});
+
+test("mixed failures and price controls match the exact public amount, never another model, language or configuration",async t=>{
+ const normal=()=>({sensor:"darwin-vm",level:"normal"});
+ const {inspectInterference,diagnosticCommand}=await import("../features/benchmark/device-interference");
+ const service=await serve(t,(res,amount,index)=>reply(res,[2,9].includes(index)?210:amount),path=>path==="/api/version"?{version:"0.31.1"}:{
+   models:[{name:endpointModel,digest:"a".repeat(64), details:{quantization_level:"Q4_K_M"}}],
+ });
+ const verified=["--local-execution","--verify-artifact"];
+ const run=await check(service.config(...verified,"--workload","mixed","--requests","4","--windows","3","--levels","1,2,4"),undefined,normal);
+ const mixed=await parseSummary(run.summary);
+ assert.equal(mixed.stopped,"window-below-target");
+ assert.equal(mixed.stages.length,1);
+ assert.equal(mixed.stages[0].outcomes,"PWPP");
+ assert.equal(evalDeviceGoals(mixed).highestLevel,null);
+ assert.match(diagnosticCommand(mixed.recipe)!,/--workload control --levels 1 --requests 8/);
+ const paired=await check(service.config(...verified,"--workload","control","--levels","1","--requests","8"),undefined,normal);
+ const control=await parseSummary(paired.summary);
+ const view=inspectInterference(mixed,control)!;
+ assert.equal(view.matched.length,1);
+ assert.equal(view.matched[0].amount,117);
+ const limited=structuredClone(mixed);
+ limited.pressure!.peak="warning";
+ assert.equal(inspectInterference(limited,control)?.matched.length,1);
+ assert.match(evalDeviceGoals(limited).reasons.join(),/压力/);
+ assert.deepEqual(view.matched[0].controls,["P","P","P","W"]);
+ assert.match(view.matched[0].explanation,/长标价/);
+ assert.doesNotMatch(JSON.stringify([mixed,control]),/private-identifier|127\.0\.0\.1|实付/);
+ for (const other of [
+    {...control,modelHash:"0".repeat(64)}, {...control,recipe:{...control.recipe,inputLanguage:"en" as const}},
+    {...control,execution:{source:"unknown"}},{...control,recipe:{...control.recipe,deadlineMs:999}},
+    {...control,controller:{...control.controller,memoryGiB:1}}, {...control,pressure:undefined}
+ ]) assert.equal(inspectInterference(mixed,other)?.matched.length,0);
+ const changed=structuredClone(mixed);
+ changed.stages[0].outcomes="WPPP";
+ await assert.rejects(parseSummary(changed));
+ changed.stages[0].outcomes="PPPW";
+ await parseSummary(changed);
+ await assert.rejects(readDetails(receiptFile(run.details),changed));
+});
+
+test("fixed local launcher refuses to infer with missing pressure, unverified catalog or a cloud variant",async t=>{
+ let remote=false;
+ const service=await serve(t,()=>assert.fail("inference is forbidden"),path=>path==="/api/version"?{version:"0.31.1"}:{
+   models:remote?[{name:endpointModel,remote_host:"remote",digest:"a".repeat(64),details:{quantization_level:"Q4_K_M"}}]:[],
+ });
+ const cfg={...service.config("--verify-artifact","--local-execution","--levels","1","--pressure-limit","warning"),requireLocalGuard:true};
+ const normal=()=>({sensor:"darwin-vm",level:"normal"});
+ assert.equal((await parseSummary((await check(cfg,undefined,()=>null)).summary)).stopped,"pressure-unavailable");
+ assert.equal((await parseSummary((await check(cfg,undefined,normal)).summary)).stopped,"artifact-mismatch");
+ remote=true;
+ assert.equal((await parseSummary((await check(cfg,undefined,normal)).summary)).stopped,"artifact-mismatch");
+ assert.equal(service.calls(),0);
 });

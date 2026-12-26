@@ -22,6 +22,7 @@ import type {
   AgentProviderProfile,
   AgentUsage
 } from "@/lib/agent/types";
+import { indexAppendedLog, logRevision, withLogIndex, type LogIndex } from "./benchmark-log-index";
 import { getLocalAgentDataDir, getLocalAgentDataPath } from "@/lib/agent/data-dir";
 
 export type UsageSummary = AgentUsage;
@@ -292,7 +293,27 @@ export function readTelemetrySnapshots(options?: {
 }
 
 export function appendBenchmarkLog(value: StoredBenchmarkLog) {
-  appendJsonl(BENCHMARK_LOG_FILE, value);
+  ensureDataDir();
+  const raw = Buffer.from(JSON.stringify(value) + "\n");
+  const before = statSync(BENCHMARK_LOG_FILE, { bigint: true, throwIfNoEntry: false });
+  // A restored JSONL export may lack its trailing newline. Keep its final
+  // entry readable, and isolate a torn line rather than joining a new answer to it.
+  let separator = false;
+  if (before?.size) {
+    const fd = openSync(BENCHMARK_LOG_FILE, "r");
+    try {
+      const end = Buffer.alloc(1);
+      separator = readSync(fd,end,0,1,Number(before.size)-1) !== 1 || end[0] !== 10;
+    } finally { closeSync(fd); }
+  }
+  appendFileSync(BENCHMARK_LOG_FILE, separator ? Buffer.concat([Buffer.from("\n"), raw]) : raw);
+  try {
+    indexAppendedLog(before, statSync(BENCHMARK_LOG_FILE, { bigint: true }), value, raw.subarray(0, -1));
+  } catch { /* A committed log remains usable even if refreshing the optional cache failed. */ }
+}
+
+export function withBenchmarkLogIndex<T>(fn: (index: LogIndex) => T) {
+  return withLogIndex(BENCHMARK_LOG_FILE, fn);
 }
 
 export function readBenchmarkLogs(options?: { sinceIso?: string; limit?: number; runId?: string }) {
@@ -317,9 +338,12 @@ export function readBenchmarkAnswerLog(runId: string): StoredBenchmarkLog | unde
     lastAnswerLog = undefined;
     return undefined;
   }
-  const revision = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
+  const revision = logRevision(stat);
   if (lastAnswerLog?.runId === runId && lastAnswerLog.revision === revision) return lastAnswerLog.log;
-  const [log] = readBenchmarkLogs({ runId, limit: 1 });
+  const log = withBenchmarkLogIndex(({ rows, read }) => {
+    for (let i = rows.length - 1; i >= 0; i--)
+      if (rows[i].id === runId || rows[i].runId === runId) return read(rows[i]);
+  });
   lastAnswerLog = log?.personalCaseSnapshot || log?.fiveQuestionSnapshot ? { runId, revision, log } : undefined;
   return log;
 }

@@ -1,9 +1,10 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { runProviderCompletion } from "@/features/providers/provider-port";
+import { runProviderCompletion, type ProviderCompletionInput } from "@/features/providers/provider-port";
+import { completionEventStream, openCompletionStream, forwardCompletionStream } from "./completion-stream";
 import { resolveTarget } from "@/lib/agent/providers";
 import { listServerAgentTargets } from "@/lib/agent/server-targets";
-import type { AgentMessage } from "@/lib/agent/types";
+import type { AgentMessage, AgentUsage } from "@/lib/agent/types";
 
 type OpenAIMessage = {
   role?: unknown;
@@ -53,7 +54,7 @@ function assertPublicApiAuthorization(request: Request) {
 function resolvePublicTargetId(requestedModel: string | null) {
   const targets = listServerAgentTargets();
   const fallbackTargetId =
-    process.env.FIRST_LLM_PUBLIC_DEFAULT_TARGET_ID || "local-qwen3-0.6b";
+    process.env.FIRST_LLM_PUBLIC_DEFAULT_TARGET_ID || "local-qwen35-0.8b-4bit";
   if (!requestedModel) return fallbackTargetId;
   const match = targets.find(
     (target) =>
@@ -124,7 +125,15 @@ function normalizeChatBody(body: OpenAIChatBody) {
   };
 }
 
-function completionPayload(result: Awaited<ReturnType<typeof runProviderCompletion>>) {
+type CompletionResult = {
+  content: string;
+  resolvedModel: string;
+  targetLabel: string;
+  usage?: AgentUsage;
+  warning?: string;
+};
+
+function completionPayload(result: CompletionResult) {
   const promptTokens = result.usage?.promptTokens || 0;
   const completionTokens = result.usage?.completionTokens || 0;
   return {
@@ -153,61 +162,58 @@ function completionPayload(result: Awaited<ReturnType<typeof runProviderCompleti
 function completionStream(
   payload: ReturnType<typeof completionPayload>,
   includeUsage: boolean,
+  signal: AbortSignal,
 ) {
-  const encoder = new TextEncoder();
-  const chunks = payload.choices[0].message.content.match(/[\s\S]{1,96}/g) || [];
-  const stream = new ReadableStream({
-    start(controller) {
-      const emit = (value: unknown) =>
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`));
-      emit({
-        id: payload.id,
-        object: "chat.completion.chunk",
-        created: payload.created,
-        model: payload.model,
-        choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
-      });
-      for (const content of chunks) {
-        emit({
-          id: payload.id,
-          object: "chat.completion.chunk",
-          created: payload.created,
-          model: payload.model,
-          choices: [{ index: 0, delta: { content }, finish_reason: null }],
-        });
-      }
-      emit({
-        id: payload.id,
-        object: "chat.completion.chunk",
-        created: payload.created,
-        model: payload.model,
-        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-        ...(includeUsage ? { usage: payload.usage } : {}),
-      });
-      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-      controller.close();
-    },
+  const content = payload.choices[0].message.content;
+  const identity = {
+    id: payload.id,
+    object: "chat.completion.chunk",
+    created: payload.created,
+    model: payload.model,
+  };
+  function* events() {
+    yield { ...identity, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] };
+    for (const [part] of content.matchAll(/[\s\S]{1,96}/gu)) {
+      yield { ...identity, choices: [{ index: 0, delta: { content: part }, finish_reason: null }] };
+    }
+    yield {
+      ...identity,
+      choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+      ...(includeUsage ? { usage: payload.usage } : {}),
+    };
+  }
+  const chunks = events();
+  const stream = completionEventStream(signal, () => {
+    const next = chunks.next();
+    return next.done ? undefined : next.value;
   });
   return new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      "x-studio-stream-source": "buffered",
     },
   });
 }
 
 export async function handleOpenAICompatibleChatCompletion(
   request: Request,
-  dependencies: { runCompletion: typeof runProviderCompletion } = {
-    runCompletion: runProviderCompletion,
+  dependencies: {
+    runCompletion: (input: ProviderCompletionInput) => Promise<CompletionResult>;
+    openStream?: typeof openCompletionStream;
+  } = {
+    runCompletion: runProviderCompletion, openStream: openCompletionStream,
   },
 ) {
   try {
     assertPublicApiAuthorization(request);
+    request.signal.throwIfAborted();
     const body = (await request.json().catch(() => ({}))) as OpenAIChatBody;
+    request.signal.throwIfAborted();
     const normalized = normalizeChatBody(body);
-    const result = await dependencies.runCompletion({
+    const input = {
+      signal: request.signal,
       targetId: normalized.targetId,
       input: normalized.input,
       messages: normalized.messages,
@@ -216,12 +222,28 @@ export async function handleOpenAICompatibleChatCompletion(
       temperature: normalized.temperature,
       topP: normalized.topP,
       operation: "public-v1-chat-completion",
-    });
+    };
+    if (normalized.stream && dependencies.openStream) {
+      const upstream = await dependencies.openStream(input);
+      if (request.signal.aborted) {
+        void upstream?.body?.cancel().catch(() => undefined);
+        request.signal.throwIfAborted();
+      }
+      if (upstream) return forwardCompletionStream(upstream, normalized.includeUsage, request.signal);
+    }
+    const result = await dependencies.runCompletion(input);
+    request.signal.throwIfAborted();
     const payload = completionPayload(result);
     return normalized.stream
-      ? completionStream(payload, normalized.includeUsage)
-      : NextResponse.json(payload);
+      ? completionStream(payload, normalized.includeUsage && !!result.usage, request.signal)
+      : NextResponse.json(payload, { headers: { "x-studio-stream-source": "non-stream" } });
   } catch (error) {
+    if (request.signal.aborted) {
+      return NextResponse.json(
+        { error: { message: "Request cancelled.", type: "request_cancelled" } },
+        { status: 499 },
+      );
+    }
     const candidate = error as { status?: unknown };
     const message =
       error instanceof Error ? error.message : "Provider completion failed.";

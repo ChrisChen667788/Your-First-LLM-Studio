@@ -117,7 +117,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
   }, []);
   const [runMode, setRunMode] = useState<BenchmarkRunMode>(requestedTargetId ? "prompt-set" : "prompt");
   const [prompt, setPrompt] = useState(
-    "Answer in one concise paragraph: what makes a local LLM setup production-ready?",
+    "",
   );
   const [promptModality, setPromptModality] =
     useState<AgentBenchmarkModality>("text");
@@ -317,23 +317,23 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
     setRunError("");
     const normalizedPrompt = prompt.trim();
     if (!selectedTargetIds.length) {
-      setRunError(isEnglish ? "Select at least one target." : "至少选择一个目标。");
+      setRunError(isEnglish ? "Select at least one target." : "请至少选择一个模型。");
       return;
     }
     if (runMode === "prompt" && !normalizedPrompt) {
-      setRunError(isEnglish ? "Prompt is required." : "需要填写 prompt。");
+      setRunError(isEnglish ? "Prompt is required." : "请输入评测问题。");
       return;
     }
     if (runMode === "prompt" && promptModality !== "text" && !promptMediaUrl.trim()) {
       setRunError(
         isEnglish
           ? `A ${promptModality} URL is required.`
-          : `需要填写 ${promptModality} URL。`,
+          : `请填写${promptModality === "image" ? "图片" : "视频"}地址。`,
       );
       return;
     }
     if (runMode === "prompt-set" && !promptSetId) {
-      setRunError(isEnglish ? "Select a prompt set." : "请选择 prompt set。");
+      setRunError(isEnglish ? "Select a prompt set." : "请选择一个已保存的题包。");
       return;
     }
     if (personalRun && (!Number.isInteger(Number(personalMaxTokens)) || Number(personalMaxTokens) < 32 || Number(personalMaxTokens) > outputBudgetLimit)) {
@@ -341,7 +341,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
       return;
     }
     if (runMode === "dataset" && !datasetId) {
-      setRunError(isEnglish ? "Select a dataset." : "请选择 dataset。");
+      setRunError(isEnglish ? "Select a dataset." : "请选择数据集。");
       return;
     }
     if (runMode === "suite" && !suiteId) {
@@ -437,21 +437,21 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
       className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[400px_minmax(0,1fr)]"
     >
         <aside className="rounded-[28px] border border-white/10 bg-slate-950/75 p-5 shadow-[0_26px_70px_rgba(2,6,23,0.45)] backdrop-blur">
-          <div className="rounded-3xl border border-amber-300/20 bg-amber-300/10 px-4 py-4">
+          <div className="pb-1">
             <h1 className="text-2xl font-semibold text-white">{isEnglish ? "Evaluate models" : "模型评测"}</h1>
-            <p className="mt-2 text-sm text-amber-100/80">{isEnglish
+            <p className="mt-2 text-sm text-slate-400">{isEnglish
               ? "Run your own questions on the models you choose, then review the answers side by side."
-              : "选一份自己的题包，让候选模型回答同样的问题，再逐题核对差异。"}</p>
+              : "选择任务和模型，运行后逐题查看回答。"}</p>
           </div>
-          <div className="mt-5 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             <Link href="/benchmarks/upgrade" className="rounded-full bg-amber-200 px-4 py-2 text-sm font-semibold text-slate-950">
-              {isEnglish ? "Compare an upgrade" : "比较一次升级"}
+              {isEnglish ? "Compare an upgrade" : "换模评测"}
             </Link>
             <Link href="/benchmarks/device-check" className="rounded-full border border-cyan-300/30 px-4 py-2 text-sm text-cyan-100">
-              {isEnglish ? "Device & load check" : "设备与并发自测"}
+              {isEnglish ? "Device & load check" : "设备与并发测试"}
             </Link>
             <a href="#benchmark-history" className="rounded-full border border-amber-300/25 px-4 py-2 text-sm text-amber-100">
-              {isEnglish ? "Run history" : "查看历史答卷"}
+              {isEnglish ? "Run history" : "历史答卷"}
             </a>
             <Link
               href={BENCHMARK_RESCUE_PATH}
@@ -479,8 +479,8 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                 {(
                   [
                     ["personal-pack", isEnglish ? "My task packs" : "我的任务包"],
-                    ["prompt", isEnglish ? "Single question" : "临时单题"],
-                    ["prompt-set", isEnglish ? "Run a saved pack" : "运行已存题包"],
+                    ["prompt", isEnglish ? "Single question" : "单题"],
+                    ["prompt-set", isEnglish ? "Run a saved pack" : "已存题包"],
                     ["dataset", isEnglish ? "Dataset" : "数据集"],
                     ["suite", isEnglish ? "Suite" : "评测集"],
                   ] as Array<[BenchmarkRunMode, string]>
@@ -513,6 +513,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                 </label>
                 <textarea
                   id="benchmark-single-question"
+                  placeholder={isEnglish ? "Enter a question for the selected models" : "输入要发给所选模型的问题"}
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
                   rows={4}
@@ -520,7 +521,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                 />
                 <div className="mt-3">
                   <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                    {isEnglish ? "Native input" : "原生输入"}
+                    {isEnglish ? "Native input" : "输入类型"}
                   </p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {(["text", "image", "video"] as AgentBenchmarkModality[]).map(
@@ -535,7 +536,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                               : "border-white/10 bg-white/[0.04] text-slate-400 hover:bg-white/[0.07]"
                           }`}
                         >
-                          {modality}
+                          {isEnglish ? modality : ({text:"文本", image:"图片", video:"视频", audio:"音频", document:"文档"})[modality]}
                         </button>
                       ),
                     )}
@@ -738,7 +739,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
 
             <div className="grid grid-cols-2 gap-3">
               <label className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Runs
+                {isEnglish ? "Runs" : "每题次数"}
                 <input
                   type="number"
                   min={1}
@@ -751,7 +752,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                 />
               </label>
               <label className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Context
+                {isEnglish ? "Context" : "上下文长度"}
                 <input
                   type="number"
                   min={1024}
@@ -767,7 +768,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
 
             <div className="grid grid-cols-2 gap-3">
               <label className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Provider
+                {isEnglish ? "Provider" : "运行策略"}
                 <select
                   value={providerProfile}
                   onChange={(event) =>
@@ -777,13 +778,13 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                 >
                   {providerProfileOptions.map((option) => (
                     <option key={option} value={option}>
-                      {option}
+                      {isEnglish ? option : ({speed:"速度优先",balanced:"均衡","tool-first":"工具优先",standard:"标准",thinking:"思考"})[option]}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Thinking
+                {isEnglish ? "Thinking" : "思考模式"}
                 <select
                   value={thinkingMode}
                   onChange={(event) =>
@@ -793,7 +794,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                 >
                   {thinkingModeOptions.map((option) => (
                     <option key={option} value={option}>
-                      {option}
+                      {isEnglish ? option : ({speed:"速度优先",balanced:"均衡","tool-first":"工具优先",standard:"标准",thinking:"思考"})[option]}
                     </option>
                   ))}
                 </select>
@@ -914,7 +915,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
             </div>
           </details>
 
-          <div className="mt-5 grid gap-4 2xl:grid-cols-[minmax(0,1.25fr)_420px]">
+          <div className="mt-5 grid min-w-0 gap-4">
             <div className="space-y-3">
               {latestRuns.length ? (
                 latestRuns.map((run, runIndex) => (
@@ -952,7 +953,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                           href={`${BENCHMARK_EXPORT_API_PATH}?format=issue-summary&runId=${encodeURIComponent(run.id)}`}
                           className="border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 font-semibold text-cyan-100 hover:bg-cyan-300/20"
                         >
-                          {isEnglish ? "Issue summary" : "Issue 摘要"}
+                          {isEnglish ? "Issue summary" : "问题摘要"}
                         </a>
                       </div>
                     </div>
@@ -1027,25 +1028,26 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                   {pending
                     ? isEnglish
                       ? "Loading benchmark history..."
-                      : "正在加载 benchmark 历史..."
+                      : "正在读取答卷…"
                     : isEnglish
                       ? "No benchmark runs yet."
-                      : "暂无 benchmark 运行。"}
+                      : "还没有答卷。运行一次评测后，可在这里查看每个模型的回答和耗时。"}
                 </div>
               )}
               {earlierError && <p role="alert" className="text-sm text-rose-200">
-                {isEnglish ? "Could not load earlier runs. Try again below." : "更早的运行加载失败，请点击下方按钮重试。"}
+                {isEnglish ? "Could not load earlier runs. Try again below." : "未能读取更早的记录，请重试。"}
               </p>}
               {((data?.benchmarkHistory.length ?? 0) > historyLimit || data?.nextCursor) && (
                 <button type="button" disabled={loadingEarlier} className="w-full rounded-xl border border-white/15 p-2 text-sm disabled:opacity-60"
                   onClick={showEarlierRuns}>
-                  {loadingEarlier ? (isEnglish ? "Loading earlier runs…" : "正在加载更早的运行…")
-                    : (isEnglish ? "Show earlier runs" : "显示更早的运行")}
+                  {loadingEarlier ? (isEnglish ? "Loading earlier runs…" : "正在读取更早的记录…")
+                    : (isEnglish ? "Show earlier runs" : "加载更多")}
                 </button>
               )}
             </div>
 
-            <aside className="space-y-3">
+            {releaseEvidence.length > 0 && <details className="space-y-3 rounded-lg border border-white/10 p-4">
+              <summary className="text-sm">{isEnglish ? "Pinned results" : "已选发布记录"} · {releaseEvidence.length}</summary>
               {data?.benchmarkReleaseEvidenceSummary ? (
                 <div className="rounded-3xl border border-cyan-300/15 bg-cyan-300/10 p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -1056,7 +1058,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                       <p className="mt-1 text-xs leading-5 text-cyan-100/70">
                         {isEnglish
                           ? "Pinned evidence grouped from stored benchmark runs."
-                          : "从已固定 benchmark run 自动生成的分组摘要。"}
+                          : "按已选评测记录汇总。"}
                       </p>
                     </div>
                     <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2 py-1 text-[11px] text-cyan-100">
@@ -1136,7 +1138,7 @@ export function BenchmarksStudioShell({ requestedTargetId }: { requestedTargetId
                   )}
                 </div>
               </div>
-            </aside>
+            </details>}
           </div>
         </section>
     </StudioSurface>

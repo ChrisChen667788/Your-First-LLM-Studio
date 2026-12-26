@@ -1,5 +1,188 @@
 # Release Train and Post-v1 Product Roadmap
 
+## 2026-12-21 · 续测与兼容性验收 / Recovery and compatibility
+
+[复查报告与一手来源](./competitive-review-2026-12-21.md) · [版本计划](../features/experiments/release-train.ts) · [执行顺序](./iteration-plan-after-50-2026-12-18.md)
+
+| Existing entries / 既有版本 | Acceptance change / 验收变化 |
+| --- | --- |
+| W07: v1.7.3, v1.10.5, v1.11.1 · planned | Reattach by ID, reconcile before retry, preserve originals on failed moves. 断线查原运行，未知不重发，换盘失败保留原件。 |
+| v3.8.1, v3.8.2, v3.8.7, v3.8.8, v3.8.9 · evidence-needed | Check project eligibility, alias revision, PDF cost, actual sampling and terminal markers. 按项目、版本、模态费用及运行参数核对，区分断流与完成。 |
+| v3.8.3, v3.9.2, v3.9.3 · evidence-needed | Check background results, retired training APIs and served plugin revisions. 核实后台任务终态、训练接口退役及实际插件版本。 |
+
+Only these eleven `nextSlice` values change. No new versions or paid defaults. 仍为 420 项，分发 HOLD，生产 BLOCKED。
+
+## 2026-12-18 · 再次换模与异机复测 / Second model choice and reproducibility
+
+[最新 13 周与 30 个版本](./iteration-plan-after-50-2026-12-18.md) · [50 项历史交付](./implementation-50-2026-12-18.md) · [工程台账](../features/experiments/release-train.ts)
+
+优先验证主动复用、独立首装和异机可比性，再验证开放任务、量化、上下文与 LoRA。W02–W14 共 28 项拟议增量。开发日期从 2026-12-21 到 2027-03-21。9 个按需版本与 4 项外部验收单列，不承诺到期发行。
+
+The new schedule supersedes the earlier weekly calendar. It prioritizes a user’s next real model choice, independent setup and reproducibility. Prior status and release requirements remain unchanged.
+
+## 2026-12-18 · Multilingual model evaluation / 全球用户评测
+
+[逐版计划与验收](./iteration-design-2026-12-18.md) · [竞品与分片核查](./global-benchmark-review-2026-12-18.md) · [工程版本记录](../features/experiments/release-train.ts)
+
+This earlier plan is retained as a scope reference. It retains all 30 work items and existing release requirements. The curated catalog now supports local search, installation and replay. Independent cross-device testing remains open.
+
+## 2026-12-14 · Acceptance changes / 验收变化
+
+[Review and official sources](./competitive-review-2026-12-14.md) · [Typed train](../features/experiments/release-train.ts). Eleven existing `nextSlice` fields changed; all remain `evidence-needed`. No renumbering or change to the December 12 schedule.
+
+- v3.8.1 / v3.8.2 / v3.8.4 / v3.8.7: served identity, dated cache charges, prefix changes and modality-specific calls. 核对实际型号、计费生效日、上下文变更和模态接口。
+- v3.8.3 / v3.8.6 / v3.9.0 / v3.9.3: late results after cancellation, sandbox egress, retained copies and grant revocation. 验证取消后迟到结果、沙箱出网、残留副本和撤权。
+- v3.8.8 / v3.8.9 / v3.9.2: effective engine settings, native vs SSE termination and training parameter placement. 记录引擎实际配置，区分两种流结束标记，核对训练参数位置和冻结状态。
+
+[Release ledger](../release-state.json): source v1.5.1, recorded GitHub release v0.4.0, desktop candidate v1.1.0-rc.2. Distribution `HOLD`; production `BLOCKED`. 台账不代表本轮发布或远端实时查询。
+
+## 2026-12-12 逐版验收与取舍
+
+[最新 30 份设计](./iteration-design-2026-12-12.md)分为 5 个优先交付、3 个硬件验证、2 个条件试验与 20 个按需启动的版本。11 条现有 nextSlice 补充实现与验收，原始版本状态和发行条件保留。
+
+## 2026-12-11 后续版本实施明细
+
+26 个 planned 版本、v1.7.0、v3.8.9 和两个外部受阻版本已列出可交付切片、依赖与验收方法。[30 份逐版设计](./iteration-design-2026-12-11.md)
+
+## 2026-12-05 执行顺序与原版本归属
+
+见[全量版本处置与逐周验收](./personal-evaluation-roadmap-2026-12-05.md)。v1.7.0 / v1.8.2 补齐评测可信度，v1.9.2 收敛首次使用，v3.8.9 承接单模型服务负载，v1.10.2 承接设备、配方与可比性，v1.9.0 单独验安装分发。用户在另一台 Mac 的自测可以增加该配置的实测记录。企业门槛仍按对应版本追踪。[产品内版本列车](../features/experiments/release-train.ts)
+
+## 2026-12-02: effective migrations and runtime identity
+
+The [18-source bilingual review](./competitive-review-2026-12-02.md) changes eight existing `nextSlice` values: v3.8.1, v3.8.2, v3.8.3, v3.8.6, v3.8.8, v3.8.9, v3.9.0 and v3.9.3. P0 distinguishes effective Gemini routing, Claude model retirement versus fast-mode removal, budget-preserving retries, cancellation and shared-worker ownership. P1 binds costs and engine/model identity to dated evidence and scopes retention claims by storage surface. Unchanged prefix, modality and training follow-ups retain their November 23 dates. No objective, historical acceptance or status changes.
+
+本次核对已有环回端点评测、返回型号记录和取消测试，不扩大成远端接入或完整引擎验收。420 项至 v6.6.19、公开 1.5.1、HOLD / BLOCKED 不变。全量基线 526/528 通过；Compare 归属检查已由后续工作修复，剩余两项已有失败保留。不改历史报告，不提交、打标签或推送。
+
+## 2026-11-23: existing acceptance criteria refreshed
+
+The [current bilingual review](./competitive-review-2026-11-23.md) changes only ten `nextSlice` values: v3.8.1, v3.8.3, v3.8.4, v3.8.6, v3.8.7, v3.8.8, v3.8.9, v3.9.0, v3.9.2 and v3.9.3. Actual v6.6.10-v6.6.19 code is reconciled before specifying remaining protocol, native-prefix/payer identity, nested stop, URL/sandbox, model replacement, scanner and worker/package acceptance. New vendor references remain observations; Responses probes do not enable generic Agent Responses dispatch, and local grants/cleanup plans do not execute remote resources.
+
+本轮不新增里程碑、不改 objective/status/历史验收，仍为 420 项、开发 v1.7.0-v6.6.19 source、公开 1.5.1、HOLD / BLOCKED。三项修改前已有的全量测试失败保留并说明原因，不通过放宽断言冒充完成。仅本地待审，不提交、打标签或推送 GitHub/ModelScope；历史批次报告保持原样。
+
+## 2026-11-16: competitive review and remaining acceptance
+
+The [18-source bilingual review](./competitive-review-2026-11-16.md) reconciles the November 2 implementation and changes only nine existing `nextSlice` values: v3.8.1, v3.8.3, v3.8.4, v3.8.6, v3.8.7, v3.8.9, v3.9.0, v3.9.2 and v3.9.3. P0 now distinguishes complete signed-prefix/account binding, real inbound browser-request protection and nested execution ownership from the already implemented wire, cancellation and Hub transport controls. P1 adds exact protocol/modality, hosted search, restore authority and package lineage checks. Vendor stable/preview/deprecated and account-gated states stay separate from local implementation and production acceptance.
+
+2026-11-21：用户确认从 11 月 16 日复查的九项 nextSlice 中派生优先级最高的五个源码里程碑 v6.6.10-v6.6.14。该批落地后列车共 415 项；公开 v1.5.1、分发 HOLD、生产 BLOCKED 不变，无付费默认迁移、提交或推送。方案与实现边界见 [v6.6.10-v6.6.14 计划](./v6.6.10-v6.6.14-request-boundary-plan-2026-11-21.md) 和 [双语本地验证](./release-evidence/v6.6.10-v6.6.14-request-boundary-2026-11-21.md)。
+
+2026-11-21 后续批次：用户确认从剩余 P1 nextSlice 派生 v6.6.15-v6.6.19，已实现 Responses API 运行时一致性、DeepSeek 托管搜索、embedding 空间迁移门禁、SWIFT 安全预检和 Workflow 包 lineage/临时授权。当前源码列车 420 项；公开版 v1.5.1、分发 HOLD、生产 BLOCKED 未变。实施计划：[v6.6.15-v6.6.19](./v6.6.15-v6.6.19-post-review-plan-2026-11-21.md)，静态验证：[双语记录](./release-evidence/v6.6.15-v6.6.19-post-review-2026-11-21.md)。
+
+
+## 2026-11-02: v6.6.5-v6.6.9 compatibility and safety
+
+The [five source milestones](./v6.6.5-v6.6.9-compat-safety-plan-2026-11-02.md) implement the October 26 priorities in native Messages dispatch, restricted-model discovery, tool cancellation/approval and Hub downloads. See the [bilingual validation record](./release-evidence/v6.6.5-v6.6.9-compat-safety-2026-11-02.md) for actual checks and excluded claims. 410 source milestones through v6.6.9; public v1.5.1, distribution HOLD and production BLOCKED are unchanged. Hosted workflow stop/resume, billing/compaction, independent provider accounts and deployed egress tests remain open.
+
+## 2026-10-26 competitive review follow-up
+
+The [current bilingual report](./competitive-review-2026-10-26.md) updates only
+`nextSlice` for `v3.8.1`, `v3.8.3`, `v3.8.4`, `v3.8.6`, `v3.8.7`, `v3.9.0`,
+`v3.9.2`, `v3.9.3`. No milestone objective, historical acceptance, status or
+number changes. P0 covers API-version/model compatibility, running-tool and
+approval cancellation, observable compaction and URL redirect/DNS policy.
+P1 adds precise modality budgets, governed paid search, decision-task recipe
+preflight and workspace package/skill authorization. Existing transport bounds
+are implemented locally, not tasks to repeat or proof of these broader contracts.
+
+Kimi's October 31 new-user restriction and planned end-December retirement stay
+separate from current availability. New watchlist IDs remain unreviewed runtime
+support; old IDs are not retired by catalog omission. `v3.8.8`/`v3.8.9` retain
+October 12 follow-ups. Train stays 405 entries through `v6.6.4`, public `v1.5.1`,
+distribution `HOLD`, production `BLOCKED`. No runtime/dependency upgrades, paid
+defaults, commit, push or publication.
+
+## 2026-10-12 competitive review follow-up
+
+The [current review](./competitive-review-2026-10-12.md) updates only eight
+existing planned follow-ups: `v3.8.1`, `v3.8.3`, `v3.8.4`, `v3.8.7`, `v3.8.8`,
+`v3.8.9`, `v3.9.0`, `v3.9.3`. Recent local transport controls are not tasks
+to repeat and do not prove independent account/runtime acceptance. Haiku
+request rules, signed replay, engine/model migration, native images, additional
+parsers/embedding revisions and multi-user ownership are the remaining focus.
+The `v3.9.2` training follow-up, all historical statuses and acceptance,
+405 entries through `v6.6.4`, public `v1.5.1` and `HOLD` / `BLOCKED` stay unchanged.
+No automatic paid-default migration, runtime upgrade, commit or publication.
+
+## 2026-10-08 v6.6.0-v6.6.4 provider response lifecycle
+
+Five implemented [source boundaries](./v6.6.0-v6.6.4-provider-response-lifecycle-plan-2026-10-08.md)
+cover inference redirect refusal, header/body cancellation deadlines, actual-byte
+budgets, fail-closed streaming assembly and redacted recovery. Direct chat and
+delegated tools use the same transport; a failed later request cannot repeat
+an already attempted tool loop. The typed train has 405 entries through `v6.6.4`;
+the five new entries remain `evidence-needed` for independent workloads.
+See the [validation record](./release-evidence/v6.6.0-v6.6.4-provider-response-lifecycle-2026-10-08.md).
+No paid default, public `v1.5.1`, distribution `HOLD` or production `BLOCKED` changes.
+
+## 2026-10-06 v6.5.5-v6.5.9 runtime conformance continuation
+
+Five implemented [source boundaries](./v6.5.5-v6.5.9-runtime-conformance-plan-2026-10-06.md)
+harden exact-model probe gating, bounded/no-redirect transport, redacted
+evidence, optional-probe dependencies and current fleet baseline matching.
+The typed train has 400 entries through `v6.5.9`; these five remain
+`evidence-needed`. Real-version runtime matrices and external owner receipts
+are not complete. See the [validation record](./release-evidence/v6.5.5-v6.5.9-runtime-conformance-2026-10-06.md).
+Public `v1.5.1` and `HOLD` / `BLOCKED` are unchanged.
+
+## 2026-10-01 v6.4.0-v6.5.4 product continuation
+
+The [next fifteen source milestones](./v6.4.0-v6.5.4-product-continuation-plan-2026-10-01.md)
+turn selected September 30 follow-ups into implemented controls in existing
+dispatch, replay, conformance, skill-grant, reference connector, and local MLX
+launch paths. The typed train is 395 entries through `v6.5.4`; each new item
+remains `evidence-needed`. Live account eligibility, persistent signed replay,
+managed connector ingestion, sandboxed skill execution, exact MLX resume and
+independent worker parity are not implied. See the
+[validation record](./release-evidence/v6.4.0-v6.5.4-product-continuation-2026-10-01.md).
+Public `v1.5.1` and `HOLD` / `BLOCKED` are unchanged.
+
+## 2026-09-30 competitive review follow-up
+
+The [current review](./competitive-review-2026-09-30.md) updates eight existing
+`nextSlice` descriptions after reconciling the completed September 21 source
+work: provider contracts, Agent replay/cache, modality/runtime acceptance,
+connector fidelity, training-worker parity and skill provenance. These are
+planned or externally gated follow-ups, not eight completed integrations.
+The typed train remains 380 milestones through `v6.3.4`; public `v1.5.1` and
+all existing statuses are unchanged. Catalog refresh is not runtime migration,
+independent evidence or permission to publish. Distribution is `HOLD` and
+production is `BLOCKED`.
+
+## 2026-09-21 v6.2.0-v6.3.4 product recovery
+
+The [fifteen-milestone continuation](./v6.2.0-v6.3.4-product-recovery-plan-2026-09-21.md)
+implements provider lifecycle/discovery/dispatch (4), Agent native usage/replay
+(4), CSV/dataset/index recovery (4), and training pins/preflight/read-back (3).
+The typed train now has 380 source milestones. All new entries remain
+`evidence-needed` for independent workload acceptance. Local implementation and
+validation do not grant paid-model migration, exact MLX resume, managed-index
+isolation, backend-worker parity, distribution or production authority.
+See the [operator guide](./product-recovery-operator-guide.md) and
+[validation record](./release-evidence/v6.2.0-v6.3.4-product-recovery-2026-09-21.md).
+
+## 2026-09-18 v6.0.0-v6.1.4 activation review workbench
+
+The fifteen source boundaries are complete: bounded review queries and
+manifest selection, lineage/coverage/conflict/quarantine views, authenticated
+case actions, rotation and decision preflight, snapshot-fenced admission,
+verified restore and preview, audit lifecycle, CLI workflows, and the
+bilingual browser workbench. Local validation records 284 tests, 96 route
+checks, and four desktop/mobile locale configurations. See the [plan](./v6.0.0-v6.1.4-activation-review-plan-2026-09-13.md),
+[operator guide](./activation-operations-operator-guide.md), and [validation
+record](./release-evidence/v6.0.0-v6.1.4-activation-review-2026-09-13.md).
+External organization acceptance remains pending; distribution stays `HOLD`
+and production stays `BLOCKED`.
+
+## 2026-09-14 competitive review follow-up
+
+The [dated review](./competitive-review-2026-09-14.md) covers all 18 tracked
+products/providers. Keep the current v6 workbench sequence. Afterwards, prioritize
+model/alias lifecycle and model-specific transport tests, compaction/replay and
+cached-token attribution, RAG parser/re-index/dataset isolation, then pinned
+training-backend recovery. At review time these were **planned follow-up scenarios**, reflected
+in the typed train's `nextSlice`, not new completed versions. No public version,
+production approval, routing default or automatic publication is changed.
+
 ## 2026-09-10 v5.8.0-v5.9.4 activation operations
 
 The preceding v5.6-v5.7.4 batch established actual Ed25519 verification and

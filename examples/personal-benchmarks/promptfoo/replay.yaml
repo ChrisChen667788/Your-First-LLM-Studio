@@ -1,0 +1,30 @@
+description: 两份真实采购答卷与三条格式控制样例
+providers: [echo]
+prompts: ['{{reply}}']
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://amount.cjs
+tests:
+  - description: MLX 归档原答
+    vars:
+      reply: |-
+        ```json
+        {
+          "amount": 79
+        }
+        ```
+  - description: Ollama 归档原答
+    vars:
+      reply: |-
+        [
+          {
+            "amount": 79
+          }
+        ]
+  - description: 正例
+    vars: { reply: '{"amount":79}' }
+  - description: 字符串金额
+    vars: { reply: '{"amount":"79"}' }
+  - description: 重复键
+    vars: { reply: '{"amount":90,"amount":79}' }

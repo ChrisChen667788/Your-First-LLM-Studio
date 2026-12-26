@@ -14,7 +14,7 @@ const baseUrl = (process.env.BASE_URL || "http://127.0.0.1:3011").replace(
   /\/+$/u,
   "",
 );
-const model = value("--model", "qwen3:0.6b");
+const model = value("--model", "qwen3.5:0.8b");
 const publishPath = value("--publish");
 
 async function request(pathname, init = {}) {

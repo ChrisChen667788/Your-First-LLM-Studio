@@ -85,7 +85,7 @@ test("a registered loopback catalog drives benchmark inference through discovery
   const id = targets.find((target: { modelDefault: string }) => target.modelDefault === model).id;
   assert.equal(targets.length, 2);
   assert.equal(getServerAgentTarget(id), undefined);
-  const combined = resolveBenchmarkRunTargetSelection({ targetIds: [id, "local-qwen3-0.6b"] });
+  const combined = resolveBenchmarkRunTargetSelection({ targetIds: [id, "local-qwen35-0.8b-4bit"] });
   assert.ok("localTargets" in combined);
   assert.equal(combined.localTargets.length, 2);
   const prepared = await prepareLocalBenchmarkRuntime({ runId: "external-guard", target: getEvaluationTarget(id)! });
@@ -166,7 +166,7 @@ test("a registered loopback catalog drives benchmark inference through discovery
   const beforeCancel = requests.length;
   const cancelled = await runCompare(new Request("http://localhost/api/compare", {
     method: "POST", signal: disconnect.signal, body: JSON.stringify({
-      targetIds: [id, "local-qwen3-0.6b"], input: "只输出中文。", messages: [],
+      targetIds: [id, "local-qwen35-0.8b-4bit"], input: "只输出中文。", messages: [],
     }),
   }));
   assert.equal(cancelled.status, 499);
@@ -275,7 +275,7 @@ test("concurrent refresh, disconnection, empty catalogs, and damaged snapshots p
   assert.ok(readdirSync(directory).some(name => name.includes(".corrupt-")));
   writeFileSync(file, "[null]");
   writeFileSync(file + ".bak", "[null]");
-  assert.ok(listEvaluationTargets().some(target => target.id === "local-qwen3-0.6b"));
+  assert.ok(listEvaluationTargets().some(target => target.id === "local-qwen35-0.8b-4bit"));
   assert.deepEqual((await GET().json()).targets, []);
   assert.ok(calls.every(call => [`GET ${base}/models`, `GET ${secondBase}/models`].includes(call)));
 });

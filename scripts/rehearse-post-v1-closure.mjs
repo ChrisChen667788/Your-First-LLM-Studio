@@ -9,7 +9,7 @@ async function json(pathname, init, accepted = [200]) { const response = await f
 async function post(pathname, body, accepted) { return json(pathname, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, accepted); }
 
 execFileSync(process.execPath, [path.join(process.cwd(), "scripts/rehearse-postgres-rls.mjs")], { stdio: "inherit", timeout: 240_000 });
-const runtime = await post("/api/runtime/openai-conformance", { serverId: "local-ollama", baseUrl: "http://127.0.0.1:11434", model: "qwen3:0.6b" });
+const runtime = await post("/api/runtime/openai-conformance", { serverId: "local-ollama", baseUrl: "http://127.0.0.1:11434", model: "qwen3.5:0.8b" });
 const extensionRegistry = (await json("/api/extensions")).body;
 const extensionPlan = await post("/api/extensions/install-plan", { manifests: extensionRegistry.packages.map((entry) => entry.manifest) });
 const sandbox = await post("/api/extensions/sandbox", {});

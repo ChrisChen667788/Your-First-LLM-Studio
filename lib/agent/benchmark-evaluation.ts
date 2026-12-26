@@ -1,5 +1,6 @@
+import { scoreChoice, optionLetter } from "./benchmark-choice";
 import { countJsonMembers, evaluatePersonalJson } from "./benchmark-personal-json";
-import type { AgentBenchmarkSample, AgentBenchmarkDatasetItem, AgentBenchmarkDatasetEvaluationRule } from "@/lib/agent/types";
+import type { AgentBenchmarkSample, AgentBenchmarkDatasetItem, AgentBenchmarkDatasetEvaluationRule, StarterFormatRule } from "@/lib/agent/types";
 import { evaluateMathEquivalence } from "@/features/benchmark/math-evaluator-port";
 
 export type BenchmarkEvaluationResult = {
@@ -99,11 +100,12 @@ function evaluateJsonKeys(output: string, rule: Extract<AgentBenchmarkDatasetEva
   };
 }
 
-function evaluateExactJsonObject(
-  output: string,
-  rule: Extract<AgentBenchmarkDatasetEvaluationRule, { kind: "json-object-exact" }>,
+function exactResult(
+  rule: StarterFormatRule | Extract<AgentBenchmarkDatasetEvaluationRule, { kind: "json-object-exact" }>,
+  passed: boolean,
+  rationale: string,
 ): BenchmarkEvaluationResult {
-  const result = (passed: boolean, rationale: string): BenchmarkEvaluationResult => ({
+  return {
     score: passed ? 100 : 0,
     passed,
     rationale,
@@ -114,7 +116,45 @@ function evaluateExactJsonObject(
       status: "scored",
       rationale,
     },
-  });
+  };
+}
+
+function evaluateStarterFormat(output: string, rule: StarterFormatRule): BenchmarkEvaluationResult {
+  const text = output.trim();
+  const result = (passed: boolean, failure: string) =>
+    exactResult(rule, passed, passed ? "Response meets the format requirements." : failure);
+  switch (rule.kind) {
+    case "choice-letter":
+      // Fold width only for the single permitted letter, never for the full response.
+      if (!optionLetter(text)) return result(false, "Expected a single option letter (A–D).");
+      return result(optionLetter(text) === rule.answer, "Incorrect option letter.");
+    case "bullet-list": {
+      const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u).map(line => line.trim()).filter(Boolean);
+      return result(
+        lines.length === rule.count && lines.every(line => /^[-*•]/u.test(line) && line.includes(rule.requiredText)),
+        "Expected " + rule.count + " bullets, each containing " + rule.requiredText + ".",
+      );
+    }
+    case "single-line-suffix":
+      return result(!/[\r\n\u2028\u2029]/u.test(text) && text.endsWith(rule.suffix),
+        "Expected a single line ending in " + rule.suffix + ".");
+    case "sentence-word": {
+      // The Chinese starter uses fixed punctuation and an English word. Avoid
+      // host-dependent sentence boundaries and keep decimal points intact.
+      const sentences = text.split(/[。！？!?]|\.(?![0-9])|[\r\n\u2028\u2029]/u)
+        .filter(part => /[\p{L}\p{N}]/u.test(part));
+      const words = sentences[rule.sentenceNumber - 1]?.toLowerCase().split(/[^a-z0-9_]+/u) ?? [];
+      return result(sentences.length === rule.sentenceCount && words.includes(rule.word.toLowerCase()),
+        "Expected " + rule.sentenceCount + " sentences with the word " + rule.word + " in sentence " + rule.sentenceNumber + ".");
+    }
+  }
+}
+
+function evaluateExactJsonObject(
+  output: string,
+  rule: Extract<AgentBenchmarkDatasetEvaluationRule, { kind: "json-object-exact" }>,
+): BenchmarkEvaluationResult {
+  const result = (passed: boolean, rationale: string) => exactResult(rule, passed, rationale);
   let parsed: unknown;
   try {
     parsed = JSON.parse(output);
@@ -210,6 +250,13 @@ export async function evaluateBenchmarkDatasetOutput(
   output: string
 ): Promise<BenchmarkEvaluationResult> {
   switch (item.evaluator.kind) {
+    case "choice-letter":
+    case "bullet-list":
+    case "single-line-suffix":
+    case "sentence-word":
+      return evaluateStarterFormat(output, item.evaluator);
+    case "choice-v1":
+      return scoreChoice(output, item.evaluator.rule, item.evaluator.configId);
     case "personal-json":
       return evaluatePersonalJson(output, item.evaluator.rule, item.evaluator.configId);
     case "choice-exact":

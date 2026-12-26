@@ -4,6 +4,9 @@ const distDir = process.env.NEXT_DIST_DIR || ".next";
 const nextConfig = {
   distDir,
   output: "standalone",
+  // The largest approved offline subject file is 16,286,391 bytes. Other
+  // mutations retain the smaller, independent middleware and route limits.
+  experimental: { middlewareClientMaxBodySize: 16 * 1024 * 1024 },
   typedRoutes: false,
   webpack: (config, { dev }) => {
     if (dev) {

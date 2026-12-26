@@ -16,6 +16,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { resolveFineTuneCheckpointDirectory } from "./runtime-service";
+import {
+  hashFineTuneFile, readFineTuneRecoveryFile, verifyFineTuneRecoveryInputs,
+  type FineTuneRecoveryContext,
+} from "./recovery-service";
 
 export const FINETUNE_ADAPTER_PACKAGE_SCHEMA_VERSION =
   "finetune.adapter-package.v1" as const;
@@ -56,6 +60,7 @@ export type FineTuneAdapterPackageReceipt = {
     rollbackPerformed: true;
     rollbackVerified: true;
   };
+  recovery?: ReturnType<typeof verifyFineTuneRecoveryExport>;
 };
 
 const WEIGHT_NAMES = ["adapters.safetensors", "adapter_model.safetensors"];
@@ -105,6 +110,9 @@ function copyPackageFile(input: {
   relativePath: string;
   role: FineTuneAdapterPackageFile["role"];
 }) {
+  if (path.isAbsolute(input.relativePath) || input.relativePath.split(/[\\/]/u).some((part) => !part || part === "." || part === "..")) {
+    throw new Error("Package file path must be relative and contained.");
+  }
   const destination = path.join(input.packageDir, input.relativePath);
   mkdirSync(path.dirname(destination), { recursive: true });
   copyFileSync(input.source, destination);
@@ -145,6 +153,21 @@ function verifyArchiveRoundTrip(input: {
   archivePath: string;
   files: FineTuneAdapterPackageFile[];
 }) {
+  const listing = spawnSync("tar", ["-tzf", input.archivePath], { encoding: "utf8", timeout: 30_000 });
+  const types = spawnSync("tar", ["-tvzf", input.archivePath], { encoding: "utf8", timeout: 30_000 });
+  const allowed = new Set([...input.files.map((file) => file.path), "adapter-package-manifest.json"]);
+  if (listing.status !== 0 || types.status !== 0 || types.stdout.split(/\r?\n/u).filter(Boolean).some((line) => !["-", "d"].includes(line[0]))) {
+    throw new Error("Adapter archive contains unreadable or linked entries.");
+  }
+  const seen = new Set<string>();
+  for (const entry of listing.stdout.split(/\r?\n/u).filter(Boolean)) {
+    const name = entry.replace(/^\.\//u, "");
+    if (path.isAbsolute(name) || name.split(/[\\/]/u).includes("..") || seen.has(name) ||
+        (name && !name.endsWith("/") && !allowed.has(name))) {
+      throw new Error("Adapter archive contains unexpected or escaping entries.");
+    }
+    seen.add(name);
+  }
   const installRoot = mkdtempSync(path.join(os.tmpdir(), "first-llm-adapter-install-"));
   try {
     runTar(
@@ -178,6 +201,69 @@ function verifyArchiveRoundTrip(input: {
   }
 }
 
+export function verifyFineTuneRecoveryExport(input: {
+  context: FineTuneRecoveryContext;
+  receipt: FineTuneAdapterPackageReceipt;
+}) {
+  const { manifest } = verifyFineTuneRecoveryInputs(input.context);
+  const receipt = input.receipt;
+  if (path.resolve(receipt.archivePath) !== path.resolve(`${receipt.packageDir}.tar.gz`)) {
+    throw new Error("Recovery archive must be the generated package archive.");
+  }
+  const manifestFile = readFineTuneRecoveryFile(receipt.packageDir, receipt.manifestPath);
+  if (manifestFile.path !== "adapter-package-manifest.json") throw new Error("Invalid recovery package manifest path.");
+  const diskManifest = JSON.parse(readFileSync(receipt.manifestPath, "utf8"));
+  if (diskManifest.schemaVersion !== FINETUNE_ADAPTER_PACKAGE_SCHEMA_VERSION ||
+      JSON.stringify(diskManifest.files) !== JSON.stringify(receipt.files) ||
+      JSON.stringify(diskManifest.source) !== JSON.stringify(receipt.source) ||
+      diskManifest.payloadDigest !== receipt.payloadDigest) {
+    throw new Error("Recovery export manifest mismatch.");
+  }
+  const inventory = new Set<string>();
+  for (const file of receipt.files) {
+    if (inventory.has(file.path) || path.isAbsolute(file.path) || file.path.split(/[\\/]/u).includes("..")) {
+      throw new Error("Invalid recovery export inventory path.");
+    }
+    inventory.add(file.path);
+    const actual = readFineTuneRecoveryFile(receipt.packageDir, file.path);
+    if (actual.path !== file.path || actual.bytes !== file.bytes || actual.sha256 !== file.sha256) {
+      throw new Error(`Recovery export file mismatch: ${file.path}`);
+    }
+  }
+  const weights = receipt.files.filter((file) => file.role === "weights");
+  const config = receipt.files.filter((file) => file.role === "adapter-config");
+  const training = receipt.files.filter((file) => file.role === "training-config");
+  if (weights.length !== 1 || weights[0].sha256 !== manifest.checkpoint.sha256 ||
+      config.length !== 1 || config[0].sha256 !== manifest.checkpoint.adapterConfig.sha256 ||
+      training.length !== 1 || training[0].sha256 !== manifest.identity.configSha256 ||
+      realpathSync(receipt.source.selectedCheckpointFile) !== realpathSync(path.join(input.context.root, manifest.checkpoint.path))) {
+    throw new Error("Recovery export is not bound to the pinned checkpoint/config.");
+  }
+  const payloadDigest = sha256Buffer(receipt.files.map((file) => `${file.path}\0${file.bytes}\0${file.sha256}`).sort().join("\n"));
+  const archive = hashFineTuneFile(receipt.archivePath);
+  if (payloadDigest !== receipt.payloadDigest || archive.bytes !== receipt.archiveBytes || archive.sha256 !== receipt.archiveSha256) {
+    throw new Error("Recovery export archive/payload checksum mismatch.");
+  }
+  // Re-extract actual bytes. A persisted readBack.verified flag is not evidence.
+  const readBack = verifyArchiveRoundTrip({ archivePath: receipt.archivePath,
+    files: [...receipt.files, { ...manifestFile, role: "evidence" }] });
+  if (readBack.installedCheckpointSha256 !== manifest.checkpoint.sha256 || !readBack.rollbackVerified) {
+    throw new Error("Recovery export install read-back failed.");
+  }
+  return {
+    schemaVersion: "finetune.recovery-artifact-verification.v1" as const,
+    status: "completed" as const,
+    scope: "local-artifact-recovery" as const,
+    manifestDigest: manifest.manifestDigest,
+    checkpointSha256: manifest.checkpoint.sha256,
+    evaluationSha256: manifest.evaluation.sha256,
+    archiveSha256: archive.sha256,
+    resumeExecuted: false as const,
+    externalWorkerParity: false as const,
+    productionStatus: "hold" as const,
+  };
+}
+
 export function buildFineTuneAdapterPackage(input: {
   adapterName: string;
   baseTargetId?: string;
@@ -186,12 +272,14 @@ export function buildFineTuneAdapterPackage(input: {
   requestedCheckpointPath?: string;
   trainingConfigPath?: string;
   destinationDir: string;
+  recovery?: FineTuneRecoveryContext;
   extraFiles?: Array<{
     source: string;
     relativePath: string;
     role: Extract<FineTuneAdapterPackageFile["role"], "card" | "evidence">;
   }>;
 }) {
+  if (input.recovery) verifyFineTuneRecoveryInputs(input.recovery);
   const requestedCheckpointPath = input.requestedCheckpointPath?.trim();
   const bestCheckpointPath = input.bestCheckpointPath?.trim();
   const selectedCheckpointDir = resolveFineTuneCheckpointDirectory({
@@ -204,13 +292,15 @@ export function buildFineTuneAdapterPackage(input: {
     selectedPath && existsSync(selectedPath) && statSync(selectedPath).isFile()
       ? realpathSync(selectedPath)
       : findWeights(selectedCheckpointDir);
+  readFineTuneRecoveryFile(input.outputDir, selectedCheckpointFile);
   const slug = packageSlug(input.adapterName);
   const packageDir = path.join(input.destinationDir, `${slug}-adapter-package`);
   const archivePath = path.join(input.destinationDir, `${slug}-adapter-package.tar.gz`);
   if (existsSync(packageDir) || existsSync(archivePath)) {
     throw new Error(`Adapter export destination already contains package ${slug}.`);
   }
-  mkdirSync(packageDir, { recursive: true });
+  mkdirSync(input.destinationDir, { recursive: true });
+  mkdirSync(packageDir);
 
   try {
     const files: FineTuneAdapterPackageFile[] = [];
@@ -223,10 +313,13 @@ export function buildFineTuneAdapterPackage(input: {
       }),
     );
 
-    const adapterConfigPath = path.join(input.outputDir, "adapter_config.json");
+    const adapterConfigPath = input.recovery
+      ? path.join(input.recovery.root, input.recovery.manifest.checkpoint.adapterConfig.path)
+      : path.join(input.outputDir, "adapter_config.json");
     if (!existsSync(adapterConfigPath)) {
       throw new Error(`Adapter config is missing: ${adapterConfigPath}`);
     }
+    readFineTuneRecoveryFile(input.outputDir, adapterConfigPath);
     files.push(
       copyPackageFile({
         source: realpathSync(adapterConfigPath),
@@ -236,6 +329,10 @@ export function buildFineTuneAdapterPackage(input: {
       }),
     );
     if (input.trainingConfigPath && existsSync(input.trainingConfigPath)) {
+      if (path.resolve(input.trainingConfigPath) !== path.resolve(input.outputDir, "..", "mlx-lora-config.yaml")) {
+        throw new Error("Training config must stay inside the canonical job config path.");
+      }
+      readFineTuneRecoveryFile(path.dirname(input.outputDir), input.trainingConfigPath);
       files.push(
         copyPackageFile({
           source: realpathSync(input.trainingConfigPath),
@@ -245,8 +342,9 @@ export function buildFineTuneAdapterPackage(input: {
         }),
       );
     }
-    for (const extra of input.extraFiles || []) {
+  for (const extra of input.extraFiles || []) {
       if (!existsSync(extra.source) || !statSync(extra.source).isFile()) continue;
+      readFineTuneRecoveryFile(input.destinationDir, extra.source);
       files.push(copyPackageFile({ ...extra, packageDir }));
     }
 
@@ -278,7 +376,7 @@ export function buildFineTuneAdapterPackage(input: {
       payloadDigest,
       secretScan,
     };
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
     runTar(
       ["-czf", archivePath, "-C", packageDir, "."],
       "Adapter package archive creation failed",
@@ -293,8 +391,9 @@ export function buildFineTuneAdapterPackage(input: {
       archiveSha256: sha256File(archivePath),
       readBack,
     };
+    if (input.recovery) receipt.recovery = verifyFineTuneRecoveryExport({ context: input.recovery, receipt });
     const receiptPath = path.join(packageDir, "adapter-package-receipt.json");
-    writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
+    writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
     return { ...receipt, receiptPath };
   } catch (error) {
     rmSync(packageDir, { recursive: true, force: true });

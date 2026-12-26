@@ -1,3 +1,4 @@
+import { digestWorkflowGraph } from "@/features/workflows/graph-registry";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -10,7 +11,8 @@ import {
   type WorkflowGraph,
 } from "@/features/workflows/graph-contract";
 import {
-  WORKFLOW_EXECUTION_SCHEMA_VERSION,
+  createWorkflowExecution,
+  reduceWorkflowExecution,
   type WorkflowExecutionState,
 } from "@/features/workflows/execution-reducer";
 
@@ -26,21 +28,22 @@ const graph: WorkflowGraph = {
   edges: [{ from: "input", to: "output" }],
 };
 
-const execution: WorkflowExecutionState = {
-  schemaVersion: WORKFLOW_EXECUTION_SCHEMA_VERSION,
-  id: "debugger-fixture-run",
-  graphId: graph.id,
-  graphVersion: graph.version,
-  status: "failed",
-  currentNodeId: "input",
-  completedNodeIds: [],
-  usedIdempotencyKeys: [],
-  input: "Authorization: Bearer input-demo-secret",
-  error: "Authorization: Bearer error-demo-secret failed at input",
-  events: [{ id: "event-1", type: "failed", at: "2026-08-21T00:00:00.000Z", nodeId: "input", error: "Authorization: Bearer event-demo-secret" }],
-  createdAt: "2026-08-21T00:00:00.000Z",
-  updatedAt: "2026-08-21T00:00:00.000Z",
-};
+const started = reduceWorkflowExecution(createWorkflowExecution("Authorization: Bearer input-demo-secret", graph),
+  { id: "start", type: "start", at: "2026-08-21T00:00:00.000Z" }, graph);
+const execution: WorkflowExecutionState = reduceWorkflowExecution(started,
+  { id: "failure", type: "failed", at: "2026-08-21T00:00:01.000Z", error: "Authorization: Bearer error-demo-secret" }, graph);
+
+test("legacy failures retain their own locator, but cannot borrow a newer graph's checkpoint", () => {
+  const state = buildWorkflowDebuggerClosureState({
+    execution: { ...execution, graphDigest: undefined }, graph, graphDigest: digestWorkflowGraph(graph),
+    immutablePublishedVersion: true,
+  });
+  assert.equal(state.execution?.nodeId, "input");
+  assert.equal(state.node, null);
+  assert.equal(state.recovery.canResume, false);
+  assert.equal(state.recovery.canForkReplay, false);
+  assert.equal(state.localStatus, "hold");
+});
 
 test("debugger cards retain digest locators without exposing captured secrets", () => {
   const card = redactWorkflowDebuggerValue(execution.error, "error");
@@ -54,7 +57,7 @@ test("node locator only passes with matching graph, replay fork, and breakpoint 
   const state = buildWorkflowDebuggerClosureState({
     execution,
     graph,
-    graphDigest: "sha256:fixture",
+    graphDigest: digestWorkflowGraph(graph),
     immutablePublishedVersion: true,
     replay: { id: "replay-1", replayExecutionId: "replay-run-1", copiedSideEffects: false },
     stateDiff: { id: "diff-1", status: "pass", checks: { breakpointPausedReplay: true } },
@@ -63,13 +66,15 @@ test("node locator only passes with matching graph, replay fork, and breakpoint 
   assert.equal(state.localStatus, "pass");
   assert.equal(state.productionStatus, "hold");
   assert.equal(state.node?.id, "input");
-  assert.equal(state.recovery.canResume, true);
+  assert.equal(state.recovery.canResume, false); // The supplied replay is already linked.
+  const pending = buildWorkflowDebuggerClosureState({ execution, graph, graphDigest: digestWorkflowGraph(graph), immutablePublishedVersion: true });
+  assert.equal(pending.recovery.canResume, true);
   assert.equal(state.cards.input.display.includes("input-demo-secret"), false);
 
   const draftVersion = buildWorkflowDebuggerClosureState({
     execution,
     graph,
-    graphDigest: "sha256:fixture",
+    graphDigest: digestWorkflowGraph(graph),
     immutablePublishedVersion: false,
     replay: { id: "replay-1", replayExecutionId: "replay-run-1", copiedSideEffects: false },
     stateDiff: { id: "diff-1", status: "pass", checks: { breakpointPausedReplay: true } },

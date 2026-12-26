@@ -1,0 +1,488 @@
+{
+  "label": "Multilingual demo · 3 sources × 7 locales",
+  "cases": [
+    {
+      "caseId": "demo-en-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · en",
+      "scenario": "English",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "A meeting moved from 2 pm to 9 am. The reminder goes out at 8 pm. At what hour does the meeting start, using the 24-hour clock? Return only a JSON object with the single key value and an integer value.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-en-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · en",
+      "scenario": "English",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "There were 18 items in a box. Six were returned. How many remain? Return only a JSON object with the single key value and an integer value.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-en-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · en",
+      "scenario": "English",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "The first train left at 7. The second train had 36 passengers, including 8 children. How many passengers were on the second train? Return only a JSON object with the single key value and an integer value.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-zh-Hans-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · zh-Hans",
+      "scenario": "简体中文",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "会议从下午两点改到上午九点，晚上八点发提醒。用24小时制表示，会议几点开始？ 只返回一个 JSON 对象，唯一的键为 value，值为整数。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-zh-Hans-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · zh-Hans",
+      "scenario": "简体中文",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "箱里有18件商品，退回6件，还剩几件？ 只返回一个 JSON 对象，唯一的键为 value，值为整数。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-zh-Hans-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · zh-Hans",
+      "scenario": "简体中文",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "首班车七点出发。第二班车有36名乘客，其中8名是儿童。第二班车共有几名乘客？ 只返回一个 JSON 对象，唯一的键为 value，值为整数。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-zh-Hant-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · zh-Hant",
+      "scenario": "繁體中文",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "會議從下午兩點改到上午九點，晚上八點發提醒。以24小時制表示，會議幾點開始？ 只回傳一個 JSON 物件，唯一的鍵為 value，值為整數。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-zh-Hant-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · zh-Hant",
+      "scenario": "繁體中文",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "箱子裡有18件商品，退回6件，還剩幾件？ 只回傳一個 JSON 物件，唯一的鍵為 value，值為整數。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-zh-Hant-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · zh-Hant",
+      "scenario": "繁體中文",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "首班車七點出發。第二班車有36名乘客，其中8名是兒童。第二班車共有幾名乘客？ 只回傳一個 JSON 物件，唯一的鍵為 value，值為整數。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ja-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · ja",
+      "scenario": "日本語",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "会議が午後2時から午前9時に変更されました。リマインダーは午後8時に送ります。会議の開始は24時間表記で何時ですか。 キーが value のみで、値が整数の JSON オブジェクトだけを返してください。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ja-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · ja",
+      "scenario": "日本語",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "箱の中に商品が18個あり、6個を返品しました。残りは何個ですか。 キーが value のみで、値が整数の JSON オブジェクトだけを返してください。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ja-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · ja",
+      "scenario": "日本語",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "始発列車は7時に出発しました。2本目の列車には子ども8人を含む36人が乗っています。2本目の列車の乗客は全部で何人ですか。 キーが value のみで、値が整数の JSON オブジェクトだけを返してください。",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ko-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · ko",
+      "scenario": "한국어",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "회의 시간이 오후 2시에서 오전 9시로 바뀌었습니다. 알림은 오후 8시에 보냅니다. 24시간제로 회의는 몇 시에 시작하나요? 키가 value 하나이고 값이 정수인 JSON 객체만 반환하세요.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ko-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · ko",
+      "scenario": "한국어",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "상자에 상품이 18개 있었는데 6개를 반품했습니다. 몇 개가 남았나요? 키가 value 하나이고 값이 정수인 JSON 객체만 반환하세요.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ko-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · ko",
+      "scenario": "한국어",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "첫 열차는 7시에 출발했습니다. 두 번째 열차에는 어린이 8명을 포함해 승객 36명이 타고 있습니다. 두 번째 열차의 승객은 모두 몇 명인가요? 키가 value 하나이고 값이 정수인 JSON 객체만 반환하세요.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-es-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · es",
+      "scenario": "Español",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "La reunión pasó de las 14 a las 9 de la mañana. El aviso se enviará a las 20. ¿A qué hora empieza la reunión en formato de 24 horas? Devuelve únicamente un objeto JSON con una sola clave llamada value y un valor entero.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-es-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · es",
+      "scenario": "Español",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "Había 18 artículos en una caja. Se devolvieron 6. ¿Cuántos quedan? Devuelve únicamente un objeto JSON con una sola clave llamada value y un valor entero.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-es-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · es",
+      "scenario": "Español",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "El primer tren salió a las 7. En el segundo viajaban 36 pasajeros, incluidos 8 niños. ¿Cuántos pasajeros había en el segundo tren en total? Devuelve únicamente un objeto JSON con una sola clave llamada value y un valor entero.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ar-1",
+      "sourceGroupId": "parallel-demo-20261218-1",
+      "source": "Lab demo · ar",
+      "scenario": "العربية",
+      "stratum": "demo",
+      "critical": true,
+      "prompt": "تغير موعد الاجتماع من الثانية بعد الظهر إلى التاسعة صباحًا. سيُرسل التذكير في الثامنة مساءً. في أي ساعة يبدأ الاجتماع بنظام 24 ساعة؟ أعد كائن JSON فقط بمفتاح واحد اسمه value وقيمة عددية صحيحة.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 9
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ar-2",
+      "sourceGroupId": "parallel-demo-20261218-2",
+      "source": "Lab demo · ar",
+      "scenario": "العربية",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "كان في الصندوق 18 منتجًا. أُعيدت 6 منتجات. كم منتجًا بقي؟ أعد كائن JSON فقط بمفتاح واحد اسمه value وقيمة عددية صحيحة.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 12
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    },
+    {
+      "caseId": "demo-ar-3",
+      "sourceGroupId": "parallel-demo-20261218-3",
+      "source": "Lab demo · ar",
+      "scenario": "العربية",
+      "stratum": "demo",
+      "critical": false,
+      "prompt": "غادر القطار الأول الساعة السابعة. كان على متن القطار الثاني 36 راكبًا، من بينهم 8 أطفال. كم بلغ إجمالي عدد ركاب القطار الثاني؟ أعد كائن JSON فقط بمفتاح واحد اسمه value وقيمة عددية صحيحة.",
+      "jsonRule": {
+        "version": 1,
+        "exactKeys": true,
+        "fields": [
+          {
+            "key": "value",
+            "type": "number",
+            "equals": 36
+          }
+        ]
+      },
+      "previousRun": {
+        "holdout": false
+      }
+    }
+  ]
+}

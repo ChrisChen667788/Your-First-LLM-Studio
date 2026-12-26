@@ -9,7 +9,7 @@ import {
   type BenchmarkPlan,
   type PlannedSampleTask,
 } from "@/features/benchmark/run-plan";
-import { assertBenchmarkRunActive } from "@/features/benchmark/run-control";
+import { assertBenchmarkRunActive, BenchmarkControlError } from "@/features/benchmark/run-control";
 import {
   prewarmTarget,
   restartLocalBenchmarkGateway,
@@ -52,6 +52,7 @@ export type BenchmarkResultGroupMode = {
 };
 
 export type BenchmarkResultGroupInput = {
+  unavailable?: string;
   runId: string;
   target: AgentTarget;
   mode: BenchmarkResultGroupMode;
@@ -100,6 +101,7 @@ export async function runBenchmarkResultGroup(
   const groupKey = buildGroupKey(target.id, mode.providerProfile, mode.thinkingMode);
   const identity = benchmarkModelIdentity(resolvedTarget, input.requestedContextWindow ?? input.contextWindow, mode.thinkingMode);
   const recovery = input.resolvedPlan.executionBudget?.recovery;
+  const attempts = input.resolvedPlan.executionBudget?.attempts;
   const checkpointRun = recovery?.namespace ?? runId;
   const checkpointKey = JSON.stringify([groupKey, identity.variantKey, identity.requestedContextWindow, effectiveContextWindow, ...(recovery ? [recovery.fingerprint] : [])]);
   const tasksForGroup = resolveTasksForBenchmarkGroup(input);
@@ -117,7 +119,9 @@ export async function runBenchmarkResultGroup(
     assertBenchmarkRunActive(runId);
     recovery?.checkStorage();
     input.heartbeat?.(`running-sample:${target.id}:${task.workloadId}`);
-    const candidate = (identity.artifactRevision || identity.quantization)
+    const journal = recovery?.checkpoints;
+    const replay = await journal?.replay(target.id,task);
+    const candidate = !journal && !attempts?.select && (identity.artifactRevision || identity.quantization)
       ? readBenchmarkSampleCheckpoint(checkpointRun, checkpointKey, task) : null;
     let checkpoint = candidate && (!candidate.runtimeEvidence?.actualArtifactRevision || candidate.runtimeEvidence.actualArtifactRevision === identity.artifactRevision)
       ? candidate : null;
@@ -129,14 +133,14 @@ export async function runBenchmarkResultGroup(
           (identity.adapterDigest ?? null) !== evidence.actualAdapterDigest || (identity.adapterId ?? null) !== evidence.actualAdapterId)
         checkpoint = null;
     }
-    if (!checkpoint && input.reuseUnverifiedLegacy) {
+    if (!journal && !checkpoint && input.reuseUnverifiedLegacy) {
       const legacy = readBenchmarkSampleCheckpoint(runId, groupKey, task);
       if (legacy?.evaluation?.status === "scored") {
         checkpoint = { ...legacy, runtimeEvidence: undefined, legacyIdentityUnverified: true };
       }
     }
-    if (checkpoint) {
-      const resumed = { ...checkpoint, resumedFromCheckpoint: true };
+    if (checkpoint || replay) {
+      const resumed = replay || { ...checkpoint!, resumedFromCheckpoint: true };
       advanceBenchmarkRunSampleProgress(runId, {
         ok: resumed.ok,
         targetLabel: target.label,
@@ -144,19 +148,20 @@ export async function runBenchmarkResultGroup(
         thinkingMode: mode.thinkingMode,
         workloadLabel: task.workloadLabel,
       });
+      attempts?.record(target.id, resumed);
       return resumed;
     }
     const unsupportedModality = assessBenchmarkTargetModalities(
       target,
       task.requiredModalities || ["text"],
     ).find((assessment) => !assessment.supported);
-    if (unsupportedModality) {
-      const docsSuffix = unsupportedModality.officialDocsUrl
+    if (unsupportedModality || input.unavailable) {
+      const docsSuffix = unsupportedModality?.officialDocsUrl
         ? ` Official documentation: ${unsupportedModality.officialDocsUrl}`
         : "";
       const skipped = createSkippedBenchmarkSample(
         task,
-        `Skipped ${target.label}: ${unsupportedModality.reason}${docsSuffix}`,
+        input.unavailable || `Skipped ${target.label}: ${unsupportedModality?.reason}${docsSuffix}`,
       );
       advanceBenchmarkRunSampleProgress(runId, {
         ok: false,
@@ -165,9 +170,12 @@ export async function runBenchmarkResultGroup(
         thinkingMode: mode.thinkingMode,
         workloadLabel: task.workloadLabel,
       });
-      persistBenchmarkSampleCheckpoint({ runId: checkpointRun, groupKey: checkpointKey, task, sample: skipped });
+      if (!journal) persistBenchmarkSampleCheckpoint({ runId: checkpointRun, groupKey: checkpointKey, task, sample: skipped });
       return skipped;
     }
+    assertBenchmarkRunActive(runId);
+    journal?.begin(target.id,task);
+    const startedAt = Date.now();
     let sample = await runBenchmarkSample(
       resolvedTarget,
       effectiveContextWindow,
@@ -183,7 +191,18 @@ export async function runBenchmarkResultGroup(
         runId,
         media: task.media,
       },
-    );
+    ).catch(error => {
+      if (error instanceof BenchmarkControlError) {
+        const cancelled = {
+          run: task.sampleRun, itemId: task.itemId, ok: false, dispatched: true, warning: "cancelled",
+          latencyMs: Math.max(0, Date.now() - startedAt), completionTokens: 0, totalTokens: 0,
+          firstTokenLatencyMs: null, tokenThroughputTps: null,
+        };
+        journal?.received(target.id,task,cancelled);
+        attempts?.record(target.id,cancelled);
+      }
+      throw error;
+    });
 
     if (!input.resolvedPlan.executionBudget && target.execution === "local" && target.runtimeOwnership !== "user-managed" && isRetryableLocalBenchmarkSampleFailure(sample)) {
       const restarted = await restartLocalBenchmarkGateway(resolvedTarget.resolvedBaseUrl);
@@ -212,9 +231,13 @@ export async function runBenchmarkResultGroup(
     }
 
     recovery?.checkStorage();
+    const earlier = journal?.received(target.id,task,sample);
+    if (earlier?.length) sample = { ...sample, priorAttempts: earlier };
     const finalSample = await scoreAndRecordBenchmarkSample(sample, task);
+    journal?.graded(target.id,task,finalSample);
+    attempts?.record(target.id, finalSample);
 
-    persistBenchmarkSampleCheckpoint({
+    if (!journal) persistBenchmarkSampleCheckpoint({
       runId: checkpointRun,
       groupKey: checkpointKey,
       task,

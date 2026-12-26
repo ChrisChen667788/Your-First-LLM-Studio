@@ -1,7 +1,9 @@
+import { calibrationReport } from "./review-calibration";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
 import { replaceJsonFileDurably } from "@/features/persistence/durable-json-file";
+import { accountRows, type UpgradeSide } from "./upgrade-accounting";
 import { buildUpgradePairs } from "./upgrade-report";
 import { inspectPackage, replayPrivate } from "./upgrade-portable";
 
@@ -63,9 +65,19 @@ export function portableArchiveCatalog() {
   return { archives, labels };
 }
 export function portableView(checked: ReturnType<typeof inspectPackage>) {
-  if (checked.kind !== "private") return { ...checked, archiveLabel: archiveLabel(checked) };
+  if (checked.kind === "summary") return { ...checked, archiveLabel: archiveLabel(checked) };
+  if (checked.kind === "receipt") {
+    const rows = checked.data.rows;
+    const side = (key: UpgradeSide) => accountRows(rows.filter(r => r.side === key)
+      .map(r => ({ ...r, execution: r.execution!, grade: r.grade! })));
+    const accounting = rows.every(r => r.execution && r.grade)
+      ? { baseline: side("baseline"), candidate: side("candidate") } : null;
+    return { ...checked, accounting, archiveLabel: archiveLabel(checked) };
+  }
   const data = checked.data;
   const { input } = data;
+  const pairs = buildUpgradePairs(input);
+  const reviews = new Map(data.votes.map(v => [v.pairId, v.check]));
   const byId = new Map(input.log.personalCaseSnapshot.map((c) => [c.caseId, c]));
   return {
     kind: checked.kind,
@@ -77,12 +89,15 @@ export function portableView(checked: ReturnType<typeof inspectPackage>) {
     configs: [input.baselineVariantKey, input.candidateVariantKey],
     original: data.frozenVerdicts,
     ...replayPrivate(data),
-    answers: buildUpgradePairs(input).map((p) => ({
+    calibration: calibrationReport(pairs, data.votes),
+    answers: pairs.map((p) => ({
+      review: p.language ? reviews.get(p.id) : undefined,
       pairId: p.id,
       caseId: p.caseId,
       prompt: p.prompt,
       round: p.round,
       rule: byId.get(p.caseId)?.jsonRule,
+      choice: byId.get(p.caseId)?.choiceRule,
       baseline: p.baseline?.outputText,
       candidate: p.candidate?.outputText,
     })),
@@ -98,9 +113,11 @@ export function portableView(checked: ReturnType<typeof inspectPackage>) {
           scenario: c.scenario,
           source: snap.source,
           stratum: c.stratum,
+          ...(c.language && { language:c.language }),
           critical: c.critical,
           previousRun: {holdout: c.holdout, ...(c.regressionId && {regressionId:c.regressionId})},
           contextProbe: c.contextProbe ?? snap.contextProbe,
+          choiceRule: snap.choiceRule,
           jsonRule: snap.jsonRule,
         };
       }),

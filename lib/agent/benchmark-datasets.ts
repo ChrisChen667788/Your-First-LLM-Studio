@@ -1,7 +1,8 @@
 import type {
   AgentBenchmarkDataset,
   AgentBenchmarkDatasetItem,
-  AgentBenchmarkSuite
+  AgentBenchmarkSuite,
+  StarterFormatRule
 } from "@/lib/agent/types";
 
 function dataset(
@@ -15,15 +16,19 @@ function dataset(
   };
 }
 
+function choiceLetter(answer: "A" | "B" | "C" | "D"): StarterFormatRule {
+  return { kind: "choice-letter", evaluatorVersion: "1", configId: "single-letter-ascii-fullwidth-v1", answer };
+}
+
 export const benchmarkDatasets: AgentBenchmarkDataset[] = [
   dataset({
     id: "ifeval-starter",
     label: "google/IFEval（starter subset）",
-    description: "面向格式遵循的本地中文样例。JSON 题现校验完整输出和字段值；历史 json-keys 成绩只校验键名，跨版本比较时需按同一规则重评原始输出。",
+    description: "中文格式练习。逐题检查 JSON 对象与字段值、每条列表项、行尾和指定句中的单词。历史成绩请按同一规则重评原答后再比较。",
     sourceLabel: "Hugging Face · google/IFEval",
     sourceUrl: "https://huggingface.co/datasets/google/IFEval",
     taskCategory: "Instruction following",
-    scoringLabel: "本地规则校验（严格 JSON 对象、行数与关键词）",
+    scoringLabel: "本地格式校验（JSON、列表、行尾与分句）",
     items: [
       {
         id: "ifeval-json-1",
@@ -41,21 +46,30 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "ifeval-bullets-1",
         prompt: "请严格输出 3 条 bullet，每条都必须包含“延时”两个字。",
-        evaluator: { kind: "line-rules", bulletCount: 3, keywords: ["延时"] },
+        evaluator: {
+          kind: "bullet-list", evaluatorVersion: "1", configId: "ifeval-bullets-1-strict-v1",
+          count: 3, requiredText: "延时",
+        },
         expectedAnswerPreview: "3 bullets, each contains 延时",
         sourceSplit: "train"
       },
       {
         id: "ifeval-lines-1",
         prompt: "请只输出一行，且必须以 DONE 结尾。",
-        evaluator: { kind: "line-rules", lineCount: 1, keywords: ["DONE"] },
+        evaluator: {
+          kind: "single-line-suffix", evaluatorVersion: "1", configId: "ifeval-lines-1-strict-v1",
+          suffix: "DONE",
+        },
         expectedAnswerPreview: "single line ending with DONE",
         sourceSplit: "train"
       },
       {
         id: "ifeval-sentences-1",
         prompt: "请用两句话回答，第二句话必须包含 benchmark 这个词。",
-        evaluator: { kind: "keyword-match", keywords: ["benchmark"], threshold: 1 },
+        evaluator: {
+          kind: "sentence-word", evaluatorVersion: "1", configId: "ifeval-sentences-1-strict-v1",
+          sentenceCount: 2, sentenceNumber: 2, word: "benchmark",
+        },
         expectedAnswerPreview: "2 sentences, sentence 2 includes benchmark",
         sourceSplit: "train"
       }
@@ -68,12 +82,12 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
     sourceLabel: "Hugging Face · ceval/ceval-exam",
     sourceUrl: "https://huggingface.co/datasets/ceval/ceval-exam",
     taskCategory: "Chinese multiple-choice",
-    scoringLabel: "选择题精确匹配",
+    scoringLabel: "仅接受单个选项字母（全角或半角，忽略大小写）",
     items: [
       {
         id: "ceval-net-1",
         prompt: "选择题：在 TCP/IP 体系中，IP 协议主要工作在哪一层？\nA. 物理层\nB. 网络层\nC. 会话层\nD. 表示层\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "B" },
+        evaluator: choiceLetter("B"),
         expectedAnswerPreview: "B",
         sourceSplit: "test",
         sourceSubset: "computer_network"
@@ -81,7 +95,7 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "ceval-os-1",
         prompt: "选择题：操作系统中用于避免多个进程同时修改共享资源的机制通常是？\nA. 互斥\nB. 路由\nC. 编码\nD. 解码\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "A" },
+        evaluator: choiceLetter("A"),
         expectedAnswerPreview: "A",
         sourceSplit: "test",
         sourceSubset: "operating_system"
@@ -89,7 +103,7 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "ceval-db-1",
         prompt: "选择题：数据库中用于唯一标识一条记录的字段通常称为？\nA. 外键\nB. 主键\nC. 索引页\nD. 事务日志\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "B" },
+        evaluator: choiceLetter("B"),
         expectedAnswerPreview: "B",
         sourceSplit: "test",
         sourceSubset: "database"
@@ -97,7 +111,7 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "ceval-cn-2",
         prompt: "选择题：HTTP 协议默认使用的传输层协议是？\nA. UDP\nB. ICMP\nC. TCP\nD. ARP\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "C" },
+        evaluator: choiceLetter("C"),
         expectedAnswerPreview: "C",
         sourceSplit: "test",
         sourceSubset: "computer_network"
@@ -111,12 +125,12 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
     sourceLabel: "Hugging Face · lmlmcat/cmmlu",
     sourceUrl: "https://huggingface.co/datasets/lmlmcat/cmmlu",
     taskCategory: "Chinese multiple-choice",
-    scoringLabel: "选择题精确匹配",
+    scoringLabel: "仅接受单个选项字母（全角或半角，忽略大小写）",
     items: [
       {
         id: "cmmlu-se-1",
         prompt: "选择题：Git 中用于把当前分支变更整合到目标分支的常见命令是？\nA. git merge\nB. git status\nC. git clean\nD. git stash drop\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "A" },
+        evaluator: choiceLetter("A"),
         expectedAnswerPreview: "A",
         sourceSplit: "test",
         sourceSubset: "computer_science"
@@ -124,7 +138,7 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "cmmlu-se-2",
         prompt: "选择题：在软件测试中，回归测试的主要目标是？\nA. 发现新增功能全部需求\nB. 验证旧功能未被新改动破坏\nC. 提高硬件性能\nD. 减少日志量\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "B" },
+        evaluator: choiceLetter("B"),
         expectedAnswerPreview: "B",
         sourceSplit: "test",
         sourceSubset: "computer_science"
@@ -132,7 +146,7 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "cmmlu-se-3",
         prompt: "选择题：向量检索通常依赖哪类表示？\nA. 哈希桶\nB. 稀疏位图\nC. Embedding 向量\nD. 二叉树索引\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "C" },
+        evaluator: choiceLetter("C"),
         expectedAnswerPreview: "C",
         sourceSplit: "test",
         sourceSubset: "computer_science"
@@ -140,7 +154,7 @@ export const benchmarkDatasets: AgentBenchmarkDataset[] = [
       {
         id: "cmmlu-se-4",
         prompt: "选择题：在分布式系统中，用于描述最终一致性的是？\nA. 所有节点任意时刻都严格一致\nB. 经过一段时间后系统会收敛到一致状态\nC. 数据永远不一致\nD. 只允许单机部署\n请只输出选项字母。",
-        evaluator: { kind: "choice-exact", answer: "B" },
+        evaluator: choiceLetter("B"),
         expectedAnswerPreview: "B",
         sourceSplit: "test",
         sourceSubset: "computer_science"

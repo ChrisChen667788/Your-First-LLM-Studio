@@ -1,3 +1,4 @@
+import { isClippedAnswer } from "./answer-completeness";
 import { createHash } from "node:crypto";
 
 import {
@@ -158,7 +159,12 @@ export function buildMath500RunAnalysis(
         : null,
     })),
   );
-  const complete = dataset.rowCount === 500 && bindings.complete;
+  // Keep the evaluator fingerprint and raw scores intact when a response is incomplete.
+  const complete = dataset.rowCount === 500 && bindings.complete && !samples.some(sample =>
+    isClippedAnswer(sample) || sample.dispatched === false ||
+    (sample.runtimeEvidence?.actualModel && result.resolvedModel && sample.runtimeEvidence.actualModel !== result.resolvedModel) ||
+    (sample.runtimeEvidence?.actualOutputBudget != null && sample.runtimeEvidence.actualOutputBudget !== sample.outputBudgetTokens)
+  );
   const totalTokens = samples.reduce((sum, sample) => sum + sample.totalTokens, 0);
   const completionTokens = samples.reduce(
     (sum, sample) => sum + sample.completionTokens,
