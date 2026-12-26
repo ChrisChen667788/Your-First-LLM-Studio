@@ -18,13 +18,14 @@ export function reviewRounds(blind: boolean) {
     ["Leave the signed copy here.", "请把签字件留在这里。", "签署后的文件请留在此处。"],
   ];
   for (const [i, c] of cases.entries()) {
-    const snapshot = log.personalCaseSnapshot![i];
+    c.critical = i === 0;
+    const snapshot = { ...log.personalCaseSnapshot![i], critical: c.critical };
+    log.personalCaseSnapshot![i] = snapshot;
     c.prompt = snapshot.prompt = blind
       ? examples[i][0]
       : ["Extract the last confirmed amount", "Check the refund", "Exclude delivery", "Use the invoice total"][
           i
         ];
-    c.critical = snapshot.critical = i === 0;
     if (blind) {
       c.language = {
         input: "en",

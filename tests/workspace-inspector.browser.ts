@@ -34,7 +34,7 @@ test("inspecting an instant and restoring a panel preserve focus, pinned values 
   const toggle = inspector.locator(".pane-focus");
   await toggle.click();
   await page.locator('[role="dialog"][data-studio-focus]').waitFor();
-  assert.ok(await page.locator(".desk-rail").evaluate((el) => el.inert));
+  assert.ok(await page.locator(".desk-rail").evaluate((el) => el instanceof HTMLElement && el.inert));
   await page.keyboard.press("Escape");
   assert.equal(await tokenCount.innerText(), "1");
   assert.equal(await inspector.getAttribute("data-studio-focus"), "true");
@@ -52,7 +52,7 @@ test("inspecting an instant and restoring a panel preserve focus, pinned values 
   await page.keyboard.press("Escape");
   await page.locator("[data-studio-focus]").waitFor({ state: "detached" });
   assert.ok(await toggle.evaluate((el) => el === document.activeElement));
-  assert.ok(await page.locator(".desk-rail").evaluate((el) => !el.inert));
+  assert.ok(await page.locator(".desk-rail").evaluate((el) => el instanceof HTMLElement && !el.inert));
 
   await first.click();
   assert.ok(await first.evaluate((el) => el === document.activeElement));
