@@ -20,6 +20,14 @@ const put = (name: string, value: unknown) => {
 };
 const json = (name: string) => JSON.parse(readFileSync(name, "utf8"));
 const sha = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
+// A Linux filesystem can timestamp a just-written fixture before the wall
+// clock reading in the previous step. Give each synthetic output a distinct
+// whole-second mtime. Stale-output cases explicitly override this below.
+function markFixtureAfter(file: string, previous: string) {
+  const seconds = Math.ceil(Date.parse(previous) / 1000) + 1;
+  utimesSync(file, seconds, seconds);
+}
+
 async function setup(t: TestContext) {
   const parent = mkdtempSync(join(tmpdir(), "本地候选 "));
   t.after(() => rmSync(parent, { recursive: true, force: true }));
@@ -43,6 +51,7 @@ async function setup(t: TestContext) {
   await main([...freeze]);
   put(app, "server");
   put(anchor, "first-1");
+  markFixtureAfter(anchor, json(input).frozenAt);
   put(join(artifact, ".next-build/build-manifest.json"), {});
   put(join(artifact, ".next-build/static/chunks/client.js"), "test");
   put(join(artifact, "public/icons/logo.svg"), "<svg />");
@@ -64,6 +73,7 @@ async function setup(t: TestContext) {
       ...data,
     });
     put(evidence, { text: evidenceText });
+    markFixtureAfter(evidence, json(seal).sealedAt);
     await main([
       "record",
       "--seal",
