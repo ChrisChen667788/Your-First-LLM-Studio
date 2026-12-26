@@ -118,9 +118,31 @@ curl -fsS http://127.0.0.1:3011/v1/models
 
 ### 本机实测 / Local checks
 
-2026-12-26 在 M1 Max 32 GiB 上，MLX 网关发现两份 Qwen3.5 预设和 LM Studio 目录中的 Gemma 4 E4B IT QAT 4-bit。通过项目网关的 `chat_completions` 函数和 `mlx-lm 0.31.3` 离线加载这份 Gemma 权重，算术题返回 `7`，周会从周三改到周四的提取题返回「周四」。这里验证的是两次 MLX 文本生成，尚未接通 LM Studio HTTP 服务。
+2026-12-26 · Apple M1 Max · 32 GiB · 两道短题。复测时请保留题面与输出上限。下表用于排查接入问题，不能用来给模型排名。
 
-On an M1 Max with 32 GiB, the Studio MLX gateway loaded Gemma 4 E4B IT QAT 4-bit from the LM Studio folder. Two offline calls through `chat_completions` with `mlx-lm 0.31.3` returned `7` and `周四` (Thursday) for arithmetic and schedule extraction. The LM Studio HTTP server remains unverified.
+Two short prompts on one Mac. Keep the original prompts and budget for a comparable check. The results below describe individual calls, not a model ranking.
+
+1. 只回答一个数字。3 加 4 等于几？
+2. 组内通知：周会从周三改到周四，地点不变。请只输出调整后的星期几。
+
+**从同一个目录读到权重，走的是不同推理路径 / Same files, different runtimes**
+
+| 路径 / Path | 模型 / Model | 算术 / Sum | 改期 / New day |
+| --- | --- | --- | --- |
+| MLX 网关 / gateway | Qwen3.5 0.8B 4-bit | `7` | `三` |
+| MLX 网关 / gateway | Qwen3.5 4B 4-bit | `7` | `周四` |
+| MLX 网关 / gateway | Gemma 4 E4B IT QAT 4-bit | `7` | `周四` |
+| LM Studio 原生目录 / native catalog | 同一份 / same Gemma | `7` | `周四` |
+| 通用模式连接同一 LM Studio / generic catalog | 同一份 / same Gemma | `7` | `周四` |
+
+- **MLX**　`mlx-lm 0.31.3` 离线运行，网关从缓存发现两份 Qwen，从 LM Studio 目录发现 Gemma。对每份权重用 `chat_completions` 各跑两题，输出上限 192 tokens。0.8B 返回了可见答案，但把会议日期答错了。
+- **LM Studio**　应用 `0.4.9+1`，复测时 MLX 引擎 `1.16.1`。在本机加载 `gemma-4-e4b-it-qat`，上下文 4096，`--parallel 1`。分别用原生和通用目录发现，再经[并排对比](../features/compare/user-managed-lane.ts)与[常规评测](../features/benchmark/local-sample-runner.ts)各跑两题，8 次都返回了表中答案。对比按 balanced 配置选择预算，评测明确给 192 tokens。两条路径用的是同一服务。这里验证到请求和原答，尚未验证跨设备完整换模流程。
+- **为什么优先选原生目录**　该服务有一个文本模型、一个嵌入模型。原生目录筛后只剩一个候选，通用目录显示两个 ID。嵌入模型没有参与答题。一次重新加载 Gemma 时，LM Studio 报 `Missing 54 parameters`。改用单并发后成功，期间运行时也有变化，无法把恢复归因给单个选项。
+- **llama.cpp**　另用 `llama-server` build 8680 加载 Ollama 的 Qwen3.5 0.8B GGUF，启动时遇到 `GGML_ASSERT(K >= 1)`。服务未就绪，未进入 Studio 请求阶段。先在运行时验证权重可正常推理，再接入兼容模式。
+
+The offline MLX gateway ran each model with a 192-token cap. The 0.8B model produced text but missed the new date. LM Studio served the same Gemma files via HTTP at context 4096 and parallelism 1. We tested native and generic discovery against that **one** server. Both Compare (balanced) and Benchmark (192 tokens) returned the expected answers for both prompts, eight requests in total. Native discovery filtered the embedding entry. Generic discovery listed both IDs.
+
+One LM Studio reload failed with `Missing 54 parameters`. A serial run succeeded after a runtime change, so the cause remains open. Separately, llama.cpp build 8680 stopped while loading the Ollama Qwen3.5 0.8B GGUF, before any Studio request. Independent machines, full upgrade workflows and larger MoE models need separate verification.
 
 **模型可见，为什么没有答案？ / Listed model, empty answer**
 
@@ -128,7 +150,7 @@ Ollama 0.31.1 列出了 `qwen3.5:0.8b`。项目的流式调用没有得到可见
 
 After Studio received no visible answer from Ollama, we sent the same short question directly to that server, with a 192-token output limit.
 
-> 只回答一个数字。3 加 4 等于几？
+第 1 题 / Prompt 1
 
 | 直接调用 / Direct probe | 次数 / Runs | 可见结果 / Visible answer |
 | --- | ---: | --- |

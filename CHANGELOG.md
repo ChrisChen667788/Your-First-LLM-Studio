@@ -14,7 +14,7 @@ For the latest evaluation features, run from source and record the commit. The l
 
 Resume a comparison, retest saved failures and check fresh examples separately. Compare context settings, correct answers within a deadline and LoRA results before and after unloading.
 
-[实机图解 / 10 screenshots](./docs/local-evaluation-2026-12-26.md) · [续测与恢复 / Resume and restore](./docs/continuation-w06-2026-12-20.md) · [W07–W14 开发与验证 / Development notes](./docs/continuation-w07-w14-2026-12-26.md)
+[模型与 API 实测 / Runtime checks](./docs/benchmark-lane-comparison.md) · [实机图解 / 10 screenshots](./docs/local-evaluation-2026-12-26.md) · [续测与恢复 / Resume and restore](./docs/continuation-w06-2026-12-20.md) · [W07–W14 开发与验证 / Development notes](./docs/continuation-w07-w14-2026-12-26.md)
 
 ### 2026-12-13 · 逐题核对 / Per-task diagnostics
 

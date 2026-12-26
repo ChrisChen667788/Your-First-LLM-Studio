@@ -94,7 +94,7 @@ Set `LOCAL_AGENT_DATA_DIR` in your shell or append `-- --data-dir "/path/to/hist
 | What you have | How to use it |
 | --- | --- |
 | Apple Silicon and MLX | Qwen3.5 0.8B and 4B in 4-bit are presets. First use may download weights. The gateway also scans Hugging Face caches, LM Studio model folders, extra directories and mounted adapters. On one Mac the gateway also loaded Gemma 4 E4B IT QAT 4-bit and answered two short questions. Check each build on your device. |
-| Ollama or LM Studio | Connect a loopback service such as `http://127.0.0.1:11434/v1` or `http://127.0.0.1:1234/v1`. Use eligible text models for Compare and evaluations. Ollama has local run evidence. LM Studio has protocol tests. |
+| Ollama or LM Studio | Connect a loopback service such as `http://127.0.0.1:11434/v1` or `http://127.0.0.1:1234/v1`. Use eligible text models for Compare and evaluations. Both have local checks. Prefer native discovery to filter embedding models. Check for a complete answer before a batch. |
 | A GGUF model or another server | Load the model in its own runtime. Try llama.cpp, LocalAI, vLLM or SGLang in compatible mode if the server exposes `/v1/models` and streaming `/v1/chat/completions` on loopback without a service key. Verify the specific server and model. |
 | A provider account | 8 presets across 7 providers. OpenAI Codex and GPT, Claude, DeepSeek, MiniMax, Kimi, GLM and Qwen. Configure the endpoint, key and exact model ID for each account you use. |
 
@@ -275,7 +275,7 @@ python scripts/local_model_gateway_supervisor.py
 | 你已有的环境 | 怎么接入 |
 | --- | --- |
 | Apple Silicon 与 MLX | 内置 Qwen3.5 0.8B、4B 两份 4-bit 预设，首次加载可能下载权重。网关还会扫描 Hugging Face 缓存、LM Studio 模型目录、额外目录及已挂载的适配器。一台 Mac 上还成功加载了 Gemma 4 E4B IT QAT 4-bit，答对两道短题。其他版本需单独验证。 |
-| Ollama 或 LM Studio | 在换模页连接本机服务。常用地址分别为 `http://127.0.0.1:11434/v1` 和 `http://127.0.0.1:1234/v1`。可选符合条件的文本模型做并排对比和评测。Ollama 有本机实测，LM Studio 已做协议测试。 |
+| Ollama 或 LM Studio | 在换模页连接本机服务。常用地址分别为 `http://127.0.0.1:11434/v1` 和 `http://127.0.0.1:1234/v1`。可选符合条件的文本模型做并排对比和评测。两者均有本机实测。优先用原生目录过滤嵌入模型，再用短题确认输出完整。 |
 | GGUF 或其他推理服务 | 用对应运行时加载。llama.cpp、LocalAI、vLLM、SGLang 等若在本机回环地址提供无需服务密钥的 `/v1/models` 和流式 `/v1/chat/completions`，可尝试兼容模式，按实际服务和模型验证。 |
 | 已有云端账号 | 7 家服务商、8 个预设。OpenAI Codex 和 GPT、Claude、DeepSeek、MiniMax、Kimi、GLM、Qwen。按账号配置地址、密钥和实际模型 ID。 |
 
