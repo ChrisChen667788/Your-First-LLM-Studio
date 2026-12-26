@@ -85,6 +85,21 @@ test("v6.6.6 account-restricted K2 cannot fall through failed/absent discovery; 
   assert.doesNotThrow(() => assertProviderModelDispatch({ ...target, id: "minimax-m3", resolvedModel: "MiniMax-M2.7" }));
 });
 
+test("workspace commands start in the selected directory without a configured login shell", async t => {
+  const { runWorkspaceTool } = await import("@/lib/agent/server-tools");
+  const previous = process.env.SHELL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SHELL;
+    else process.env.SHELL = previous;
+  });
+  process.env.SHELL = "/nonexistent/login-shell";
+  const result = await runWorkspaceTool("execute_command", { command: "pwd", cwd: "tests" });
+  const output = JSON.parse(result.output);
+  assert.equal(output.status, "ok");
+  assert.equal(output.exitCode, 0);
+  assert.equal(output.stdout.trim(), path.resolve("tests"));
+});
+
 test("v6.6.7 cancellation of real delegated npm child suppresses its delayed write and next tool round", async t => {
   await mockTarget(t, "anthropic-claude", "claude-sonnet-4-6", "https://api.anthropic.com");
   const { runAgentRequest } = await import("@/lib/agent/providers");

@@ -764,7 +764,10 @@ async function runExecuteCommand(input: Record<string, unknown>, signal?: AbortS
   const startedAt = Date.now();
 
   try {
-    const { stdout, stderr } = await runWorkspaceProcess("/bin/zsh", ["-c", command], { cwd, timeout: timeoutMs, signal });
+    // Minimal Linux installations provide sh but may not have zsh. Keep
+    // the shell path independent of the caller's SHELL and PATH.
+    const shell = process.platform === "linux" ? "/bin/sh" : "/bin/zsh";
+    const { stdout, stderr } = await runWorkspaceProcess(shell, ["-c", command], { cwd, timeout: timeoutMs, signal });
 
     return JSON.stringify(
       {
