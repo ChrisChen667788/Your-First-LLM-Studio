@@ -1,13 +1,20 @@
+import { useState } from "react";
+import { loadCommand, type RetryMode } from "./load-handoff";
+import { DiagnosticNotice, LoadBudgetView, saveHandoff } from "./LoadHandoffFields";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import type { LoadOutcome, LocalLoad } from "./local-load";
 import { loadRecovery } from "./load-recovery";
 import styles from "./DeviceInsight.module.css";
 import css from "./LocalLoadPanel.module.css";
 
-export function LoadRecoveryPanel({ report, labels }: { report: LocalLoad; labels: Record<LoadOutcome,string> }) {
+export function LoadRecoveryPanel({ report, labels, onPreview }: { report: LocalLoad; labels: Record<LoadOutcome,string>; onPreview?:(mode:RetryMode)=>void }) {
   const t = useInterfaceText();
   const data = loadRecovery(report);
+  const [mode,setMode]=useState<RetryMode>("level");
   if (!data) return null;
+  const selected=data[mode];
+  const baseline=data.level.plan;
+  const preview=mode==="level"?data.preview:loadCommand(selected.plan,report.service,"MODEL_ID","",true);
   const phase = {
     before:t("预热前停止","Stopped before warm-up","預熱前停止","예열 전에 중지됨","予熱前に停止"),
     warm:t("预热时停止","Stopped during warm-up","預熱時停止","예열 중 중지됨","予熱中に停止"),
@@ -32,9 +39,27 @@ export function LoadRecoveryPanel({ report, labels }: { report: LocalLoad; label
     {data.errors.map(row => <p key={row.index}>#{row.index < 0 ? -row.index : row.index+1} · {labels[row.outcome]}</p>)}
     <p>{advice}</p>
     <details className={styles.row}>
-      <summary>{t("预览单档重跑","Preview a single-level retry","預覽單組重跑","한 단계 재실행 미리 보기","1 段階の再実行を確認")} · ×{data.width}</summary>
-      <p>{t("最多调用次数（含预热）","Maximum calls including warm-up","最多呼叫次數（含預熱）","예열 포함 최대 호출 횟수","予熱を含む最大呼び出し数")} · {data.maxCalls}</p>
-      <code className={css.command} tabIndex={0}>{data.preview}</code>
+      <summary onClick={e=>{if(e.isTrusted && !(e.currentTarget.parentElement as HTMLDetailsElement).open) onPreview?.(mode);}}>{t("预览单档重跑","Preview a single-level retry","預覽單組重跑","한 단계 재실행 미리 보기","1 段階の再実行を確認")} · ×{data.width}</summary>
+      <div className={styles.box}>
+        <label>{t("复跑方案","Retry plan","重跑方案","재실행 계획","再実行プラン")}
+          <select data-retry-mode="" value={mode} onChange={e=>{const next=e.target.value as RetryMode; setMode(next); onPreview?.(next);}}>
+            <option value="level">{t("整档重跑","Entire level","整組重跑","단계 전체 재실행","段階全体")}</option>
+            <option value="diagnostic">{t("单路最小诊断","Minimal serial check","單路最小診斷","최소 순차 점검","最小直列診断")}</option>
+          </select>
+        </label>
+      </div>
+      <p data-retry-gap="">{t("本档正式请求 · 未发 / 整档 / 重复","Measured at this level · unsent / full / repeated","本組正式請求 · 未送出 / 整組 / 重複","이 단계의 측정 · 미전송 / 전체 / 반복","この段階の計測 · 未送信 / 全体 / 再送")} · {data.unissued} / {baseline.rounds*4} / {baseline.rounds*4-data.unissued}</p>
+      <div role="status">
+        {mode==="diagnostic" && <>
+          <p>{t("原档 · 并发 / 轮次 / 预热","Original · concurrency / rounds / warm-ups","原組 · 並行 / 輪次 / 預熱","기존 · 동시 요청 / 회차 / 예열","元の段階 · 同時数 / 周回 / 予熱")} · {data.width} / {baseline.rounds} / {baseline.warmups} → 1 / 1 / 0</p>
+          <DiagnosticNotice/>
+        </>}
+        <LoadBudgetView plan={selected.plan}/>
+      </div>
+      <button type="button" className={css.button} data-retry-save="" onClick={()=>saveHandoff(selected)}>
+        {t("下载配置（不含服务、模型和设备）","Download plan without service, model or device","下載設定（不含服務、模型和裝置）","서비스·모델·기기 정보 없이 계획 저장","サービス・モデル・端末を除いて設定を保存")}
+      </button>
+      <code className={css.command} tabIndex={0}>{preview}</code>
       <p>{t("这条命令只预览。核对模型和端口后再单独重跑，结果另存。重跑无法还原先前的缓存状态。",
         "Preview only. Verify model and port, then run separately and save a new report. Cache state may differ.",
         "這條指令只供預覽。核對模型和連接埠後另跑一次並另存。快取狀態可能不同。",

@@ -44,11 +44,11 @@ test("6.4 · compare two local load reports, inspect failures and replay a deadl
     await outcome.getByText(/B − A/).waitFor();
     await first.locator("[data-width]").selectOption("2");
     await first.locator("[data-load-rows] summary").click();
-    assert.equal(await first.locator("li").count(),2);
+    assert.equal(await first.locator("[data-load-rows] li").count(),2);
     assert.equal(await first.locator("[data-timely]").innerText(),"2 / 3");
     const deadline=panel.locator("[data-deadline]");
     await deadline.fill("500");
-    assert.equal(await first.locator("li").count(),1);
+    assert.equal(await first.locator("[data-load-rows] li").count(),1);
     assert.equal(await first.locator("[data-timely]").innerText(),"3 / 3");
     await deadline.fill("0");
     await panel.getByRole("alert").waitFor();

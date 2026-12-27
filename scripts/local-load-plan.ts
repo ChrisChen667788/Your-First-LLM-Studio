@@ -11,16 +11,22 @@ export function planLoad(args: string[]) {
   const port = flags[0]?.startsWith("--") || !flags.length ? defaultPort : integer(flags.shift());
   if (port < 1024 || port > 65535) return invalid();
   const plan = { ...defaultLoadPlan };
-  let legacy = false, dry = false;
+  let legacy = false, dry = false, probeOnly = false;
+  let environment: string | undefined;
   const seen = new Set<string>();
   while (flags.length) {
     const key = flags.shift()!;
     if (seen.has(key)) return invalid();
     seen.add(key);
+    if (key === "--probe-only") { probeOnly = true; continue; }
     if (key === "--dry-run") { dry = true; continue; }
     const value = flags.shift();
     if (!value) return invalid();
     switch (key) {
+      case "--environment":
+        if (value.startsWith("-") || /[\p{Cc}]/u.test(value) || !/\.json$/i.test(value)) return invalid();
+        environment = value;
+        break;
       case "--widths": plan.widths = value.split(",").map(integer); break;
       case "--warmups": plan.warmups = integer(value); break;
       case "--rounds": plan.rounds = integer(value); break;
@@ -36,7 +42,8 @@ export function planLoad(args: string[]) {
     }
   }
   if (!validPlan(plan) || (legacy && [...seen].some(s => !["--format","--dry-run"].includes(s)))) return invalid();
-  return { service, model, port, plan, legacy, dry };
+  if (probeOnly && seen.size !== 1) return invalid();
+  return { service, model, port, plan, legacy, dry, probeOnly, environment };
 }
 
 export function taskAt(index: number, workload: Workload) {

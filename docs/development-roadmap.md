@@ -1,6 +1,8 @@
 # First LLM Studio · Development roadmap / 开发路线
 
-[6.25 · 停测恢复与后续 50 项 / Recovery plan](./next-load-recovery.md)
+[6.26–6.34 · 短测重跑、逐题对照与复访 / Retry and compare](./continuation-900.md)
+
+[6.25 · 停测恢复与原始计划 / Recovery plan](./next-load-recovery.md)
 
 [6.15–6.24 · 重复请求、服务失败与 LoRA 复核 / Repeatability](./continuation-850.md)
 

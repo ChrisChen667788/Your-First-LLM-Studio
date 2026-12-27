@@ -5,13 +5,18 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `6.25.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `6.34.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [6.34.0-dev.5](./docs/continuation-900.md) · 复跑与逐题对照 / Retry and compare
+
+- 本机短测中断后可先看重跑成本，或改用单路四题诊断。两份报告能逐题核对错因和等待，分享时可只导出匿名计数。增加本机服务探测和独立复访核对。
+- Preview retry costs or run four tasks at concurrency one. Compare errors and waits by task, share counts separately, check local service readiness and review follow-ups.
 
 ### [6.25.0-dev.5](./docs/next-load-recovery.md) · 停测恢复 / Interrupted runs
 

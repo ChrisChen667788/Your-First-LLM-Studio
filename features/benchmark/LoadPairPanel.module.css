@@ -1,0 +1,54 @@
+.panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.panel summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+.body, .levels, .side, .line {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.levels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
+.side {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  padding: 12px;
+  align-content: start;
+  gap: 6px;
+}
+.button {
+  min-height: 38px;
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 8px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.button:enabled:hover { border-color: var(--ink); }
+.button:disabled { opacity: .6; cursor: not-allowed; }
+.panel .revision { font-family: ui-monospace, monospace; font-size: 12px; }
+.traces {
+  min-width: 0;
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0 8px;
+  margin: 0;
+  list-style: none;
+}
+.traces:focus-visible { outline-offset: -2px; }
+.traces li { padding-block: 10px; }
+.traces li + li { border-block-start: 1px solid var(--line); }
+.line {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-block-start: 4px;
+}
+.line b { font-weight: 500; color: var(--ink); }
+@media (pointer: coarse), (max-width: 540px) {
+  .button { min-height: 44px; }
+}

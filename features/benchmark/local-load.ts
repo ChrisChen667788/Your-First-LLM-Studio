@@ -104,6 +104,16 @@ export function loadReportPayload(load: LocalLoad) {
   return { ...load, batches: load.batches.map(b => ({ ...b, metrics: batchMetrics(b, load.plan) })) };
 }
 
+// A copied level is still the same observation after reformatting the JSON
+// or changing only its enclosing wall time or export timestamp.
+export function sameObservations(a: LoadBatch, b: LoadBatch) {
+  return a.width === b.width && a.rows.length === b.rows.length && a.rows.every((r, i) => {
+    const other = b.rows[i];
+    return r.index === other.index && r.outcome === other.outcome && r.startMs === other.startMs &&
+      r.ms === other.ms && r.firstMs === other.firstMs && r.visibleMs === other.visibleMs && r.tokens === other.tokens;
+  });
+}
+
 export function loadDifferences(a: LocalLoad, b: LocalLoad) {
   const reasons: ("legacy" | "partial" | "service" | "model" | "artifact" | "context" | "machine" | "plan" | "duplicate" | "overlap")[] = [];
   if (a.schema !== localLoadSchema || b.schema !== localLoadSchema) reasons.push("legacy");
@@ -115,7 +125,7 @@ export function loadDifferences(a: LocalLoad, b: LocalLoad) {
   if (a.platform !== b.platform || a.arch !== b.arch || !a.memoryGiB || a.memoryGiB !== b.memoryGiB || a.node !== b.node) reasons.push("machine");
   if (Object.keys(defaultLoadPlan).some(k => JSON.stringify(a.plan[k as keyof LoadPlan]) !== JSON.stringify(b.plan[k as keyof LoadPlan])))
     reasons.push("plan");
-  if (JSON.stringify(a.batches) === JSON.stringify(b.batches)) reasons.push("duplicate");
+  if (a.batches.length === b.batches.length && a.batches.every((level,i) => sameObservations(level,b.batches[i]))) reasons.push("duplicate");
   if ([a,b].some(r => r.batches.some(batch => observedPeak(batch.rows) !== batch.width))) reasons.push("overlap");
   return reasons;
 }

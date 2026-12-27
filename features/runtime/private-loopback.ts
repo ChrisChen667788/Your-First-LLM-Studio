@@ -23,7 +23,7 @@ export async function privateLoopback(url: string, init: RequestInit): Promise<R
 export function loadLoopback(port: number) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid local port");
   const origin = "http://127.0.0.1:" + port;
-  const catalogs = ["/v1/models","/api/v1/models","/api/tags","/api/ps"].map(path => origin + path);
+  const catalogs = ["/v1/models","/api/v1/models","/api/tags","/api/ps","/api/version","/version"].map(path => origin + path);
   return async (url: string, init: RequestInit) => {
     const method = init.method ?? "GET";
     const allowedGet = method === "GET" && init.body == null && catalogs.includes(url);

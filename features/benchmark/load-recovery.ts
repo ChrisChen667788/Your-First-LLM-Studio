@@ -1,3 +1,4 @@
+import { loadCommand, retryPlan } from "./load-handoff";
 import { failedLoad, localLoadSchema, type LocalLoad } from "./local-load";
 
 // A retry is a fresh measurement. Preserve the entire interrupted level,
@@ -18,12 +19,12 @@ export function loadRecovery(report: LocalLoad) {
   const width = interrupted ? last.width : plan.widths[batches.length];
   const planned = plan.widths.length * perLevel;
   const errors = warming ? warmErrors : timedErrors;
-  const preview = "node_modules/.bin/tsx scripts/measure-local-load.ts " + report.service +
-    " MODEL_ID --widths " + width + " --rounds " + plan.rounds + " --workload " + plan.workload +
-    " --warmups " + plan.warmups + " --deadline-ms " + plan.deadlineMs +
-    " --timeout-ms " + plan.timeoutMs + " --budget-ms " + plan.budgetMs + " --dry-run";
+  const level = retryPlan(plan,width,"level");
+  const diagnostic = retryPlan(plan,width,"diagnostic");
+  const unissued = perLevel - (interrupted ? last.rows.length : 0);
+  const preview = loadCommand(level.plan,report.service,"MODEL_ID","",true);
   return {
-    phase, width, errors, planned, sent: all.length, failed: all.filter(failedLoad).length,
+    phase, width, errors, level, diagnostic, unissued, planned, sent: all.length, failed: all.filter(failedLoad).length,
     unsent: planned - all.length, warmFailed: warmErrors.length, preview,
     maxCalls: perLevel + plan.warmups,
   };

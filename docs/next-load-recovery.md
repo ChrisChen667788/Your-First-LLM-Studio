@@ -1,4 +1,4 @@
-# 本机短测中断之后 · 下一批 50 项
+# 本机短测中断之后 · 6.25–6.34 原始计划
 
 **适用范围**　这里讨论的是 `measure-local-load` 的四题合成负载。已有的[设备自测恢复](./next-recovery.md)针对另一种长测报告，[私题长度预检](./next-private-context.md)需要真实题面。本轮不把两种原始文件混读，不把用户私题带入短测。
 
@@ -21,7 +21,9 @@
 
 ## 集成进度
 
-6.25.0-dev.1–5 已接入短测结果页。[定位与计划](../features/benchmark/load-recovery.ts) · [回归测试](../tests/load-recovery.test.ts) · [五语交互](../tests/local-load.browser.ts)。恢复仅显示带 `--dry-run` 的整档预览，不自动发请求。用户需要核实服务端是否仍在处理上一轮请求，尤其是主动取消、超时及超出预算时。6.26–6.34 共 45 项仍在计划中。下一次从 6.26.0-dev.1 开始，将整档与最小诊断预算并列。
+6.25.0-dev.1–5 已接入短测结果页。[定位与计划](../features/benchmark/load-recovery.ts) · [回归测试](../tests/load-recovery.test.ts) · [五语交互](../tests/local-load.browser.ts)。中断处的预览带 `--dry-run`，不会自动发请求。用户需要核实服务端是否仍在处理上一轮请求，尤其是主动取消、超时及超出预算时。
+
+[6.26–6.34 的 45 项明细](./continuation-900.md)已接入源码。6.34 提供试用和复访核对工具。外部用户的独立试用及再次选型仍待采集。
 
 ## 通用验收
 

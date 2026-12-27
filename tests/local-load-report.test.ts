@@ -110,6 +110,10 @@ test("6.3 · suppress comparison on duplicate timing, unknown artifact, changed 
   const b = parseLocalLoad(JSON.stringify(loadFixture(10)));
   assert.deepEqual(loadDifferences(a,b),[]);
   assert.deepEqual(loadDifferences(a,{...a,measuredAt:b.measuredAt}),["duplicate"]);
+  const copied = structuredClone(a);
+  copied.batches[0].wallMs++;
+  copied.batches[0].rows = copied.batches[0].rows.map(row => ({outcome:row.outcome,...Object.fromEntries(Object.entries(row).reverse())} as LoadRow));
+  assert.deepEqual(loadDifferences(a,copied),["duplicate"]);
   assert.deepEqual(loadDifferences(a,{...b,modelKey:null,artifact:null,loadedContext:null}),["model","artifact","context"]);
   assert.deepEqual(loadDifferences(a,{...b,arch:"x64",plan:{...b.plan,rounds:2}}),["machine","plan"]);
   assert.deepEqual(loadDifferences(a,{...b,status:"failed"}),["partial"]);

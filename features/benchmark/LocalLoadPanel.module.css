@@ -80,3 +80,30 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-small);
 }
+.checkLine {
+  min-width: 0;
+  padding: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.checkpoints {
+  display: grid;
+  align-items: baseline;
+  gap: 10px 16px;
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+  font-size: 13px;
+}
+.checkpoints > div {
+  color: var(--ink);
+  font-weight: 600;
+}
+.followLink {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+}
+@media (min-width: 760px) {
+  .checkpoints { grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr); }
+}

@@ -2,8 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
-import { batchMetrics, failedLoad, loadDifferences, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
+import { batchMetrics, failedLoad, loadDifferences, sameObservations, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
 import { LoadRecoveryPanel } from "./LoadRecoveryPanel";
+import { LoadServiceCheck, LoadEnvironment } from "./LoadServiceCheck";
+import { LoadFieldCheck } from "./LoadFieldCheck";
+import { LoadCountShare } from "./LoadCountShare";
+import { LoadPlanHandoff } from "./LoadPlanHandoff";
+import { LoadPairPanel } from "./LoadPairPanel";
+import type { RetryMode } from "./load-handoff";
 import { LoadRepeatPanel } from "./LoadRepeatPanel";
 import { maxLoadBytes, parseLocalLoad } from "./local-load-import";
 import styles from "./DeviceInsight.module.css";
@@ -76,7 +82,9 @@ function useOutcomes(): Record<LoadOutcome,string> {
   };
 }
 
-function Inspection({ report, deadline }: { report: LocalLoad; deadline: number | null }) {
+function Inspection({ report, deadline, onPreview }: {
+  report: LocalLoad; deadline: number | null; onPreview: (mode: RetryMode) => void;
+}) {
   const t = useInterfaceText();
   const {locale} = useLocale();
   const labels = useOutcomes();
@@ -103,7 +111,7 @@ function Inspection({ report, deadline }: { report: LocalLoad; deadline: number 
     <p>{report.plan.workload === "json" ? "JSON" : t("纯数字","Numbers","純數字","숫자","数値")} · {t("预热","Warm-up","預熱","예열","予備実行")} {report.warmup.length}/{report.plan.warmups}
       {issue && " · " + labels[issue.outcome]} · {t("原时限","Original deadline","原時限","원래 제한 시간","元の制限時間")} {legacy ? noValue : report.plan.deadlineMs + " ms"}</p>
     {legacy && <p>{t("v1 缺少来源与时限，不参与差值计算。","v1 lacks provenance and deadline. No deltas.","v1 缺少來源與時限，不計算差值。","v1에는 출처와 제한 시간이 없어 차이를 계산하지 않습니다.","v1 は出所と期限がないため差分を計算しません。")}</p>}
-    <LoadRecoveryPanel report={report} labels={labels}/>
+    <LoadRecoveryPanel report={report} labels={labels} onPreview={onPreview}/>
     {!!notStarted.length && <p>{t("未启动档位","Unstarted levels","未開始的層級","미시작 단계","未開始の段階")} · {notStarted.join(", ")}</p>}
     {batch && metrics && <>
       <div className={styles.box}>
@@ -171,6 +179,7 @@ function CompareLoads({ first, second, override }: { first:LocalLoad;second:Loca
     {reasons.length ? <p>{t("条件不同或证据不足，仅并列展示。","Different or missing evidence. Side by side only.","條件不同或證據不足，僅並列展示。","조건이 다르거나 근거가 부족해 나란히 표시합니다.","条件不一致または証拠不足のため並列表示のみ。")} {reasons.map(r=>labels[r]).join(" · ")}</p> : <>
       <p>{t("每分钟按时正确数变化（B − A），仅描述两次观测。","Change in timely correct answers/min (B − A). Two observations only.","每分鐘準時正確數變化（B − A），僅描述兩次觀測。","분당 기한 내 정답 변화(B − A), 두 관측값만 반영합니다.","時間内の正解数/分の変化（B − A）。2 回の観測のみ。")}</p>
       {first.batches.map((a,i)=>{
+        if (sameObservations(a,second.batches[i])) return <p key={a.width}>×{a.width} · {labels.duplicate}</p>;
         const x = batchMetrics(a,first.plan,override ?? first.plan.deadlineMs).goodPerMinute;
         const y = batchMetrics(second.batches[i],second.plan,override ?? second.plan.deadlineMs).goodPerMinute;
         return <p key={a.width}>×{a.width} · {x === null || y === null ? noValue : (y-x).toFixed(2)}</p>;
@@ -181,7 +190,11 @@ function CompareLoads({ first, second, override }: { first:LocalLoad;second:Loca
 
 export function LocalLoadPanel() {
   const t = useInterfaceText();
-  const [reports,setReports] = useState<LocalLoad[]>([]);
+  const labels = useOutcomes();
+  // Keep the exact UTF-8 source beside its parsed receipt for sidecar verification.
+  const [files,setFiles] = useState<{source:string; report:LocalLoad}[]>([]);
+  const reports = files.map(f => f.report);
+  const [previews,setPreviews] = useState<Partial<Record<number,RetryMode>>>({});
   const [revision,setRevision] = useState(0);
   const [state,setState] = useState<"loading"|"invalid"|"size"|"ready">("ready");
   const [deadline,setDeadline] = useState("");
@@ -196,9 +209,12 @@ export function LocalLoadPanel() {
     if (file.size > maxLoadBytes || !file.size) { setState("size");return; }
     setState("loading");
     try {
-      const report = parseLocalLoad(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()));
+      const source = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+      const report = parseLocalLoad(source);
       if (ticket.current !== id) return;
-      setReports(prev=>slot === 0 ? [report] : [prev[0],report]);
+      const next = {source,report};
+      setFiles(prev=>slot === 0 ? [next] : [prev[0],next]);
+      setPreviews({});
       setDeadline("");
       setRevision(r=>r+1);
       setState("ready");
@@ -213,6 +229,8 @@ export function LocalLoadPanel() {
       "measure-local-load JSON을 이 탭에서만 읽고 닫으면 지웁니다. * vLLM은 호환 프로토콜 선택만 나타냅니다.",
       "measure-local-load の JSON をこのページだけで読み込み、閉じると消去します。* vLLM は互換プロトコルの指定のみです。")}</p>
     <PlanPreview />
+    <LoadServiceCheck />
+    <LoadPlanHandoff />
     <div className={styles.flex}>
       {[0,1].slice(0,reports.length ? 2 : 1).map(i=>{
         const action = reports[i] ? t("替换","Replace","替換","교체","差し替え") : t("导入","Import","匯入","가져오기","読み込む");
@@ -231,7 +249,7 @@ export function LocalLoadPanel() {
       {(!!reports.length || state !== "ready") && <button type="button" className={css.button} data-clear=""
         onClick={()=>{
           ticket.current++;
-          setReports([]);setDeadline("");setState("ready");
+          setFiles([]);setPreviews({});setRevision(r=>r+1);setDeadline("");setState("ready");
           requestAnimationFrame(()=>firstButton.current?.focus());
         }}>{t("清空","Clear","清空","지우기","消去")}</button>}
     </div>
@@ -258,8 +276,14 @@ export function LocalLoadPanel() {
       {valid && reports.length === 2 && <CompareLoads first={reports[0]} second={reports[1]} override={override}/>}
       {valid && <div className={css.grid}>{reports.map((report,i)=><div key={revision+"-"+i} data-report={i}>
         <strong>{i===0?"A":"B"}</strong>
-        <Inspection report={report} deadline={override ?? (report.schema===localLoadSchema ? report.plan.deadlineMs : null)}/>
+        <Inspection report={report} onPreview={mode=>setPreviews(current=>({...current,[i]:mode}))} deadline={override ?? (report.schema===localLoadSchema ? report.plan.deadlineMs : null)}/>
+        {report.schema === localLoadSchema && <>
+          <LoadEnvironment source={files[i].source} report={report}/>
+          <LoadCountShare report={report}/>
+        </>}
       </div>)}</div>}
+      {valid && <LoadPairPanel key={revision} first={reports[0]} second={reports[1]} deadline={override} labels={labels}/>}
     </>}
+    <LoadFieldCheck key={"field-"+revision} reports={reports} previews={previews} />
   </div>;
 }
