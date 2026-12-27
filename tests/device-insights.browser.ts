@@ -131,6 +131,7 @@ test("load planning, fixed and scheduled evidence, redacted sharing, invalid rep
     assert.deepEqual(restored, shareObservation(fixture, false, false));
     assert.equal(restored.schema, "first-llm-studio.device-observation.v2");
     assert.equal(restored.fixed[0].reachedWindows, fixture.recipe.windows);
+    assert.ok(restored.scheduled && "queueRejections" in restored.scheduled);
     assert.equal(restored.scheduled.queueRejections, 3);
     assert.ok(!(await sharing.first().isChecked()) && !(await sharing.last().isChecked()));
     await sharing.last().check();
