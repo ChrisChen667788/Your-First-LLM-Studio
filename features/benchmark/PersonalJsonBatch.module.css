@@ -1,0 +1,27 @@
+.root { min-width: 0; margin-top: 15px; overflow-wrap: anywhere; }
+.guide {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--line);
+  background: var(--tint);
+  margin-bottom: 10px;
+}
+.guide code { font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
+.root .picker { display:inline-flex; align-items:center; cursor:pointer; position:relative; }
+.picker:focus-within { outline:2px solid var(--blue); outline-offset:3px; }
+.root .label { display:block; margin-top:8px; }
+/* WebKit defaults native select text to pre. Let the localized line pair
+   wrap inside its control at narrow widths, including two-column layouts. */
+.root [data-jsonl-jump],
+.root [data-jsonl-filter] { white-space:normal; overflow-wrap:anywhere; }
+.issues { min-width:0; max-height:15rem; overflow:auto; padding:0 6px; }
+.issues > div { padding-block:5px; }
+.issues > div + div { border-top:1px solid var(--line); }
+.issues:focus-visible { outline-offset:-2px; }
+.root [data-jsonl-results] { margin-top:12px; }
+@media(max-width:540px),(pointer:coarse) {
+  .root .picker { min-height:44px; }
+}

@@ -1,5 +1,9 @@
 # First LLM Studio · Development roadmap / 开发路线
 
+[下一轮计划 8.20–8.29 · 个人任务双答卷复核 / Compare two local answer sets](./next-reply-review.md)
+
+[7.30–8.19 · 换模复核、离线批查与等待预算 / Rechecking a switch and reviewing batches](./continuation-1200.md)
+
 [7.20–7.29 · 两次复测与多字段校验 / Repeated runs and field checks](./continuation-1050.md)
 
 [6.35–7.19 · 复查决定、并发选档与 JSON 同题试验 / Review, capacity and schema tests](./continuation-1000.md)

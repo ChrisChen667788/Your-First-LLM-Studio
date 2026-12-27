@@ -1,5 +1,7 @@
 # Release archive / 发布存档
 
+[7.30–8.19 · 换模复核、离线批查与等待预算 / Rechecking a switch and reviewing batches](../continuation-1200.md)
+
 [Choose a version / 选版本](../../CHANGELOG.md#downloads) · [Public releases / 公开发布](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [Release policy / 发布规则](../release-process.md)
 
 This directory includes source milestones and historical drafts. The GitHub release page identifies the actual published files. 目录里同时保存源码里程碑、候选说明和历史草稿。下载前请核对对应发布页上的附件和平台。

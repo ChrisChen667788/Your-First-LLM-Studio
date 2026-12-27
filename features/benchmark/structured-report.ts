@@ -33,6 +33,8 @@ function read<T extends ProbeReport|ExtractionReport>(raw:string,format:typeof t
   const wrapped=envelope.parse(data);
   const report=parse(JSON.stringify(wrapped.report)), info=wrapped.meta;
   const observations=info.observations;
+  if(info.protocol==="lm-studio" && info.catalog?.loaded && info.catalog.maximum &&
+    info.catalog.loaded>info.catalog.maximum) throw Error("Loaded context exceeds the catalog maximum.");
   const count=report.rows.filter(r=>"detail" in r ? !!r.detail : !!r.grade).length;
   if(observations.length!==count || (count && !info.catalog)) throw Error("Mismatched observation count");
   if(info.rejectedInput && (report.stopped!=="rejected" || !("service" in report) || !report.rows.length)) throw Error("Bad rejection");

@@ -1,0 +1,30 @@
+.preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 10px;
+}
+.preview table {
+  min-width: 0;
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  color: var(--body);
+  line-height: 1.45;
+}
+.preview caption { text-align: start; color: var(--ink); margin-bottom: 6px; }
+.preview table :is(th,td) {
+  text-align: start;
+  white-space: normal;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.preview table thead th { color: var(--ink); background: var(--soft); }
+.preview table tbody th { font-weight: 500; }
+.preview tr[data-changed="true"] > * { background: var(--tint); }
+.diff { font-weight: 600; color: var(--blue); }
+@media (max-width: 500px) {
+  .preview table :is(th,td) { padding: 5px 3px; }
+}

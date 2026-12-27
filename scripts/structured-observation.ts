@@ -5,7 +5,7 @@ import { EndpointRefreshConflict } from "../features/runtime/user-managed-endpoi
 import { stableGeneration } from "./load-observations";
 
 type Reply=Awaited<ReturnType<typeof runUserManagedChat>>;
-export function observation(reply:Reply) {
+export function observation(reply:Pick<Reply,"runtimeEvidence">) {
   const r=reply.runtimeEvidence;
   return {revision:!!r.actualArtifactRevision,quantization:!!r.actualQuantization,
     context:r.effectiveContextWindow??null,mode:r.effectiveThinkingMode??null,
@@ -21,15 +21,22 @@ export function pairedGuard(model:string) {
   return {
     catalog(artifact:CatalogArtifact|undefined,meta:StructuredMeta) {
       const item=artifact??{model};
+      // A response may reveal a revision before a later catalog does. Use
+      // the same normalized evidence across both channels and both runs.
+      if(!stable({actualModel:item.model,runtimeEvidence:{
+        actualArtifactRevision:item.artifactRevision,actualQuantization:item.quantizationLabel,
+      }})) throw conflict();
       if(first){
-        for(const k of ["model","selectedVariant","artifactRevision","quantizationLabel","bytes","sourceRepoId","maxContext","parameters","loadedContext"] as const){
+        if((first.artifactRevision && !item.artifactRevision) ||
+           (first.quantizationLabel && !item.quantizationLabel)) throw conflict();
+        for(const k of ["model","selectedVariant","bytes","sourceRepoId","maxContext","parameters","loadedContext"] as const){
           if(first[k]!==undefined && first[k]!==item[k]) throw conflict();
         }
       }else first=item;
       meta.catalog={revision:!!item.artifactRevision,quantization:!!item.quantizationLabel,variant:!!item.selectedVariant,
         loaded:item.loadedContext??null,maximum:item.maxContext??null};
     },
-    accept(reply:Reply) {
+    accept(reply:Pick<Reply,"actualModel"|"runtimeEvidence">) {
       if(!stable(reply)) throw conflict();
       return observation(reply);
     },

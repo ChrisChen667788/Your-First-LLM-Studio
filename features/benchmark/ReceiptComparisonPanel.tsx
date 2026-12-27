@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { FieldResult, useWords } from "./ReceiptLabels";
+import { ReceiptFollowup } from "./ReceiptFollowup";
 import {
   fieldCounts, receiptSelection, receiptTiming, receiptViews,
   type ReceiptComparison,type ReceiptView,type FieldChange,
@@ -143,8 +144,8 @@ function Inspect({data,policy}:Props & {policy:ExtractionPolicy}) {
   const rows=receiptSelection(data,view,arm,field,policy);
   const fieldName=t("字段","Field","欄位","필드","項目");
   const available=t("可比较","Compared","可比較","비교 가능","比較可能");
-  function jump() {
-    const first=root.current?.querySelector("details");
+  function jump(slot?:number) {
+    const first=root.current?.querySelector<HTMLDetailsElement>(slot?'[data-receipt-request="'+slot+'"]':"details");
     if(first) {
       first.open=true;
       first.querySelector("summary")?.focus();
@@ -153,6 +154,9 @@ function Inspect({data,policy}:Props & {policy:ExtractionPolicy}) {
   }
   return <>
     <Timing data={data} policy={policy}/>
+    <ReceiptFollowup data={data} policy={policy} locate={id=>{
+      chooseView("all");chooseField(-1);chooseArm("all");requestAnimationFrame(()=>jump(id));
+    }}/>
     <div className={styles.heading}>
       <strong>{t("逐字段复查","Review by field","逐欄複查","필드별 검토","項目別に確認")} · {w[policy]}</strong>
       <span>{fieldName} #1–5</span>
@@ -193,7 +197,7 @@ function Inspect({data,policy}:Props & {policy:ExtractionPolicy}) {
           const count=k==="new"?f.added:f[k];
           return <button key={k} disabled={!count} type="button" data-receipt-cell={f.number+"-"+k}
             aria-pressed={view===k && field===f.number-1} aria-label={fieldName+" #"+f.number+" "+names[k]+" "+count}
-            onClick={()=>{chooseView(k); chooseField(f.number-1); requestAnimationFrame(jump);}}>
+            onClick={()=>{chooseView(k); chooseField(f.number-1); requestAnimationFrame(()=>jump());}}>
             <span>{names[k]} </span>{count}
           </button>;
         })}
@@ -201,7 +205,7 @@ function Inspect({data,policy}:Props & {policy:ExtractionPolicy}) {
     </div>
     <div className={styles.heading}>
       <span role="status" data-receipt-count="">{names[view]}{field>=0 && " · #"+(field+1)} · {rows.length} / {arm==="all"?data.slots.length:data.slots.length/2}</span>
-      <button type="button" className="analysis-action" data-receipt-jump="" onClick={jump} disabled={!rows.length}>
+      <button type="button" className="analysis-action" data-receipt-jump="" onClick={()=>jump()} disabled={!rows.length}>
         {t("定位第一项","Go to first match","定位第一項","첫 항목으로 이동","最初の一致へ")}</button>
       <button type="button" className="analysis-action" data-receipt-unfilter="" onClick={()=>{chooseArm("all");chooseView("all");chooseField(-1);}}>
         {t("清除筛选","Clear filters","清除篩選","필터 지우기","絞り込みを解除")}</button>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,7 +21,7 @@ const revision="a".repeat(64);
 const replacement="b".repeat(64);
 type Scenario="ok"|"missing"|"omit"|"rejected"|"unsupported"|"unprocessable"|"busy"|"memory"|"redirect"|
   "timeout"|"budget"|"cancelled"|"catalog"|"revision"|"response"|"quantization"|"raw"|
-  "reportedRevision"|"reportedQuantization"|"normalized";
+  "reportedRevision"|"reportedQuantization"|"normalized"|"streamConflict"|"moved"|"edited";
 type RequestBody={
   model:string;
   messages:{role:string;content:string}[];
@@ -64,6 +64,11 @@ async function fixture(t:TestContext) {
     active++;
     peak=Math.max(peak,active);
     res.once("close",()=>{active--;});
+    if(index===0 && (scenario==="moved" || scenario==="edited")) {
+      const path=join(cwd,"total-pairs-a.json");
+      if(scenario==="moved") renameSync(path,path+".moved");
+      writeFileSync(path,"preserve");
+    }
     if(index===1){
       if(scenario==="cancelled") { interrupt();return; }
       if(scenario==="timeout" || scenario==="budget") return;
@@ -86,7 +91,8 @@ async function fixture(t:TestContext) {
     const quantization=(scenario==="quantization" || scenario==="reportedQuantization") && index===1
       ? "Q8_0" : equivalent ? "q4_0" : "Q4_0";
     const frame=(part:string,finish:string|null)=>"data: "+JSON.stringify({
-      ...(scenario!=="omit" && {model:actual}),quantization,artifact_revision,
+      ...(scenario!=="omit" && {model:actual}),quantization,
+      artifact_revision:scenario==="streamConflict" && index===3 && finish?replacement:artifact_revision,
       choices:[{delta:{content:part},finish_reason:finish}],
     })+"\n\n";
     res.writeHead(200,{"Content-Type":"text/event-stream"});
@@ -369,3 +375,51 @@ test("8.2 · linked runs reserve two names first and do not consume another budg
   assert.equal(a.meta.batch.id,b.meta?.batch?.id);
   assert.deepEqual([a.meta.batch.side,b.meta?.batch?.side],["A","B"]);
 });
+
+test("8.18 · explicit progress stays off stdout and ends on cancellation or handoff",async t=>{
+  const {run,paths}=await fixture(t);
+  const events=(result:Exit)=>result.stderr.split("\n").filter(s=>s.startsWith("{")).map(s=>JSON.parse(s));
+  assert.equal((await run("ok","--progress")).code,2);
+  assert.equal((await run("ok","--run","--progress","--progress")).code,2);
+  assert.deepEqual(paths,[]);
+  const flags=["--rounds","1","--run","--progress"];
+  const ok=await run("ok",...flags);
+  assert.equal(ok.code,0,ok.stderr);
+  assert.equal(parseProbe(ok.stdout).rows.length,8);
+  const stream=events(ok);
+  assert.deepEqual([stream[0].stage,stream.at(-1).stage],["catalog","done"]);
+  assert.deepEqual([...new Set(stream.filter(e=>e.stage==="answer").map(e=>e.index))],[1,2,3,4,5,6,7,8]);
+  const pair=["--out","total-pairs-first.json","--pair-out","total-pairs-second.json"];
+  const paired=await run("ok",...flags,...pair);
+  assert.deepEqual(events(paired).filter(e=>e.stage==="done").map(e=>e.run),["A","B"]);
+  const cancelled=await run("cancelled",...flags,"--out","total-pairs-c.json","--pair-out","total-pairs-d.json");
+  const stopped=events(cancelled);
+  assert.ok(stopped.every(e=>e.run==="A"));
+  assert.equal(stopped.at(-1).stage,"stopped");
+  assert.equal(stopped.at(-1).reason,"cancelled");
+});
+
+test("8.19 · contradictory runtime evidence in one stream blocks prefix comparison",async t=>{
+  const {run,calls}=await fixture(t);
+  const failed=await run("streamConflict","--run","--rounds","1");
+  assert.equal(failed.code,1);
+  assert.equal(parseProbe(failed.stdout).stopped,"identity");
+  assert.equal(calls.length,4);
+});
+
+for(const change of ["moved","edited"] as const){
+  test("8.19 · "+change+" output is preserved, recovered separately, and stops the second run",async t=>{
+    const {run,cwd,calls}=await fixture(t);
+    const result=await run(change,"--run","--progress","--rounds","1",
+      "--out","total-pairs-a.json","--pair-out","total-pairs-b.json");
+    assert.equal(result.code,1);
+    assert.equal(calls.length,8);
+    assert.doesNotMatch(result.stderr,/"stage":"done"/);
+    assert.match(result.stderr,/"reason":"save"/);
+    assert.equal(readFileSync(join(cwd,"total-pairs-a.json"),"utf8"),"preserve");
+    assert.ok(!readdirSync(cwd).includes("total-pairs-b.json"));
+    const target=result.stderr.match(/total-pairs-recovered-[a-f0-9]{24}\.json/)?.[0];
+    assert.ok(target);
+    assert.equal(parseProbe(readFileSync(join(cwd,target),"utf8")).rows.length,8);
+  });
+}

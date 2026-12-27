@@ -14,6 +14,7 @@ import { EndpointRefreshConflict, listUserManagedTargets } from "../features/run
 import { captureResponse } from "./load-observations";
 import { classifyAnswer, planLoad, taskAt } from "./local-load-plan";
 import { randomBytes } from "node:crypto";
+import { reportProgress } from "./structured-progress";
 import { pairedGuard } from "./structured-observation";
 import { type StructuredMeta, totalV2, receiptV2, parseSumFile, parseReceiptFile } from "../features/benchmark/structured-report";
 import { reserveOutputs } from "./probe-output";
@@ -31,7 +32,7 @@ function options(args:string[], kind:Kind) {
   const base = flagStart<0 ? args : args.slice(0,flagStart);
   const flags = args.slice(base.length);
   const valid = [...base,"--deadline-ms","1"];
-  let run=false, rounds=false;
+  let progress=false,run=false, rounds=false;
   let out:string|undefined, pair:string|undefined, format:string|undefined;
   while (flags.length) {
     const key=flags.shift()!;
@@ -47,6 +48,7 @@ function options(args:string[], kind:Kind) {
       if(key==="--out")out=name;else pair=name;
       continue;
     }
+    if (key==="--progress" && !progress) { progress=true;continue; }
     if (key==="--run" && !run) { run=true; continue; }
     if (!["--rounds","--timeout-ms","--budget-ms"].includes(key)) throw Error();
     if (key==="--rounds") rounds=true;
@@ -54,9 +56,9 @@ function options(args:string[], kind:Kind) {
   }
   if (!rounds) valid.push("--rounds",String(defaultRounds));
   const parsed=planLoad(valid);
-  if (parsed.plan.rounds>maxRounds || (out && !run)) throw Error();
+  if (parsed.plan.rounds>maxRounds || ((out || progress) && !run)) throw Error();
   if(pair && (!out || pair===out || format==="v1")) throw Error();
-  return { ...parsed,run,out,pair,format:format??"v2" };
+  return { ...parsed,run,out,pair,progress,format:format??"v2" };
 }
 
 async function measure(result:Report, opts:ReturnType<typeof options>,meta:StructuredMeta,guard:ReturnType<typeof pairedGuard>) {
@@ -69,13 +71,14 @@ async function measure(result:Report, opts:ReturnType<typeof options>,meta:Struc
   process.once("SIGINT",stop);
   process.once("SIGTERM",stop);
   const control=AbortSignal.any([cancel.signal,budget]);
+  const log=reportProgress(result,meta.batch?.side??"A",opts.progress);
 
   function failure(e:unknown,timeout?:AbortSignal):ProbeError {
     const msg=e instanceof Error?e.message:"";
     if (cancel.signal.aborted) return "cancelled";
     if (budget.aborted) return "budget";
     if (timeout?.aborted) return "timeout";
-    if (e instanceof EndpointRefreshConflict || /differs from the selected|conflicting model identities/.test(msg)) return "identity";
+    if (e instanceof EndpointRefreshConflict || /differs from the selected|conflicting model identities|conflicting runtime evidence/.test(msg)) return "identity";
     if (/out of memory/i.test(msg)) return "memory";
     if (/HTTP (429|503)/.test(msg)) return "busy";
     if (/HTTP (400|415|422)/.test(msg)) return "rejected";
@@ -92,6 +95,7 @@ async function measure(result:Report, opts:ReturnType<typeof options>,meta:Struc
     for (let index=0;index<result.rounds*8;index++) {
       control.throwIfAborted();
       const slot=probeSlot(index);
+      log?.checking(index);
       const timeout=AbortSignal.timeout(result.timeoutMs), signal=AbortSignal.any([control,timeout]);
       const start=performance.now(), elapsed=()=>Math.round(performance.now()-start);
       try {
@@ -99,7 +103,7 @@ async function measure(result:Report, opts:ReturnType<typeof options>,meta:Struc
         const sum=result.schema===jsonProbeSchema ? taskAt(slot.task-1,"json") : undefined;
         const reply=await runUserManagedChat({
           target, signal, standardBenchmark:true, maxTokens:result.outputLimit,
-          beforeProbe:()=>signal.throwIfAborted(), probeTransport:transport,
+          beforeProbe:()=>{signal.throwIfAborted();log?.answering();}, probeTransport:transport,
           ...(sum ? {syntheticTotalSchema:slot.arm==="schema",onReasoningSignal:()=>{reasoning=true;}}
             : {syntheticReceiptSchema:slot.arm==="schema"}),
           messages:[{role:"system",content:BENCHMARK_DEFAULT_SYSTEM_PROMPT},
@@ -137,12 +141,13 @@ async function measure(result:Report, opts:ReturnType<typeof options>,meta:Struc
     process.off("SIGINT",stop);
     process.off("SIGTERM",stop);
   }
+  return log;
 }
 
 async function main(kind:Kind) {
   const { script, prefix, maxRounds }=profiles[kind];
   const usage="tsx scripts/"+script+".ts lm-studio|ollama|vllm MODEL_ID [port] [--rounds 1.."+maxRounds+
-    "] [--timeout-ms N] [--budget-ms N] [--format v1|v2] [--run [--out "+prefix+"NAME.json [--pair-out "+prefix+"SECOND.json]]]";
+    "] [--timeout-ms N] [--budget-ms N] [--format v1|v2] [--run [--progress] [--out "+prefix+"NAME.json [--pair-out "+prefix+"SECOND.json]]]";
   if (process.argv[2]==="--help") { console.log(usage); return; }
   let opts:ReturnType<typeof options>;
   try { opts=options(process.argv.slice(2),kind); }
@@ -170,13 +175,33 @@ async function main(kind:Kind) {
       const report=index===0?result:create();
       const meta:StructuredMeta={batch:id?{id,side:index===0?"A":"B"}:null,protocol:service,catalog:null,
         observations:[],rejectedInput:false};
-      await measure(report,opts,meta,guard);
-      const sums=report.schema===jsonProbeSchema;
-      const payload=opts.format==="v1" ? (sums?parseProbe:parseExtraction)(JSON.stringify(report)) :
-        {schema:sums?totalV2:receiptV2,report,meta};
-      const text=JSON.stringify(payload,null,2);
-      (sums?parseSumFile:parseReceiptFile)(text);
-      out.write(text);
+      const log=await measure(report,opts,meta,guard);
+      let text:string;
+      try {
+        const sums=report.schema===jsonProbeSchema;
+        const payload=opts.format==="v1" ? (sums?parseProbe:parseExtraction)(JSON.stringify(report)) :
+          {schema:sums?totalV2:receiptV2,report,meta};
+        text=JSON.stringify(payload,null,2);
+        (sums?parseSumFile:parseReceiptFile)(text);
+      } catch(error) {
+        log?.finish("validation");
+        throw error;
+      }
+      try { out.write(text); }
+      catch {
+        log?.finish("save");
+        // Keep the validated result if a reserved destination was moved or edited.
+        const recovery=prefix+"recovered-"+randomBytes(12).toString("hex")+".json";
+        try {
+          reserveOutputs(recovery)[0].write(text);
+          console.error("Output changed or could not be saved. Recovered as "+recovery+". Check before retrying.");
+        } catch {
+          console.error("Could not save the report. Check available space and permissions, then retry with fresh filenames.");
+        }
+        process.exitCode=1;
+        break;
+      }
+      log?.finish(report.stopped);
       if(report.stopped){process.exitCode=1;break;}
     }
   } finally {for(const out of outputs)out.cancel();}

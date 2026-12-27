@@ -113,3 +113,26 @@ test("8.3 · unknown readings neither imply zero nor undo observed drift",()=>{
   b.meta.observations[0].context=2048;
   assert.deepEqual(metaDifferences(a.meta,b.meta),["effective"]);
 });
+
+test("8.19 · a new catalog entry cannot contradict earlier response evidence",()=>{
+  const {meta}=structuredFixture();
+  for(const conflict of [{artifactRevision:"b".repeat(64)},{quantizationLabel:"Q8_0"}]){
+    const g=pairedGuard("sample");
+    g.catalog({model:"sample"},meta);
+    g.accept({actualModel:"sample",runtimeEvidence:{actualArtifactRevision:"a".repeat(64),actualQuantization:"Q4_0"}});
+    g.accept({actualModel:"sample",runtimeEvidence:{}});
+    assert.throws(()=>g.catalog({model:"sample",...conflict},meta));
+  }
+  const g=pairedGuard("sample");
+  g.catalog({model:"sample",artifactRevision:"a".repeat(64),quantizationLabel:"Q4_0"},meta);
+  g.catalog({model:"sample",artifactRevision:"sha256:"+"A".repeat(64),quantizationLabel:"q4_0",loadedContext:4096},meta);
+  assert.throws(()=>g.accept({actualModel:"sample",runtimeEvidence:{actualQuantization:"q8_0"}}));
+});
+
+test("8.19 · LM Studio imports enforce the catalog's loaded context limit",()=>{
+  const r=receiptV2Fixture();
+  r.meta.protocol="lm-studio";
+  r.meta.catalog!.loaded=16384;
+  r.meta.catalog!.maximum=8192;
+  assert.throws(()=>parseReceiptFile(text(r)));
+});

@@ -1,5 +1,7 @@
 # First LLM Studio · Documentation / 文档导航
 
+[7.30–8.19 · 换模复核、离线批查与等待预算 / Rechecking a switch and reviewing batches](./continuation-1200.md)
+
 [7.20–7.29 · 两次复测与多字段校验 / Repeated runs and field checks](./continuation-1050.md)
 
 [6.35–7.19 · 复查决定、并发选档与 JSON 同题试验 / Review, capacity and schema tests](./continuation-1000.md)

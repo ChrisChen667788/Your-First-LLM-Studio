@@ -30,6 +30,15 @@ test("8.4 · v2 linked reports, context, order recovery and the pair command in 
     assert.match(first,/--format v2 --run --out total-pairs-([a-f0-9]{24})-a\.json --pair-out total-pairs-\1-b\.json/);
     await command.locator("[data-pair-prepare]").press("Enter");
     assert.notEqual(await command.locator("[data-pair-text]").innerText(),first);
+    assert.doesNotMatch(first,/--progress/);
+    await command.locator("[data-pair-progress]").press("Space");
+    assert.match(await command.locator("[data-pair-text]").innerText(),/--progress$/);
+    await command.locator("[data-wait-choice]").selectOption("extended");
+    assert.equal(await command.locator("[data-pair-text]").count(),0);
+    assert.match(await command.locator("[data-pair-cost]").innerText(),/12 min/);
+    await command.locator("[data-pair-prepare]").press("Enter");
+    assert.match(await command.locator("[data-pair-text]").innerText(),/--timeout-ms 120000 --budget-ms 360000 .*--progress$/);
+    await checkAnalysisPanel(command,"wait-plan-"+locale);
     await settings.locator("select").first().selectOption("vllm");
     assert.equal(await command.count(),0);
     await settings.locator(":scope > summary").press("Enter");

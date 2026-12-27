@@ -9,11 +9,23 @@ function reserve(filename?:string):Reserved {
   };
   if(!/^[a-z0-9-]{1,96}\.json$/.test(filename)) throw Error("Invalid report filename.");
   const fd=openSync(filename,"wx",0o600);
+  function checkReservation(size:number) {
+    const own=fstatSync(fd,{bigint:true});
+    const path=lstatSync(filename!,{bigint:true,throwIfNoEntry:false});
+    if(!path || path.dev!==own.dev || path.ino!==own.ino ||
+       path.size!==BigInt(size) || path.nlink!==BigInt(1)) throw Error("Report destination changed.");
+  }
   return {
     write(text){
       if(finished) throw Error("Already written");
       finished=true;
-      try { writeFileSync(fd,text+"\n","utf8"); fsyncSync(fd); }
+      try {
+        checkReservation(0);
+        const body=Buffer.from(text+"\n");
+        writeFileSync(fd,body);
+        fsyncSync(fd);
+        checkReservation(body.byteLength);
+      }
       finally {closeSync(fd);}
     },
     cancel(){

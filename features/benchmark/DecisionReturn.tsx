@@ -7,6 +7,7 @@ import {
   type ReturnIssue, type Setting,
 } from "./decision-return";
 import { advice, reportIndex } from "./report-labels";
+import { DecisionSummary } from "./DecisionSummary";
 import { ReturnTasks } from "./DecisionReturnTasks";
 import css from "./DecisionReturn.module.css";
 
@@ -152,6 +153,7 @@ function Comparison({result:r,inspect}:{result:Result;inspect:Props["inspect"]})
     </div>
     <Settings result={r}/>
     <ReturnTasks result={r} inspect={inspect}/>
+    <DecisionSummary result={r}/>
   </>;
 }
 

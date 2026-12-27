@@ -1,0 +1,6 @@
+.item { gap: 6px; cursor: pointer; align-items: baseline; min-height: 40px; min-width: 0; }
+.item input { flex: none; }
+.item strong { display: block; }
+.preview { display: grid; gap: 8px; max-height: 22rem; overflow: auto; }
+.preview > div + div { border-top: 1px solid var(--line); padding-block-start: 8px; }
+@media (max-width: 540px), (pointer: coarse) { .item { min-height: 44px; } }
