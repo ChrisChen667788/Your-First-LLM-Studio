@@ -1,0 +1,31 @@
+.scope {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.scope select { white-space: normal; overflow-wrap: anywhere; }
+.table {
+  width: 100%;
+  margin: 6px 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.table caption { padding-bottom: 6px; text-align: start; }
+.table th, .table td {
+  text-align: end;
+  padding: 7px;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.table th:first-child { text-align: start; width: 41%; }
+.table thead th { background: var(--tint); }
+.table th { font-weight: 600; }
+.scroll { display:grid; min-width:0; gap:6px; max-height:16rem; overflow:auto; padding:4px; }
+.scroll > * { min-width:0; }
+.scroll > div { border-inline-start: 2px solid var(--select-line); padding-inline-start: 10px; }
+.scroll:focus-visible { outline-offset: -2px; }
+@media(max-width:540px) {
+  .table td, .table th { padding:7px 4px; }
+}

@@ -6,6 +6,7 @@ import { compareDocuments, type Completion, type FieldCheck } from "./personal-j
 import { personalJsonLimit, readLocalDocument, type JsonProblem, type SourceSpan } from "./personal-json-document";
 import { usePersonalJsonText } from "./personal-json-text";
 import { PersonalJsonReview } from "./PersonalJsonReview";
+import { ReplyInspector } from "./ReplyInspector";
 import { PersonalJsonBatch } from "./PersonalJsonBatch";
 import pane from "./DeviceInsight.module.css";
 import css from "./PersonalJsonCheck.module.css";
@@ -123,6 +124,7 @@ export function PersonalJsonCheck() {
     {checks && <div ref={result} tabIndex={-1} data-json-results="">
       <PersonalJsonReview key={revision} checks={checks} completion={completion} locate={locate}/>
     </div>}
+    <ReplyInspector/>
     <PersonalJsonBatch/>
   </details>;
 }
