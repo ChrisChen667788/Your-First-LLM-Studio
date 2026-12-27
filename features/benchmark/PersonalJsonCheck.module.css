@@ -1,0 +1,77 @@
+.root {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.root p { margin: 8px 0; }
+.root button { white-space: normal; overflow-wrap: anywhere; }
+.root button:disabled { color: var(--ink); opacity: .64; }
+.editors, .scores, .rules {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 17rem),1fr));
+  margin: 10px 0;
+}
+.editors > *, .scores > *, .rules > * { min-width: 0; }
+.editors label { font-weight: 600; }
+.editors textarea {
+  display: block;
+  margin-top: 6px;
+  font: 400 13px/1.6 ui-monospace, Menlo, Consolas, monospace;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  min-height: 7rem;
+}
+.fault { border-inline-start: 3px solid var(--bad); padding-inline-start: 9px; margin-top: 6px; }
+.fault button { display: block; margin-top: 5px; }
+.root .actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  flex-direction: row;
+  gap: 8px;
+}
+.results { display: grid; gap: 12px; min-width: 0; }
+.results > * { min-width: 0; margin-block: 0; }
+.scores {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  background: var(--line);
+  margin-top: 0;
+  padding: 1px;
+  border-radius: var(--radius-small);
+  overflow: hidden;
+  gap: 1px;
+}
+.scores > div { background: var(--paper); padding: 12px 14px; }
+.scores strong { display: block; color: var(--ink); font-weight: 620; font-size: 18px; }
+.status p { padding-inline-start: 10px; border-inline-start: 3px solid var(--select-line); }
+.rules, .review {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  padding: 12px;
+  gap: 7px 14px;
+}
+.rules { margin-block: 0; }
+.rules legend { padding-inline: 5px; font-weight: 600; }
+.root .rules label, .root .show {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.root input[type="checkbox"] { flex: none; margin: 0; }
+.review { display: grid; min-width: 0; }
+.review > * { min-width: 0; }
+.path { white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; }
+@media(max-width:540px), (pointer:coarse) {
+  .root .rules label, .root .show, .root button { min-height: 44px; }
+  .editors textarea { font-size: 16px; }
+}

@@ -5,13 +5,18 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `7.29.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `7.39.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [7.39.0-dev.5](./docs/receipt-comparison.md) · 看清字段错误 / Inspect individual fields
+
+- 对照两次票据抽取，查看哪些字段反复出错。可用自己的 JSON 在本页逐项核对，切换规则不会覆盖原始判断。
+- Review a [local JSON example](./docs/personal-json-check.md), compare strict and relaxed rules and inspect nested differences without contacting a model. Select `--format v2` to try paired reports.
 
 ### [7.29.0-dev.5](./docs/continuation-1050.md) · 跨报告复查与多字段抽取 / Repeated runs and structured extraction
 

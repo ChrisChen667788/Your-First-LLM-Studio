@@ -56,7 +56,7 @@ test("7.26–27 CLI · exclusive output, no probe before --run, paired schema re
   }
   assert.equal(readFileSync(join(cwd,file),"utf8"),"untouched");
   assert.equal(paths,0);
-  const normal=await run("--run","--rounds","2","--out","extraction-result.json");
+  const normal=await run("--run","--format","v1","--rounds","2","--out","extraction-result.json");
   assert.equal(normal.code,0,normal.stderr);
   assert.equal(normal.stdout,"");
   const text=readFileSync(join(cwd,"extraction-result.json"),"utf8");
@@ -73,7 +73,7 @@ test("7.26–27 CLI · exclusive output, no probe before --run, paired schema re
     assert.deepEqual(c.response_format,slot.arm==="schema"?extractionFormat:undefined);
   }
   calls.length=0;reject=true;
-  const stop=await run("--run");
+  const stop=await run("--run","--format","v1");
   assert.equal(stop.code,1,stop.stderr);
   assert.doesNotMatch(stop.stdout+stop.stderr,/PRIVATE_SERVICE_ERROR|fictional/);
   const partial=parseExtraction(stop.stdout);

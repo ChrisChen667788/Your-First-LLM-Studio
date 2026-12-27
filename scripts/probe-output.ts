@@ -1,18 +1,38 @@
-import { closeSync, fsyncSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, fstatSync, lstatSync, openSync, unlinkSync, writeFileSync } from "node:fs";
 
-// Reserve before touching a model, so two runs cannot spend the same budget
-// on a destination that only one can keep. Never truncate or follow a link.
-export function reserveProbeOutput(filename?:string): (text:string)=>void {
-  if(filename===undefined) return text=>console.log(text);
+type Reserved={write:(text:string)=>void;cancel:()=>void};
+function reserve(filename?:string):Reserved {
+  let finished=false;
+  if(filename===undefined) return {
+    write(text){if(finished) throw Error("Already written"); finished=true;console.log(text);},
+    cancel(){finished=true;},
+  };
   if(!/^[a-z0-9-]{1,96}\.json$/.test(filename)) throw Error("Invalid report filename.");
   const fd=openSync(filename,"wx",0o600);
-  let written=false;
-  return text=>{
-    if(written) throw Error("Report already written.");
-    written=true;
-    try {
-      writeFileSync(fd,text+"\n","utf8");
-      fsyncSync(fd);
-    } finally { closeSync(fd); }
+  return {
+    write(text){
+      if(finished) throw Error("Already written");
+      finished=true;
+      try { writeFileSync(fd,text+"\n","utf8"); fsyncSync(fd); }
+      finally {closeSync(fd);}
+    },
+    cancel(){
+      if(finished)return;
+      finished=true;
+      // Only remove our own unused reservation, never an existing report.
+      try {
+        const opened=fstatSync(fd,{bigint:true}),now=lstatSync(filename,{bigint:true,throwIfNoEntry:false});
+        if(now && now.dev===opened.dev && now.ino===opened.ino && now.size===BigInt(0))unlinkSync(filename);
+      } finally {closeSync(fd);}
+    },
   };
+}
+
+// A collision on either output must not consume even the first run's budget.
+export function reserveOutputs(first?:string,second?:string) {
+  if(second && !first)throw Error("Missing first path");
+  const outputs=[reserve(first)];
+  try {if(second) outputs.push(reserve(second));}
+  catch(error){outputs[0].cancel();throw error;}
+  return outputs;
 }

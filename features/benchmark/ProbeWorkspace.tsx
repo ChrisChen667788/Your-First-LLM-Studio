@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import type { LoadOutcome } from "./local-load";
-import { parseProbe, probeByteLimit, type ProbeReport } from "./json-probe";
+import { StructuredContext } from "./StructuredContext";
+import { parseSumFile, metaDifferences, type StructuredMeta } from "./structured-report";
+import { probeByteLimit, type ProbeReport } from "./json-probe";
 import { compareProbes, type Difference, type Slot } from "./probe-stability";
 import { ProbeStability } from "./ProbeStability";
 import { ProbeTiming } from "./ProbeTiming";
@@ -9,7 +11,7 @@ import { ProbeChecklist } from "./ProbeChecklist";
 import pane from "./DeviceInsight.module.css";
 import css from "./ProbeStability.module.css";
 
-type Reading={report?:ProbeReport;stage:"empty"|"pending"|"failed"|"ready"};
+type Reading={report?:ProbeReport;meta?:StructuredMeta|null;stage:"empty"|"pending"|"failed"|"ready"};
 type Files=Record<Slot,Reading>;
 const empty:Reading={stage:"empty"};
 const initial:Files={A:empty,B:empty};
@@ -56,7 +58,7 @@ export function ProbeWorkspace({labels,render}:Props) {
       if(!file.size || file.size>probeByteLimit) throw Error();
       const raw=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
       if(id!==tickets.current[k]) return;
-      next={stage:"ready",report:parseProbe(raw)};
+      next={stage:"ready",...parseSumFile(raw)};
     } catch { next={stage:"failed"}; }
     if(id!==tickets.current[k]) return;
     setFiles(old=>({...old,[k]:next}));
@@ -70,14 +72,16 @@ export function ProbeWorkspace({labels,render}:Props) {
     buttons.current.A?.focus();
   }
   const a=files.A.report, b=files.B.report;
-  const cross=a && b ? compareProbes(a,b) : null;
+  const left=files.A.meta??null,right=files.B.meta??null;
+  const incompatible=a && b && metaDifferences(left,right).length>0;
+  const cross=a && b && !incompatible ? compareProbes(a,b) : null;
   const ready=cross?.analysis;
   const hasFile=!!a||!!b||files.A.stage!=="empty"||files.B.stage!=="empty";
   const title=t("同题对照报告","Comparison report","同題對照報告","비교 보고서","比較レポート");
   return <div className={css.workspace} data-probe-workspace="">
     <div className={css.heading}>
       <strong>{t("比较两次运行","Compare runs","比較兩次執行","두 실행 비교","2回の実行を比較")}</strong>
-      <span>Chat Completions · total-pairs.v1 · JSON ≤ 64 KiB</span>
+      <span>Chat Completions · total-pairs · v1 / v2 · JSON ≤ 64 KiB</span>
     </div>
     <div className={css.files}>{(["A","B"] as const).map(k=>{
       const {report,stage}=files[k];
@@ -107,11 +111,15 @@ export function ProbeWorkspace({labels,render}:Props) {
     {hasFile && <div className={pane.flex}>
       <button type="button" data-probe-reset="" className="analysis-action" onClick={()=>restore(initial)}>
         {t("全部清空","Clear all","全部清空","모두 지우기","すべて消去")}</button>
+      {a && b && !busy && <button type="button" className="analysis-action" data-probe-swap="" onClick={()=>{
+        setPrevious(files);setFiles({A:files.B,B:files.A});refresh(v=>v+1);
+      }}>{t("交换 A、B","Swap A and B","交換 A、B","A와 B 바꾸기","A と B を入れ替え")}</button>}
       {previous && <button type="button" data-probe-undo="" className="analysis-action" onClick={()=>restore(previous)}>
         {t("撤销导入","Undo import","復原匯入","가져오기 취소","読込を取り消す")}</button>}
       <span className="analysis-note">{t("更换报告会清除本页临时勾选，请先保存复查清单。","Save the checklist before replacing reports. Selections reset on import.","更換報告會清除本頁暫存勾選，請先儲存複查清單。","보고서 교체 시 선택이 지워집니다. 목록을 먼저 저장하세요.","読込で選択が消えます。先にリストを保存してください。")}</span>
     </div>}
     {!busy && (a||b) && <div key={revision} className={css.main}>
+      <StructuredContext first={a?left:right} second={a&&b?right:undefined}/>
       {cross && !ready && <Mismatch reasons={cross.reasons}/>}
       {ready && <ProbeStability data={ready} labels={labels}/>}
       {a && b && ready && <ProbeChecklist first={a} second={b}/>}

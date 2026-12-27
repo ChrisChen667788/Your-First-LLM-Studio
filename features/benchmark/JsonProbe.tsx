@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { useShapeLabels } from "./ResponseTraceDetails";
+import { PairCommand } from "./PairCommand";
 import { ProbeWorkspace } from "./ProbeWorkspace";
 import { freshProbeFile } from "./probe-timing";
 import { summarizeProbe, type ProbeReport, type ProbeRow } from "./json-probe";
@@ -95,6 +96,7 @@ export function JsonProbe({labels}:Labels) {
       {t("显示实测命令 · 最长 3 分钟","Show run command · 3 min budget","顯示實測指令 · 最長 3 分鐘","실행 명령 표시 · 3분 제한","実測コマンドを表示 · 上限3分")}
     </label>
     <code className={controls.command}>{'node --import tsx scripts/compare-json-output.ts '+service+' "MODEL_ID" --rounds '+rounds+' --timeout-ms 45000 --budget-ms 180000'+(out?' --run --out '+out:'')}</code>
+      {out && <PairCommand kind="total" service={service} rounds={rounds}/>}
     </details>
     <ProbeWorkspace labels={labels} render={data=><Comparison report={data} labels={labels}/>}/>
   </details>;

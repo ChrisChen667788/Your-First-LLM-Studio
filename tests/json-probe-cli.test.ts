@@ -7,9 +7,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
-import { parseProbe, summarizeProbe } from "../features/benchmark/json-probe";
+import { parseSumFile } from "../features/benchmark/structured-report";
+import { parseProbe as readLegacy, summarizeProbe } from "../features/benchmark/json-probe";
 import { outputLimit } from "../features/benchmark/load-observations";
 import { taskAt } from "../scripts/local-load-plan";
+
+const parseProbe=(raw:string)=>parseSumFile(raw).report;
 
 // An isolated loopback SSE fixture for the wire contract. It neither runs nor
 // measures vLLM. Keep the prompt, reply and service identity out of CLI output.
@@ -322,3 +325,47 @@ test("7.17 cancelling a live schema call preserves the previous row and stops im
     assert.equal(report.stopped,"cancelled");
     assert.deepEqual(report.rows.map(r=>r.outcome),["format","cancelled"]);
   });
+
+test("7.39 · v2 opt-in and the explicit v1 migration path both retain the original verdicts",async t=>{
+  const {run,paths}=await fixture(t);
+  for(const args of [["--format","v3"],["--format","v1","--format","v1"],["--format"]]){
+    assert.equal((await run("ok","--run",...args)).code,2);
+    assert.deepEqual(paths,[]);
+  }
+  const raw=(await run("ok","--run","--rounds","1","--format","v2")).stdout;
+  const {meta,report}=parseSumFile(raw);
+  assert.equal(meta?.observations.length,8);
+  assert.equal(meta?.catalog?.revision,true);
+  assert.equal(meta?.batch,null);
+  assert.throws(()=>readLegacy(raw));
+  const legacy=(await run("ok","--run","--rounds","1","--format","v1")).stdout;
+  assert.equal(parseSumFile(legacy).meta,null);
+  assert.deepEqual(readLegacy(legacy).rows.map(r=>r.outcome),report.rows.map(r=>r.outcome));
+});
+test("7.39 · linked runs reserve two names first and do not consume another budget after an interruption",async t=>{
+  const {run,paths,cwd,calls}=await fixture(t);
+  const first="total-pairs-a.json",second="total-pairs-b.json";
+  const args=["--run","--out",first,"--pair-out",second,"--rounds","1"];
+  for(const flags of [args.concat("--format","v1"),["--run","--pair-out",second],args.concat("--pair-out",second),
+    ["--run","--out",first,"--pair-out",first],["--run","--out",first,"--pair-out","../"+second]]){
+    assert.equal((await run("ok",...flags)).code,2);
+    assert.equal(paths.length,0);
+  }
+  writeFileSync(join(cwd,second),"old");
+  assert.equal((await run("ok",...args)).code,2);
+  assert.equal(paths.length,0);
+  assert.ok(!readdirSync(cwd).includes(first));
+  assert.equal(readFileSync(join(cwd,second),"utf8"),"old");
+  rmSync(join(cwd,second));
+  assert.equal((await run("rejected",...args)).code,1);
+  assert.equal(calls.length,2);
+  assert.equal(parseSumFile(readFileSync(join(cwd,first),"utf8")).report.stopped,"rejected");
+  assert.ok(!readdirSync(cwd).includes(second));
+  rmSync(join(cwd,first));
+  assert.equal((await run("ok",...args)).code,0);
+  assert.equal(calls.length,16);
+  const [a,b]=[first,second].map(file=>parseSumFile(readFileSync(join(cwd,file),"utf8")));
+  assert.ok(a.meta?.batch?.id);
+  assert.equal(a.meta.batch.id,b.meta?.batch?.id);
+  assert.deepEqual([a.meta.batch.side,b.meta?.batch?.side],["A","B"]);
+});

@@ -31,12 +31,12 @@ test("7.26–27 · public extraction rehearsal and anonymous reports in five loc
     await root.locator(":scope > summary").press("Enter");
     const setup=root.locator("[data-extraction-setup]");
     await setup.locator("summary").press("Enter");
-    const command=setup.locator("code");
+    const command=setup.locator(":scope > code");
     assert.doesNotMatch(await command.innerText(),/--run/);
-    await setup.locator("input").press("Space");
+    await setup.locator("input").first().press("Space");
     const first=await command.innerText();
     assert.match(first,/--run --out extraction-[a-f0-9]{16}\.json/);
-    await setup.locator("button").press("Enter");
+    await setup.locator("button").first().press("Enter");
     assert.notEqual(await command.innerText(),first);
     await setup.locator("select").first().selectOption("lm-studio");
     assert.doesNotMatch(await command.innerText(),/--run/);
@@ -57,7 +57,7 @@ test("7.26–27 · public extraction rehearsal and anonymous reports in five loc
     await checkAnalysisPanel(root,"extraction-trial-"+locale);
     await trial.locator("summary").press("Enter");
 
-    const input=root.locator('input[type=file]');
+    const input=root.locator('[data-receipt-slot="A"]');
     const upload=(text:string)=>input.setInputFiles({name:"private-name.json",mimeType:"application/json",buffer:Buffer.from(text)});
     await upload(JSON.stringify(fixture()));
     const report=root.locator("[data-extraction-report]");
@@ -81,7 +81,7 @@ test("7.26–27 · public extraction rehearsal and anonymous reports in five loc
     await upload("{}");
     await root.getByRole("alert").waitFor();
     assert.equal(await report.count(),0);
-    await root.locator(":scope > div > button").first().press("Enter");
+    await root.locator('[data-receipt-clear="A"]').press("Enter");
     assert.ok(await input.evaluate(n=>document.activeElement===n));
     const partial=fixture();partial.rows=[];partial.stopped="identity";
     await upload(JSON.stringify(partial));

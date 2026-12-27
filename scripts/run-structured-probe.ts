@@ -11,9 +11,12 @@ import { loadLoopback } from "../features/runtime/private-loopback";
 import { readServiceCatalog } from "../features/runtime/user-managed-catalog";
 import { runUserManagedChat } from "../features/runtime/user-managed-chat";
 import { EndpointRefreshConflict, listUserManagedTargets } from "../features/runtime/user-managed-endpoints";
-import { captureResponse, stableGeneration } from "./load-observations";
+import { captureResponse } from "./load-observations";
 import { classifyAnswer, planLoad, taskAt } from "./local-load-plan";
-import { reserveProbeOutput } from "./probe-output";
+import { randomBytes } from "node:crypto";
+import { pairedGuard } from "./structured-observation";
+import { type StructuredMeta, totalV2, receiptV2, parseSumFile, parseReceiptFile } from "../features/benchmark/structured-report";
+import { reserveOutputs } from "./probe-output";
 
 const profiles = {
   total: { script:"compare-json-output", prefix:"total-pairs-", defaultRounds:2, maxRounds:4 },
@@ -29,13 +32,19 @@ function options(args:string[], kind:Kind) {
   const flags = args.slice(base.length);
   const valid = [...base,"--deadline-ms","1"];
   let run=false, rounds=false;
-  let out:string|undefined;
+  let out:string|undefined, pair:string|undefined, format:string|undefined;
   while (flags.length) {
     const key=flags.shift()!;
-    if (key==="--out") {
+    if (key==="--format") {
+      const value=flags.shift();
+      if(format || (value!=="v1" && value!=="v2")) throw Error();
+      format=value;
+      continue;
+    }
+    if (key==="--out" || key==="--pair-out") {
       const name=flags.shift();
-      if (out || !name?.startsWith(prefix) || !/^[a-z0-9-]{1,70}\.json$/.test(name.slice(prefix.length))) throw Error();
-      out=name;
+      if ((key==="--out"?out:pair) || !name?.startsWith(prefix) || !/^[a-z0-9-]{1,70}\.json$/.test(name.slice(prefix.length))) throw Error();
+      if(key==="--out")out=name;else pair=name;
       continue;
     }
     if (key==="--run" && !run) { run=true; continue; }
@@ -46,10 +55,11 @@ function options(args:string[], kind:Kind) {
   if (!rounds) valid.push("--rounds",String(defaultRounds));
   const parsed=planLoad(valid);
   if (parsed.plan.rounds>maxRounds || (out && !run)) throw Error();
-  return { ...parsed,run,out };
+  if(pair && (!out || pair===out || format==="v1")) throw Error();
+  return { ...parsed,run,out,pair,format:format??(pair?"v2":"v1") };
 }
 
-async function measure(result:Report, opts:ReturnType<typeof options>) {
+async function measure(result:Report, opts:ReturnType<typeof options>,meta:StructuredMeta,guard:ReturnType<typeof pairedGuard>) {
   const { service, model, port }=opts;
   const protocol=service==="vllm" ? "compatible" : service;
   const baseUrl="http://127.0.0.1:"+port+"/v1";
@@ -73,10 +83,10 @@ async function measure(result:Report, opts:ReturnType<typeof options>) {
   }
 
   try {
-    const sameGeneration=stableGeneration(model);
     const snapshot=await readServiceCatalog(baseUrl,protocol,control,transport);
     const item=listUserManagedTargets([{baseUrl,service:protocol,...snapshot}]).find(m=>m.modelDefault===model);
     if (!item) throw new EndpointRefreshConflict("Missing model");
+    guard.catalog(snapshot.artifacts?.find(a=>a.model===model),meta);
     const target=resolveEvaluationTarget(item,"standard");
     if (target.resolvedBaseUrl!==baseUrl || target.resolvedModel!==model) throw new EndpointRefreshConflict("Target changed");
     for (let index=0;index<result.rounds*8;index++) {
@@ -96,7 +106,13 @@ async function measure(result:Report, opts:ReturnType<typeof options>) {
             {role:"user",content:sum?.prompt ?? extractionPrompt(slot.task)}],
         });
         signal.throwIfAborted();
-        if (!sameGeneration(reply)) throw new EndpointRefreshConflict("Changed model");
+        const data=guard.accept(reply);
+        if(result.schema===jsonProbeSchema && data.inputCut){
+          meta.rejectedInput=true;
+          result.rows.push({...slot,ms:elapsed(),outcome:"rejected",detail:null});
+          result.stopped="rejected";
+          break;
+        }
         if (result.schema===jsonProbeSchema && sum) {
           const outcome=classifyAnswer(reply.content,reply.finishReason,sum.expected,"json");
           const ms=elapsed();
@@ -107,6 +123,7 @@ async function measure(result:Report, opts:ReturnType<typeof options>) {
           const grade=gradeExtraction(reply.content,slot.task,reply.finishReason,reply.runtimeEvidence.inputTruncated);
           result.rows.push({...slot,ms:elapsed(),grade,echoed:!!reply.actualModel});
         }
+        meta.observations.push(data);
       } catch (e) {
         result.stopped=failure(e,timeout);
         if (result.schema===jsonProbeSchema) result.rows.push({...slot,ms:elapsed(),outcome:result.stopped,detail:null});
@@ -125,30 +142,44 @@ async function measure(result:Report, opts:ReturnType<typeof options>) {
 async function main(kind:Kind) {
   const { script, prefix, maxRounds }=profiles[kind];
   const usage="tsx scripts/"+script+".ts lm-studio|ollama|vllm MODEL_ID [port] [--rounds 1.."+maxRounds+
-    "] [--timeout-ms N] [--budget-ms N] [--run [--out "+prefix+"NAME.json]]";
+    "] [--timeout-ms N] [--budget-ms N] [--format v1|v2] [--run [--out "+prefix+"NAME.json [--pair-out "+prefix+"SECOND.json]]]";
   if (process.argv[2]==="--help") { console.log(usage); return; }
   let opts:ReturnType<typeof options>;
   try { opts=options(process.argv.slice(2),kind); }
   catch { console.error(usage); process.exitCode=2; return; }
 
   const { service,plan:{rounds,timeoutMs,budgetMs} }=opts;
-  // Receipt previews and reports intentionally omit even the service family.
+  // Legacy receipt exports and previews omit the service family.
   const plan={rounds,timeoutMs,budgetMs};
-  const result:Report=kind==="total"
+  const create=():Report=>kind==="total"
     ? {schema:jsonProbeSchema,service,...plan,outputLimit,rows:[],stopped:null}
     : {schema:extractionSchema,...plan,outputLimit:extractionLimit,rows:[],stopped:null};
+  const result=create();
   if (!opts.run) {
     const preview={...plan,outputLimit:result.outputLimit,preview:true,pairs:rounds*4,requests:rounds*8,peak:1};
     console.log(JSON.stringify(result.schema===jsonProbeSchema ? {service,...preview} : preview));
     return;
   }
-  let write:(text:string)=>void;
-  try { write=reserveProbeOutput(opts.out); }
+  let outputs:ReturnType<typeof reserveOutputs>;
+  try { outputs=reserveOutputs(opts.out,opts.pair); }
   catch { console.error("Choose an unused local report filename. No requests sent."); process.exitCode=2; return; }
-  await measure(result,opts);
-  const parse=result.schema===jsonProbeSchema ? parseProbe : parseExtraction;
-  write(JSON.stringify(parse(JSON.stringify(result)),null,2));
-  if (result.stopped) process.exitCode=1;
+  try {
+    const id=opts.pair ? randomBytes(12).toString("hex") : null;
+    const guard=pairedGuard(opts.model);
+    for(const [index,out] of outputs.entries()) {
+      const report=index===0?result:create();
+      const meta:StructuredMeta={batch:id?{id,side:index===0?"A":"B"}:null,protocol:service,catalog:null,
+        observations:[],rejectedInput:false};
+      await measure(report,opts,meta,guard);
+      const sums=report.schema===jsonProbeSchema;
+      const payload=opts.format==="v1" ? (sums?parseProbe:parseExtraction)(JSON.stringify(report)) :
+        {schema:sums?totalV2:receiptV2,report,meta};
+      const text=JSON.stringify(payload,null,2);
+      (sums?parseSumFile:parseReceiptFile)(text);
+      out.write(text);
+      if(report.stopped){process.exitCode=1;break;}
+    }
+  } finally {for(const out of outputs)out.cancel();}
 }
 
 export function runStructuredProbe(kind:Kind) {
