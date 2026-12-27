@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import {useFocusAfterAction} from "./useFocusAfterAction";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { InventorySetup } from "./InventorySetup";
 import { DualBatchReview } from "./DualBatchReview";
@@ -44,6 +45,7 @@ export function PersonalJsonBatch() {
   const fields=useRef<Record<DualSide,HTMLTextAreaElement|null>>({expected:null,observed:null,candidate:null});
   const tickets=useRef({expected:0,observed:0,candidate:0});
   const result=useRef<HTMLDivElement>(null);
+  const focusOutput=useFocusAfterAction(result);
   const notices:Record<BatchProblem,string>={
     empty:t("没有可读的行。","No rows found.","沒有可讀的行。","읽을 행이 없습니다.","読み取れる行がありません。"),
     oversize:t("超出 256 KiB，请缩小文件。","Over 256 KiB. Use a smaller file.","超過 256 KiB，請縮小檔案。","256 KiB 이하로 줄이세요.","256 KiB 以下にしてください。"),
@@ -108,7 +110,7 @@ export function PersonalJsonBatch() {
       setPairs(dual?pairDual(draft.expected.text,draft.observed.text,draft.candidate.text):
         pairBatch(draft.expected.text,draft.observed.text));
       refresh(i=>i+1);
-      requestAnimationFrame(()=>result.current?.focus());
+      focusOutput();
     } catch { tooMany(true); }
   }
 

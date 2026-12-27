@@ -3,6 +3,7 @@ import {useInterfaceText} from "@/components/layout/LocaleProvider";
 import {services,type LoadService} from "./local-load";
 import {freshProbeFile} from "./probe-timing";
 import {openStock,stockCommand,stockSheets,stockTasks,sides,type StockOptions,type StockReport} from "./inventory";
+import {StockRepeat} from "./StockRepeat";
 import pane from "./DeviceInsight.module.css";
 import css from "./InventorySetup.module.css";
 import layout from "./PersonalJsonCheck.module.css";
@@ -135,6 +136,7 @@ function ImportStock({onLoad,busy}:Props){
       <button className="analysis-action" type="button" data-stock-load="" disabled={!sheets.review||busy} onClick={()=>{
         if(sheets.review&&!busy){onLoad(sheets.expected,sheets.A,sheets.B);clear();}
       }}>{t("填入三栏","Fill all three inputs","填入三欄","세 칸 채우기","3 欄に入力")}</button>
+      {sheets.review && <StockRepeat current={report}/>}
     </div>}
   </div>;
 }

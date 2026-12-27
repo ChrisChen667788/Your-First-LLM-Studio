@@ -1,0 +1,32 @@
+.panel { min-width:0; overflow-wrap:anywhere; }
+.panel .marks { grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); }
+.marks > div { justify-content:space-between; }
+.actions { display:flex; flex-wrap:wrap; margin-block:14px; gap:6px 16px; }
+.controls {
+  min-width:0;
+  margin-inline:0;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:var(--radius-small);
+}
+.controls legend { font-weight:600; padding-inline:6px; }
+.columns {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));
+  gap:12px;
+  margin-bottom:14px;
+}
+.verdict {
+  min-width:0;
+  border-radius:var(--radius-small);
+  background:var(--tint);
+  border:1px solid var(--line);
+  padding:12px;
+}
+.verdict ul { padding-inline-start:1.5em; margin-block:6px; }
+.verdict details { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+.panel :is(summary,button,input):focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+@media(max-width:540px),(pointer:coarse) {
+  .panel summary { min-height:44px; }
+  .verdict,.controls { padding:9px; }
+}

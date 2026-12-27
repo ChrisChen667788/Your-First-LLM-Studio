@@ -34,7 +34,11 @@ test("8.24–27 · read-only response review, finish signals and tool checks in 
     await root.locator("[data-reply-example]").press("Enter");
     await run.press("Enter");
     await result.locator('[data-reply-strict="fail"]').waitFor();
-    await root.locator("[data-reply-unwrap]").press("Space");
+    const unwrap=root.locator("[data-reply-unwrap]");
+    await unwrap.focus();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+    assert.ok(await unwrap.evaluate(node=>document.activeElement===node),"a delayed render must not steal keyboard focus");
+    await page.keyboard.press("Space");
     await result.locator('[data-reply-preview="json"]').waitFor();
     await result.locator('[data-reply-field="notation"]').waitFor();
     await result.locator('[data-reply-failed="1"]').waitFor();

@@ -38,18 +38,36 @@ async function main(){
     signal.throwIfAborted();
     return signal;
   };
+  // A cold start can outlast the rest of the run. Keep the saved report
+  // independent of this clock and never guess when the model will be ready.
+  async function timed<T>(side:StockSide,slot:number|null,send:(signal:AbortSignal)=>Promise<T>) {
+    const signal=next(),since=performance.now();
+    if(slot!==null)console.error(JSON.stringify({side,slot,stage:"request"}));
+    const timer=setInterval(()=>{
+      if(signal.aborted)return;
+      const now=performance.now(),waitedMs=Math.floor(now-since);
+      const budgetLeftMs=Math.max(0,budgetMs-Math.floor(now-started));
+      console.error(JSON.stringify({side,slot,stage:"waiting",phase:slot===null?"catalog":"request",
+        completed:report.A.rows.length+report.B.rows.length,planned:stockTasks.length*2,
+        waitedMs,budgetLeftMs,requestLeftMs:Math.min(budgetLeftMs,Math.max(0,timeoutMs-waitedMs))}));
+    },5000);
+    timer.unref();
+    try {
+      const value=await send(signal);
+      signal.throwIfAborted();
+      if(performance.now()-since>timeoutMs)throw new DOMException("Request timed out","TimeoutError");
+      return value;
+    } finally {clearInterval(timer);}
+  }
   process.once("SIGINT",stop);
   process.once("SIGTERM",stop);
   try {
     try {
       // No generation until both selected models are present.
-      for(const side of queue)await clients[side].check(next());
+      for(const side of queue)await timed(side,null,clients[side].check);
       run:for(const side of queue){
         for(let i=0;i<stockTasks.length;i++){
-          const signal=next();
-          console.error(JSON.stringify({side,slot:i+1,stage:"request"}));
-          const row=await clients[side].ask(i+1,signal);
-          signal.throwIfAborted();
+          const row=await timed(side,i+1,signal=>clients[side].ask(i+1,signal));
           // A synchronous decode can delay both abort timers past the deadline.
           if(overBudget()){report.stop="budget";break run;}
           if(row.ms>timeoutMs){report.stop="timeout";break run;}
@@ -59,7 +77,8 @@ async function main(){
       }
     }catch(error){
       report.stop=error instanceof EndpointRefreshConflict?"identity":
-        cancel.signal.aborted?"cancelled":overBudget()?"budget":request?.aborted?"timeout":
+        cancel.signal.aborted?"cancelled":overBudget()?"budget":
+        request?.aborted || (error instanceof DOMException && error.name==="TimeoutError")?"timeout":
         error instanceof StockLimit?"limit":
         error instanceof StockProtocol?"protocol":"service";
     }

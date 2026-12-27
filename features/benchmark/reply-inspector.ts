@@ -1,8 +1,9 @@
+import { reviewToolPlan, type PlanReview } from "./reply-tool-plan";
 import { compareDocuments, defaultPolicy, previewChecks, type FieldIssue } from "./personal-json-check";
 import { readLocalDocument, personalJsonLimit, type LocalNode, type JsonProblem, type SourceSpan } from "./personal-json-document";
 
 export const replyBytes=48*1024;
-export type ReplyOptions={index?:number;expected?:string;required?:boolean;unwrap?:boolean};
+export type ReplyOptions={index?:number;expected?:string;required?:boolean;unwrap?:boolean;toolPlan?:string};
 export type ReplyIssue=JsonProblem|"envelope"|"index"|"encoding"|"read";
 export type ReplyFinish="stop"|"length"|"content_filter"|"tool_calls"|"missing"|"other";
 export type ReplyFormat="json"|"fence"|"surrounded"|"multiple"|"invalid"|"empty"|"unsupported";
@@ -18,7 +19,7 @@ export type ReplyReview={
   index:number; finish:ReplyFinish; empty:boolean; reasoning:boolean; filtered:boolean; truncated:boolean;
   format:ReplyFormat; strict:Verdict; problem?:JsonProblem; fields:ReplyFields|null;
   prefix?:SourceSpan; suffix?:SourceSpan; preview?:JsonProblem|"json";
-  tools:ReplyTool[]; toolConflict:boolean; toolVerdict:Verdict|"optional";
+  toolPlan?:PlanReview;tools:ReplyTool[]; toolConflict:boolean; toolVerdict:Verdict|"optional";
 };
 export type ReplyInspection={indexes:number[];issue?:ReplyIssue;expectedIssue?:JsonProblem;selected?:ReplyReview};
 
@@ -39,7 +40,7 @@ function populated(node?:LocalNode) {
   if(node.kind==="array" || node.kind==="object")return node.children.size>0;
   return node.value!=="false";
 }
-function checkedTool(node:LocalNode,position:number,seen:Set<string>,ids:Map<string,number>):ReplyTool {
+function checkedTool(node:LocalNode,position:number,seen:Set<string>,ids:Map<string,number>,parameters:Map<number,LocalNode>):ReplyTool {
   const fn=node.children.get("function");
   const id=value(node.children.get("id"));
   const name=value(fn?.children.get("name"));
@@ -53,9 +54,10 @@ function checkedTool(node:LocalNode,position:number,seen:Set<string>,ids:Map<str
   if(!name?.trim())return result(fn,"name");
   if(args?.kind!=="string")return result(fn,"arguments");
   const doc=readLocalDocument(args.value);
+  if(doc.root?.kind==="object")parameters.set(position,doc.root);
   return result(args,doc.issue??(doc.root?.kind==="object"?undefined:"object"));
 }
-function checkTools(message:LocalNode,finish:ReplyFinish,required:boolean,blocked:boolean) {
+function checkTools(message:LocalNode,finish:ReplyFinish,required:boolean,blocked:boolean,plan?:string) {
   const data=message.children.get("tool_calls");
   const calls=data?.kind==="array"?[...data.children.values()]:[];
   const ids=new Map<string,number>(),names=new Set<string>();
@@ -63,13 +65,19 @@ function checkTools(message:LocalNode,finish:ReplyFinish,required:boolean,blocke
     const id=value(call.children.get("id"));
     if(id)ids.set(id,(ids.get(id)??0)+1);
   }
-  const tools=calls.map((node,i)=>checkedTool(node,i+1,names,ids));
+  const parameters=new Map<number,LocalNode>();
+  const tools=calls.map((node,i)=>checkedTool(node,i+1,names,ids,parameters));
   const invalid=!!data && data.kind!=="array" && data.kind!=="null";
   const toolConflict=invalid || populated(message.children.get("function_call")) ||
     ((finish==="tool_calls")!==(calls.length>0));
   const toolVerdict:ReplyReview["toolVerdict"]=toolConflict || tools.some(item=>item.issue) ? "fail" :
     blocked ? "pending" : calls.length ? "pass" : required ? "fail" : "optional";
-  return {tools,toolConflict,toolVerdict};
+  const summary={tools,toolConflict,toolVerdict};
+  if(plan===undefined)return summary;
+  const actual=calls.map((node,i)=>({
+    name:value(node.children.get("function")?.children.get("name")),args:parameters.get(i+1),
+  }));
+  return {...summary,toolPlan:reviewToolPlan(plan,actual,toolVerdict==="fail" || toolVerdict==="pending")};
 }
 
 type BodyShape={format:ReplyFormat;problem?:JsonProblem;root?:LocalNode;prefix?:SourceSpan;suffix?:SourceSpan;inside?:string};
@@ -138,7 +146,7 @@ function review(index:number,choice:LocalNode,options:ReplyOptions,expected?:Loc
   const filtered=finish==="content_filter" || marked("filtered") || populated(message.children.get("refusal"));
   const truncated=finish==="length" || marked("truncated") || marked("input_truncated");
   const blocked=filtered || truncated || finish==="missing" || finish==="other";
-  const tools=checkTools(message,finish,!!options.required,blocked);
+  const tools=checkTools(message,finish,!!options.required,blocked,options.toolPlan);
   const shape=bodyShape(message.children.get("content"));
   const trial=options.unwrap && shape.inside!==undefined ? readLocalDocument(shape.inside) : undefined;
   const strict:Verdict=blocked ? "pending" : shape.format!=="json" || finish!=="stop" || tools.toolConflict ? "fail" : "pass";

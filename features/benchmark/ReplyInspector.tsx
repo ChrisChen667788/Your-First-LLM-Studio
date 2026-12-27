@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import {useFocusAfterAction} from "./useFocusAfterAction";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { personalJsonLimit, type JsonProblem } from "./personal-json-document";
 import { usePersonalJsonText } from "./personal-json-text";
 import { inspectReply, readReplyFile, type ReplyIssue, type ReplyReview } from "./reply-inspector";
+import { ToolExpectation } from "./ToolExpectation";
 import { ReplyResult } from "./ReplyResult";
 import pane from "./DeviceInsight.module.css";
 import layout from "./PersonalJsonCheck.module.css";
@@ -29,6 +31,7 @@ export function ReplyInspector() {
   const picker=useRef<HTMLInputElement>(null);
   const editor=useRef<HTMLTextAreaElement>(null);
   const view=useRef<HTMLDivElement>(null);
+  const focusOutput=useFocusAfterAction(view);
   const errors:Record<ReplyIssue,string>={
     ...words.issue,
     blank:t("文件为空。","Empty file.","檔案是空的。","빈 파일입니다.","ファイルは空です。"),
@@ -68,6 +71,7 @@ export function ReplyInspector() {
     const data=inspectReply(source.current,{index,expected,required:mandatory,unwrap});
     show(data.selected);report(data.issue);warn(data.expectedIssue);
     if(data.expectedIssue)editor.current?.focus();
+    return !!data.selected && !data.expectedIssue;
   }
   return <details className={pane.row+" "+css.root} data-reply-inspector=""
       onToggle={e=>{if(!e.currentTarget.open)clear(false);}}>
@@ -89,7 +93,7 @@ export function ReplyInspector() {
       </label>
       {!expected && !pending && !indexes.length && <button className="analysis-action" type="button" data-reply-example="" onClick={()=>{
         clear(false);edit('{"stock": 8, "cost": 2.50}');accept(example);
-        requestAnimationFrame(()=>editor.current?.focus());
+        editor.current?.focus();
       }}>{t("试用库存示例","Try an inventory example","試用庫存範例","재고 예시","在庫例を試す")}</button>}
       <span role="status">{pending?t("读取中…","Reading…","讀取中…","읽는 중…","読込中…"):
         indexes.length===1?t("已读取候选","Choice loaded","已讀取候選","후보 불러옴","読込済みの候補")+" #"+index:
@@ -123,8 +127,7 @@ export function ReplyInspector() {
         if(result)check(!!result.preview,e.target.checked);
       }}/>{t("本题必须调用工具","Tool call required","本題須呼叫工具","도구 호출 필수","ツール呼び出し必須")}</label>
       <button type="button" className="analysis-action" disabled={pending || index===undefined || fault==="oversize"} data-reply-inspect="" onClick={()=>{
-        check();
-        requestAnimationFrame(()=>view.current?.focus());
+        if(check())focusOutput();
       }}>{t("检查回包","Inspect response","檢查回應","응답 검사","応答を検査")}</button>
       <button type="button" className="analysis-action" data-reply-clear="" onClick={()=>clear()}>
         {t("清空此栏","Clear section","清空本欄","이 영역 지우기","この欄を消去")}
@@ -132,6 +135,8 @@ export function ReplyInspector() {
     </div>
     {result && <div ref={view} tabIndex={-1} data-reply-result="">
       <ReplyResult result={result} unwrap={()=>check(!result.preview)}/>
+      <ToolExpectation reply={result} evaluate={toolPlan=>
+        inspectReply(source.current,{index,required,toolPlan}).selected?.toolPlan}/>
     </div>}
   </details>;
 }

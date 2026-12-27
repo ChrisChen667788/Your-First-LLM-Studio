@@ -5,13 +5,19 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.9.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.19.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [9.19.0-dev.5](./docs/continuation-1350.md) · 复查关键题与反向复测 / Check critical cases and repeat a pair
+
+- [双答卷](./docs/dual-decision.md)允许指定关键题，并查看移除某道题后结论是否改变。缺答或样本不足单列。
+- [工具核对](./docs/tool-expectation.md)检查调用计划和参数，不执行工具。[库存复测](./docs/stock-repeat.md)对照两份本机报告，区分持续错误、恢复、反转和缺证。
+- Inspect critical cases and tool arguments locally. Compare two inventory runs by slot, with missing evidence kept separate.
 
 ### [9.9.0-dev.5](./docs/next-local-inventory.md) · 复用判分条件与本机样例 / Reuse rules and run a local pair
 

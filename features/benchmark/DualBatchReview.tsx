@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import {useFocusAfterAction} from "./useFocusAfterAction";
+import { DualDecision } from "./DualDecision";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { usePersonalJsonText } from "./personal-json-text";
 import { switches } from "./personal-json-check";
@@ -18,6 +20,8 @@ export function DualBatchReview({pairs,locate}:Props) {
   const [state,setState]=useState(initialTrial);
   const [paths,reveal]=useState(false);
   const [failed,fail]=useState(false);
+  const selectedRow=useRef<HTMLDivElement>(null);
+  const focusOutput=useFocusAfterAction(selectedRow);
   const {rule,index,filter}=state;
   const review=useMemo(()=>compareDual(pairs,rule),[pairs,rule]);
   const summary=dualSummary(review);
@@ -128,7 +132,7 @@ export function DualBatchReview({pairs,locate}:Props) {
       </div>
       {!item?<p role="status">{t("没有匹配行。","No matching rows.","沒有相符的行。","일치하는 행이 없습니다.","該当する行はありません。")}</p>:
       <>
-        <div role="status" data-dual-status={item.trial}>
+        <div role="status" ref={selectedRow} tabIndex={-1} data-dual-status={item.trial}>
           <strong>{rowTitle} #{item.expected.line} · {labels[item.base]} → {labels[item.trial]}</strong>
           {arms.map(k=>{
             const r=item[k];
@@ -166,6 +170,10 @@ export function DualBatchReview({pairs,locate}:Props) {
         </>}
       </>}
     </div>
+    <DualDecision review={review} visible={rows} jump={line=>{
+      setState({...state,filter:"all",index:line-1});
+      focusOutput();
+    }}/>
     <details className={pane.row} data-dual-preview="">
       <summary>{t("预览并下载全批计数","Preview and download full counts","預覽並下載整批計數","전체 집계 미리보기 및 다운로드","全件集計の確認と保存")}</summary>
       <p>{t("仅含汇总计数。小样本仍可能被识别。","Counts only. Small samples may be recognizable.","只含彙總計數。小樣本仍可能被識別。","집계만 포함합니다. 표본이 적으면 식별될 수 있습니다.","集計値のみです。少数のデータは特定される場合があります。")}</p>

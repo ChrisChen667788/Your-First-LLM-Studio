@@ -2,6 +2,8 @@
 
 [下一轮计划 8.20–8.29 · 个人任务双答卷复核 / Compare two local answer sets](./next-reply-review.md)
 
+[8.20–9.19 · 双答卷、关键题和反向复测 / Paired answers, critical cases and repeated runs](./continuation-1350.md)
+
 [7.30–8.19 · 换模复核、离线批查与等待预算 / Rechecking a switch and reviewing batches](./continuation-1200.md)
 
 [7.20–7.29 · 两次复测与多字段校验 / Repeated runs and field checks](./continuation-1050.md)
