@@ -60,3 +60,10 @@
 @media (pointer: coarse) {
   .button { min-height: 44px; }
 }
+.pair {
+  display: grid;
+  padding-block: 8px;
+  gap: 2px;
+}
+.pair + .pair { border-block-start: 1px solid var(--line); }
+.rows:focus-visible { outline-offset: -2px; }

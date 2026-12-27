@@ -26,3 +26,18 @@ export const oldLoad = () => ({
   batches:[1,2].map(width=>({width,wallMs:400/width,planned:4,completed:4,correct:3,
     rows:[0,1,2,3].map(index=>({index,ms:100,firstMs:null,tokens:0,finish:"stop",ok:true,correct:index<3}))})),
 });
+
+export function repeatedFixture() {
+  const report = loadFixture();
+  report.plan.rounds = 2;
+  for (const batch of report.batches) {
+    const later = batch.rows.map((r,i) => ({
+      ...r, index: i+4, startMs: batch.wallMs + r.startMs!,
+      outcome: i===0 ? "value" as const : "correct" as const,
+      ms: [240,401,350,310][i],
+    }));
+    batch.rows.push(...later);
+    batch.wallMs *= 2;
+  }
+  return loadReportPayload(report);
+}

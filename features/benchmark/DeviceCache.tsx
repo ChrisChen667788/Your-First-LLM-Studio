@@ -6,6 +6,8 @@ import { StudioIcon } from "@/components/layout/StudioIcon";
 import { cacheWindow, type CacheSide } from "./device-cache";
 import { cacheSelection, cacheShare, cacheDelta, slices, type CacheSlice } from "./cache-view";
 import type { DeviceRow } from "./device-breakdown";
+import { CacheReview } from "./CacheReview";
+import type { ReviewProps } from "./cache-review";
 import css from "./DeviceCache.module.css";
 import pane from "./DeviceInsight.module.css";
 
@@ -18,7 +20,7 @@ function download(summary: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function DeviceCache({ rows }: { rows: DeviceRow[] }) {
+export function DeviceCache(props: ReviewProps) {
   const t = useInterfaceText();
   const [open, setOpen] = useState(false);
   return (
@@ -39,7 +41,7 @@ export function DeviceCache({ rows }: { rows: DeviceRow[] }) {
           )}
         </span>
       </summary>
-      {open && <CacheReport rows={rows} />}
+      {open && <><CacheReport rows={props.logs[props.index]} /><CacheReview {...props} /></>}
     </details>
   );
 }

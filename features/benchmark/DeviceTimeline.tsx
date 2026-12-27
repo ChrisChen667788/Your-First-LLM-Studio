@@ -206,7 +206,7 @@ function PrivateRows({ report }: { report: Receipt }) {
     <ConcurrencyControl key={"control:" + logId} report={report} logs={rows} />
     {rows && !selected.incomplete && <LatencyBreakdown rows={rows[index]} deadline={report.recipe.deadlineMs} />}
     {rows && !selected.incomplete && <DeviceBudget key={"budget:" + logId} stage={selected} recipe={report.recipe} rows={rows[index]} />}
-    {rows && !selected.incomplete && <DeviceCache key={"cache:" + logId + ":" + index} rows={rows[index]} />}
+    {rows && !selected.incomplete && <DeviceCache key={"cache:" + logId + ":" + index} report={report} logs={rows} index={index} />}
     {rows && <details key={logId} className="latency-tasks space-y-2">
       <summary>{t("逐题时间线与失败原答")}</summary>
       <TaskTimeline key={index} report={report} rows={rows[index]} />

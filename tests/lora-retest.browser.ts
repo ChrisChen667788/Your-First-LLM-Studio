@@ -3,13 +3,16 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { compareLoraRuns } from "@/features/finetune/lora-pairs";
 import { loraSignals } from "@/features/finetune/lora-signals";
 import { inspectLoraRetest, readLoraJson } from "@/features/finetune/lora-retest";
 
 function sourceFile() {
   if (process.env.STUDIO_TEST_LORA_RECEIPT) return readFileSync(process.env.STUDIO_TEST_LORA_RECEIPT, "utf8");
   const sha = "b".repeat(64);
-  const answer = (effectiveSeed: number | null) => ({
+  const answer = (effectiveSeed: number | null, id?: string) => ({
+    decode: { inputSha256: id === "one" ? sha : id === "two" ? "a".repeat(64) : "f".repeat(64),
+      temperature: effectiveSeed == null ? 0 : 0.3, limit:80, promptTokens:10, outputTokens:7 },
     text: '{"key":1}',
     ms: 1,
     finish: "stop",
@@ -27,6 +30,7 @@ function sourceFile() {
   }));
   return JSON.stringify({
     schema: "studio.lora-retest.v2",
+    runAt:"2026-01-03T10:00:00Z", runnerSha256:sha, promptSetSha256:sha,
     baseSha256: sha,
     adapterSha256: sha,
     checkpointSha256: sha,
@@ -48,14 +52,14 @@ function sourceFile() {
       seeds.map((seed) => ({
         id: task.id,
         seed,
-        baseline: task.id==="two" ? {...answer(seed),text:"No JSON"} : answer(seed),
-        candidate: answer(seed),
-        rollback: task.id==="two" ? {...answer(seed),text:"No JSON"} : answer(seed),
+        baseline: task.id==="two" ? {...answer(seed,task.id),text:"No JSON"} : answer(seed,task.id),
+        candidate: answer(seed,task.id),
+        rollback: task.id==="two" ? {...answer(seed,task.id),text:"No JSON"} : answer(seed,task.id),
       })),
     ),
   });
 }
-test("offline LoRA importer shows all three answers, switches tasks and saves the same v2 records in Chinese and English", async () => {
+test("offline LoRA importer cross-checks two runs in five locales and saves the same v2 records in Chinese and English", async () => {
   const raw = sourceFile();
   const expected = inspectLoraRetest(readLoraJson(raw));
   const src = await build({
@@ -87,12 +91,20 @@ test("offline LoRA importer shows all three answers, switches tasks and saves th
       }
       return route.fulfill({ contentType: "text/html", body: '<meta charset="utf-8"><div id="root"></div>' });
     });
-    for (const english of [false, true]) {
+    const languages=[
+      ["zh-CN","导入 LoRA 复测记录","核对另一次 LoRA 运行"],
+      ["en","Import LoRA replay","Cross-check another LoRA run"],
+      ["zh-TW","匯入 LoRA 複測記錄","核對另一次 LoRA 執行"],
+      ["ja","LoRA 再テスト記録を読み込む","別の LoRA 実行と照合"],
+      ["ko","LoRA 재테스트 기록 가져오기","다른 LoRA 실행 대조"],
+    ] as const;
+    for (const [lang,importLabel,pairLabel] of languages) {
+      const english=lang==="en";
       const t = (zh: string, en: string) => (english ? en : zh);
       await page.goto("http://127.0.0.1:39000/replay");
-      await page.evaluate((locale) => localStorage.setItem("agent-ui-locale", locale), t("zh-CN", "en"));
+      await page.evaluate((locale) => localStorage.setItem("agent-ui-locale", locale), lang);
       await page.addScriptTag({ content: src.outputFiles[0].text });
-      const picker = page.getByLabel(t("导入 LoRA 复测记录", "Import LoRA replay"));
+      const picker = page.getByLabel(importLabel);
       const file = (text: string) => ({
         name: "test.json",
         mimeType: "application/json",
@@ -101,6 +113,46 @@ test("offline LoRA importer shows all three answers, switches tasks and saves th
       await picker.setInputFiles(file('{"schema":1,"schema":2}'));
       await page.getByRole("alert").waitFor();
       await picker.setInputFiles(file(raw));
+      if (process.env.STUDIO_TEST_LORA_REPEAT || !process.env.STUDIO_TEST_LORA_RECEIPT) {
+        const sample=structuredClone(expected.data);
+        sample.runAt="2026-01-03T11:00:00Z";
+        for (const row of sample.rows) row.candidate!.ms++;
+        const repeat=process.env.STUDIO_TEST_LORA_REPEAT ? readFileSync(process.env.STUDIO_TEST_LORA_REPEAT,"utf8") : JSON.stringify(sample);
+        const pair=compareLoraRuns(expected,inspectLoraRetest(readLoraJson(repeat)));
+        assert.ok(pair.summary);
+        const panel=page.locator("[data-lora-pairs]");
+        assert.equal(await panel.locator("summary").textContent(),pairLabel);
+        await panel.locator("summary").press("Enter");
+        const secondPicker=panel.locator('input[type=file]');
+        await secondPicker.setInputFiles(file(raw));
+        await panel.locator('[data-pair-issue="duplicate"]').waitFor();
+        await secondPicker.setInputFiles(file(JSON.stringify(pair.summary)));
+        await panel.getByRole("alert").waitFor();
+        const submit=panel.locator("[data-pair-save]");
+        assert.equal(await submit.count(),0);
+        await secondPicker.setInputFiles(file(repeat));
+        await submit.waitFor();
+        assert.ok(await submit.isDisabled());
+        await panel.locator("[data-pair-reveal]").click();
+        await panel.locator("[data-pair-trace]").waitFor();
+        await panel.locator("select").selectOption("1");
+        assert.equal(await panel.locator("[data-pair-trace]").count(),0);
+        if (pair.summary.counts.complianceBoth) {
+          await panel.locator('[data-pair-flag="complianceBoth"]').click();
+          assert.equal(await panel.locator("option").count(),pair.summary.counts.complianceBoth);
+        }
+        await panel.getByRole("checkbox").check();
+        const down=page.waitForEvent("download");
+        await submit.click();
+        const saved=await down;
+        const exported=readFileSync(await saved.path(),"utf8");
+        assert.doesNotMatch(exported,/material|sourceGroup|seed|Sha256|language|outputText/);
+        assert.deepEqual(JSON.parse(exported),{...pair.summary,separateRunsSelfReported:true});
+        await saved.delete();
+        await panel.locator("summary").press("Enter");
+        await submit.waitFor({state:"detached"});
+      }
+      if (lang!=="zh-CN" && !english) continue;
       const select = page.getByLabel(t("逐题核对原答和参考值", "Review answers and references"));
       const signals = page.locator("[data-lora-signals]");
       await signals.locator("summary").press("Enter");

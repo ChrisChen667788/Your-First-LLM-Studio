@@ -14,7 +14,7 @@ type Unknown = "missingInput" | "invalidInput" | "zeroInput" | "missingCache" | 
 
 // Each successful request has one outcome. Check the denominator first, so
 // an older record missing both counters cannot be charged to two exclusions.
-function counters(row: DeviceRow): Known | Unknown {
+export function counters(row: DeviceRow): Known | Unknown {
   const { promptTokens: prompt, cachedTokens: cached } = row;
   if (prompt == null) return "missingInput";
   if (!Number.isSafeInteger(prompt) || prompt < 0) return "invalidInput";

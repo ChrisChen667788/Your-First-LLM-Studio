@@ -132,3 +132,27 @@
     font-size: 16px;
   }
 }
+.reviewList {
+  max-block-size: 24rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border-block: 1px solid var(--line);
+}
+.reviewList > li {
+  display: grid;
+  grid-template-columns: minmax(76px, 1fr) 2fr 2fr;
+  align-items: baseline;
+  padding-block: 9px;
+  gap: 4px 12px;
+}
+.reviewList > li + li {
+  border-top: 1px solid var(--line);
+}
+.reviewList strong {
+  color: var(--ink);
+}
+@container (max-width: 520px) {
+  .reviewList > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

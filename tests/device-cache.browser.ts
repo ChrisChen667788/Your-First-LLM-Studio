@@ -140,6 +140,32 @@ test("cache coverage distinguishes missing data from misses, filters equal lengt
     await panel.locator(":scope > summary").press("Enter");
     await panel.locator("[data-cache-slice]").waitFor();
     assert.equal(await panel.locator("[data-cache-slice]").inputValue(), "all");
+    if (other !== "1") {
+      await windowChoice.selectOption("1");
+      await panel.locator(":scope > summary").press("Enter");
+    }
+    const review = panel.locator("[data-cache-review]");
+    await review.locator("summary").press("Enter");
+    const focus = review.locator("[data-cache-focus]");
+    const reference = review.locator("[data-cache-reference]");
+    const items = review.locator("li");
+    await focus.selectOption("missingCache");
+    assert.equal(await items.count(), 1);
+    await reference.selectOption("0");
+    assert.equal(await focus.inputValue(), "all");
+    assert.equal(await items.count(), 6);
+    await focus.selectOption("unknown");
+    assert.equal(await items.count(), 1);
+    assert.ok(!(await review.innerText()).includes(marker));
+    await focus.selectOption("fixed");
+    assert.equal(await items.count(), 5);
+    await checkAnalysisPanel(review, "cache-pair-" + locale);
+    await windowChoice.selectOption("0");
+    await panel.locator(":scope > summary").press("Enter");
+    await review.locator("summary").press("Enter");
+    await reference.waitFor();
+    assert.equal(await reference.locator("option").count(), 1);
+    assert.equal(await focus.inputValue(), "all");
     await page.getByRole("button", { name: text("移除明细") }).press("Enter");
     await panel.waitFor({ state: "detached" });
     assert.equal(await panel.count(), 0);

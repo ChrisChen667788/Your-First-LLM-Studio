@@ -1,3 +1,4 @@
+import { compareLoraRuns } from "@/features/finetune/lora-pairs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { inspectLoraRetest, readLoraJson, type LoraReceipt } from "@/features/finetune/lora-retest";
@@ -288,4 +289,128 @@ test("6.14 changing an incorrect value after unload blocks a restored verdict ev
   assert.equal(report.restored,false);
   assert.equal(report.verdict,"unverified");
   assert.deepEqual(loraSignals(report).matches("drift"),[2]);
+});
+
+function replayPair() {
+  const first=detailedReceipt();
+  first.runAt="2026-12-27T10:00:00Z";
+  first.runnerSha256="d".repeat(64);
+  first.promptSetSha256="e".repeat(64);
+  const second=structuredClone(first);
+  second.runAt="2026-12-27T11:00:00Z";
+  for(const row of second.rows) row.candidate!.ms++;
+  const compare=()=>compareLoraRuns(inspectLoraRetest(first),inspectLoraRetest(second));
+  return {first,second,compare};
+}
+
+test("6.19 duplicate files do not qualify even with reordering, a new timestamp or a renamed checkpoint",()=>{
+  const {first,second,compare}=replayPair();
+  assert.deepEqual(compareLoraRuns(inspectLoraRetest(first),inspectLoraRetest(first)).issues,["duplicate"]);
+  second.cases.reverse();
+  second.rows.reverse();
+  second.seeds.reverse();
+  second.checkpoint="renamed";
+  for (const row of second.rows) row.candidate!.ms--;
+  assert.deepEqual(compare().issues,["duplicate"]);
+  second.rows[0].baseline!.ms++;
+  second.runAt="2026-12-27T18:00:00+08:00";
+  assert.deepEqual(compare().issues,["duplicate"]);
+  assert.deepEqual(compareLoraRuns(inspectLoraRetest(fixture()),inspectLoraRetest(first)).issues,["legacy"]);
+});
+
+test("6.19 mismatched provenance, task material or sentinel state blocks all aggregates",()=>{
+  const other="c".repeat(64);
+  const edits: [string,(d:LoraReceipt)=>void][]=[
+    ["legacy",d=>{delete d.runnerSha256;}],
+    ["legacy",d=>{d.runAt="yesterday";}],
+    ["base",d=>{d.baseSha256=other;}],
+    ["adapter",d=>{d.checkpointSha256=other;}],
+    ["training",d=>{d.audit.dataSha256=other;}],
+    ["training",d=>{d.restoration!.trainSeed=0;}],
+    ["runtime",d=>{d.templateSha256=other;}],
+    ["tasks",d=>{d.cases[1].expected.refund=15;}],
+    ["tasks",d=>{d.cases[0].material="changed";}],
+    ["tasks",d=>{d.cases[0].language="ko";}],
+    ["tasks",d=>{d.restoration!.inputs["2"]=other;}],
+    ["sampling",d=>{d.temperature=0.2;}],
+    ["restoration",d=>{d.restoration!.after=other;}],
+    ["restoration",d=>{d.sentinel.after.text="changed";}],
+  ];
+  for(const [blocker,edit] of edits) {
+    const {second,compare}=replayPair();
+    edit(second);
+    const report=compare();
+    assert(report.issues.some(i=>i===blocker),blocker);
+    assert.equal(report.summary,null);
+    assert.deepEqual(report.trace,[]);
+  }
+});
+
+test("6.20 pairing ignores ordering and excludes whole translated families as soon as either run reports contamination",()=>{
+  const {first,second,compare}=replayPair();
+  for(const d of [first,second]) d.cases[1].originalSourceGroupId=" GROUP-０ ";
+  second.cases.reverse();
+  second.seeds.reverse();
+  second.rows.reverse();
+  second.audit.overlap=["1"];
+  const r=compare();
+  assert.equal(r.summary?.counts.overlap,6);
+  assert.equal(r.summary?.eligible,3);
+  assert.equal(r.summary?.sources,1);
+  assert.deepEqual(r.trace[0],{first:0,second:8,flags:["overlap"]});
+});
+
+test("6.20–21 isolate missing calls, rollback failures, answer drift, compliance and comparable changes",()=>{
+  const {first,second,compare}=replayPair();
+  const fail='{"refund":5}';
+  for(const d of [first,second]) {
+    for(const i of [0,1]) d.rows[i].baseline!.text=d.rows[i].rollback!.text=fail;
+    d.rows[2].candidate!.text=fail;
+    for(const i of [4,5]) d.rows[i].baseline!.text=d.rows[i].rollback!.text="broken";
+  }
+  for(const i of [1,3]) second.rows[i].candidate!.text=fail;
+  second.rows[5].candidate!.text="broken";
+  second.rows[6].baseline!.text=second.rows[6].rollback!.text=fail;
+  second.rows[7].rollback!.text=fail;
+  delete second.rows[8].candidate;
+  second.rows.reverse();
+  const result=compare();
+  const s=result.summary;
+  assert.ok(s);
+  assert.deepEqual([s.planned,s.eligible,s.comparable,s.incomplete,s.independentReviewerVerified],[9,6,4,true,false]);
+  for(const flag of ["gainBoth","gainOnce","lossBoth","lossOnce","complianceBoth","complianceOnce","baseChanged","missing"] as const)
+    assert.equal(s.counts[flag],1,flag);
+  assert.equal(s.counts.unknown,2);
+  assert.equal(s.counts.answerChanged,3);
+  assert.ok(result.trace[7].flags.includes("rollback"));
+  assert.doesNotMatch(JSON.stringify(s),/refund|退款记录|group-|sourceGroup|seed|sha256|broken|runAt|material/i);
+});
+
+test("6.20 preserve scope when a new sampling plan or unverified decoding obscures the comparison",()=>{
+  const {second,compare}=replayPair();
+  second.seeds[0]=123;
+  for(const r of second.rows) if(r.seed===17) r.seed=123;
+  assert.deepEqual(compare().issues,["sampling"]);
+  const {second:repeat,compare:rerun}=replayPair();
+  repeat.rows[0].candidate!.effectiveSeed=43;
+  repeat.rows[1].baseline!.decode!.promptTokens++;
+  repeat.rows[1].candidate!.decode!.promptTokens++;
+  repeat.rows[1].rollback!.decode!.promptTokens++;
+  const check=rerun();
+  assert.deepEqual([check.summary?.planned,check.summary?.eligible,check.summary?.counts.missing],[9,7,2]);
+  assert(check.trace[1].flags.includes("missing"));
+});
+
+test("6.21 a malformed answer blocks a one-time value claim even when the other run improves",()=>{
+  const {first,second,compare}=replayPair();
+  for(const d of [first,second]) {
+    d.rows[0].baseline!.text=d.rows[0].rollback!.text='{"refund":1}';
+    d.rows[1].candidate!.text="broken";
+  }
+  second.rows[0].candidate!.text="broken";
+  const check=compare();
+  assert.equal(check.summary?.counts.complianceLost,1);
+  assert.equal(check.summary?.counts.unknown,2);
+  assert.equal(check.summary?.counts.gainOnce,0);
+  assert.equal(check.summary?.counts.lossBoth,0);
 });

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
+import { sampleResidentContext } from "./load-residency";
 import { planLoad, taskAt, classifyAnswer } from "./local-load-plan";
 import { localLoadSchema, failedLoad, loadReportPayload, type LoadBatch, type LoadRow, type LocalLoad } from "../features/benchmark/local-load";
 import { parseLocalLoad } from "../features/benchmark/local-load-import";
@@ -113,7 +114,13 @@ async function measure() {
       warmup.push(row);
       if (failedLoad(row)) break;
     }
+    // Poll outside timed waves. Any unknown or changed reading prevents a
+    // cross-run delta. Do not substitute the advertised context limit.
+    let loadedContext = artifact?.loadedContext ?? null;
+    const observe = !legacy && service === "ollama" && revision?.length === 64
+      ? () => sampleResidentContext(port, model, revision, control, transport) : null;
     if (warmup.length === plan.warmups && !warmup.some(failedLoad)) {
+      if (observe && !stopped()) loadedContext = await observe();
       outer: for (const width of plan.widths) {
         const rows: LoadRow[] = [];
         const elapsed = clock();
@@ -123,6 +130,7 @@ async function measure() {
           if (group.some(failedLoad)) break;
         }
         if (rows.length) batches.push({width, wallMs:elapsed(), rows});
+        if (observe && loadedContext !== null && (stopped() || await observe() !== loadedContext)) loadedContext = null;
         if (rows.some(failedLoad) || stopped()) break outer;
       }
     }
@@ -133,7 +141,7 @@ async function measure() {
       memoryGiB:Math.max(1,Math.round(totalmem()/1024**3)), measuredAt:new Date().toISOString(), status,
       modelKey:createHash("sha256").update(model).digest("hex"),
       artifact:revision && revision.length === 64 ? revision : null,
-      loadedContext:artifact?.loadedContext ?? null, quantization:item.quantizationLabel ?? null,
+      loadedContext, quantization:item.quantizationLabel ?? null,
       plan, warmup, batches,
     };
     const output = JSON.stringify(legacy ? exportLegacy(report,reasons) : loadReportPayload(report),null,2);

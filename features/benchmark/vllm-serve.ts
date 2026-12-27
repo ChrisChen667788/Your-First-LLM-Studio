@@ -22,6 +22,8 @@ export type ServeRun = {
   requested: number;
   completed: number;
   failed: number | null;
+  failuresByStatus: { code: number | null; count: number }[] | null;
+  failuresDerived: boolean;
   seconds: number;
   input: number;
   output: number;
@@ -31,6 +33,8 @@ export type ServeRun = {
   knownCap: boolean;
   ramp: boolean;
   peak: number | null;
+  peakTokens: number | null;
+  successOverlap: number | null;
   goodRps: number | null;
   requestRps: number;
   outTps: number;
@@ -49,7 +53,7 @@ export function serveIdentity(a: ServeRun, b: ServeRun) {
   };
 }
 
-type Reason = "format" | "size" | "counts" | "rate" | "latency" | "rows" | "lines";
+type Reason = "status" | "format" | "size" | "counts" | "rate" | "latency" | "rows" | "lines";
 export class ServeError extends Error {
   constructor(readonly reason: Reason) {
     super(reason);
@@ -171,6 +175,65 @@ function readTimings(d: Datum, completed: number, failed: number | null, sumIn: 
   return rows;
 }
 
+// The upstream map covers measured failures only. Codes describe aggregate
+// observations, never particular request rows or an inferred root cause.
+function statusCounts(d: Datum, raw: string, limit: number, completed: number) {
+  if (!Object.hasOwn(d, "failed_by_status")) return null;
+  const map = d.failed_by_status;
+  insist(map && typeof map === "object" && !Array.isArray(map), "status");
+  // JSON.parse discards duplicate keys, including escaped digits. Reject the
+  // whole observation if the on-disk member count differs from the parsed one.
+  let members = 0;
+  const pending: unknown[] = [d];
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== "object") continue;
+    if (!Array.isArray(value)) members += Object.keys(value).length;
+    for (const child of Object.values(value)) if (child && typeof child === "object") pending.push(child);
+  }
+  insist(members === countJsonMembers(raw,true), "status");
+  let total = 0;
+  const counts = Object.entries(map).map(([key,n]) => {
+    insist(key === "unknown" || /^[1-5]\d\d$/.test(key), "status");
+    insist(count(n,limit) && n > 0, "status");
+    total += n;
+    return { code: key === "unknown" ? null : Number(key), count:n };
+  });
+  insist(total <= limit && (d.failed == null || total === d.failed), "status");
+  // The upstream producer omits the map on success. Empty maps may be
+  // emitted by wrappers but cannot establish the outcome of missing requests.
+  insist(total > 0 || d.failed === 0 || limit === 0, "status");
+  if (d.errors != null) {
+    insist(Array.isArray(d.errors) && d.errors.length === completed + total, "status");
+    insist(d.errors.every(v => typeof v === "string") && d.errors.filter(Boolean).length === total,"status");
+  }
+  return { counts, total };
+}
+
+// Count half-open successful request intervals, not requests touching the same
+// one-second bucket. No absolute clock values are kept in the view model.
+function successOverlap(d: Datum, rows: ServeTiming[] | null) {
+  if (!rows || d.start_times == null) return null;
+  const starts = d.start_times;
+  insist(Array.isArray(starts) && starts.length === rows.length, "rows");
+  const events: [number,number][] = [];
+  let unavailable = false;
+  for (const row of rows) {
+    if (!row.ok) continue;
+    const start = starts[row.request - 1];
+    if (start == null || start === 0) { unavailable = true; continue; }
+    insist(positive(start,1e12), "rows");
+    const end = start + row.service! / 1000;
+    if (end <= start) unavailable = true;
+    events.push([start,1],[end,-1]);
+  }
+  if (!events.length || unavailable) return null;
+  events.sort(([a,x],[b,y]) => a-b || x-y);
+  let peak = 0, current = 0;
+  for (const [,change] of events) peak = Math.max(peak, current += change);
+  return peak;
+}
+
 function readRun(raw: string, decoded: unknown): ServeRun {
   insist(decoded && typeof decoded === "object" && !Array.isArray(decoded), "format");
   const d = decoded as Datum;
@@ -187,24 +250,28 @@ function readRun(raw: string, decoded: unknown): ServeRun {
     total_input_tokens: input,
     total_output_tokens: output,
   } = d;
-  const failed = d.failed ?? null;
+  const reportedFailed = d.failed ?? null;
   insist(
     count(requested, 1e8) && requested > 0 && count(completed, requested) && count(input) && count(output),
     "counts",
   );
   insist(
-    (completed > 0 || (input === 0 && output === 0)) && (failed === null || count(failed, requested - completed)),
+    (completed > 0 || (input === 0 && output === 0)) && (reportedFailed === null || count(reportedFailed, requested - completed)),
     "counts",
   );
+  const breakdown = statusCounts(d,raw,requested-completed,completed);
+  const failed = reportedFailed ?? breakdown?.total ?? null;
   insist(positive(seconds) && seconds >= 1e-6, "rate");
   const rate = d.request_rate ?? null,
     burst = d.burstiness ?? null,
     cap = d.max_concurrency ?? null;
   const peak = d.max_concurrent_requests ?? null;
+  const peakTokens = numberOrNull(d.max_output_tokens_per_s, "rate");
   insist(rate === null || rate === "inf" || positive(rate), "rate");
   insist(burst === null || positive(burst), "rate");
   insist(cap === null || (count(cap, 1e8) && cap > 0), "rate");
-  insist(peak === null || count(peak, requested), "rate");
+  insist(peak === null || count(peak, completed), "rate");
+  insist(completed > 0 || !peakTokens, "rate");
   const check = (field: string, total: number) => {
     const computed = total / seconds;
     const reported = numberOrNull(d[field], "rate");
@@ -223,13 +290,17 @@ function readRun(raw: string, decoded: unknown): ServeRun {
     requested,
     completed,
     failed,
+    failuresByStatus: breakdown?.counts ?? null,
+    failuresDerived: reportedFailed === null && !!breakdown,
     input,
     output,
     seconds,
     rate,
     burst,
     cap,
-    peak,
+    peak: peak || null,
+    peakTokens: peakTokens || null,
+    successOverlap: successOverlap(d,rows),
     requestRps,
     goodRps,
     outTps: check("output_throughput", output),

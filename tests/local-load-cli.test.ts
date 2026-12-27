@@ -161,3 +161,31 @@ test("6.1 · interrupting an in-flight probe preserves the receipt and stops the
     assert.equal(report.status,"cancelled");
     assert.deepEqual(report.batches[0].rows.map(r=>r.outcome),["cancelled"]);
   });
+
+test("Ollama reports resident context only across matching snapshots outside the measured waves", async t=>{
+  const model="synthetic:tiny";
+  const native={ model, name:model, digest:"a".repeat(64), details:{ quantization_level:"Q4_K_M" } };
+  let observations:number[]=[], sent=0;
+  const server=createServer((req,res)=>{
+    if(req.url==="/v1/models") return res.end(JSON.stringify({data:[{ id:model }]}));
+    if(req.url==="/api/tags") return res.end(JSON.stringify({models:[native]}));
+    if(req.url==="/api/ps") return res.end(JSON.stringify({models:[{...native,context_length:observations.shift()}]}));
+    assert.equal(req.url,"/v1/chat/completions");
+    sent++;
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    res.end("data: "+JSON.stringify({model,choices:[{delta:{content:"3"},finish_reason:"stop"}]})+"\n\ndata: [DONE]\n\n");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const { promisify }=await import("node:util");
+  const args=["--import","tsx","scripts/measure-local-load.ts","ollama",model,String((server.address() as AddressInfo).port)];
+  for(const values of [[32768,32768,32768],[32768,32768,2048],[32768,4096,32768],[]]) {
+    observations=values.slice();
+    sent=0;
+    const {stdout}=await promisify(execFile)(process.execPath,args,{timeout:30000});
+    assert.equal(sent,9);
+    assert.equal(JSON.parse(stdout).loadedContext,values.length && values.every(v=>v===32768)?32768:null);
+    assert.doesNotMatch(stdout,/synthetic:tiny|context_length/);
+  }
+});

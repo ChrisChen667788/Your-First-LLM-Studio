@@ -5,6 +5,7 @@ import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider"
 import { readServeFile, ServeError, type ServeRun } from "./vllm-serve";
 import {
   accounting,
+  failureGroups,
   serveTraffic,
   reportedClocks,
   budgetFromFields,
@@ -91,6 +92,48 @@ function Tiles({ cells }: { cells: [string, ReactNode][] }) {
   );
 }
 
+function FailureReview({ run }: { run: ServeRun }) {
+  const { t, fmt } = useCapacityText();
+  const groups = failureGroups(run);
+  if (run.failed === 0 || run.completed === run.requested) return null;
+  if (!groups) return <p data-failures="missing" className="analysis-note">
+    {t("缺少失败分类。错误原文不会用于推断状态码。","No failure breakdown. Error text is never used to infer codes.",
+      "缺少失敗分類。不從錯誤原文推測狀態碼。","실패 분류가 없습니다. 오류 문구로 코드를 추정하지 않습니다.",
+      "失敗の内訳がありません。エラー文からコードは推定しません。")}
+  </p>;
+  return <details data-failures="reported">
+    <summary>{t("失败分类","Failure breakdown","失敗分類","실패 내역","失敗の内訳")} · {fmt(run.failed)}
+      {run.failuresDerived && " · " + t("按分类合计","Summed from statuses","按分類加總","분류 합계","内訳の合計")}
+    </summary>
+    <div className={styles.statuses}>
+      {run.failuresByStatus?.map(({code,count})=><span key={code ?? "unknown"}>
+        {code === null ? t("无状态码","No status","無狀態碼","상태 코드 없음","コードなし") : "HTTP "+code}
+        <strong>{fmt(count)}</strong>
+      </span>)}
+    </div>
+    <p>{t("仅汇总正式请求。不能按状态码定位具体题目。","Measured requests only. Counts cannot identify individual requests.",
+      "僅統計正式請求，無法從狀態碼定位題目。","측정 요청만 집계합니다. 상태 코드로 개별 요청을 식별할 수 없습니다.",
+      "計測した要求のみ。件数から個々の要求は特定できません。")}</p>
+    <ul className={styles.hints}>
+      {!!groups.busy && <li>{t("429 或 503，先降速复测，核对限流和服务状态。","429 or 503. Retry at a lower rate and check service limits.",
+        "429 或 503，先降速複測，檢查限流與服務狀態。","429 또는 503. 속도를 낮추고 서비스 제한을 확인하세요.",
+        "429 または 503。レートを下げ、サービスの制限を確認してください。")}</li>}
+      {!!groups.access && <li>{t("401、403 或 404，检查权限、服务路径和模型名。","401, 403 or 404. Check access, endpoint and model name.",
+        "401、403 或 404，檢查權限、服務路徑與模型名稱。","401, 403 또는 404. 권한, 경로, 모델 이름을 확인하세요.",
+        "401、403、404 は権限、接続先、モデル名を確認してください。")}</li>}
+      {!!groups.unknown && <li>{t("未收到状态码，先检查连接和流式响应。不能据此判断过载。","Missing status. Check connectivity and stream validity before inferring overload.",
+        "無狀態碼，請先檢查連線與串流回應。無法據此判定超載。","상태 코드가 없습니다. 과부하로 단정하기 전에 연결과 스트림을 확인하세요.",
+        "コード未記録。過負荷と決めつけず接続とストリームを確認してください。")}</li>}
+      {!!groups.client && <li>{t("其他 4xx，核对请求参数及输入长度。","Other 4xx. Review parameters and input length.",
+        "其他 4xx，核對請求參數與輸入長度。","기타 4xx. 매개변수와 입력 길이를 확인하세요.","その他の 4xx はパラメータと入力長を確認してください。")}</li>}
+      {!!groups.server && <li>{t("其他 5xx，先检查服务日志和内存。","Other 5xx. Check server logs and memory.",
+        "其他 5xx，先檢查服務日誌與記憶體。","기타 5xx. 서버 로그와 메모리를 확인하세요.","その他の 5xx はサーバーログとメモリを確認してください。")}</li>}
+      {!!groups.other && <li>{t("即使返回 2xx，流式内容也可能未通过客户端检查。","Even a 2xx response can fail client stream checks.",
+        "即使收到 2xx，串流內容也可能未通過用戶端檢查。","2xx 응답도 스트림 검사에서 실패할 수 있습니다.","2xx でもストリーム検証に失敗する場合があります。")}</li>}
+    </ul>
+  </details>;
+}
+
 function Source({ run, slot }: { run: ServeRun; slot: string }) {
   const { t, fmt, error, queue, end, unknown } = useCapacityText();
   const group = {
@@ -114,7 +157,7 @@ function Source({ run, slot }: { run: ServeRun; slot: string }) {
       "待機込み",
     ),
   };
-  const { missing, met, avgInput, avgOutput, completion } = accounting(run);
+  const { missing, met, avgInput, avgOutput, completion, failedRps, observedRps } = accounting(run);
   const stats = reportedClocks(run);
   return (
     <div data-source={slot}>
@@ -147,7 +190,8 @@ function Source({ run, slot }: { run: ServeRun; slot: string }) {
           [t("每秒总 token", "Total tokens/s", "每秒總 token", "전체 토큰/초", "総トークン/秒"), fmt(run.totalTps)],
         ]}
       />
-      <details>
+      <FailureReview run={run} />
+      <details data-original="">
         <summary>
           {t(
             "原始流量和延迟",
@@ -162,18 +206,27 @@ function Source({ run, slot }: { run: ServeRun; slot: string }) {
           cells={[
             [
               t("设置速率 / 秒", "Target requests/s", "設定速率 / 秒", "설정 요청/초", "設定リクエスト/秒"),
-              run.rate === "inf" ? "∞" : fmt(run.rate),
+              run.ramp ? group : run.rate === "inf" ? "∞" : fmt(run.rate),
+            ],
+            [
+              t("每秒已记录 / 失败", "Recorded / failed per s", "每秒已記錄 / 失敗", "초당 기록 / 실패", "記録数 / 失敗数毎秒"),
+              fmt(observedRps) + " / " + fmt(failedRps),
             ],
             [t("突发系数", "Burstiness", "突發係數", "버스트 계수", "バースト係数"), fmt(run.burst)],
             [
               t(
-                "并发上限 / 观测峰值",
-                "Concurrency cap / observed peak",
-                "並行上限 / 觀測峰值",
-                "동시성 제한 / 관측 최대",
-                "同時実行上限 / 観測ピーク",
+                "并发上限 / 成功请求重叠峰值",
+                "Cap / peak overlapping successes",
+                "並行上限 / 成功請求重疊峰值",
+                "동시성 제한 / 성공 요청 중첩 최대",
+                "同時実行上限 / 成功要求の重複ピーク",
               ),
-              (run.knownCap && run.cap === null ? "∞" : fmt(run.cap)) + " / " + fmt(run.peak),
+              (run.knownCap && run.cap === null ? "∞" : fmt(run.cap)) + " / " + fmt(run.successOverlap),
+            ],
+            [
+              t("单秒峰值 · 请求数 / 输出 token", "One-second peaks · requests / output tokens",
+                "單秒峰值 · 請求數 / 輸出 token","1초 최대 · 요청 / 출력 토큰","1 秒間の最大値 · 要求数 / 出力トークン"),
+              fmt(run.peak) + " / " + fmt(run.peakTokens),
             ],
             [
               t(
@@ -197,6 +250,13 @@ function Source({ run, slot }: { run: ServeRun; slot: string }) {
             ],
           ]}
         />
+        <p className="analysis-note">
+          {t("每秒已记录按完成与失败合计除以用时。同一秒可先后处理多个请求，两种单秒峰值也可能出现在不同时间。重叠峰值只看有起止计时的成功请求。",
+            "Recorded/s divides completions plus failures by duration. Sequential requests can share a second. The two bucket peaks may differ in time. Overlap uses timed successes only.",
+            "每秒記錄數按完成與失敗合計除以用時。同秒可先後處理多項請求，兩種單秒峰值也可能出現在不同時間。重疊峰值只計有起訖時間的成功請求。",
+            "초당 기록은 완료와 실패의 합을 소요 시간으로 나눈 값입니다. 같은 초에 순차 요청이 가능하며 두 최대값의 시점은 다를 수 있습니다. 중첩은 시간이 확인된 성공 요청만 계산합니다.",
+            "毎秒の記録数は完了と失敗の合計を所要時間で割った値です。1 秒内に複数の逐次要求が入り、ピークの秒が異なる場合もあります。重複は時刻が分かる成功要求のみです。")}
+        </p>
         <p>
           {t(
             "原始达标数由 request_goodput 和实测秒数反算，门槛请查看原命令。",
@@ -482,6 +542,11 @@ function Comparison({
   const { t, fmt, pass } = useCapacityText();
   const { model, reasons, delta } = comparison;
   const names = {
+    evidence: t("失败记录缺失、无状态码或需核对服务配置", "Missing failure evidence, no status or service setup needs review",
+      "失敗記錄不足、無狀態碼或需核對服務設定","실패 기록, 상태 코드 또는 서비스 설정 확인 필요",
+      "失敗記録、コードまたはサービス設定を確認"),
+    peak: t("成功请求重叠数超过配置上限", "Overlapping successes exceed the configured cap",
+      "成功請求重疊數超過設定上限","성공 요청 중첩이 설정 상한을 초과함","成功要求の重複数が設定上限を超過"),
     backend: t("接口类型不同", "Different backends", "介面類型不同", "백엔드 다름", "バックエンド相違"),
     tokenizer: t(
       "分词器不同或未知",
@@ -537,11 +602,11 @@ function Comparison({
         <label>
           <input type="checkbox" checked={confirm} onChange={(e) => change(e.currentTarget.checked)} />
           {t(
-            "我已核对两次的输入内容、顺序、采样与输出限制一致",
-            "I checked that inputs, order, sampling and output limits match",
-            "我已確認兩次的輸入內容、順序、取樣與輸出限制一致",
-            "입력, 순서, 샘플링, 출력 제한이 같음을 확인했습니다",
-            "入力内容、順序、サンプリングと出力制限の一致を確認しました",
+            "我已核对两次的输入、顺序、采样、输出限制、预热和前缀缓存条件一致",
+            "I verified matching inputs, order, sampling, output limits, warm-up and prefix cache conditions",
+            "我已確認兩次的輸入、順序、取樣、輸出限制、預熱與前綴快取條件一致",
+            "입력, 순서, 샘플링, 출력 제한, 예열 및 접두사 캐시 조건이 같음을 확인했습니다",
+            "入力、順序、サンプリング、出力制限、予備実行とプレフィックスキャッシュ条件の一致を確認しました",
           )}
         </label>
       </div>
@@ -820,6 +885,9 @@ export function VllmCapacity() {
     [],
   );
   const failures = {
+    status: t("失败状态码格式错误、重复，或与失败总数不符。","Invalid or duplicate status codes, or failure counts disagree.",
+      "失敗狀態碼格式錯誤、重複或與失敗總數不符。","잘못되거나 중복된 상태 코드 또는 실패 건수 불일치.",
+      "ステータスコードが不正、重複、または失敗件数と不一致です。"),
     format: t(
       "请选择 vLLM bench serve 生成任务的 JSON。",
       "Choose generation JSON from vLLM bench serve.",

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { checkAnalysisPanel } from "./fixtures/analysis-panel";
-import { loadFixture, oldLoad } from "./fixtures/local-load";
+import { loadFixture, oldLoad, repeatedFixture } from "./fixtures/local-load";
 
 const base = process.env.BENCHMARK_BROWSER_BASE_URL ?? "http://127.0.0.1:3011";
 const upload = (data:unknown) => ({
@@ -28,6 +28,9 @@ test("6.4 · compare two local load reports, inspect failures and replay a deadl
     const plan=panel.locator("details").first();
     await plan.locator("summary").click();
     await plan.locator("select").nth(2).selectOption("1,2,4");
+    await plan.locator("select").last().selectOption("2");
+    assert.match(await plan.getByRole("status").innerText(),/25/);
+    assert.match(await plan.locator("code").last().innerText(),/--rounds 2/);
     await plan.locator("select").last().selectOption("5");
     assert.match(await plan.getByRole("status").innerText(),/61/);
     assert.match(await plan.locator("code").first().innerText(),/--dry-run/);
@@ -59,6 +62,24 @@ test("6.4 · compare two local load reports, inspect failures and replay a deadl
     await panel.getByRole("alert").waitFor({state:"hidden"});
     assert.doesNotMatch(await outcome.innerText(),/B − A/);
     await checkAnalysisPanel(panel,"local-capacity-"+locale);
+    await left.setInputFiles(upload(repeatedFixture()));
+    const repeats=first.locator("[data-load-repeat]");
+    await repeats.locator("summary").filter({hasText:"2 × 4"}).focus();
+    await page.keyboard.press("Enter");
+    await repeats.locator("[data-pair-counts]").waitFor();
+    assert.equal(await repeats.locator("[data-on-time]").innerText(),"1 / 1");
+    await deadline.fill("401");
+    assert.equal(await repeats.locator("[data-on-time]").innerText(),"0 / 0");
+    await deadline.fill("");
+    await repeats.locator("select").last().selectOption("lost");
+    assert.equal(await repeats.locator("li").count(),1);
+    assert.match(await repeats.locator("li").innerText(),/#1 → #5/);
+    await repeats.locator("select").first().selectOption({label:"2"});
+    assert.equal(await repeats.locator("li").count(),0);
+    await first.locator("[data-width]").selectOption("2");
+    await repeats.locator("summary").click();
+    assert.equal(await repeats.locator("li").count(),4);
+    await checkAnalysisPanel(repeats,"local-repeat-"+locale);
     await left.setInputFiles(upload(oldLoad()));
     await first.getByText(/^v1/).waitFor();
     assert.equal(await outcome.count(),0);

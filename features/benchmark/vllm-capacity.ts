@@ -19,13 +19,30 @@ export function budgetFromFields(
 
 export function serveTraffic(run: ServeRun) {
   if (run.ramp) return "variable";
-  if (run.rate === null) return "unknown";
+  if (run.rate === null || (run.rate === "inf" && !run.knownCap)) return "unknown";
   if (run.rate !== "inf") return "scheduled";
   return run.cap === null ? "unpaced" : "closed";
 }
 
+// Group statuses for sharing. Never attempt to parse free-form request errors
+// or manufacture a mapping from a status count to individual request IDs.
+export function failureGroups(run: ServeRun) {
+  if (!run.failuresByStatus) return null;
+  const groups = { busy:0, access:0, client:0, server:0, other:0, unknown:0 };
+  for (const { code, count } of run.failuresByStatus) {
+    const group = code === null ? "unknown"
+      : code === 429 || code === 503 ? "busy"
+      : [401,403,404].includes(code) ? "access"
+      : code >= 500 ? "server" : code >= 400 ? "client" : "other";
+    groups[group] += count;
+  }
+  return groups;
+}
+
 export function accounting(run: ServeRun) {
   return {
+    failedRps: run.failed === null ? null : run.failed / run.seconds,
+    observedRps: run.failed === null ? null : (run.completed + run.failed) / run.seconds,
     missing: run.failed === null ? null : run.requested - run.completed - run.failed,
     met: run.goodRps === null ? null : Math.round(run.goodRps * run.seconds),
     completion: run.completed / run.requested,
@@ -167,10 +184,22 @@ export function selectRows(
 
 export function compareServe(a: ServeRun, b: ServeRun, budget: ServeBudget, confirmed: boolean) {
   const reasons: (
-    "traffic" | "tokenizer" | "backend" | "length" | "coverage" | "confirmation" | "timing" | "same"
+    "evidence" | "peak" | "traffic" | "tokenizer" | "backend" | "length" | "coverage" | "confirmation" | "timing" | "same"
   )[] = [];
   const { backend, tokenizer, model } = serveIdentity(a, b);
   if (!backend) reasons.push("backend");
+  const bothFailed = !!a.failed && !!b.failed;
+  const incompleteEvidence = [a,b].some(run => {
+    const groups = failureGroups(run);
+    return (run.failed === null && run.completed < run.requested) ||
+      !!groups?.unknown || !!groups?.access || !run.completed;
+  });
+  if (incompleteEvidence || (bothFailed && !!a.failuresByStatus !== !!b.failuresByStatus))
+    reasons.push("evidence");
+  // Bucket peaks can exceed a concurrency cap when requests take turns in
+  // the same second. Only actual overlap of successful spans can disprove it.
+  if ([a,b].some(run => run.cap !== null && run.successOverlap !== null && run.successOverlap > run.cap))
+    reasons.push("peak");
   if (!tokenizer) reasons.push("tokenizer");
   if (
     a.rate === null ||
@@ -194,7 +223,6 @@ export function compareServe(a: ServeRun, b: ServeRun, budget: ServeBudget, conf
     left &&
     right &&
     a.seconds === b.seconds &&
-    model !== false &&
     left.rows.length === right.rows.length &&
     left.rows.every((r, i) => {
       const s = right.rows[i];
@@ -256,6 +284,8 @@ export function shareServe(
       requested: run.requested,
       completed: run.completed,
       failed: run.failed,
+      failureGroups: failureGroups(run),
+      failureTotalDerived: run.failuresDerived,
       missing: accounting(run).missing,
       replay: trial
         ? {
@@ -275,6 +305,12 @@ export function shareServe(
             burst: run.burst,
             clocksMs: reportedClocks(run),
             completedRps: run.requestRps,
+            observedRps: accounting(run).observedRps,
+            failedRps: accounting(run).failedRps,
+            bucketRequests: run.peak,
+            successfulOverlap: run.successOverlap,
+            bucketTokens: run.peakTokens,
+            knownCap: run.knownCap,
             outputTps: run.outTps,
             replayRps: trial ? [trial.minRps, trial.maxRps] : null,
           }

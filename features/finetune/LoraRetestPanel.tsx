@@ -1,5 +1,6 @@
 "use client";
 
+import { LoraPairCheck } from "./LoraPairCheck";
 import { LoraSignals } from "./LoraSignals";
 import { trainingText } from "@/features/finetune/localized-copy";
 import { useEffect, useRef, useState } from "react";
@@ -222,6 +223,7 @@ export function LoraRetestResult({
           </p>
         </div>
       </div>
+      <LoraPairCheck report={report} locale={locale} />
       <LoraSignals report={report} locale={locale} jump={(i)=>{
         setIndex(i);
         requestAnimationFrame(()=>answerPicker.current?.focus());

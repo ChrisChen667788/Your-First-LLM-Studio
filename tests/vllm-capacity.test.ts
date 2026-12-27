@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { parseServe, readServeFile, serveIdentity, serveLimit } from "../features/benchmark/vllm-serve";
 import {
   accounting,
+  failureGroups,
   budgetFromFields,
   byLength,
   compareServe,
@@ -302,4 +303,92 @@ test("3.9.4 blocked pair never yields a change rate", () => {
 });
 test("3.9.5 feedback cannot be imported as benchmark", () => {
   assert.throws(() => parseServe(JSON.stringify(shareServe(a, b, chat, true, true))), /format/);
+});
+
+test("6.17.0-dev.1 summary-only failed requests retain HTTP counts and unclassified failures", () => {
+  const summary = run({ latencies: undefined, errors: undefined, num_prompts: 8, failed: 4,
+    failed_by_status: { 429: 2, 503: 1, unknown: 1 } });
+  assert.equal(summary.rows, null);
+  assert.deepEqual(summary.failuresByStatus, [
+    { code: 429, count: 2 }, { code: 503, count: 1 }, { code: null, count: 1 },
+  ]);
+  assert.equal(a.failuresByStatus, null);
+});
+
+test("6.17.0-dev.2 derive a missing failure count without silently filling missing requests", () => {
+  const derived = run({ failed: undefined, failed_by_status: { 503: 1 }, num_prompts: 6 });
+  assert.equal(derived.failed, 1);
+  assert.equal(derived.failuresDerived, true);
+  assert.equal(accounting(derived).missing, 1);
+  assert.equal(run({ failed: undefined }).failed, null);
+  assert.throws(() => run({ failed: undefined, failed_by_status: {} }), /status/);
+});
+
+test("6.17.0-dev.3 reject duplicate, arbitrary, malformed and contradictory failure counts", () => {
+  for (const failed_by_status of [null, [], { 429: 0 }, { 429: 0.5 }, { 503: 2 }, { "0503": 1 },
+    { "sensitive-error": 1 }, { 599: 1, unknown: 1 }, { 600: 1 }, { unknown: "1" }]) {
+    assert.throws(() => run({ failed_by_status }), /status/);
+  }
+  const raw = json({ failed_by_status: { 429: 1 } });
+  assert.throws(() => parseServe(raw.replace('"429":1', '"429":1,"\\u003429":1')), /status/);
+  assert.throws(() => run({ failed_by_status: { 429: 1 }, errors: ["", "", "", "", ""] }), /status/);
+});
+
+test("6.17.0-dev.4 retain failures on HTTP 200 and separate likely access, limit and service issues", () => {
+  const summary = run({ latencies: undefined, errors: undefined, num_prompts: 12, failed: 8,
+    failed_by_status: { 200: 1, 401: 1, 404: 1, 422: 1, 429: 1, 503: 1, 500: 1, unknown: 1 } });
+  assert.deepEqual(failureGroups(summary), { busy: 2, access: 2, client: 1, server: 1, other: 1, unknown: 1 });
+  assert.equal(failureGroups(a), null);
+});
+
+test("6.17.0-dev.5 portable reports share coarse groups only", () => {
+  const data = run({ failed: undefined, failed_by_status: { 401: 1 } });
+  for (const detail of [true, false]) {
+    const report = shareServe(data, null, chat, false, detail);
+    assert.equal(report.baseline.failureGroups?.access, 1);
+    assert.equal(report.baseline.failureTotalDerived, true);
+    assert.doesNotMatch(JSON.stringify(report), /sensitive|401|start_times|failuresByStatus/);
+  }
+});
+
+test("6.18.0-dev.1 separate scheduled, observed and failed rates", () => {
+  assert.equal(accounting(a).observedRps, 5 / 8);
+  assert.equal(accounting(a).failedRps, 1 / 8);
+  assert.equal(accounting(run({ failed: undefined })).observedRps, null);
+  assert.equal(serveTraffic(run({ request_rate: "inf", max_concurrency: undefined })), "unknown");
+  assert.equal(serveTraffic(run({ request_rate: "inf", max_concurrency: null })), "unpaced");
+});
+
+test("6.18.0-dev.2 one-second peaks are independent and optional", () => {
+  const data = run({ max_concurrent_requests: 4, max_output_tokens_per_s: 12.5 });
+  assert.equal(data.peak, 4);
+  assert.equal(data.peakTokens, 12.5);
+  assert.equal(run({ max_output_tokens_per_s: 0 }).peakTokens, null);
+  assert.throws(() => run({ max_output_tokens_per_s: -1 }), /rate/);
+  assert.throws(() => run({ max_concurrent_requests: 5 }), /rate/);
+});
+
+test("6.18.0-dev.3 simultaneous end and start events never double count", () => {
+  const data = run({ start_times: [100, 101, 101, 102, 0] });
+  assert.equal(data.successOverlap, 2);
+  assert.equal(run({ start_times: [100, 0, 101, 102, 0] }).successOverlap, null);
+  assert.throws(() => run({ start_times: [100] }), /rows/);
+  assert.ok(!("successfulOverlap" in shareServe(data, null, chat, false, false).baseline));
+  assert.equal(shareServe(data, null, chat, false, true).baseline.successfulOverlap, 2);
+});
+
+test("6.18.0-dev.4 excess overlap blocks pairing but coarse buckets cannot", () => {
+  const over = run({ start_times: [100, 100, 100, 100, 0] });
+  assert.ok(compareServe(over, b, chat, true).reasons.includes("peak"));
+  assert.ok(compareServe(run({ max_concurrent_requests: 4 }), b, chat, true).delta);
+});
+
+test("6.18.0-dev.5 mismatched evidence and renamed copies cannot establish an independent rerun", () => {
+  const right = run({ failed_by_status: { 503: 1 } }, true);
+  for (const left of [a, run({ failed_by_status: { unknown: 1 } }), run({ failed_by_status: { 401: 1 } })]) {
+    assert.ok(compareServe(left, right, chat, true).reasons.includes("evidence"));
+    assert.ok(shareServe(left, right, chat, true, true).pair?.blocked?.includes("evidence"));
+  }
+  assert.ok(compareServe(run({ failed_by_status: { 429: 1 } }), right, chat, true).delta);
+  assert.ok(compareServe(a, run({ model_id: "another" }), chat, true).reasons.includes("same"));
 });

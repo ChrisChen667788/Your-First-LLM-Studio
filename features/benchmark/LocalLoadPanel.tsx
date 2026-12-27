@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import { batchMetrics, loadDifferences, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
+import { LoadRepeatPanel } from "./LoadRepeatPanel";
 import { maxLoadBytes, parseLocalLoad } from "./local-load-import";
 import styles from "./DeviceInsight.module.css";
 import css from "./LocalLoadPanel.module.css";
@@ -39,7 +40,7 @@ function PlanPreview() {
       </label>
       <label>{t("每档轮数","Rounds per level","每組輪數","단계별 반복","各段階の回数")}
         <select value={rounds} onChange={e=>setRounds(Number(e.target.value))}>
-          {[1,5,25].map(n=><option key={n}>{n}</option>)}
+          {[1,2,5,25].map(n=><option key={n}>{n}</option>)}
         </select>
       </label>
     </div>
@@ -129,6 +130,8 @@ function Inspection({ report, deadline }: { report: LocalLoad; deadline: number 
           <dd>P50 {stats.p50 ?? noValue} · P95 {stats.p95 ?? noValue} · P99 {stats.p99 ?? noValue} ms</dd>
         </div>)}
       </dl>
+      {!legacy && deadline !== null && <LoadRepeatPanel key={width} batch={batch}
+        rounds={report.plan.rounds} labels={labels} deadline={deadline}/>}
       <details className={styles.row} data-load-rows="">
         <summary>{t("按题位检查","Inspect requests","按題位檢查","요청별 확인","要求ごとに確認")}</summary>
         <label className={styles.box}>{t("筛选结果","Filter results","篩選結果","결과 필터","結果を絞り込む")}

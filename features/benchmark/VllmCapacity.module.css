@@ -162,3 +162,25 @@
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
+.statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.statuses span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--rail);
+  overflow-wrap: anywhere;
+}
+.hints {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+  line-height: 1.65;
+}

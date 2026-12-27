@@ -36,7 +36,14 @@ test("serve import, timed replay, confirmed comparison, redaction and replacemen
     const panel = page.locator('[data-load="vllm"]');
     await panel.locator("summary").first().press("Enter");
     const a = panel.locator('[data-slot="A"]');
-    await a.setInputFiles(file(fixtureServe()));
+    await a.setInputFiles(file({
+      ...fixtureServe(), failed_by_status: { 429: 1 }, max_output_tokens_per_s: 12.5,
+      start_times: [100, 101, 101, 102, 0],
+    }));
+    const source = panel.locator('[data-source="A"]');
+    await source.locator('[data-failures="reported"] summary').press("Enter");
+    await source.locator('[data-failures] span').filter({ hasText: "HTTP 429" }).waitFor();
+    await source.locator("[data-original] summary").press("Enter");
     const trial = panel.locator('[data-replay="A"]');
     await trial.waitFor();
     await trial.locator("dl").getByText("3 / 5", { exact: true }).waitFor();
@@ -57,7 +64,7 @@ test("serve import, timed replay, confirmed comparison, redaction and replacemen
     if (process.env.ANALYSIS_UI_SCREENSHOTS)
       await page.setViewportSize({ width, height: Math.ceil((await panel.boundingBox())!.height) + 270 });
     await checkAnalysisPanel(panel, "vllm-replay-" + locale);
-    await panel.locator('[data-slot="B"]').setInputFiles(file(fixtureServe(true)));
+    await panel.locator('[data-slot="B"]').setInputFiles(file({ ...fixtureServe(true), failed_by_status: { 503: 1 } }));
     const pair = panel.locator('[data-pair="serve"]');
     const consent = pair.getByRole("checkbox");
     await consent.check();
@@ -68,6 +75,8 @@ test("serve import, timed replay, confirmed comparison, redaction and replacemen
     assert.equal(report.pair.lost, 1);
     assert.equal(report.pair.gained, 1);
     assert.equal(report.baseline.seconds, undefined);
+    assert.equal(report.baseline.failureGroups.busy, 1);
+    assert.equal(report.baseline.bucketTokens, undefined);
     assert.doesNotMatch((await panel.innerText()) + (await preview.inputValue()), /sensitive/);
     if (locale === "en") {
       await panel.locator("input[type=checkbox]").last().check();
@@ -76,6 +85,10 @@ test("serve import, timed replay, confirmed comparison, redaction and replacemen
         panel.getByRole("button", { name: "Download report" }).click(),
       ]);
       assert.equal(await readFile(await download.path(), "utf8"), await preview.inputValue());
+      assert.equal(JSON.parse(await preview.inputValue()).baseline.successfulOverlap, 2);
+      await a.setInputFiles(file({ ...fixtureServe(), failed_by_status: { "sensitive-url": 1 } }));
+      await panel.getByRole("alert").waitFor();
+      assert.doesNotMatch(await panel.innerText(), /sensitive/);
       await a.setInputFiles(file(report));
       await panel.getByRole("alert").waitFor();
       await pair.locator("table").waitFor();
@@ -87,6 +100,10 @@ test("serve import, timed replay, confirmed comparison, redaction and replacemen
     await panel.getByLabel("A · JSONL").selectOption("1");
     assert.equal(await pair.count(), 0);
     assert.equal(await preview.isVisible(), false);
+    await source.locator('[data-failures="missing"]').waitFor();
+    await a.setInputFiles(file({ ...fixtureServe(), failed_by_status: { unknown: 1 } }));
+    await source.locator('[data-failures="reported"] summary').waitFor();
+    assert.doesNotMatch(await panel.innerText(), /sensitive/);
     assert.deepEqual(errors, []);
     await page.close();
   }
