@@ -56,7 +56,7 @@ function options(args:string[], kind:Kind) {
   const parsed=planLoad(valid);
   if (parsed.plan.rounds>maxRounds || (out && !run)) throw Error();
   if(pair && (!out || pair===out || format==="v1")) throw Error();
-  return { ...parsed,run,out,pair,format:format??(pair?"v2":"v1") };
+  return { ...parsed,run,out,pair,format:format??"v2" };
 }
 
 async function measure(result:Report, opts:ReturnType<typeof options>,meta:StructuredMeta,guard:ReturnType<typeof pairedGuard>) {
@@ -156,7 +156,7 @@ async function main(kind:Kind) {
     : {schema:extractionSchema,...plan,outputLimit:extractionLimit,rows:[],stopped:null};
   const result=create();
   if (!opts.run) {
-    const preview={...plan,outputLimit:result.outputLimit,preview:true,pairs:rounds*4,requests:rounds*8,peak:1};
+    const preview={...plan,format:opts.format,outputLimit:result.outputLimit,preview:true,pairs:rounds*4,requests:rounds*8,peak:1};
     console.log(JSON.stringify(result.schema===jsonProbeSchema ? {service,...preview} : preview));
     return;
   }

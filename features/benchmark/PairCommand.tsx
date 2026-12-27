@@ -1,22 +1,11 @@
 import { useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
-import { type LoadService } from "./local-load";
+import {pairPlan,type PairOptions} from "./pair-plan";
 import { freshProbeFile } from "./probe-timing";
 import css from "./ResponseTrace.module.css";
 import controls from "./LocalLoadPanel.module.css";
 
-type Props={service:LoadService;rounds:number;kind:"total"|"receipt"};
-export function pairPlan({service,rounds,kind}:Props,file:string) {
-  if(!/^total-pairs-[0-9a-f]{24}\.json$/.test(file))throw Error("Invalid output");
-  const receipt=kind==="receipt";
-  const base=file.slice(0,-5).replace("total-pairs-",receipt?"extraction-":"total-pairs-");
-  const script=receipt?"extraction-probe":"compare-json-output";
-  const seconds=receipt?300:180;
-  return {first:base+"-a.json",second:base+"-b.json",minutes:seconds/30,requests:rounds*16,
-    command:'node --import tsx scripts/'+script+'.ts '+service+' "MODEL_ID" --rounds '+rounds+' --timeout-ms '+
-      (receipt?60000:45000)+' --budget-ms '+seconds*1000+' --format v2 --run --out '+base+'-a.json --pair-out '+base+'-b.json'};
-}
-export function PairCommand(props:Props) {
+export function PairCommand(props:PairOptions) {
   const t=useInterfaceText();
   const [file,setFile]=useState<string|null>(null);
   const plan=file?pairPlan(props,file):null;

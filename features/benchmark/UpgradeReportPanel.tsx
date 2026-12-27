@@ -4,6 +4,7 @@ import { ReviewQueue } from "./ReviewQueue";
 import { RetestResults } from "./RetestCoverage";
 import { UpgradeScoringDetails } from "./UpgradeScoringDetails";
 import { DecisionPreview } from "./DecisionPreview";
+import { DecisionReturn } from "./DecisionReturn";
 import { ChoiceReview } from "./ChoiceReview";
 import { advice, reportIndex } from "./report-labels";
 import type { AppLocale } from "@/lib/i18n";
@@ -683,8 +684,11 @@ function ReportWorkspace({
               <DecisionPreview scene={s} policy={policy} votes={votes} prepared={prepared} inspect={inspect} />}
             {openScene === s.scenario && !held.size && !adjusted && !savingVote && s.rows.length>0 &&
               !pairs.some(pair => pair.scenario===s.scenario && pair.preference && !revealed) &&
-              <ChoiceReview scene={s} criteria={scenarioPolicy(policy,s.scenario)} input={input} pairs={byPair}
-                runs={input.runs} prepared={prepared} votes={votes} inspect={inspect} />}
+              <>
+                {activeSession && <DecisionReturn session={activeSession} scene={s} input={input} inspect={inspect} />}
+                <ChoiceReview scene={s} criteria={scenarioPolicy(policy,s.scenario)} input={input} pairs={byPair}
+                  runs={input.runs} prepared={prepared} votes={votes} inspect={inspect} />
+              </>}
             <UpgradeScoringDetails locale={locale ?? (isEnglish ? "en" : "zh-CN")} scene={s} criteria={scenarioPolicy(policy, s.scenario)} />
             {openScene === s.scenario && (
               <UpgradeAnswerRows activeSession={activeSession} locale={locale} key={logKey} onReview={review} focusPair={focusPair} sessionId={sessionId} s={s} byPair={byPair} input={input}

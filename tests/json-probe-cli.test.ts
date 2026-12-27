@@ -326,13 +326,13 @@ test("7.17 cancelling a live schema call preserves the previous row and stops im
     assert.deepEqual(report.rows.map(r=>r.outcome),["format","cancelled"]);
   });
 
-test("7.39 · v2 opt-in and the explicit v1 migration path both retain the original verdicts",async t=>{
+test("8.0 · v2 by default and the explicit v1 migration path both retain the original verdicts",async t=>{
   const {run,paths}=await fixture(t);
   for(const args of [["--format","v3"],["--format","v1","--format","v1"],["--format"]]){
     assert.equal((await run("ok","--run",...args)).code,2);
     assert.deepEqual(paths,[]);
   }
-  const raw=(await run("ok","--run","--rounds","1","--format","v2")).stdout;
+  const raw=(await run("ok","--run","--rounds","1")).stdout;
   const {meta,report}=parseSumFile(raw);
   assert.equal(meta?.observations.length,8);
   assert.equal(meta?.catalog?.revision,true);
@@ -342,7 +342,7 @@ test("7.39 · v2 opt-in and the explicit v1 migration path both retain the origi
   assert.equal(parseSumFile(legacy).meta,null);
   assert.deepEqual(readLegacy(legacy).rows.map(r=>r.outcome),report.rows.map(r=>r.outcome));
 });
-test("7.39 · linked runs reserve two names first and do not consume another budget after an interruption",async t=>{
+test("8.2 · linked runs reserve two names first and do not consume another budget after an interruption",async t=>{
   const {run,paths,cwd,calls}=await fixture(t);
   const first="total-pairs-a.json",second="total-pairs-b.json";
   const args=["--run","--out",first,"--pair-out",second,"--rounds","1"];

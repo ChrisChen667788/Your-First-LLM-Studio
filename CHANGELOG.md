@@ -5,13 +5,18 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `7.39.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `8.9.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [8.9.0-dev.5](./docs/structured-observations.md) · 两次选择按同一标准复核 / Revisit a model decision
+
+- **命令行兼容性**　加法与票据 CLI 默认输出 v2。旧读取器请在单次运行时加 `--format v1`。原有 v1 文件可直接导入。v2 记录服务协议及上下文信息。
+- [同一标准下复查两次选型](./docs/decision-return.md)，核对结论改变与评分标准、入选题目或运行条件的关系。Replay both runs against both policies. Older CLI readers need `--format v1` for single runs.
 
 ### [7.39.0-dev.5](./docs/receipt-comparison.md) · 看清字段错误 / Inspect individual fields
 
