@@ -108,6 +108,7 @@ export function portableView(checked: ReturnType<typeof inspectPackage>) {
         const snap = byId.get(c.caseId)!;
         return {
           caseId: c.caseId,
+          ...(c.localOnly && { localOnly: true as const }),
           sourceGroupId: c.sourceGroupId,
           prompt: c.prompt,
           scenario: c.scenario,

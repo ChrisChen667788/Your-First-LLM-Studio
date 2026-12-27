@@ -1,3 +1,4 @@
+import { judgementCases } from "./private-judgement";
 import { createHash } from "node:crypto";
 import { BENCHMARK_OUTPUT_LIMIT } from "@/lib/agent/benchmark-personal-json";
 import type { AgentBenchmarkSample } from "@/lib/agent/types";
@@ -42,12 +43,13 @@ function shape(session: UpgradeSession, stage: UpgradeStage) {
   const { plan } = session;
   const namespace = "upgrade-" + session.id + "-" + stage;
   const rounds = stage === "pilot" ? 1 : plan.rounds;
-  const size = stage === "pilot" ? 1 : plan.selected.length * rounds;
+  const trial = stage === "pilot" ? judgementCases(plan) : [];
+  const size = stage === "pilot" ? trial.length || 1 : plan.selected.length * rounds;
   const targets = [plan.baselineId, plan.candidateId];
   const slotAt = (index: number) => {
     const offset = index % size;
     const task = Math.floor(offset / rounds);
-    const caseId = stage === "pilot" ? "timing-probe" : plan.selected[task].caseId;
+    const caseId = stage === "pilot" ? trial[task]?.caseId ?? "timing-probe" : plan.selected[task].caseId;
     return { target: targets[Math.floor(index / size)], itemId: caseId, run: offset + 1 };
   };
   return { namespace, targets, size, slotAt, rounds, fingerprint: session.recovery!.fingerprint };

@@ -1,3 +1,4 @@
+import { judgementCases, pilotCalls } from "./private-judgement";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
@@ -22,6 +23,7 @@ import type { UpgradeSettings } from "./upgrade-session";
 export class UpgradeRecoveryConflict extends Error {}
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export type UpgradeRecoveryManifest = {
+  ollamaStandard?: true;
   fingerprint: string;
   volumes: string[];
   requiredBytes: number;
@@ -151,6 +153,7 @@ export function captureUpgradeRecovery(
   settings: UpgradeSettings,
   targets: ResolvedTarget[],
   disk = probeRecoveryDisk,
+  useStandard = true,
 ): UpgradeRecoveryManifest {
   const directories = [
     ...new Set(
@@ -163,14 +166,17 @@ export function captureUpgradeRecovery(
   const volumes = [storeDisk.id, ...directories.map((p) => disk(p).id)];
   const bytes =
     65536 +
-    plan.totalCalls * (12288 + settings.maxTokens * 16) +
+    (plan.totalCalls + (plan.input?.judgement ? pilotCalls(plan) : 0)) * (12288 + settings.maxTokens * 16) +
     Buffer.byteLength(JSON.stringify(plan)) * 3;
   if (storeDisk.freeBytes < bytes)
     throw new UpgradeRecoveryConflict("答卷盘可用空间不足。请释放空间后重试。");
   const descriptors = describeRecoveryTargets(targets);
+  const ollamaStandard = useStandard && settings.thinkingMode === "standard" &&
+    targets.some(t => "catalogService" in t && t.catalogService === "ollama");
   const fingerprint = digest({
     version: 1,
     plan: plan.selected,
+    ...(plan.input?.judgement && { judgement: plan.input.judgement, pilot: judgementCases(plan) }),
     rounds: plan.rounds,
     settings,
     volumes,
@@ -179,6 +185,7 @@ export function captureUpgradeRecovery(
       systemPrompt: BENCHMARK_DEFAULT_SYSTEM_PROMPT,
       profile: "balanced",
       sampling: "runtime-default",
+      ...(ollamaStandard && { ollamaReasoningEffort: "none" }),
       jsonEvaluatorVersion: PERSONAL_JSON_EVALUATOR_VERSION,
       ...(plan.selected.some(row=>row.choiceRule) && {choiceEvaluatorVersion:"choice-v1", timingProbeVersion:"synthetic-median-v1"}),
     },
@@ -191,7 +198,7 @@ export function captureUpgradeRecovery(
       t.adapterId,
     ]),
   });
-  return { fingerprint, volumes, requiredBytes: bytes, targets: descriptors };
+  return { fingerprint, volumes, requiredBytes: bytes, targets: descriptors, ...(ollamaStandard && {ollamaStandard:true}) };
 }
 
 // Check before dispatch and before committing a returned answer. statfs avoids

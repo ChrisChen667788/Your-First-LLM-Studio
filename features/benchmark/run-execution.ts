@@ -1,3 +1,4 @@
+import { restrictedTask } from "./private-scope";
 import type { BenchmarkPlan, BenchmarkRequestBody } from "@/features/benchmark/run-plan";
 import {
   runLocalBenchmarkResultGroups,
@@ -86,6 +87,9 @@ export async function executeBenchmarkRunRequest({
     return buildBenchmarkRunValidationErrorOutcome(requestContext.error);
   }
 
+  if (requestContext.resolvedPlan.personalCaseSnapshot?.some(restrictedTask) &&
+      (!executionBudget?.beforeDispatch || requestContext.remoteTargets.length))
+    return buildBenchmarkRunValidationErrorOutcome("LOCAL_SCOPE_BLOCKED");
   requestContext.resolvedPlan.executionBudget = executionBudget;
   const attempts = executionBudget?.attempts;
   if (attempts?.select) {

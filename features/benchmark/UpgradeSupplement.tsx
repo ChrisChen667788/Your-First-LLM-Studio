@@ -14,6 +14,7 @@ export function UpgradeSupplement({ locale, id, parent, isEnglish = false }: {
   const router = useRouter();
   const [preview, setPreview] = useState<{
     available: number;
+    localOnly?: boolean;
     calls: number;
     strata: string[];
     children?: Array<{ id: string; label: string }>;
@@ -66,6 +67,7 @@ export function UpgradeSupplement({ locale, id, parent, isEnglish = false }: {
               <bdi>{preview.strata.join(t("、", ", ", "、", ", ", "、"))}</bdi> · {preview.available} {t("题", "tasks", "題", "문제", "問")} · {preview.calls}{" "}
               {t("次新推理。保存补测方案后再开始。原答卷保持不变。", "new calls. Save the plan, then start it separately. The original answers stay unchanged.", "次新推理。儲存補測方案後再開始。原答卷保持不變。", "회 새 추론. 추가 평가 계획을 저장한 뒤 시작하세요. 원본 답변은 유지됩니다.", "回の新規推論。追加評価の計画を保存してから開始します。元の回答は保持します。")}
             </p>
+            {preview.localOnly && <p>{t("此补测整批仅本机。","All follow-up tasks stay local.","此補測整批僅本機。","추가 평가는 이 기기에서만 실행됩니다.","追加評価は端末内のみで実行します。")}</p>}
             <button
               className="rounded border px-3 py-1"
               type="button"
@@ -74,7 +76,7 @@ export function UpgradeSupplement({ locale, id, parent, isEnglish = false }: {
                 key.current ||= crypto.randomUUID();
                 setBusy(true);
                 try {
-                  const data = await regressionRequest({ action: "supplement", id: key.current, parent: id });
+                  const data = await regressionRequest({ action: "supplement", id: key.current, parent: id, localConsent:preview.localOnly });
                   router.push("/benchmarks/upgrade?id=" + encodeURIComponent(data.id));
                 } catch {
                   setError("save");

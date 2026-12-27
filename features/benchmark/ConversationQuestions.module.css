@@ -38,3 +38,43 @@
     min-height: 44px;
   }
 }
+.context {
+  margin: 10px 0 0;
+  min-inline-size: 0;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  padding: 9px 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.context legend {
+  padding-inline: 0 8px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.context select {
+  text-overflow: ellipsis;
+}
+.preview summary {
+  display: list-item;
+  cursor: pointer;
+  padding-block: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow: auto;
+  margin: 6px 0 0;
+  font: 13px/1.6 ui-monospace, monospace;
+}
+.context :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.context :is(select, textarea):disabled {
+  background: var(--rail);
+  cursor: not-allowed;
+}

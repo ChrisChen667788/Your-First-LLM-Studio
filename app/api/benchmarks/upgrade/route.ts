@@ -1,4 +1,5 @@
 import {
+  approveLegacyLocal,
   freezeUpgrade,
   listUpgrades,
   upgradeHistoryPage,
@@ -114,7 +115,10 @@ export async function POST(request: Request) {
           }
           await prepareUpgradeTargets([body.plan?.input?.baselineId,body.plan?.input?.candidateId],body.settings?.thinkingMode);
         }
-        freezeUpgrade(id, body.plan, body.settings, body.policy);
+        freezeUpgrade(id, body.plan, body.settings, body.policy, body.localConsent);
+        break;
+      case "approve-local":
+        approveLegacyLocal(id,body.digest,body.localConsent);
         break;
       case "run":
         if (body.stage !== "pilot" && body.stage !== "evaluation") throw new Error("未知的评测阶段。");

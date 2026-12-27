@@ -87,3 +87,87 @@ test("offline proposal comparison is keyboard accessible, exportable and ephemer
     await page.close();
   }
 });
+
+async function openToolFixture(t: import("node:test").TestContext) {
+  const browser = await (process.env.CONTINUITY_WEBKIT === "1" ? webkit : chromium).launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 460, height: 950 } });
+  page.setDefaultTimeout(15000);
+  const writes: string[] = [];
+  await page.route("**/api/**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().method());
+    return route.fulfill({
+      json: {
+        ok: true,
+        targets: [],
+        sessions: [],
+        regressions: [],
+        promptSets: [],
+        variants: {},
+        destinations: {},
+      },
+    });
+  });
+  await page.goto(
+    new URL("/benchmarks/upgrade", process.env.BENCHMARK_BROWSER_BASE_URL || "http://127.0.0.1:3011").href,
+  );
+  const panel = page.locator("#tool-replay");
+  await panel.locator("summary").first().press("Enter");
+  await panel.locator('[data-example="protocol"]').press("Enter");
+  await panel.locator('[data-tool-change="both"]').waitFor();
+  return { panel, writes };
+}
+
+test("3.27.5 reset returns responses, expectations and disclosure controls to their initial state", async (t) => {
+  const { panel, writes } = await openToolFixture(t);
+  const count = panel.locator("[data-expected-count]");
+  const exact = panel.getByRole("checkbox", { name: "拒绝多余字段" });
+  const filter = panel.getByRole("checkbox", { name: "只看异常调用" });
+  const reveal = panel.locator("[data-tool-reveal]");
+  await count.fill("2");
+  await exact.press("Space");
+  await filter.press("Space");
+  await reveal.press("Space");
+  assert.ok((await reveal.isChecked()) && (await filter.isChecked()) && !(await exact.isChecked()));
+  await panel.getByRole("button", { name: "重置全部" }).press("Enter");
+  assert.equal(await count.inputValue(), "1");
+  assert.equal(await panel.getByPlaceholder("calendar_lookup").inputValue(), "");
+  assert.equal(await panel.locator("[data-tool-args]").inputValue(), "{}");
+  for (const side of ["a", "b"])
+    assert.equal(await panel.locator('[data-trace="' + side + '"] textarea').inputValue(), "");
+  assert.ok(await exact.isChecked());
+  assert.ok(!(await reveal.isChecked()) && !(await filter.isChecked()) && (await reveal.isDisabled()));
+  assert.equal(await panel.locator("[data-tool-change]").count(), 0);
+  assert.deepEqual(writes, []);
+});
+
+test("3.28.2 filter retains duplicates and failed calls, preserves original numbering and the whole-response verdict", async (t) => {
+  const { panel, writes } = await openToolFixture(t);
+  const a = panel.locator('[data-trace="a"]');
+  const answer = a.locator("textarea");
+  const source = JSON.parse(await answer.inputValue());
+  const calls = source.choices[0].message.tool_calls;
+  calls.push(
+    { ...calls[0], id: "call_2" },
+    { ...calls[0], id: "call_3", function: { ...calls[0].function, name: "different" } },
+  );
+  await answer.fill(JSON.stringify(source));
+  await a.locator("li").nth(2).waitFor();
+  await panel.locator("[data-tool-share] summary").press("Enter");
+  const summary = panel.locator("[data-tool-share] pre");
+  const before = await summary.innerText();
+  const totals = JSON.parse(before);
+  assert.deepEqual(
+    [totals.a.calls, totals.a.duplicates, totals.a.nameMismatches, totals.a.countMismatch],
+    [3, 1, 1, 1],
+  );
+  await panel.getByRole("checkbox", { name: "只看异常调用" }).press("Space");
+  const rows = await a.locator("li").allInnerTexts();
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /^#2\b.*重复调用/);
+  assert.match(rows[1], /^#3\b.*名称不符/);
+  assert.equal(await panel.locator('[data-trace="b"] li').count(), 0);
+  assert.equal(await summary.innerText(), before);
+  assert.equal(await panel.locator('[data-tool-change="fixed"]').count(), 1);
+  assert.deepEqual(writes, []);
+});

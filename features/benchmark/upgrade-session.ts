@@ -6,12 +6,15 @@ import type { UpgradePolicy, UpgradeReport, UpgradeReportInput, UpgradeVote } fr
 
 export type UpgradeStage = "pilot" | "evaluation";
 export type UpgradeSettings = {
+  lengthChecks?: import("./private-length").LengthObservation[];
   changeKind: "model" | "quantization" | "lora";
   contextWindow: number;
   maxTokens: number;
   thinkingMode: "standard" | "thinking";
 };
 export type UpgradeJob = {
+  pilotTotal?: number;
+  pilotManifest?: string;
   checkpoints?: true;
   previousRuns?: string[];
   retryable?: boolean;
@@ -32,6 +35,7 @@ export type UpgradeRevision = {
   report: UpgradeReport;
 };
 export type UpgradeSession = {
+  localBinding?: string;
   buildDigest?:string|null;
   endpointKinds?: ("loopback"|"network"|null)[];
   origins?: string[];
@@ -63,6 +67,7 @@ export function reportInput(session: UpgradeSession, log: StoredBenchmarkLog): U
   const { plan, identities, settings } = session;
   const seen = new Set(plan.input.reviewedSources);
   const selected = new Set(plan.selected.map(row => row.caseId));
+  const renders = new Map(settings.lengthChecks?.map(row => [row.position * 2 + row.side, row.rendered]));
   const excludedRequired = plan.population
     .filter(row => row.critical && (!row.choiceRule || row.regressionId) && !selected.has(row.caseId))
     .map(({ scenario, caseId }) => ({ scenario, caseId }));
@@ -85,8 +90,11 @@ export function reportInput(session: UpgradeSession, log: StoredBenchmarkLog): U
     ...(plan.population.some(row => row.language) && {requiredLanguages: languageRequirements(plan.population)}),
     requiredStrata: plan.population.filter(row=>!row.regressionId && !row.choiceRule).map(({ scenario, stratum }) => ({ scenario, stratum })),
     ...(excludedRequired.length && { excludedRequired }),
-    cases: plan.selected.map((row) => ({
+    cases: plan.selected.map((row, index) => ({
       ...row, holdout: row.partition === "holdout",
+      ...((renders.has(index * 2 + 2) || renders.has(index * 2 + 3)) && {
+        renderedInput: [renders.get(index * 2 + 2) ?? null, renders.get(index * 2 + 3) ?? null] as [number | null, number | null],
+      }),
       // Use the exposure at freeze time, never today's history or library.
       ...(seen.has(row.sourceGroupId) || row.previousRun ? { seen: true }
         : plan.manifestDigest && !row.regressionId && !row.choiceRule ? { seen: false } : {}),

@@ -1,6 +1,6 @@
 # First LLM Studio · Development roadmap / 开发路线
 
-[下轮候选 50 项 · 私题的前提、材料和发送范围](./next-private-context.md)　设计阶段，先验证追问是否能独立判分。
+[5.15 至 5.24 私题比较与试评](./continuation-700.md) · [原始验收计划](./next-private-context.md)
 
 ## 2026-12-27 · 从日常问题到再次选型 / From real questions to a second comparison
 

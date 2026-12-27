@@ -206,3 +206,37 @@ test("only explicitly tested values can be called a change, invalid, unknown and
   );
   assert.equal(sampledBoundary([opposite], "maxLatencyMs", policy, base.verdict), null);
 });
+
+test("2.9.0-dev.3 · replay separates hard failures from added and resolved evidence gaps", () => {
+  const report = prepareUpgradeReview(upgradeReportFixture(3, false, 2));
+  const policy = defaultUpgradePolicy();
+  const base = report.report(policy, []).scenarios[0];
+  const criteria = scenarioPolicy(policy, base.scenario);
+  const short = report.preview(base.scenario, { ...criteria, maxLatencyMs: 200 }, []);
+  const scarce = report.preview(base.scenario, { ...criteria, minSources: 9 }, []);
+  const hard = previewVariant(base, short, "maxLatencyMs", 200);
+  const gap = previewVariant(base, scarce, "minSources", 9);
+  const restored = previewVariant(scarce, base, "minSources", criteria.minSources);
+  assert.equal(hard.hard, 6);
+  assert.equal(gap.hard, 0);
+  assert.ok(gap.addedGaps > 0);
+  assert.equal(gap.resolvedGaps, 0);
+  assert.equal(restored.addedGaps, 0);
+  assert.equal(restored.resolvedGaps, gap.addedGaps);
+});
+
+test("2.9.0-dev.4 · the second round of a repeated question keeps its own pair ID", () => {
+  const input = upgradeReportFixture(3, false, 2);
+  input.log.results[1].samples[3].latencyMs = 1500;
+  const report = prepareUpgradeReview(input);
+  const policy = defaultUpgradePolicy();
+  const base = report.report(policy, []).scenarios[0];
+  const criteria = scenarioPolicy(policy, base.scenario);
+  const projected = report.preview(base.scenario, { ...criteria, maxLatencyMs: 1000 }, []);
+  const row = projected.rows.find(r => r.caseId === "case-1" && r.round === 2)!;
+  const other = projected.rows.find(r => r.caseId === "case-1" && r.round === 1)!;
+  assert.equal(row.candidateHard, true);
+  assert.equal(other.candidateHard, false);
+  assert.notEqual(row.pairId, other.pairId);
+  assert.ok(previewVariant(base, projected, "maxLatencyMs", 1000).changed.includes(row.pairId));
+});

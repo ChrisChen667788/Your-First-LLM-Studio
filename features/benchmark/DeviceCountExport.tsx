@@ -7,7 +7,7 @@ export function DeviceCountExport({
   file,
 }: {
   preview: string;
-  file: "concurrency-counts.json" | "startup-status.json";
+  file: "concurrency-counts.json" | "startup-status.json" | "judgement-changes.json";
 }) {
   const t = useInterfaceText();
   return (

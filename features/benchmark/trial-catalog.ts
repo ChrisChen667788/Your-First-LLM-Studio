@@ -1,3 +1,4 @@
+import { reportsRemote as remote } from "@/features/runtime/remote-flags";
 import { request } from "node:http";
 import { countJsonMembers } from "@/lib/agent/benchmark-personal-json";
 import { validTrialName, validTrialQuant } from "./trial-profile";
@@ -53,11 +54,7 @@ export const readLocalTrial: TrialRead = async (path, signal, model) => {
   if (countJsonMembers(raw, true) !== members) throw Error("duplicate");
   return data;
 };
-function remote(v: Bag) {
-  return ["remote_model", "remote_host", "remote", "cloud", "remoteModel", "remoteHost"].some(
-    (k) => v[k] != null && v[k] !== false && v[k] !== "",
-  );
-}
+
 function normalizeDigest(v: unknown) {
   return typeof v === "string" && /^(sha256:)?[a-f0-9]{64}$/.test(v) ? v.replace(/^sha256:/, "") : null;
 }
@@ -65,11 +62,11 @@ function normalizeDigest(v: unknown) {
 export async function localTrialCatalog(signal: AbortSignal, read = readLocalTrial) {
   const [tags, engine] = await Promise.all([read("/api/tags", signal), read("/api/version", signal)]);
   if (
-    !object(tags) ||
+    !object(tags) || remote(tags) ||
     tags.error != null ||
     !Array.isArray(tags.models) ||
     tags.models.length > 512 ||
-    !object(engine) ||
+    !object(engine) || remote(engine) ||
     engine.error != null ||
     typeof engine.version !== "string" ||
     !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(engine.version)

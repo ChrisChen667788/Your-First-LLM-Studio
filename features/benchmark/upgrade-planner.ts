@@ -1,3 +1,5 @@
+import { restrictedTask } from "./private-scope";
+import { parseJudgement, type PrivateJudgement } from "./private-judgement";
 import { readTaskLanguage, validateLanguages, type TaskLanguage } from "./task-language";
 import type { BenchmarkPersonalCase } from "@/lib/agent/types";
 import { normalizePersonalCases, UNASSIGNED_LEGACY_SOURCE_GROUP } from "@/lib/agent/benchmark-personal-cases";
@@ -16,6 +18,7 @@ export type UpgradePack = { label: string; sourcePackId?: string; scope?: Upgrad
 export type UpgradeBudget =
   { kind: "calls"; calls: number } | { kind: "minutes"; minutes: number; secondsPerCall: number };
 export type UpgradePlanInput = {
+  judgement?: PrivateJudgement;
   pack: UpgradePack;
   entrySource?: import("./upgrade-entry").EntrySource;
   baselineId: string;
@@ -225,6 +228,8 @@ export function rebuildUpgradePlan(
   const reuseOf = origin ? { id: text(origin.id, "原报告", 80), runId: text(origin.runId, "原运行", 160) } : undefined;
   if (supplementOf && reuseOf) throw new Error("补测和新一轮比较不能共用记录。");
   const pack = parseUpgradePack(raw.pack);
+  const judgement = parseJudgement(raw.judgement, pack);
+  if (judgement && (!pack.scope || supplementOf)) throw Error("私题试评需要独立的项目与题单。");
   const baselineId = text(raw.baselineId, "基线模型", 256);
   const candidateId = text(raw.candidateId, "候选模型", 256);
   if (baselineId === candidateId) throw new Error("请选择两份不同的模型配置。");
@@ -250,13 +255,14 @@ export function rebuildUpgradePlan(
 
   const scenarios = new Set(pack.cases.map((row) => row.scenario));
   const scoped = catalog.filter((entry) => sameUpgradeScope(pack.scope, entry.scope));
-  const relevant = scoped.filter((entry) => scenarios.has(entry.item.scenario));
+  const packIsPublic = pack.cases.every(row => row.choiceRule);
+  const relevant = scoped.filter((entry) => scenarios.has(entry.item.scenario) && (!packIsPublic || entry.item.choiceRule));
   const active = relevant.filter((entry) => entry.active).sort((a, b) => a.id.localeCompare(b.id));
   const regressionIds = active.map((entry) => entry.id);
   const localKeys = new Set(relevant.map(entry => replayKey(entry.item)));
   // All variants of material already reviewed are development data, even after retirement.
   const exposures = typeof seenSources === "function" ? seenSources(pack) : seenSources;
-  const knownSources = new Set([...exposures, ...libraryExposure(pack, catalog)]);
+  const knownSources = new Set([...exposures, ...libraryExposure(pack, catalog), ...(judgement?.groups ?? [])]);
   const cases: Array<UpgradePoolCase & { regressionId?: string }> = pack.cases.map((row) => {
     if (row.previousRun || row.choiceRule) knownSources.add(row.sourceGroupId);
     const oldId = row.previousRun?.regressionId;
@@ -282,12 +288,12 @@ export function rebuildUpgradePlan(
       const found = cases[rows[0]];
       // Keep the incoming case ID unique, but use the original material so a
       // subsequent failure attaches to its existing history.
-      cases[rows[0]] = { ...entry.item, caseId: found.caseId, critical: true, regressionId: entry.id };
+      cases[rows[0]] = { ...entry.item, ...((restrictedTask(entry.item) || restrictedTask(found)) && {localOnly:true}), caseId: found.caseId, critical: true, regressionId: entry.id };
     } else {
       let caseId = "regression-" + entry.id;
       while (occupied.has(caseId)) caseId += "-old";
       occupied.add(caseId);
-      cases.push({ ...entry.item, caseId, critical: true, regressionId: entry.id });
+      cases.push({ ...entry.item, ...(restrictedTask(entry.item) && {localOnly:true}), caseId, critical: true, regressionId: entry.id });
     }
   }
   const assigned = [...new Set(cases.map(row => row.sourceGroupId))].filter(id => id !== UNASSIGNED_LEGACY_SOURCE_GROUP);
@@ -333,6 +339,7 @@ export function rebuildUpgradePlan(
     version: 1,
     input: {
       pack,
+      ...(judgement && { judgement }),
       baselineId,
       candidateId,
       rounds,

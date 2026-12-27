@@ -1,14 +1,22 @@
 import {
   CONVERSATION_SELECTION_LIMIT,
-  CONVERSATION_PROMPT_LIMIT,
   conversationPrivacyHint,
   type ConversationRow,
   type ConversationResult,
 } from "./conversation-input";
+import type { AppLocale } from "@/lib/i18n";
+import { composeQuestion, type ContextProblem, type ConversationContext } from "./conversation-context";
 
 export type LoadedConversation = Extract<ConversationResult, { ok: true }>;
-export type Question = ConversationRow & { edited: boolean; eligible: boolean };
-export type Query = "all" | "independent" | "dependent" | "risk" | "duplicate" | "selected";
+export type Question = ConversationRow & {
+  edited: boolean;
+  eligible: boolean;
+  context?: ConversationContext;
+  issue?: ContextProblem;
+  preview?: string;
+  missingMaterial: boolean;
+};
+export type Query = "all" | "independent" | "dependent" | "pending" | "deferred" | "missing" | "risk" | "duplicate" | "selected";
 export type Picks = { ids: Set<number>; batch: Set<number> };
 export function noPicks(): Picks {
   return { ids: new Set(), batch: new Set() };
@@ -16,18 +24,27 @@ export function noPicks(): Picks {
 
 // Recompute flags from the edited prompts. Never add assistant messages,
 // file names or source text to summaries or DOM attributes.
-export function questions(rows: ConversationRow[], edits: ReadonlyMap<number, string>): Question[] {
+export function questions(
+  rows: ConversationRow[],
+  edits: ReadonlyMap<number, string>,
+  contexts: ReadonlyMap<number, ConversationContext> = new Map(),
+  locale: AppLocale = "zh-CN",
+): Question[] {
   const seen = new Map<string, number>();
   return rows.map((row) => {
     const prompt = edits.get(row.id) ?? row.prompt;
     const edited = row.prompt !== prompt;
-    const privateHint = edited ? conversationPrivacyHint(prompt) : row.privateHint;
-    const key = prompt.trim().normalize("NFC");
+    const context = contexts.get(row.id);
+    const result = composeQuestion(row, prompt, context, locale);
+    const preview = result.ok && result.prompt !== prompt ? result.prompt : undefined;
+    const issue = result.ok ? undefined : result.problem;
+    const missingMaterial = issue !== "deferred" && !!context?.material && !context.excerpts?.trim();
+    const privateHint = edited || preview ? conversationPrivacyHint(preview ?? prompt) : row.privateHint;
+    const key = (preview ?? prompt).trim().normalize("NFC");
     const duplicateOf = seen.get(key) ?? null;
-    if (duplicateOf === null) seen.set(key, row.id);
-    const eligible =
-      !!key && prompt.length <= CONVERSATION_PROMPT_LIMIT && !privateHint && !row.dependent && duplicateOf === null;
-    return { ...row, prompt, edited, privateHint, duplicateOf, eligible };
+    if (duplicateOf === null && result.ok) seen.set(key, row.id);
+    const eligible = result.ok && !privateHint && duplicateOf === null;
+    return { ...row, prompt, edited, privateHint, duplicateOf, eligible, context, issue, preview, missingMaterial };
   });
 }
 export function findQuestions(
@@ -45,7 +62,13 @@ export function findQuestions(
       case "dependent":
         return row.dependent;
       case "independent":
-        return !row.dependent;
+        return !row.issue;
+      case "pending":
+        return row.issue === "needs-context";
+      case "deferred":
+        return row.issue === "deferred";
+      case "missing":
+        return row.missingMaterial;
       case "duplicate":
         return row.duplicateOf !== null;
       case "risk":
@@ -69,7 +92,7 @@ export function pickOne(previous: Picks, id: number): Picks {
 export function pickBatch(previous: Picks, visible: Question[], all: Question[] = visible): Picks {
   const ids = new Set(previous.ids),
     batch = new Set(previous.batch);
-  const key = (row: Question) => row.prompt.trim().normalize("NFC");
+  const key = (row: Question) => (row.preview ?? row.prompt).trim().normalize("NFC");
   const used = new Set(all.filter((row) => ids.has(row.id)).map(key));
   for (const row of visible) {
     if (ids.size >= CONVERSATION_SELECTION_LIMIT) break;
@@ -85,7 +108,7 @@ export function undoBatch(previous: Picks): Picks {
 }
 
 export function selectionFor(rows: Question[], ids: ReadonlySet<number>) {
-  return rows.filter((row) => ids.has(row.id)).map(({ id, prompt }) => ({ id, prompt }));
+  return rows.filter((row) => ids.has(row.id)).map(({ id, prompt, context }) => ({ id, prompt, context }));
 }
 
 export function conversationCounts(rows: Question[], ids: ReadonlySet<number>, issues: number, ignored: number) {
@@ -95,6 +118,10 @@ export function conversationCounts(rows: Question[], ids: ReadonlySet<number>, i
     questions: rows.length,
     ignored,
     issues,
+    pending: rows.filter((row) => row.issue === "needs-context").length,
+    deferred: rows.filter((row) => row.issue === "deferred").length,
+    missingMaterial: rows.filter((row) => row.missingMaterial).length,
+    selectedIncomplete: chosen.filter((row) => row.issue).length,
     dependent: rows.filter((row) => row.dependent).length,
     flagged: rows.filter((row) => row.privateHint).length,
     repeated: rows.filter((row) => row.duplicateOf !== null).length,

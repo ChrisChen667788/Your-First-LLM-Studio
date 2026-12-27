@@ -1,6 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { PrivateJudgementReview, JudgementLabel } from "./PrivateJudgement";
+import { trialPending } from "./private-judgement";
 import { advice, reportIndex } from "./report-labels";
 import { explanation } from "./decision-copy";
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
@@ -44,6 +46,9 @@ import {
   type UpgradeSettings,
   type UpgradeStage,
 } from "./upgrade-session";
+import { localBatch, permittedRoute, privateRoute } from "./private-scope";
+import { LocalDestinations, scopeMessage } from "./PrivateScope";
+import { LengthReview, useLengthChecks } from "./PrivateLength";
 import { dispatchManifest, type UpgradePlan } from "./upgrade-planner";
 import { useEvaluationTargets } from "./use-evaluation-targets";
 
@@ -185,7 +190,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
     setPlan(value);
     setVariants(keys);
   }, []);
-  const [settings, setSettings] = useState<UpgradeSettings>(prior?.settings ?? {
+  const [settings, setSettings] = useState<UpgradeSettings>(prior ? {...prior.settings,lengthChecks:undefined} : {
     changeKind: "model",
     contextWindow: 4096,
     maxTokens: 256,
@@ -210,11 +215,26 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
     return () => controller.abort();
   }, [prior]);
   const destinationKeys = plan ? [plan.baselineId,plan.candidateId].map(id=>JSON.stringify([id,settings.thinkingMode])) : [];
-  const ready = !contextBlocked && destinationKeys.length===2 && destinationKeys.every(key=>variants[key] && destinations[key]);
+  const localOnly = !!plan && localBatch(plan);
+  const routes = destinationKeys.map((key,i)=>{
+    const target = targets.find(t=>t.id === (i ? plan?.candidateId : plan?.baselineId));
+    const [origin,model] = (destinations[key] || "").split(" · ");
+    const base = target?.baseUrlDefault || "";
+    return privateRoute(target,base.startsWith(origin + "/") ? base : "",model);
+  });
+  const lengths = useLengthChecks(plan, settings, localOnly);
+  const frozenSettings = {...settings,...lengths.extension};
+  if (!lengths.extension.lengthChecks) delete frozenSettings.lengthChecks;
+  const approval = JSON.stringify([routes,lengths.extension]);
+  const approvedSelection = useRef("");
+  const consentCurrent = confirmed && approvedSelection.current === approval;
+  useEffect(()=>{ if (approvedSelection.current !== approval) setConfirmed(false); }, [approval]);
+  const windowMismatch = !Number.isSafeInteger(settings.contextWindow) || settings.contextWindow < 1024 || settings.contextWindow > 32768;
+  const ready = !windowMismatch && (!localOnly || routes.every(permittedRoute)) && !lengths.blocked && !contextBlocked && destinationKeys.length===2 && destinationKeys.every(key=>variants[key] && destinations[key]);
   const modelLabel = (id: string) => targets.find(row => row.id === id)?.label || id;
   if (prior && !draft) return <p role="alert">{ui("原答卷与运行记录不一致，请重新打开报告。", "The answer log does not match this run. Reopen the original report.", "原答卷與執行記錄不一致，請重新打開報告。", "원본 답변과 실행 기록이 다릅니다. 보고서를 다시 여세요.", "元の回答と実行履歴が一致しません。レポートを開き直してください。")}</p>;
   async function freeze() {
-    if (!plan || !confirmed || !ready || !declaredPolicy || submitting.current) return;
+    if (!plan || !consentCurrent || !ready || !declaredPolicy || submitting.current) return;
     if(Date.now()-approvedAt.current>=300_000){
       setConfirmed(false);
       setError(ui("请重新核对接收地址和用量。", "Check destinations and usage again.", "請重新核對接收地址和用量。", "전송 주소와 사용량을 다시 확인하세요.", "送信先と使用量を再確認してください。"));
@@ -226,7 +246,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
     try {
       const keys = [plan.baselineId,plan.candidateId].map(id => variants[JSON.stringify([id, settings.thinkingMode])]);
       if (!keys.every(Boolean)) throw new Error("无法核实本机配置，请刷新后重新选择。");
-      const content = dispatchManifest(plan, settings, declaredPolicy, keys);
+      const content = dispatchManifest(plan, frozenSettings, declaredPolicy, keys);
       const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
       const key = Array.from(new Uint8Array(hash), byte=>byte.toString(16).padStart(2, "0")).join("");
       const id = pendingFreezeKey(key, undefined, retry.current);
@@ -234,7 +254,8 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
         action: "freeze",
         id,
         plan: { input: plan.input, manifestDigest: key },
-        settings,
+        settings:frozenSettings,
+        ...(localOnly && {localConsent: true}),
         policy,
       });
       if (result.session?.id !== id || result.session.plan?.manifestDigest !== key) {
@@ -297,6 +318,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
             <input
               className={field + " w-24"}
               type="number"
+              min={1024} max={32768}
               value={settings.contextWindow}
               onChange={(e) => setSettings({ ...settings, contextWindow: Number(e.target.value) })}
             />
@@ -336,21 +358,20 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
         {!declaredPolicy && <p role="alert" className="text-amber-200">{ui("评分规则无效。展开上方设置，检查权重和取值范围。", "Invalid scoring settings. Check the weights and limits above.", "評分規則無效。展開上方設定，檢查權重和取值範圍。", "채점 규칙이 잘못되었습니다. 위 설정에서 가중치와 범위를 확인하세요.", "採点ルールが無効です。上の設定を開き、重みと値の範囲を確認してください。")}</p>}
         {error && (
           <p role="alert" className="text-amber-200">
-            {error}
+            {scopeMessage(error,ui)}
           </p>
         )}
+        {windowMismatch && <p role="alert">{ui("请将上下文设为 1,024–32,768 tokens，与当前执行器范围一致。","Choose a context window of 1,024–32,768 tokens to match the runner.","請將上下文設為 1,024–32,768 tokens，與目前執行器範圍一致。","실행기 범위에 맞게 문맥을 1,024–32,768 토큰으로 설정하세요.","実行範囲に合わせてコンテキストを 1,024〜32,768 トークンにしてください。")}</p>}
+        {lengths.panel}
         {plan && declaredPolicy && <PlanCoverage plan={plan} policy={declaredPolicy} />}
         {plan && <RuntimePreflight locale={locale} plan={plan} settings={settings} targets={targets} isEnglish={isEnglish} />}
         {plan && <div className="space-y-2 rounded-lg border border-cyan-300/30 p-4 text-sm">
           <h3 className="font-semibold">{ui("发送范围", "Destinations", "發送範圍", "전송 범위", "送信範囲")} · {plan.input.pack.scope?.projectId} / {plan.input.pack.scope?.lineageId}</h3>
+          {localOnly && <LocalDestinations routes={routes} />}
           {destinationKeys.map((k,i)=><p key={k} className="break-all">{i?ui("候选", "Candidate", "候選", "후보", "候補"):ui("当前", "Baseline", "當前", "현재", "現在")} · <bdi dir="ltr">{destinations[k] || ui("无法确认端点，请刷新模型目录", "Unknown endpoint. Reload the model list.", "無法確認端點，請重新整理模型目錄", "엔드포인트를 확인할 수 없습니다. 모델 목록을 새로고침하세요.", "接続先を確認できません。モデル一覧を更新してください。")}</bdi> · {variants[k]?.slice(0,12)}</p>)}
-          {isEnglish ? <>
-            <p>{plan.selected.length} of {plan.population.length} tasks · {plan.selected.filter(c=>c.critical).length} required · {plan.selected.filter(c=>c.regressionId).length} previous failures · {plan.selected.filter(c=>c.sourceGroupId===UNASSIGNED_LEGACY_SOURCE_GROUP).length} ungrouped · {new Set(plan.selected.filter(c=>c.partition==="holdout").map(c=>c.sourceGroupId)).size} new holdout groups</p>
-            <p>{plan.totalCalls} calls, up to {plan.totalCalls * settings.maxTokens} output tokens. Pilots and retries are extra.</p>
-          </> : <>
-          <p>选中 {plan.selected.length} / {plan.population.length} 题，含必过 {plan.selected.filter(c=>c.critical).length}、旧错 {plan.selected.filter(c=>c.regressionId).length}、未分组 {plan.selected.filter(c=>c.sourceGroupId===UNASSIGNED_LEGACY_SOURCE_GROUP).length} 题。新留出 {new Set(plan.selected.filter(c=>c.partition==="holdout").map(c=>c.sourceGroupId)).size} 组。</p>
-          <p>计划 {plan.totalCalls} 次推理，输出最多 {plan.totalCalls*settings.maxTokens} tokens。试跑和重试另计。</p></>}
-          <label className="flex items-start gap-2"><input id="approve-dispatch" className="mt-1" type="checkbox" disabled={!ready || busy} checked={confirmed} onChange={e=>{approvedAt.current=Date.now();setConfirmed(e.target.checked);}}/>
+          <p>{plan.selected.length} / {plan.population.length} {ui("题","tasks","題","문제","問")} · {ui("必过","Required","必過","필수","必須")} {plan.selected.filter(c=>c.critical).length} · {ui("旧错","Previous failures","舊錯","이전 오류","過去の失敗")} {plan.selected.filter(c=>c.regressionId).length} · {ui("未分组","Ungrouped","未分組","미분류","未分類")} {plan.selected.filter(c=>c.sourceGroupId===UNASSIGNED_LEGACY_SOURCE_GROUP).length} · {ui("新留出组","New holdout groups","新留出組","새 검증 그룹","新規保留グループ")} {new Set(plan.selected.filter(c=>c.partition==="holdout").map(c=>c.sourceGroupId)).size}</p>
+          <p>{plan.totalCalls} {ui("次推理，输出最多","calls, up to","次推理，輸出最多","회 호출, 출력 최대","回の呼び出し、出力上限")} {plan.totalCalls*settings.maxTokens} {ui("tokens。试跑和重试另计。","output tokens. Pilots and retries are extra.","tokens。試跑和重試另計。","토큰. 시험과 재시도는 별도입니다.","トークン。試行と再試行は別に集計します。")}</p>
+          <label className="flex items-start gap-2"><input id="approve-dispatch" className="mt-1" type="checkbox" disabled={!ready || busy} checked={consentCurrent} onChange={e=>{approvedSelection.current=approval;approvedAt.current=Date.now();setConfirmed(e.target.checked);}}/>
             <span className="min-w-0 break-words">
               {entrySource && <>{draft?.baselineId === plan.baselineId ? ui("继续用 ", "Keep ", "繼續用 ", "기준으로 유지할 모델 ", "引き続き基準にするモデル ") : ui("使用 ", "Use ", "使用 ", "기준 모델 ", "基準のモデル ")}<bdi>{modelLabel(plan.baselineId)}</bdi>
                 {ui(" 作基线，对比 ", " as baseline against ", " 作基線，對比 ", " · 비교 모델 ", " · 比較モデル ")}<bdi>{modelLabel(plan.candidateId)}</bdi>{ui("。", ". ", "。", ". ", "。")}</>}
@@ -610,7 +631,7 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
           <p>{ui("无法确认最新评测记录。请先重新读取，再决定是否重试。", "Could not confirm the latest run. Reload its record before retrying.", "無法確認最新評測記錄。請先重新讀取，再決定是否重試。", "최신 평가 기록을 확인할 수 없습니다. 다시 시도하기 전에 기록을 새로 불러오세요.", "最新の評価記録を確認できません。再試行の前に記録を再読み込みしてください。")}</p>
           <details>
             <summary className="cursor-pointer">{ui("查看原始错误", "Original error", "檢視原始錯誤", "원본 오류 보기", "元のエラーを表示")}</summary>
-            <p className="my-2 break-words" dir="auto">{error}</p>
+            <p className="my-2 break-words" dir="auto">{scopeMessage(error,ui)}</p>
           </details>
           <button type="button" className={button} onClick={() => setRefresh((n) => n + 1)}>
             {ui("重新读取", "Reload", "重新讀取", "다시 불러오기", "再読み込み")}
@@ -702,6 +723,11 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
                 {ui("最低独立来源", "Minimum independent sources", "最低獨立來源", "최소 독립 출처 수", "独立した出典の最小数")} {session.policy.minSources} · {ui("最小改善", "Minimum gain", "最小改善", "최소 개선 폭", "最小改善幅")} {session.policy.minGain} · {ui("质量 / 耗时权重", "Quality / time weights", "品質 / 耗時權重", "품질 / 시간 가중치", "品質と所要時間の重み")} {session.policy.qualityWeight} / {session.policy.latencyWeight}
               </p>
             </details>
+            {localBatch(session.plan) && !session.localBinding && <div role="status" className="grid gap-2 rounded-lg border border-amber-400/40 p-3 text-sm">
+              <p>{ui("旧计划含私题。请核对下方两侧地址，确认后才可启动或继续。","This older plan includes private tasks. Check both destinations below before running or resuming.","舊計畫含私題。請核對下方兩側位址，確認後才可啟動或繼續。","이전 계획에 개인 문제가 있습니다. 실행 전 아래 두 주소를 확인하세요.","以前の計画に個人課題があります。開始や再開の前に両方の送信先を確認してください。")}</p>
+              <button type="button" className="justify-self-start rounded-md border px-3 py-1.5" disabled={!session.plan.manifestDigest || !!runningStage} onClick={()=>void mutate("approve-local",{digest:session.plan.manifestDigest,localConsent:true}).catch(e=>setError(message(e)))}>
+                {ui("确认整批仅本机","Confirm local-only batch","確認整批僅本機","전체 로컬 실행 확인","端末内のみで実行することを確認")}</button>
+            </div>}
             {session.origins && <p className="text-sm break-all">{ui("手动开始时发送至", "Manual runs send tasks to", "手動開始時發送至", "수동 시작 시 전송 대상", "手動開始時の送信先")} {session.origins.map((origin,i)=><bdi dir="ltr" key={i}>{i?" · ":""}{origin}</bdi>)}</p>}
             {session.baselineChanged && <div className="rounded-lg border border-amber-400/40 p-3 text-sm text-amber-100">
               {ui("同名基线的文件、模板或运行配置已变，无法直接沿用上次结论。", "The baseline files, template or runtime changed under the same name. Check it before comparing.", "同名基線的檔案、模板或執行設定已變，無法直接沿用上次結論。", "기존과 이름은 같지만 파일, 템플릿 또는 설정이 변경되어 이전 결론을 재사용할 수 없습니다.", "基準モデルは同名ですがファイル、テンプレート、設定のいずれかが変更され、前回の結論は使えません。")}
@@ -714,11 +740,11 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
                 disabled={busy || checkChange || !!session.jobs.pilot || !!session.jobs.evaluation}
                 onClick={() => void run("pilot")}
               >
-                {ui("先试跑一题（额外 2 次调用）", "Try one pilot task (2 extra calls)", "先試跑一題（額外 2 次呼叫）", "한 문제 시험 실행(2회 추가 호출)", "1問を試行（追加2回の呼び出し）")}
+                {session.plan.input.judgement ? <JudgementLabel plan={session.plan} /> : ui("先试跑一题（额外 2 次调用）", "Try one pilot task (2 extra calls)", "先試跑一題（額外 2 次呼叫）", "한 문제 시험 실행(2회 추가 호출)", "1問を試行（追加2回の呼び出し）")}
               </button>
               <button
                 className="studio-primary"
-                disabled={busy || checkChange || !!session.jobs.evaluation}
+                disabled={busy || checkChange || trialPending(session) || !!session.jobs.evaluation}
                 onClick={() => void run("evaluation")}
               >
                 {ui("开始正式评测", "Start evaluation", "開始正式評測", "본 평가 시작", "本評価を開始")}
@@ -754,12 +780,12 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
               )}
             </div>
             {!session.jobs.evaluation && <p className="text-sm text-slate-400">
-              {session.plan.selected.some(c=>c.choiceRule) ? ui("试跑使用相近长度的模拟选择题。多语混合和不同输出长度会影响估时。", "The pilot uses a synthetic choice task of similar length. A language mix or different response lengths can affect timing.", "試跑使用相近長度的模擬選擇題。多語混合和不同輸出長度會影響估時。", "비슷한 길이의 객관식 문제로 시험합니다. 언어와 출력 길이가 다르면 예상 시간이 달라질 수 있습니다.", "同程度の長さの模擬選択問題で試します。言語や出力長により見積時間が変わります。") : ui("试跑只用一道中文短题检查连接。其他语言或长材料的耗时请以正式评测为准。", "The pilot uses one short Chinese task. For other languages or longer inputs, check the actual run time.", "試跑只用一道中文短題檢查連線。其他語言或長材料的耗時請以正式評測為準。", "짧은 중국어 문제 하나로 연결만 확인합니다. 다른 언어나 긴 자료의 소요 시간은 본 평가를 참고하세요.", "試行では短い中国語の1問で接続のみ確認します。他言語や長文の所要時間は本評価をご確認ください。")}
+              {session.plan.input.judgement ? <JudgementLabel plan={session.plan} hint /> : session.plan.selected.some(c=>c.choiceRule) ? ui("试跑使用相近长度的模拟选择题。多语混合和不同输出长度会影响估时。", "The pilot uses a synthetic choice task of similar length. A language mix or different response lengths can affect timing.", "試跑使用相近長度的模擬選擇題。多語混合和不同輸出長度會影響估時。", "비슷한 길이의 객관식 문제로 시험합니다. 언어와 출력 길이가 다르면 예상 시간이 달라질 수 있습니다.", "同程度の長さの模擬選択問題で試します。言語や出力長により見積時間が変わります。") : ui("试跑只用一道中文短题检查连接。其他语言或长材料的耗时请以正式评测为准。", "The pilot uses one short Chinese task. For other languages or longer inputs, check the actual run time.", "試跑只用一道中文短題檢查連線。其他語言或長材料的耗時請以正式評測為準。", "짧은 중국어 문제 하나로 연결만 확인합니다. 다른 언어나 긴 자료의 소요 시간은 본 평가를 참고하세요.", "試行では短い中国語の1問で接続のみ確認します。他言語や長文の所要時間は本評価をご確認ください。")}
             </p>}
             {Object.entries(session.jobs).map(([stage, job]) => (
               <div key={stage}>
               <p role="status" className="up-run-state" data-state={job.status}><StudioIcon name={job.status === "completed" ? "check" : job.status === "running" ? "clock" : "info"} size={16}/>
-                {stage === "pilot" ? ui("短题试跑", "Pilot", "短題試跑", "짧은 문제 시험 실행", "短い課題で試行") : ui("正式评测", "Evaluation", "正式評測", "본 평가", "本評価")} · {jobStatus[job.status]}{" "}
+                {stage === "pilot" && session.plan.input.judgement ? ui("私题试评", "Private pilot", "私題試評", "개인 문제 예비 평가", "個人問題の試行") : stage === "pilot" ? ui("短题试跑", "Pilot", "短題試跑", "짧은 문제 시험 실행", "短い課題で試行") : ui("正式评测", "Evaluation", "正式評測", "본 평가", "本評価")} · {jobStatus[job.status]}{" "}
                 {job.previousRuns?.length ? <span> · {ui("执行轮次", "Attempt", "執行輪次", "실행 회차", "実行回数")} {job.previousRuns.length+1} · {ui("复用", "Reused", "復用", "재사용", "再利用")} {(stage==="pilot" ? data.pilot : data.evaluation)?.results.flatMap(g=>g.samples).filter(s=>s.resumedFromCheckpoint).length ?? 0} {ui("条已验证断点", "verified checkpoints", "條已驗證斷點", "개 검증된 체크포인트", "件の検証済みチェックポイント")}</span> : null}
                 {job.status === "running" &&
                   data.progress &&
@@ -771,7 +797,7 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
               </p>
               {job.message && <details className="mt-1 text-xs text-slate-400">
                 <summary className="cursor-pointer">{ui("查看运行消息", "Run message", "檢視執行訊息", "실행 메시지", "実行メッセージ")}</summary>
-                <p className="my-2 break-words" dir="auto">{job.message}</p>
+                <p className="my-2 break-words" dir="auto">{scopeMessage(job.message,ui)}</p>
               </details>}
               </div>
             ))}
@@ -860,7 +886,11 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
               {!busy && <UpgradeExport key={saved?.id ?? JSON.stringify([data.evaluation.id,data.evaluation.runId,session.votes])} sessionId={session.id} revisionId={saved?.id} />}
             </>
           )}
-          {data.pilot && (
+          {data.evaluation && <LengthReview session={session} log={data.evaluation}/>}
+          {data.pilot && session.plan.input.judgement && <LengthReview session={session} log={data.pilot} pilot/>}
+          {session.plan.input.judgement && data.pilot ?
+            <PrivateJudgementReview key={session.jobs.pilot?.runId} session={session} pilot={data.pilot} />
+            : data.pilot && (
             <section className={panel}>
               <h2 className="text-lg font-semibold">{ui("短题试跑与机时预算", "Short pilot and time estimate", "短題試跑與機時預算", "짧은 문제 시험과 시간 예산", "短い課題の試行と時間上限")}</h2>
               <UpgradePerformance locale={locale} isEnglish={isEnglish}

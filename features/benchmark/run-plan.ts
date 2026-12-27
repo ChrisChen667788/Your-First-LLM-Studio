@@ -104,6 +104,8 @@ export type PlannedSampleTask = {
 export type BenchmarkPlan = BenchmarkWorkload & {
   /** A frozen upgrade plan starts each scheduled generation at most once. */
   executionBudget?: {
+    legacyOllama?: boolean;
+    beforeDispatch?: (target: import("@/lib/agent/types").ResolvedTarget) => Promise<void>;
     deadlineMs?: number;
     recovery?: { checkpoints?: ReturnType<typeof import("./upgrade-checkpoints").openUpgradeCheckpoints>; namespace: string; fingerprint: string; reusable: Record<string,string>; checkStorage:()=>void };
     // Internal callbacks are provided by the frozen upgrade orchestrator only.

@@ -1,3 +1,4 @@
+import { reportsRemote } from "./remote-flags";
 import { parseProviderJson, requestProviderText } from "@/lib/agent/provider-response";
 
 export type CatalogService = "compatible" | "ollama" | "lm-studio";
@@ -52,7 +53,7 @@ const nonChat = new Set(["embedding", "embeddings", "embed", "rerank", "reranker
 function remoteOrEmbedding(row: Row) {
   const capabilities = Array.isArray(row.capabilities)
     ? row.capabilities.flatMap(c => typeof c === "string" ? [c.trim().toLowerCase()] : []) : [];
-  return !!(row.remote_model || row.remote_host || row.remote === true ||
+  return !!(reportsRemote(row) || reportsRemote(row.details) ||
     nonChat.has(String(row.type ?? "").trim().toLowerCase()) ||
     (capabilities.some(c => nonChat.has(c)) &&
       !capabilities.some(c => ["completion", "chat", "chat.completions"].includes(c))));
@@ -153,14 +154,14 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
 // query, prompt, user credentials, model path or workspace settings.
 export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal) {
   const payload = await query(baseUrl + "/models", signal);
-  if (!Array.isArray(payload.data) || !payload.data.every(item => validModelId(item?.id)))
+  if (reportsRemote(payload) || !Array.isArray(payload.data) || !payload.data.every(item => validModelId(item?.id)))
     throw new Error("The service returned an invalid /v1/models catalog.");
   const modelIds = new Set<string>(payload.data.map(item => item.id));
   let native: Map<string, CatalogArtifact> | undefined;
   if (service !== "compatible" && modelIds.size) {
     const path = service === "ollama" ? "/api/tags" : "/api/v1/models";
     const response = await query(new URL(baseUrl).origin + path, signal);
-    if (!Array.isArray(response.models)) throw new Error("Invalid native model catalog.");
+    if (reportsRemote(response) || !Array.isArray(response.models)) throw new Error("Invalid native model catalog.");
     native = nativeIndex(response.models, service);
   }
   const known = new Map<string, CatalogArtifact>();

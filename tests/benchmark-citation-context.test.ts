@@ -37,7 +37,8 @@ test("citation quality requires delivered input and a completed answer", () => {
   assert.equal(citationDiagnosis(sample, 32768), null);
   assert.match(citationDiagnosis(sample, 65536)!, /小于请求/);
   assert.match(citationDiagnosis({ ...sample, finishReason: "length" }, 32768)!, /输出达到/);
-  assert.match(citationDiagnosis({ ...sample, runtimeEvidence: { ...e, inputTokens: 95 } }, 32768)!, /截短/);
+  assert.match(citationDiagnosis({ ...sample, runtimeEvidence: { ...e, inputTokens: 95 } }, 32768)!, /送达未核实/);
+  assert.match(citationDiagnosis({ ...sample, runtimeEvidence: { ...e, inputTruncated: true } }, 32768)!, /截短/);
   assert.match(
     citationDiagnosis({ ...sample, runtimeEvidence: { ...e, effectiveContextWindow: undefined } }, 32768)!,
     /窗口未知/,

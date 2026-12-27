@@ -1,3 +1,6 @@
+import { localBinding } from "./private-scope-server";
+import { assertLengths } from "./private-length-server";
+import { pilotCalls, trialPending } from "./private-judgement";
 import { buildTrail, followOrigins } from "./switch-trail-server";
 import { readHistoryFilters } from "./history-filters";
 import { assertReviewBinding } from "./review-binding-server";
@@ -81,6 +84,7 @@ function settings(value: unknown): UpgradeSettings {
     contextWindow: raw.contextWindow!,
     maxTokens: raw.maxTokens!,
     thinkingMode: raw.thinkingMode!,
+    ...(raw.lengthChecks !== undefined && {lengthChecks: raw.lengthChecks}),
   };
 }
 function identity(id: string, recipe: UpgradeSettings) {
@@ -92,13 +96,13 @@ function identity(id: string, recipe: UpgradeSettings) {
     recipe.thinkingMode,
   );
 }
-function currentRecovery(plan: UpgradePlan, config: UpgradeSettings) {
+function currentRecovery(plan: UpgradePlan, config: UpgradeSettings, useStandard = true) {
   const targets = [plan.baselineId,plan.candidateId].map(id=>{
     const target = getEvaluationTarget(id);
     if (!target || target.execution !== "local") throw new Error("目标已不可用，请刷新模型目录。");
     return resolveEvaluationTarget(target,config.thinkingMode);
   });
-  return captureUpgradeRecovery(plan,config,targets);
+  return captureUpgradeRecovery(plan,config,targets,undefined,useStandard);
 }
 export async function prepareUpgradeTargets(ids: unknown[], mode: unknown) {
   const targets = ids.filter((id):id is string=>typeof id==="string").map(id=>getEvaluationTarget(id)).filter(t=>t?.execution==="local");
@@ -109,7 +113,18 @@ export async function prepareUpgradeTargets(ids: unknown[], mode: unknown) {
     throw new UpgradeRecoveryConflict("无法读取模型或适配器文件，检查挂载、空间与读取权限后重试。");
   }
 }
-export function freezeUpgrade(id: string, draft: unknown, configuration: unknown, declaration: unknown) {
+export function approveLegacyLocal(id: string, digest: unknown, confirmed: unknown) {
+  return withHistory("write", history => {
+    const row = history.get(id);
+    if (!digest || row.plan.manifestDigest !== digest || Object.values(row.jobs).some(job => job.status === "running"))
+      throw new UpgradeConflict("LOCAL_SCOPE_BLOCKED");
+    const binding = localBinding(row, confirmed);
+    if (!binding || (row.localBinding && binding !== row.localBinding)) throw new UpgradeConflict("LOCAL_SCOPE_BLOCKED");
+    if (!row.localBinding) history.put({ ...row, localBinding: binding });
+  });
+}
+
+export function freezeUpgrade(id: string, draft: unknown, configuration: unknown, declaration: unknown, localConsent?: unknown) {
 
   probeRecoveryDisk(getLocalAgentDataDir());
   const recipe = settings(configuration);
@@ -139,6 +154,8 @@ export function freezeUpgrade(id: string, draft: unknown, configuration: unknown
         throw new UpgradeConflict("同一记录编号已用于另一份计划。");
       return previous;
     }
+    if (recipe.contextWindow < 1024 || recipe.contextWindow > 32768)
+      throw new UpgradeConflict("Context window must be 1024–32768 tokens.");
     const catalog = regressionCatalog();
     const parent = (draft as {input?: {supplementOf?:unknown}})?.input?.supplementOf;
     const plan = rebuildUpgradePlan(draft, parent ? [] : catalog, pack =>
@@ -156,7 +173,7 @@ export function freezeUpgrade(id: string, draft: unknown, configuration: unknown
       const seen = scope ? history.seen(scope.projectId) : [];
       const canonical = missingStrataInput(prior,catalog,history.children(prior.session.id), seen);
       if(!canonical || JSON.stringify(rebuildUpgradePlan({input:canonical}).input)!==JSON.stringify(plan.input) ||
-         JSON.stringify(recipe)!==JSON.stringify(prior.session.settings) || JSON.stringify(policy)!==JSON.stringify(prior.session.policy)) {
+         JSON.stringify(recipe)!==JSON.stringify({...prior.session.settings,lengthChecks:undefined}) || JSON.stringify(policy)!==JSON.stringify(prior.session.policy)) {
         throw new UpgradeConflict("补测来源或判定条件已变化，请重新打开原报告。");
       }
     }
@@ -166,12 +183,14 @@ export function freezeUpgrade(id: string, draft: unknown, configuration: unknown
         JSON.stringify(reviewed) !== JSON.stringify(plan.input.reviewedSources ?? []))
       throw new UpgradeConflict("错例库已更新，请刷新题单确认实际调用数。");
     const identities: UpgradeSession["identities"] = [identity(plan.baselineId, recipe), identity(plan.candidateId, recipe)];
+    assertLengths(plan, recipe);
     if (!parent && (plan.input.pack.scope || proposed?.manifestDigest !== undefined)) {
       const digest = createHash("sha256").update(dispatchManifest(plan, recipe, policy, identities.map(item => item.variantKey))).digest("hex");
       if (digest !== proposed.manifestDigest)
         throw new UpgradeConflict("预览与当前派发清单不一致，请刷新后核对项目、题目、配置与端点。");
       plan.manifestDigest = digest;
     }
+    const binding = localBinding({plan,identities,settings:recipe}, localConsent);
     const recovery = currentRecovery(plan, recipe);
     const revision = source && revisionSummary(source.plan, plan.input.pack, plan.selected);
     const origins=[plan.baselineId,plan.candidateId].map(key=>{
@@ -180,6 +199,7 @@ export function freezeUpgrade(id: string, draft: unknown, configuration: unknown
       return url.origin;
     });
     return history.put({
+      ...(binding && {localBinding: binding}),
       id, origins, buildDigest:buildDigest(), endpointKinds:origins.map(endpointKind),
       ...(source && revision && { worksheetChanges: {
         added: revision.added.length, changed: revision.changed.length, removed: revision.removed.length,
@@ -242,7 +262,7 @@ export function upgradeHistoryPage(params: URLSearchParams) {
   }));
 }
 function reconcileSession(row: UpgradeSession) {
-  reconcile(row.jobs.pilot,2);
+  reconcile(row.jobs.pilot, pilotCalls(row.plan));
   reconcile(row.jobs.evaluation,row.plan.totalCalls);
 }
 function currentProgress(jobs: UpgradeSession["jobs"]) {
@@ -253,7 +273,7 @@ function currentProgress(jobs: UpgradeSession["jobs"]) {
 }
 export function readUpgradeProgress(id: string) {
   const { jobs, total } = withHistory("read", history => history.progress(id));
-  reconcile(jobs.pilot, 2);
+  reconcile(jobs.pilot, jobs.pilot?.pilotTotal ?? 2);
   reconcile(jobs.evaluation, total);
   const progress = currentProgress(jobs);
   return {
@@ -341,6 +361,7 @@ export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: st
         throw new UpgradeConflict("仅可继续有未测或执行失败样本的原运行。");
       }
     }
+    if (stage === "evaluation" && trialPending(row)) throw new UpgradeConflict("请先按冻结判据完成试评。");
     if (stage === "pilot" && row.jobs.evaluation) throw new UpgradeConflict("正式评测已启动。");
     if (active.some((other) => Object.values(other.jobs).some((job) => job.status === "running")))
       throw new UpgradeConflict("另一次换模评测正在使用本机。请等待或停止该运行。");
@@ -351,7 +372,7 @@ export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: st
       )
     )
       throw new UpgradeConflict("配置从冻结后已更改，请新建比较以记录当前配置。");
-    if (row.recovery && currentRecovery(row.plan,row.settings).fingerprint !== row.recovery.fingerprint)
+    if (row.recovery && currentRecovery(row.plan,row.settings,!!row.recovery.ollamaStandard).fingerprint !== row.recovery.fingerprint)
       throw new UpgradeConflict("卷身份、制品、模板或运行配方已改变。请恢复原环境，或新建比较。");
     if (row.plan.manifestDigest && previousRunId) {
       // Retrying must keep the original frozen selection even if the user has
@@ -393,6 +414,7 @@ export function claimUpgrade(id: string, stage: UpgradeStage, previousRunId?: st
     if (previous && !previous.checkpoints)
       throw new UpgradeConflict("旧版记录没有逐题派发凭据，请新建比较。 This older run lacks dispatch records. Start a new comparison.");
     row.jobs[stage] = {
+      ...(stage === "pilot" && row.plan.input.judgement && {pilotTotal: pilotCalls(row.plan), pilotManifest: row.plan.manifestDigest}),
       ...(row.recovery && {checkpoints:true as const}),
       ...(previousRuns.length ? {previousRuns} : {}),
       runId: "upgrade-" + id + "-" + stage + (previousRuns.length ? "-r"+(previousRuns.length+1) : ""),

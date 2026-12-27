@@ -127,8 +127,7 @@ export function deviceLauncher(run = check, pressure = readPressure, read = read
         if (active?.id === id) active.stop.abort();
         return reply({ requested: true });
       }
-      if (action !== "start" || h.get("x-device-confirm") !== "local-ollama")
-        return reply({ reason: "invalid" }, 400);
+      if (action !== "start" || h.get("x-device-confirm") !== "local-ollama") return reply({ reason: "invalid" }, 400);
       const lease = tickets.get(id);
       tickets.delete(id);
       if (!lease || request.signal.aborted) return reply({ reason: "expired" }, 409);
@@ -186,8 +185,16 @@ export function deviceLauncher(run = check, pressure = readPressure, read = read
       } finally {
         active = undefined;
       }
-    } catch {
-      return reply({ reason: request.signal.aborted ? "cancelled" : "unavailable" }, 503);
+    } catch (error) {
+      if (request.signal.aborted) return reply({ reason: "cancelled" }, 503);
+      // node:http wraps AbortSignal.timeout() in an AbortError with a cause.
+      if (
+        error instanceof Error &&
+        (error.name === "TimeoutError" ||
+          (error.name === "AbortError" && error.cause instanceof Error && error.cause.name === "TimeoutError"))
+      )
+        return reply({ reason: "timeout" }, 504);
+      return reply({ reason: "unavailable" }, 503);
     }
   };
 }

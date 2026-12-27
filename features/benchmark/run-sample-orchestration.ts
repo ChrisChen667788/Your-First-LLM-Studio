@@ -13,6 +13,7 @@ export type BenchmarkSampleRunnerOptions = {
   singleAttempt?: boolean;
   ensureGateway?: boolean;
   personalOutputBudget?: boolean;
+  legacyOllama?: boolean;
   workloadId?: string;
   thinkingMode?: AgentThinkingMode;
   runId?: string;

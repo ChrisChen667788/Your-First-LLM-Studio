@@ -1,5 +1,7 @@
 # First LLM Studio · Documentation / 文档导航
 
+[Private task checks / 私题比较与试评](./continuation-700.md)
+
 [Personal questions, repeatability and local trials / 提问选题、结果波动与本机试跑](./continuation-650.md) · [Trial protocol 2 / 试跑协议迁移](./trial-profile.md)
 
 [Recovery, replies and identity / 中止恢复、答复与模型核对](./continuation-150.md) · [Receipt migration / 收据迁移](./receipt-migration.md)

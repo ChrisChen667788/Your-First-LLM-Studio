@@ -63,6 +63,12 @@ function passes(pairs: UpgradePair[] | undefined, runs: number) {
   return count;
 }
 
+// Match the trail's line-ending and Unicode normalization while preserving
+// leading and trailing whitespace in saved prompts. Source identities stay exact.
+function pairedPrompt(text: string) {
+  return text.replace(/\r\n?/g, "\n").normalize("NFC");
+}
+
 // Compare observed candidate grades only. These are neither independent test
 // cases nor proof that a change of model caused a fix. The old run may predate
 // tagging the failure, so regression IDs and case IDs cannot identify a match.
@@ -83,7 +89,7 @@ export function candidateTransitions(prior: Run, next: Run): RetestHistory | nul
     const key = recent.keys[i];
     const match = old.byKey.get(key);
     if (match === null || !recent.byKey.get(key)) return { state: "ambiguous" };
-    if (!match || match.prompt !== task.prompt || match.sourceGroupId !== task.sourceGroupId ||
+    if (!match || pairedPrompt(match.prompt) !== pairedPrompt(task.prompt) || match.sourceGroupId !== task.sourceGroupId ||
       match.scenario !== task.scenario) return { state: "no-match" };
     if (settingsChanged.length) return { state: "conditions" };
     const previous = passes(old.answers.get(match.caseId), previousRuns);

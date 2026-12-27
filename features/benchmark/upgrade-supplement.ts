@@ -43,6 +43,7 @@ export function missingStrataInput(
   if (!rows.length) return null;
   return {
     ...plan.input,
+    judgement: undefined,
     pack: {
       scope: plan.input.pack.scope,
       label: "补测 · " + plan.input.pack.label.slice(0, 185),

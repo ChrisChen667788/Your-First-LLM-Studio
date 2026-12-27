@@ -6,6 +6,7 @@ This directory includes source milestones and historical drafts. The GitHub rele
 
 | Record | Scope / 适用范围 |
 |---|---|
+| [5.24.0-dev.5](../continuation-700.md) | Source preview. 追问和材料、限定本机、输入核对与私题试评。 |
 | [5.14.0-dev.5](../continuation-650.md) | Integrated source preview. 会话选题、结果复核、启动诊断与[网页试跑协议 2](../trial-profile.md)。 |
 | [4.19.0-dev.5](../continuation-150.md) | Integrated source preview. 中止恢复、答复交付和同名模型核对。[CLI 原始收据迁移](../receipt-migration.md)。 |
 | [3.39.0-dev.5](../continuation-300.md) | Integrated source preview. 设备摘要 v2、连续复测和离线回放，尚未打包发行。 |

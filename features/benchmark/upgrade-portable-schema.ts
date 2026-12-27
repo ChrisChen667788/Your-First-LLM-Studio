@@ -24,8 +24,9 @@ const optionalString = z
   .max(8192)
   .nullish()
   .transform((v) => v ?? undefined);
-const caseFields = { caseId: id, prompt: text, sourceGroupId: id, scenario: id };
+const caseFields = { localOnly: z.literal(true).optional(), caseId: id, prompt: text, sourceGroupId: id, scenario: id };
 const reportCase = z.object({
+  renderedInput: z.tuple([context.max(10_000_000).nullable(), context.max(10_000_000).nullable()]).optional(),
   language: taskLanguage.optional(),
   ...caseFields,
   choiceRule: z.unknown().optional().transform(v => v === undefined ? undefined : normalizeChoiceRule(v)),

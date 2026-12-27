@@ -19,6 +19,8 @@ import {
   type Query,
   type LoadedConversation,
 } from "./conversation-view";
+import type { ConversationContext } from "./conversation-context";
+import { ConversationContextEditor } from "./ConversationContextEditor";
 import { categories, conversationProblem } from "./conversation-copy";
 import type { UpgradePack } from "./upgrade-planner";
 import { CountPreview } from "./ArchiveReviewControls";
@@ -31,6 +33,7 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
   const t = useInterfaceText(),
     { locale } = useLocale();
   const [edits, setEdits] = useState(new Map<number, string>());
+  const [contexts, setContexts] = useState(new Map<number, ConversationContext>());
   const [shown, setShown] = useState<number>();
   const editor = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -42,9 +45,11 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
   const [query, setQuery] = useState<Query>("all");
   const [unique, setUnique] = useState(false);
   const [page, setPage] = useState(1);
-  const [consent, setConsent] = useState(false);
+  // A locale change changes the headings and instructions in a composed prompt.
+  const [approvedLocale, setApprovedLocale] = useState<typeof locale>();
+  const consent = approvedLocale === locale;
   const [failure, setFailure] = useState<{ problem: ConversationProblem; id?: number }>();
-  const rows = useMemo(() => questions(data.rows, edits), [data, edits]);
+  const rows = useMemo(() => questions(data.rows, edits, contexts, locale), [data, edits, contexts, locale]);
   const sources = useMemo(() => [...new Set(data.rows.map((row) => row.source))], [data]);
   const found = useMemo(
     () => findQuestions(rows, picks.ids, query, source, unique),
@@ -77,7 +82,7 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
     };
   }, []);
   function invalidated() {
-    setConsent(false);
+    setApprovedLocale(undefined);
     setFailure(undefined);
   }
   function navigate(next = 1) {
@@ -91,8 +96,15 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
     setEdits(next);
     invalidated();
   }
+  function updateContext(id: number, context: ConversationContext) {
+    setContexts(new Map(contexts).set(id, context));
+    if (context.mode === "defer" && picks.ids.has(id)) setPicks(pickOne(picks, id));
+    invalidated();
+  }
+  const blocked = rows.find((row) => picks.ids.has(row.id) && row.issue);
+  const canReview = !busy && !draft && picks.ids.size > 0 && !blocked;
   function confirm() {
-    if (!consent || !picks.ids.size || busy || draft) return;
+    if (!consent || !canReview) return;
     const result = prepareConversationPack(data.rows, selectionFor(rows, picks.ids), locale);
     if (!result.ok) {
       setFailure(result);
@@ -134,6 +146,9 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
         </p>
         <p>
           {privacy} · {counts.flagged}　{t(...categories.duplicate)} · {counts.repeated}
+        </p>
+        <p data-context-counts>
+          {t(...categories.pending)} · {counts.pending}　{t(...categories.deferred)} · {counts.deferred}　{t(...categories.missing)} · {counts.missingMaterial}
         </p>
         {!!data.issues.length && (
           <details>
@@ -248,7 +263,7 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
                   type="checkbox"
                   data-question-pick
                   checked={picks.ids.has(row.id)}
-                  disabled={busy || (!picks.ids.has(row.id) && picks.ids.size >= limit)}
+                  disabled={busy || row.issue === "deferred" || (!picks.ids.has(row.id) && picks.ids.size >= limit)}
                   onChange={() => {
                     setPicks(pickOne(picks, row.id));
                     invalidated();
@@ -272,7 +287,15 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
               </button>
             </div>
             <div className={styles.flex}>
-              <span>{t(...categories[row.dependent ? "dependent" : "independent"])}</span>
+              <span>
+                {row.issue === "needs-context" ? t(...categories.pending)
+                  : row.issue === "deferred" ? t(...categories.deferred)
+                  : row.missingMaterial ? t(...categories.missing)
+                  : row.issue ? conversationProblem(row.issue, t)
+                  : row.context?.material || row.context?.mode === "premise"
+                    ? t("已补全", "Context added", "已補全", "보완 완료", "補足済み")
+                    : t(...categories.independent)}
+              </span>
               {row.privateHint && (
                 <span className="analysis-badge" data-tone="bad">
                   {privacy}
@@ -286,7 +309,15 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
               {row.edited && <span>{t("已编辑", "Edited", "已編輯", "수정됨", "編集済み")}</span>}
             </div>
             {revealing && (
-              <div className={local.editor}>
+              <div
+                className={local.editor}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    trigger.current?.focus();
+                    setShown(undefined);
+                  }
+                }}
+              >
                 <label>
                   {label}
                   <textarea
@@ -301,12 +332,6 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
                     disabled={busy}
                     value={row.prompt}
                     onChange={(e) => change(row.id, e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        trigger.current?.focus();
-                        setShown(undefined);
-                      }
-                    }}
                   />
                 </label>
                 <div className={styles.flex}>
@@ -325,6 +350,7 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
                     </button>
                   )}
                 </div>
+                <ConversationContextEditor row={row} disabled={busy} onChange={(next) => updateContext(row.id, next)} />
               </div>
             )}
           </div>
@@ -384,8 +410,16 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
           {t(...categories.selected)} · {counts.selected} / {limit}　{sourceText} · {counts.selectedSources}
         </strong>
         <p>
-          {t(...categories.dependent)} · {counts.selectedDependent}　{privacy} · {counts.selectedFlagged}
+          {t("待处理", "Needs attention", "待處理", "조치 필요", "要対応")} · {counts.selectedIncomplete}　{privacy} · {counts.selectedFlagged}
         </p>
+        {blocked?.issue && (
+          <div className={styles.flex}>
+            <span>{conversationProblem(blocked.issue, t)}</span>
+            <button type="button" className="analysis-action" disabled={busy} data-context-locate onClick={() => locate(blocked.id)}>
+              {t("补全问题", "Complete question", "補全問題", "질문 보완", "質問を補う")} #{blocked.id}
+            </button>
+          </div>
+        )}
       </div>
       {draft && (
         <p role="status" data-question-protect>
@@ -402,23 +436,23 @@ export function ConversationQuestions({ data, busy, draft, handoff }: Props) {
         <input
           type="checkbox"
           data-question-consent
-          disabled={busy || draft || !picks.ids.size}
+          disabled={!canReview}
           checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
+          onChange={(e) => setApprovedLocale(e.target.checked ? locale : undefined)}
         />
         {t(
-          "已核对所选问题的隐私和上下文。只将这些提问交给本机题单检查。",
-          "I checked privacy and context. Send only the selected questions to local task review.",
-          "已核對所選問題的隱私和上下文。僅將這些提問交給本機題單檢查。",
-          "개인정보와 문맥을 확인했습니다. 선택한 질문만 로컬 문제 검토로 옮깁니다.",
-          "プライバシーと文脈を確認しました。選択した質問のみをローカルの課題確認に渡します。",
+          "已核对隐私和上下文。将所选问题及补充的前提、材料和判据交给本机题单检查。",
+          "I checked privacy and context. Move the selected questions, premises, excerpts and scoring rules to local task review.",
+          "已核對隱私和上下文。將所選問題及補充的前提、材料和判據交給本機題單檢查。",
+          "개인정보와 문맥을 확인했습니다. 선택한 질문, 전제, 자료, 채점 기준을 로컬 문제 검토로 옮깁니다.",
+          "プライバシーと文脈を確認しました。選択した質問、前提、資料、採点基準をローカルの課題確認に渡します。",
         )}
       </label>
       <div className={styles.flex}>
         <button
           type="button"
           className="analysis-action"
-          disabled={!consent || !picks.ids.size || busy || draft}
+          disabled={!consent || !canReview}
           data-question-handoff
           onClick={confirm}
         >

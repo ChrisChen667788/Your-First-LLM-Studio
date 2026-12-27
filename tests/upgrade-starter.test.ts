@@ -118,3 +118,16 @@ test("S25 templates round trip through normalized JSON without counting as perso
     assert.throws(()=>inspectDraft("text","single",{...fields,scenario:"person@example.invalid"},locale),TaskInputError);
   }
 });
+
+test("1.21.0-dev.4 · full JSONL task keeps identity, source, typed rule, privacy and required status", () => {
+  const record = {
+    caseId: "ticket-02", sourceGroupId: "tickets", source: "Receipt", scenario: "Subtotal",
+    prompt: "Find the price.", critical: true, localOnly: true,
+    jsonRule: { version: 1, exactKeys: true, fields: [{ key: "price", type: "number", equals: 18 }] },
+  };
+  const draft = inspectDraft(JSON.stringify(record), "jsonl", blankFields, "en");
+  const [saved] = selectDraft(draft, new Set(), "en").cases;
+  assert.deepEqual(saved, { ...record, stratum: "常规" });
+  assert.ok(evaluatePersonalJson('{"price":18}', saved.jsonRule!, "fixture").passed);
+  assert.equal(evaluatePersonalJson('{"price":"18"}', saved.jsonRule!, "fixture").passed, false);
+});

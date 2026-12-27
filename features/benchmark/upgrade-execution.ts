@@ -1,3 +1,6 @@
+import { guardPrivateRoute } from "./private-scope-server";
+import { guardLengths } from "./private-length-server";
+import { judgementCases, pilotCalls, trialPending } from "./private-judgement";
 import { openUpgradeCheckpoints, recoveryReview } from "./upgrade-checkpoints";
 import { timingProbe } from "./public-instructions";
 import { readBenchmarkAnswerLog } from "@/lib/agent/log-store";
@@ -23,6 +26,7 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
   if (failuresOnly && (stage !== "evaluation" || !previousRunId))
     throw new UpgradeConflict("请选择一次正式评测。");
   const initial = readUpgradeSession(id);
+  if (stage === "evaluation" && trialPending(initial)) throw new UpgradeConflict("请先按冻结判据完成试评。");
   // A lost response must not create another request, including a catalog probe.
   const recorded=initial.jobs[stage];
   if (recorded && (!previousRunId || recorded.previousRuns?.includes(previousRunId))) return readUpgrade(id);
@@ -34,6 +38,8 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
     if (!review.calls && !review.counts.rescore && review.counts.unknown && (!review.counts.reuse || readBenchmarkAnswerLog(previousRunId)))
       throw new UpgradeConflict("没有可安全重试的请求。 No safe requests to retry.");
   }
+  guardLengths(initial.plan,initial.settings);
+  await guardPrivateRoute(initial);
   if (initial.baselineChanged && !initial.jobs[stage] &&
       (!initial.recovery || reviewedBaseline !== initial.recovery.fingerprint))
     throw new UpgradeConflict("同名模型已变化，请核对本次基线。 Check the changed baseline before running.");
@@ -93,7 +99,8 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
   const lifecycle = createBenchmarkRunLifecycleRuntime(runId);
   try {
     const pilot = stage === "pilot";
-    const cases = pilot
+    const trial = pilot ? judgementCases(plan) : [];
+    const cases = trial.length ? trial : pilot
       ? [
           {
             caseId: "timing-probe",
@@ -106,8 +113,8 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
       : plan.selected;
     const set = createManagedBenchmarkPromptSet({
       id: "upgrade-" + id + "-" + stage,
-      label: pilot ? "换模试跑 · 速度校准" : plan.input.pack.label,
-      description: pilot ? "独立短题，用于观察本机耗时" : "运行前冻结的比较题单",
+      label: trial.length ? "换模试跑 · 私题试评" : pilot ? "换模试跑 · 速度校准" : plan.input.pack.label,
+      description: trial.length ? "开发题，不计入正式评测" : pilot ? "独立短题，用于观察本机耗时" : "运行前冻结的比较题单",
       prompts: cases.map((row) => row.prompt),
       personalCases: cases,
     });
@@ -117,7 +124,11 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
     const outcome = await executeBenchmarkRunRequest({
       lifecycle,
       executionBudget: {
-        deadlineMs, attempts,
+        deadlineMs, attempts, legacyOllama: !session.recovery?.ollamaStandard,
+        beforeDispatch: async target => {
+          guardLengths(plan,settings);
+          await guardPrivateRoute(session,target);
+        },
         ...(session.recovery
           ? {
               recovery: {
@@ -149,7 +160,7 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
         thinkingMode: settings.thinkingMode,
         contextWindow: settings.contextWindow,
         providerProfile: "balanced",
-        runNote: pilot ? "换模速度校准" : "场景换模评测",
+        runNote: trial.length ? "私题试评" : pilot ? "换模速度校准" : "场景换模评测",
       },
     });
     const payload = outcome.payload;
@@ -165,7 +176,7 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
       exhausted ? "已到机时上限，未启动的样本保留为未测。" : payload.warning,
       Boolean(exhausted) ||
         payload.results.reduce((n, g) => n + g.samples.filter((s) => s.ok && !s.skipped).length, 0) <
-          (pilot ? 2 : plan.totalCalls),
+          (pilot ? pilotCalls(plan) : plan.totalCalls),
       runId,
     );
   } catch (error) {

@@ -73,7 +73,9 @@ export function citationDiagnosis(sample: AgentBenchmarkSample | undefined, requ
   const e = sample?.runtimeEvidence;
   if (!sample || sample.skipped || sample.dispatched === false || sample.dispatchUnknown) return "缺少本次答卷";
   if (!sample.ok) return "推理未完成";
-  if (e?.inputTruncated || (e?.submittedInputTokens && e.inputTokens && e.inputTokens < e.submittedInputTokens))
+  // Template, tokenizer and server accounting can differ. Only an explicit
+  // receipt establishes truncation. A mismatch below stays unverified.
+  if (e?.inputTruncated === true)
     return "输入被截短";
   if (sample.finishReason === "length" || sample.finishReason === "max_tokens") return "输出达到上限";
   if (!e?.effectiveContextWindow || !requested) return "有效窗口未知";

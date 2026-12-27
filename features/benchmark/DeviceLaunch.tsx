@@ -19,14 +19,19 @@ import {
 import pane from "./DeviceInsight.module.css";
 import css from "./DeviceLaunch.module.css";
 
-function control(action: string, headers: Record<string, string> = {}, signal?: AbortSignal, timeout = 5000) {
+function control(
+  action: string,
+  headers: Record<string, string> = {},
+  signal?: AbortSignal,
+  deadline = AbortSignal.timeout(5000),
+) {
   return fetch(BENCHMARK_DEVICE_API_PATH, {
     method: "POST",
     redirect: "error",
     cache: "no-store",
     mode: "same-origin",
     headers: { "x-studio-lab": "device-check", "x-device-action": action, "x-device-protocol": "2", ...headers },
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   });
 }
 function stopTicket(id: string) {
@@ -35,6 +40,8 @@ function stopTicket(id: string) {
 type Status = "catalog" | "prepare" | "start" | "stopping" | "idle";
 type Lease = { id: string; expires: number; version: string };
 type Notice =
+  | "check-timeout"
+  | "run-timeout"
   | "expired"
   | "changed"
   | "unsupported"
@@ -70,6 +77,20 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
   const busy = status !== "idle";
   const budget = trialProfiles[profile];
   const labels = {
+    "check-timeout": t(
+      "本机检查超时，未启动推理。请检查 Ollama 后刷新目录。",
+      "Local check timed out. No inference started. Check Ollama and refresh the list.",
+      "本機檢查逾時，未啟動推理。請檢查 Ollama 後重新整理。",
+      "로컬 확인 시간이 초과되었습니다. 추론은 시작되지 않았습니다. Ollama를 확인하고 목록을 새로 고치세요.",
+      "端末の確認が時間切れになりました。推論は未開始です。Ollama を確認し、一覧を更新してください。",
+    ),
+    "run-timeout": t(
+      "试跑等待超时，推理可能仍在进行。请先检查 Ollama，再决定是否重试。",
+      "Trial timed out. Inference may still be running. Check Ollama before trying again.",
+      "試跑等候逾時，推理可能仍在進行。請先檢查 Ollama，再決定是否重試。",
+      "시험 대기 시간이 초과되었습니다. 추론이 진행 중일 수 있습니다. 재시도 전에 Ollama를 확인하세요.",
+      "試行の待機時間を超えました。推論が続いている可能性があります。再試行の前に Ollama を確認してください。",
+    ),
     expired: t(
       "选择已过期，请刷新目录。",
       "Selection expired. Refresh the list.",
@@ -245,20 +266,24 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
     inform(undefined);
     phase(action);
     lock(true);
+    // A timeout after start cannot prove whether the service received the request.
+    const timedOut = action === "start" ? "run-timeout" : "check-timeout";
+    const deadline = AbortSignal.timeout(action === "start" ? budget.maxSeconds * 1000 + 18000 : 12000);
     try {
-      const res = await control(
-        action,
-        headers,
-        work.abort.signal,
-        action === "start" ? budget.maxSeconds * 1000 + 18000 : 12000,
-      );
+      const res = await control(action, headers, work.abort.signal, deadline);
       if (job.current !== work) return;
       if (!res.ok) {
         const reason = (await res.json()).reason;
         if (job.current !== work) return;
         reset();
+        if (reason === "timeout") {
+          inform(timedOut);
+          return;
+        }
         inform(
-          Object.hasOwn(labels, reason) &&
+          reason !== "check-timeout" &&
+            reason !== "run-timeout" &&
+            Object.hasOwn(labels, reason) &&
             typeof reason === "string" &&
             !(action === "start" && reason === "unavailable")
             ? (reason as Notice)
@@ -302,7 +327,7 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
     } catch {
       if (job.current === work) {
         reset();
-        inform(action === "start" ? "uncertain" : "unavailable");
+        inform(deadline.aborted ? timedOut : action === "start" ? "uncertain" : "unavailable");
       }
     } finally {
       if (job.current === work) finish();
@@ -443,8 +468,7 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
                   <div className={css.info}>
                     <strong>{current.label}</strong>
                     <p>
-                      {current.quantization} · {(current.bytes / 2 ** 30).toFixed(2)} GiB ·{" "}
-                      {deviceLanguages[language]}
+                      {current.quantization} · {(current.bytes / 2 ** 30).toFixed(2)} GiB · {deviceLanguages[language]}
                       {lease && " · Ollama " + lease.version}
                     </p>
                     <p>

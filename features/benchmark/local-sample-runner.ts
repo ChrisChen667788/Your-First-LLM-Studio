@@ -30,6 +30,7 @@ const MATH_SYSTEM_PROMPT = "Solve the problem directly in at most six concise se
 const LOCAL_BENCHMARK_STREAM_TIMEOUT_MS = 300000;
 
 type LocalBenchmarkSampleRunnerOptions = {
+  legacyOllama?: boolean;
   singleAttempt?: boolean;
   ensureGateway?: boolean;
   personalOutputBudget?: boolean;
@@ -73,6 +74,8 @@ function buildLocalBenchmarkRequest(input: {
     url: `${input.target.resolvedBaseUrl.replace(/\/v1$/, "")}/v1/chat/completions/stream`,
     init: {
       method: "POST",
+      // A 307/308 could otherwise forward private prompts beyond the verified gateway.
+      redirect: "error",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model: input.target.resolvedModel,
@@ -174,6 +177,7 @@ export async function runLocalBenchmarkSample(
     if (target.runtimeOwnership === "user-managed") {
       const reply = await runUserManagedChat({
         target, maxTokens: effectiveMaxTokens,
+        standardBenchmark: options?.personalOutputBudget && !options.legacyOllama && options.thinkingMode === "standard",
         messages: [
           { role: "system", content: options?.workloadId === "math-500-qualified" ? MATH_SYSTEM_PROMPT : DEFAULT_SYSTEM_PROMPT },
           { role: "user", content: prompt },

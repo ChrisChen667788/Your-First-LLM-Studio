@@ -174,6 +174,8 @@ export async function runBenchmarkResultGroup(
       return skipped;
     }
     assertBenchmarkRunActive(runId);
+    await input.resolvedPlan.executionBudget?.beforeDispatch?.(resolvedTarget);
+    assertBenchmarkRunActive(runId);
     journal?.begin(target.id,task);
     const startedAt = Date.now();
     let sample = await runBenchmarkSample(
@@ -185,6 +187,7 @@ export async function runBenchmarkResultGroup(
       {
         ensureGateway: false,
         singleAttempt: Boolean(input.resolvedPlan.executionBudget),
+        legacyOllama: input.resolvedPlan.executionBudget?.legacyOllama,
         personalOutputBudget: task.personalOutputBudget,
         workloadId: task.workloadId,
         thinkingMode: mode.thinkingMode,

@@ -57,3 +57,38 @@ test("a filtered checklist can review recurring misses, hide task data and inspe
   await panel.getByRole("button",{name:/First miss/}).press("Enter");
   assert.deepEqual(unexpected,[]);
 });
+
+test("1.34.0-dev.1 · adding and removing one checklist item leaves the other item checked", async t => {
+  const engine = process.env.CONTINUITY_WEBKIT === "1" ? webkit : chromium;
+  const browser = await engine.launch();
+  t.after(() => browser.close());
+  const base = process.env.BENCHMARK_BROWSER_BASE_URL || "http://localhost:3011";
+  const page = await browser.newPage({ locale: "en-US", viewport: { width: 900, height: 900 } });
+  page.setDefaultTimeout(12000);
+  const { session, log: evaluation } = retestFixture(6).next;
+  const writes: string[] = [];
+  await page.route("**/api/**", route => {
+    const req = route.request();
+    if (req.method() !== "GET") writes.push(req.method());
+    return route.fulfill({ json: new URL(req.url()).searchParams.get("id") === session.id
+      ? { session, evaluation, pilot: null, progress: null } : { sessions: [] } });
+  });
+  await page.goto(base + "/benchmarks/upgrade?id=" + session.id);
+  await page.locator("summary").filter({ hasText: /发票/ }).first().press("Enter");
+  const head = page.locator("summary").filter({ hasText: /Retested failures/ });
+  await head.press("Enter");
+  const panel = head.locator("..");
+  await panel.locator("summary").filter({ hasText: /Review checklist/ }).press("Enter");
+  const flags = panel.getByRole("checkbox", { name: /^Flag/ });
+  await flags.nth(0).press("Space");
+  await flags.nth(1).press("Space");
+  const marked = panel.getByRole("checkbox", { name: /^Reviewed/ });
+  assert.equal(await marked.count(), 2);
+  await marked.nth(1).press("Space");
+  await flags.nth(0).press("Space");
+  assert.equal(await marked.count(), 1);
+  assert.ok(await marked.first().isChecked());
+  assert.equal(await flags.nth(0).isChecked(), false);
+  assert.ok(await flags.nth(1).isChecked());
+  assert.deepEqual(writes, []);
+});

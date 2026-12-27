@@ -114,3 +114,72 @@ test("Context check uses the selected order, protects freezing and exposes only 
   }
   assert.deepEqual(writes, []);
 });
+
+async function openGuardedWorksheet(t: import("node:test").TestContext) {
+  const browser = await (process.env.CONTEXT_WEBKIT ? webkit : chromium).launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 720, height: 900 } });
+  page.setDefaultTimeout(15000);
+  const first = agentTargets.find((row) => row.execution === "local")!;
+  const targets = [first, { ...first, id: "worksheet-b" }];
+  const variants = Object.fromEntries(targets.map((row) => [JSON.stringify([row.id, "standard"]), row.id]));
+  const writes: string[] = [];
+  await page.route("**/api/**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().method());
+    return route.fulfill({
+      json: {
+        ok: true,
+        targets,
+        variants,
+        destinations: variants,
+        sessions: [],
+        regressions: [],
+        promptSets: [],
+      },
+    });
+  });
+  await page.goto(
+    new URL("/benchmarks/upgrade", process.env.BENCHMARK_BROWSER_BASE_URL || "http://127.0.0.1:3011").href,
+  );
+  const models = page.locator("[data-model-choice]");
+  await models.first().selectOption(first.id);
+  await models.nth(1).selectOption(targets[1].id);
+  await page.locator("#approve-dispatch:enabled").waitFor();
+  const pane = page.locator("#context-check");
+  await pane.locator(":scope > summary").press("Enter");
+  const guard = pane.locator("[data-context=protect]");
+  await guard.press("Space");
+  await page.locator("#approve-dispatch:disabled").waitFor();
+  return { page, pane, guard, writes };
+}
+
+test("2.28.3 keyboard link from a blocked review returns to the context worksheet", async (t) => {
+  const { page, pane, writes } = await openGuardedWorksheet(t);
+  const link = page.locator('#upgrade-review a[href="#context-check"]');
+  await link.press("Enter");
+  await page.waitForURL("**#context-check");
+  await pane.locator("textarea").waitFor();
+  assert.equal(await page.locator("#approve-dispatch").isDisabled(), true);
+  assert.deepEqual(writes, []);
+});
+
+test("2.29.3 clearing counts restores editor focus without dropping service windows or protection", async (t) => {
+  const { page, pane, guard, writes } = await openGuardedWorksheet(t);
+  const counts = pane.locator("textarea");
+  const limits = pane.locator("[data-context=limits]");
+  await limits.first().fill("4096");
+  await limits.nth(1).fill("5120");
+  await counts.fill("1 234 ?");
+  await pane.getByRole("button", { name: "填入全部题序" }).press("Enter");
+  assert.match(await counts.inputValue(), /^1\t234\t\?/);
+  await pane.getByRole("button", { name: "清空计数" }).press("Enter");
+  assert.equal(await counts.inputValue(), "");
+  assert.ok(await counts.evaluate((node) => node === document.activeElement));
+  assert.deepEqual(
+    await limits.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value)),
+    ["4096", "5120"],
+  );
+  assert.ok(await guard.isChecked());
+  assert.ok(await page.locator("#approve-dispatch").isDisabled());
+  assert.deepEqual(writes, []);
+});

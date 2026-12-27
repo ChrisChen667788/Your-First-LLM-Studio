@@ -1,3 +1,4 @@
+import { restrictedTask } from "./private-scope";
 import { createHash } from "node:crypto";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
 import { readJsonFileDurably, updateJsonFileDurably } from "@/features/persistence/durable-json-file";
@@ -55,6 +56,7 @@ export function storeRegression(item: UpgradePoolCase, observation: Omit<Regress
         entry = { id, active: true, scope, item: { ...item, critical: true }, observations: [] };
         rows.push(entry);
       }
+      if (restrictedTask(item)) entry.item.localOnly = true;
       id = entry.id;
       const exists = entry.observations.some(
         (r) =>

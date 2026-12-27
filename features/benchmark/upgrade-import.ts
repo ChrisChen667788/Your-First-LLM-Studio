@@ -35,7 +35,7 @@ function jsonLines(lines: string[], t: Ui) {
         typeof value.prompt !== "string" || !value.prompt.trim() || "cases" in value || "personalCases" in value) {
       lineError(t, i + 1, t("每行写一题，必须有 prompt。","Use one task object with a prompt per line.","每行寫一題，必須有 prompt。","한 행에 prompt가 있는 문제 하나를 넣으세요.","1行に prompt のある課題を1つ記入してください。"));
     }
-    const known = ["prompt","caseId","sourceGroupId","scenario","source","critical","stratum","language","jsonRule","choiceRule","contextProbe","concern","previousRun"];
+    const known = ["prompt","caseId","sourceGroupId","scenario","source","critical","stratum","language","jsonRule","choiceRule","contextProbe","localOnly","concern","previousRun"];
     if (Object.keys(value).some(k => !known.includes(k))) lineError(t, i + 1,
       t("有无法识别的字段，请按题包格式核对。","Unknown field. Check the task schema.","有無法識別的欄位，請核對題組格式。","알 수 없는 필드입니다. 문제 형식을 확인하세요.","不明な項目があります。課題の形式を確認してください。"));
     cases.push({ caseId:"local-" + (i + 1), scenario:"我的日常任务", source:"本机粘贴", sourceGroupId:UNASSIGNED_LEGACY_SOURCE_GROUP, ...value });

@@ -19,6 +19,7 @@ async function service(t: TestContext) {
   const previous = process.env.LOCAL_AGENT_DATA_DIR;
   process.env.LOCAL_AGENT_DATA_DIR = directory;
   const calls: string[] = [];
+  const requests: Record<string,unknown>[] = [];
   const fixture = {
     catalog: [] as object[], native: [] as object[], nativeStatus: 200,
     chat: {} as Record<string, unknown>, receivedCredentials: false,
@@ -34,6 +35,7 @@ async function service(t: TestContext) {
     if (req.url !== "/v1/chat/completions") { res.statusCode = 404; return res.end(); }
     let data = "";
     for await (const chunk of req) data += chunk;
+    requests.push(JSON.parse(data));
     const frame = {
       model: JSON.parse(data).model, choices: [{ delta: { content: "yes" }, finish_reason: "stop" }],
       ...fixture.chat,
@@ -54,7 +56,7 @@ async function service(t: TestContext) {
   const current = () => resolveEvaluationTarget(listUserManagedTargets()[0], "standard");
   const chat = (target = current()) =>
     runUserManagedChat({ target, messages: [{ role: "user", content: "local test only" }], maxTokens: 5 });
-  return { fixture, calls, base, current, chat };
+  return { fixture, calls, base, current, chat, requests };
 }
 
 test("Ollama uses native digests and excludes hosted and embedding models before a prompt can be sent", async t => {
@@ -176,4 +178,21 @@ test("a compatible endpoint declaring artifact metadata must match its catalog a
   const reply = await chat();
   assert.equal(reply.runtimeEvidence.actualArtifactRevision, row.artifact_revision);
   assert.equal(reply.runtimeEvidence.actualQuantization, "Q6");
+});
+
+test("a standard native Ollama benchmark requests a visible answer and never claims an unreported mode", async t => {
+  const { fixture, base, current, requests } = await service(t);
+  const model = "tiny:latest";
+  fixture.catalog=[{id:model}];
+  fixture.native=[{model,name:model,digest:"b".repeat(64),size:16}];
+  await discoverUserManagedEndpoint(base,"ollama");
+  const {runBenchmarkSample}=await import("@/features/benchmark/run-sample-orchestration");
+  for (const mode of ["standard","thinking"] as const) {
+    const reply=await runBenchmarkSample(current(),4096,256,"Private fixture","balanced",{
+      personalOutputBudget:true,singleAttempt:true,thinkingMode:mode,
+    });
+    assert.equal(reply.ok,true);
+    assert.equal(reply.runtimeEvidence?.effectiveThinkingMode,undefined);
+  }
+  assert.deepEqual(requests.map(r=>r.reasoning_effort),["none",undefined]);
 });

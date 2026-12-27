@@ -107,3 +107,47 @@ test("the history API resolves the source from the saved plan only and withholds
   withHistory("write", h => h.put(prior.session));
   assert.equal(query(next.session.id).status, 409);
 });
+
+test("3.13.2 paired and multi-run history both recognize NFC and line endings without relaxing grading or source scope", async () => {
+  const { buildTrail, followOrigins } = await import("@/features/benchmark/switch-trail-server");
+  const { traceRows } = await import("@/features/benchmark/switch-trail");
+  const { prior, next } = retestFixture(1);
+  function replaceQuestion(run: typeof prior, text: string) {
+    const { plan } = run.session;
+    for (const row of [
+      plan.input.pack.cases[0],
+      plan.selected[0],
+      plan.population[0],
+      run.log.personalCaseSnapshot![0],
+    ])
+      row.prompt = text;
+    sealRetest(run.session);
+  }
+  const current = "Café\n请给出金额";
+  replaceQuestion(next, current);
+  for (const previous of ["Café\r\n请给出金额", "Cafe\u0301\n请给出金额", "Cafe\u0301\r请给出金额"]) {
+    replaceQuestion(prior, previous);
+    const pair = candidateTransitions(prior, next);
+    assert.equal(pair?.entries[0]?.state, "recovered");
+    const runs = [prior, next];
+    const source = followOrigins(next.session.id, 4, (id) => runs.find((r) => r.session.id === id)?.session);
+    const trail = buildTrail(source, (id) => runs.find((r) => r.log.runId === id)?.log);
+    assert.ok(trail);
+    assert.equal(traceRows(trail, next.session.plan.selected, 0, null)[0].pattern, "fixed");
+  }
+  for (const text of [current + " ", " " + current, "Café 请给出金额", "CAFÉ\n请给出金额"]) {
+    replaceQuestion(prior, text);
+    assert.equal(candidateTransitions(prior, next)?.entries[0]?.state, "no-match");
+  }
+  replaceQuestion(prior, current);
+  for (const patch of [
+    { sourceGroupId: "unrelated" },
+    { contextProbe: "verbatim-v1" },
+    { jsonRule: { version: 1, fields: [{ key: "n", type: "number", equals: 43 }] } },
+  ]) {
+    const altered = structuredClone(prior);
+    Object.assign(altered.session.plan.selected[0], patch);
+    sealRetest(altered.session);
+    assert.equal(candidateTransitions(altered, next)?.entries[0]?.state, "no-match");
+  }
+});

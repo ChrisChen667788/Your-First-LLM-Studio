@@ -1,0 +1,95 @@
+.pane,
+.dialog {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.pane :is(h2, h3, legend) {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 620;
+}
+.pane fieldset {
+  min-inline-size: 0;
+  margin-block: 14px;
+}
+.pane label,
+.pane button,
+.pane textarea {
+  margin-block-start: 6px;
+}
+.pane [role="status"] span {
+  display: inline-block;
+  margin-inline-end: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.body {
+  display: block;
+  padding: 12px;
+  margin-block: 9px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  max-block-size: min(32vh, 320px);
+}
+.dialog {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: auto;
+  background: var(--paper);
+  padding: 0 18px 12px;
+  inline-size: min(860px, 95vw);
+  max-block-size: 90dvh;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  padding-block: 10px;
+  background: var(--paper);
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+.toolbar button {
+  margin: 0;
+}
+.columns {
+  display: grid;
+  gap: 14px;
+  margin-block-start: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
+}
+.columns > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.columns label {
+  margin-block-start: auto;
+}
+.columns select {
+  min-block-size: 40px;
+  display: block;
+  margin-block-start: 6px;
+  inline-size: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  padding-inline: 10px;
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .columns select, .pane textarea {
+    min-block-size: 44px;
+    font-size: 16px;
+  }
+}

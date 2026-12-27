@@ -86,11 +86,7 @@ test("Choose a local model before generation, cancel, reject stale selections an
         });
       }
       if (action === "prepare") {
-        if (
-          h["x-device-choice"] !== choice ||
-          h["x-device-language"] !== "zh" ||
-          h["x-device-profile"] !== "extended"
-        )
+        if (h["x-device-choice"] !== choice || h["x-device-language"] !== "zh" || h["x-device-profile"] !== "extended")
           errors.push("wrong recipe");
         return route.fulfill({ json: { ticket, ttlMs: ticketLifetime, version: "0.30.1" } });
       }
@@ -161,4 +157,88 @@ test("Choose a local model before generation, cancel, reject stale selections an
     assert.deepEqual(errors, []);
     await page.close();
   }
+});
+
+test("5.4.2 local preflight timeout, stale selection and post-start uncertainty have separate recovery paths", async (t) => {
+  const browser = await (process.env.CONTINUITY_WEBKIT === "1" ? webkit : chromium).launch();
+  t.after(() => browser.close());
+  const base = process.env.BENCHMARK_BROWSER_BASE_URL || "http://127.0.0.1:3481";
+  const page = await browser.newPage({ locale: "en", viewport: { width: 320, height: 1024 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(15000);
+  // Accelerate only the existing client deadline. The response comes back late.
+  await page.addInitScript(() => {
+    localStorage.setItem("agent-ui-locale", "en");
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => {
+      if (ms !== 63000) return real(ms);
+      const clock = new AbortController();
+      window.addEventListener("expire-trial", () => clock.abort(new DOMException("Test clock", "TimeoutError")), {
+        once: true,
+      });
+      return clock.signal;
+    };
+  });
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let starts = 0;
+  let reads = 0;
+  await page.route("**/api/benchmarks/device-check", async (route) => {
+    const action = route.request().headers()["x-device-action"];
+    if (action === "available") return route.fulfill({ json: { enabled: true, protocol: 2 } });
+    if (action === "catalog") {
+      if (++reads === 1) return route.fulfill({ status: 504, json: { reason: "timeout" } });
+      return route.fulfill({
+        json: {
+          options: [{ id: randomUUID(), label: "receipt:tiny", bytes: 100000, quantization: "Q4_0" }],
+          excluded: 0,
+          ttlMs: choiceLifetime,
+        },
+      });
+    }
+    if (action === "prepare") {
+      if (reads === 2) return route.fulfill({ status: 409, json: { reason: "expired" } });
+      return route.fulfill({ json: { ticket: randomUUID(), version: "0.30.1", ttlMs: ticketLifetime } });
+    }
+    if (action === "start") {
+      starts++;
+      await delayed;
+      return route.fulfill({ status: 412, json: { reason: "pressure" } }).catch(() => {});
+    }
+    if (action === "stop") return route.fulfill({ json: { requested: true } });
+    return route.abort();
+  });
+  await page.goto(base + "/benchmarks/device-check");
+  const panel = page.locator("[data-local-trial]");
+  const enter = (key: string) => panel.locator("[data-trial-" + key + "]").press("Enter");
+  const status = (kind: string) => panel.locator('[data-trial-status="' + kind + '"]');
+  await enter("list");
+  await status("check-timeout").waitFor();
+  assert.match(await status("check-timeout").innerText(), /No inference started/);
+  for (const phase of ["expired", "ready"]) {
+    await enter("list");
+    await panel.locator("[data-trial-model]").selectOption({ index: 1 });
+    await panel.locator("[data-trial-profile]").selectOption("short");
+    await enter("prepare");
+    if (phase === "expired") await status("expired").waitFor();
+  }
+  assert.equal(starts, 0);
+  await panel.getByRole("checkbox").press("Space");
+  const sending = page.waitForRequest((req) => req.headers()["x-device-action"] === "start");
+  await enter("start");
+  await sending;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("expire-trial"));
+  });
+  try {
+    await status("run-timeout").waitFor();
+  } finally {
+    release();
+  }
+  assert.match(await status("run-timeout").innerText(), /may still be running/);
+  await checkAnalysisPanel(panel, "trial-timeout-en");
+  assert.equal(starts, 1);
+  assert.equal(await panel.locator("[data-trial-start]").count(), 0);
+  assert.equal(await page.locator(".device-result").count(), 0);
 });

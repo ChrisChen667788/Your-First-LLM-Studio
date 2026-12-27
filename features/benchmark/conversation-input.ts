@@ -4,16 +4,24 @@ import { countJsonMembers } from "@/lib/agent/benchmark-personal-json";
 import { checkTaskPrivacy } from "./task-input";
 import { readPersonalImport } from "./upgrade-import";
 import { MAX_PACK_BYTES, type UpgradePack } from "./upgrade-planner";
+import {
+  bareFollowup,
+  composeQuestion,
+  CONVERSATION_PROMPT_LIMIT,
+  sourceGroups,
+  type ContextProblem,
+  type ConversationContext,
+} from "./conversation-context";
 
 export const CONVERSATION_MAX_BYTES = 4 * 1024 * 1024;
-export const CONVERSATION_PROMPT_LIMIT = 8192;
+export { CONVERSATION_PROMPT_LIMIT };
 export const CONVERSATION_SELECTION_LIMIT = 256;
 const MAX_SOURCES = 256,
   MAX_MESSAGES = 4096,
   MAX_DEPTH = 24;
 export type ConversationProblem =
+  | ContextProblem
   | "size"
-  | "encoding"
   | "syntax"
   | "depth"
   | "limit"
@@ -22,9 +30,6 @@ export type ConversationProblem =
   | "broken"
   | "cycle"
   | "media"
-  | "empty"
-  | "long"
-  | "unsupported"
   | "privacy"
   | "duplicate"
   | "selection";
@@ -42,7 +47,7 @@ type Issue = { source: number; problem: ConversationProblem };
 export type ConversationResult =
   | { ok: false; problem: ConversationProblem }
   | { ok: true; rows: ConversationRow[]; issues: Issue[]; ignored: number };
-export type ConversationSelection = { id: number; prompt: string };
+export type ConversationSelection = { id: number; prompt: string; context?: ConversationContext };
 export type ConversationPack =
   { ok: true; pack: UpgradePack } | { ok: false; problem: ConversationProblem; id?: number };
 
@@ -292,7 +297,7 @@ export function parseConversationInput(raw: string, format: "json" | "jsonl" = "
               turn,
               kind: data.kind,
               prompt,
-              dependent: turn > 1 || prior || !!item.context,
+              dependent: turn > 1 || prior || !!item.context || bareFollowup(prompt),
               duplicateOf,
               privateHint: conversationPrivacyHint(prompt),
             });
@@ -354,6 +359,7 @@ export function prepareConversationPack(
   const title = ui("对话提问", "Chat prompts", "對話提問", "대화 질문", "会話の質問");
   const source = ui("本地对话", "Local chat", "本機對話", "로컬 대화", "ローカル会話");
   const cases = [];
+  const sources = [];
   let size = 0;
   for (const choice of selection) {
     const { id } = choice;
@@ -362,16 +368,20 @@ export function prepareConversationPack(
       return { ok: false, problem: "selection" };
     ids.add(id);
     try {
-      const prompt = checkedText(choice.prompt);
+      const composed = composeQuestion(row, checkedText(choice.prompt), choice.context, locale);
+      if (!composed.ok) return { ok: false, problem: composed.problem, id };
+      const { prompt, excerpts, jsonRule } = composed;
       need(!blocked(prompt), "privacy");
       const key = prompt.normalize("NFC");
       need(!used.has(key), "duplicate");
       used.add(key);
       size += new TextEncoder().encode(prompt).byteLength;
       need(size <= MAX_PACK_BYTES, "size");
+      sources.push({ source: row.source, excerpts });
       cases.push({
         caseId: "chat-" + row.source + "-" + row.turn,
-        sourceGroupId: "chat-" + row.source,
+        localOnly: true,
+        ...(jsonRule && { contextProbe: "verbatim-v1", jsonRule }),
         prompt,
         scenario: title,
         source,
@@ -381,7 +391,8 @@ export function prepareConversationPack(
     }
   }
   try {
-    const data = JSON.stringify({ label: title, cases });
+    const groups = sourceGroups(sources);
+    const data = JSON.stringify({ label: title, cases: cases.map((row, i) => ({ ...row, sourceGroupId: groups[i] })) });
     if (new TextEncoder().encode(data).byteLength > MAX_PACK_BYTES) return { ok: false, problem: "size" };
     const pack = readPersonalImport(data, "json", locale);
     if (new TextEncoder().encode(JSON.stringify(pack)).byteLength > MAX_PACK_BYTES)

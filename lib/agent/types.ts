@@ -177,6 +177,7 @@ export type ChoiceRule = {
   shardId: string;
 };
 export type BenchmarkPersonalCase = BenchmarkQuestionNote & {
+  localOnly?: true;
   choiceRule?: ChoiceRule;
   contextProbe?: "verbatim-v1";
   caseId: string;

@@ -1,3 +1,4 @@
+import { localBatch } from "@/features/benchmark/private-scope";
 import { listEvaluationTargets, resolveEvaluationTarget } from "@/features/benchmark/evaluation-targets";
 import { missingStrataInput } from "@/features/benchmark/upgrade-supplement";
 import {
@@ -52,6 +53,7 @@ export function GET(request?: Request) {
       const draft = input && rebuildUpgradePlan({ input });
       return Response.json({
         children: children.map((r) => ({ id: r.id, label: r.plan.input.pack.label })),
+        ...(draft && localBatch(draft) && {localOnly:true}),
         available: draft?.selected.length ?? 0,
         calls: draft?.totalCalls ?? 0,
         strata: [...new Set(draft?.selected.map((r) => r.scenario + " / " + r.stratum))],
@@ -113,8 +115,9 @@ export async function POST(req: Request) {
       const row = freezeUpgrade(
         upgradeId(body.id),
         { input },
-        detail.session.settings,
+        {...detail.session.settings, lengthChecks:undefined},
         detail.session.policy,
+        body.localConsent,
       );
       return Response.json({ id: row.id });
     }

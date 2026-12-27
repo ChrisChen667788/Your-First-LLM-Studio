@@ -1,7 +1,7 @@
 {
   "schemaVersion": "first-llm-studio.release-truth.v1",
-  "sourceVersion": "5.14.0-dev.5",
-  "activeMilestone": "v5.14.0-dev.5",
+  "sourceVersion": "5.24.0-dev.5",
+  "activeMilestone": "v5.24.0-dev.5",
   "sourceStatus": "complete",
   "localAcceptanceStatus": "pass",
   "latestPublicGitHubRelease": "v0.4.0",

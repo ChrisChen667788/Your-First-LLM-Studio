@@ -216,8 +216,7 @@ test("late inventory, stop during capability checks and a conflicting postflight
     clean,
     read,
   );
-  const send = (action: string, id = "", headers: Record<string, string> = {}) =>
-    h(trialRequest(action, id, headers));
+  const send = (action: string, id = "", headers: Record<string, string> = {}) => h(trialRequest(action, id, headers));
   async function prepare() {
     const result = readTrialList(await (await send("catalog")).json());
     const reply = await send("prepare", "", selection(result.options[0].id));
@@ -242,5 +241,44 @@ test("late inventory, stop during capability checks and a conflicting postflight
   const wrong = await send("start", await prepare());
   assert.equal(wrong.status, 422);
   assert.deepEqual(await wrong.json(), { reason: "invalid" });
+  assert.equal(calls, 1);
+});
+
+test("5.4.2 catalog deadlines and expired tickets stay distinct from an engine timeout after dispatch", async (t) => {
+  const previous = { ...process.env };
+  t.after(() => {
+    for (const k of ["FIRST_LLM_OPERATOR_TOKEN", "FIRST_LLM_WEB_HOST", "FIRST_LLM_DEVICE_CHECK"]) {
+      if (previous[k] === undefined) delete process.env[k];
+      else process.env[k] = previous[k];
+    }
+  });
+  delete process.env.FIRST_LLM_OPERATOR_TOKEN;
+  process.env.FIRST_LLM_WEB_HOST = "127.0.0.1";
+  process.env.FIRST_LLM_DEVICE_CHECK = "1";
+  let calls = 0;
+  let slow = true;
+  const timeout = new DOMException("sensitive diagnostic", "TimeoutError");
+  const handler = deviceLauncher(
+    async () => {
+      calls++;
+      throw timeout;
+    },
+    clean,
+    async (path, signal, model) => {
+      if (slow) throw Object.assign(new Error("request aborted", { cause: timeout }), { name: "AbortError" });
+      return testRead(path, signal, model);
+    },
+  );
+  const catalog = await handler(trialRequest("catalog"));
+  assert.equal(catalog.status, 504);
+  assert.deepEqual(await catalog.json(), { reason: "timeout" });
+  assert.equal(calls, 0);
+  slow = false;
+  const { options } = await (await handler(trialRequest("catalog"))).json();
+  const { ticket } = await (await handler(trialRequest("prepare", "", selection(options[0].id)))).json();
+  const uncertain = await handler(trialRequest("start", ticket));
+  assert.equal(uncertain.status, 504);
+  assert.deepEqual(await uncertain.json(), { reason: "timeout" });
+  assert.deepEqual(await (await handler(trialRequest("start", ticket))).json(), { reason: "expired" });
   assert.equal(calls, 1);
 });

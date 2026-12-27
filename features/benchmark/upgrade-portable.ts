@@ -232,7 +232,7 @@ function validatePrivate(data: PrivateData) {
     observed.add(c.caseId);
     check(!(c.seen && c.holdout), "已见材料不能同时作为新留出题。");
     check(
-      row.caseId === c.caseId &&
+      row.caseId === c.caseId && row.localOnly === c.localOnly &&
         row.sourceGroupId === c.sourceGroupId &&
         row.prompt === c.prompt &&
         row.scenario === c.scenario &&

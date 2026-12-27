@@ -171,3 +171,23 @@ test("nested reasoning tags split at any boundary never expose hidden text or st
   mock.respond(() => sse(delta("<think>".repeat(65),"stop") + done));
   assert.equal((await runners.local()).ok,false);
 });
+
+test("MLX personal requests forbid redirects on the prompt POST and stop on a rejected redirect", async t => {
+  const requests: Request[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    requests.push(new Request(url, init));
+    throw new TypeError("fetch failed");
+  });
+  const result = await runLocalBenchmarkSample(
+    { ...target, runtimeOwnership: undefined, resolvedBaseUrl: "http://127.0.0.1:4000/v1" },
+    2048, 128, "private fixture", "balanced",
+    { ensureGateway: false, personalOutputBudget: true, singleAttempt: true },
+  );
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "http://127.0.0.1:4000/v1/chat/completions/stream");
+  assert.equal(requests[0].method, "POST");
+  assert.equal(requests[0].redirect, "error");
+  assert.match(await requests[0].text(), /private fixture/);
+  assert.equal(result.ok, false);
+  assert.equal(result.dispatchUnknown, true);
+});

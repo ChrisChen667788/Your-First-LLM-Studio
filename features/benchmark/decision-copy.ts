@@ -76,6 +76,7 @@ const rows: Translation[] = [
   ["量化对照的实测模板不同或仅有单侧回执", "Different or unverified templates for quantization comparison", "量化對照的實測範本不同或僅有單側回執", "양자화 비교 템플릿이 다르거나 한쪽 기록만 있습니다", "量子化比較のテンプレートが異なるか片側の記録しかありません"],
   ["实际输入 token 数缺失", "Missing input token count", "實際輸入 token 數缺失", "입력 토큰 수가 없습니다", "入力トークン数がありません"],
   ["实际输入已被截断", "Truncated input", "實際輸入已被截斷", "입력이 잘렸습니다", "入力が途中で切れています"],
+  ["模板与实跑输入计数不同，需复查", "Review the difference between rendered and reported input counts", "範本與實跑輸入計數不同，需複查", "템플릿 적용 후 입력량과 실행 기록이 다릅니다. 확인하세요.", "テンプレート適用後と実行時の入力数が異なります。要確認"],
   ["实际输入与输出预算超过已确认窗口", "Input plus output budget exceeds the verified context", "實際輸入與輸出額度超過已確認窗口", "입력과 출력 예산의 합계가 확인된 컨텍스트 한도를 초과합니다", "入力と出力予算の合計が確認済みのコンテキスト長を超えます"],
   ["量化或制品版本未经确认", "Unverified quantization or artifact revision", "量化或製品版本未經確認", "양자화 또는 결과물 버전이 확인되지 않았습니다", "量子化または成果物の版が未確認です"],
   ["同基座与两份不同的实际量化制品尚未确认", "Same base and two distinct quantizations required", "同基座與兩份不同的實際量化製品尚未確認", "동일한 기본 모델과 서로 다른 양자화 버전 두 개를 확인하세요", "同じベースと異なる2つの量子化版を確認してください"],

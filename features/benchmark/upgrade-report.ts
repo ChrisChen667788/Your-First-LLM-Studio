@@ -1,4 +1,5 @@
 import { validReviewEvidence } from "./review-calibration";
+import { lengthMismatch } from "./private-length";
 import { languageScore, type TaskLanguage, type LanguageRequirement } from "./task-language";
 import { replayChoice, sameChoice } from "@/lib/agent/benchmark-choice";
 import { normalizePersonalJsonRule } from "@/lib/agent/benchmark-personal-json";
@@ -23,6 +24,7 @@ import type {
 } from "@/lib/agent/types";
 
 export type UpgradeReportCase = {
+  renderedInput?: [number | null, number | null];
   language?: TaskLanguage;
   seen?: boolean;
   jsonRule?: BenchmarkPersonalCase["jsonRule"];
@@ -492,6 +494,9 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
       const driftA = conflictsWithPlan(input.frozen, 0, baseGroup, a);
       const driftB = conflictsWithPlan(input.frozen, 1, candidateGroup, b);
       const problems = conditionProblems(input, baseGroup, candidateGroup, a, b);
+      const lengthA = matches && lengthMismatch(a, c.renderedInput?.[0] ?? undefined);
+      const lengthB = matches && lengthMismatch(b, c.renderedInput?.[1] ?? undefined);
+      if (lengthA || lengthB) problems.push("模板与实跑输入计数不同，需复查");
       if (driftA || driftB) problems.push("运行配置与冻结清单不符");
       if (key && (base.get(key) === null || candidate.get(key) === null))
         problems.push("同一题同一轮存在重复答卷");
@@ -533,10 +538,10 @@ export function buildUpgradePairs(input: UpgradeReportInput): UpgradePair[] {
         baseBound: Boolean(matches && bound(baseGroup, input.baselineVariantKey)),
         candidateBound: Boolean(matches && bound(candidateGroup, input.candidateVariantKey)),
         baselineVerified: Boolean(
-          validA && !driftA && matches && bound(baseGroup, input.baselineVariantKey) && observedAsRequested(baseGroup, a),
+          validA && !driftA && !lengthA && matches && bound(baseGroup, input.baselineVariantKey) && observedAsRequested(baseGroup, a),
         ),
         candidateVerified: Boolean(
-          validB && !driftB && matches &&
+          validB && !driftB && !lengthB && matches &&
           bound(candidateGroup, input.candidateVariantKey) &&
           observedAsRequested(candidateGroup, b),
         ),

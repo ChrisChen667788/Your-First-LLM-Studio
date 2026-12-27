@@ -1,5 +1,8 @@
 "use client";
 import { useLocale, useInterfaceText } from "@/components/layout/LocaleProvider";
+import { JudgementSetup } from "./PrivateJudgement";
+import { judgementProblem, type JudgementRule } from "./private-judgement";
+import { PrivateScopeEditor } from "./PrivateScope";
 import { LanguageFields } from "./LanguageReview";
 import { UserManagedEndpointControl } from "./UserManagedEndpointControl";
 import { notifyEvaluationTargetsChanged } from "./use-evaluation-targets";
@@ -170,7 +173,9 @@ export function UpgradePlanner({
   const [seed, setSeed] = useState(draft?.seed ?? "local-lab-1");
 
   const savedPacks = useMemo(() => promptSets.filter((s) => getPersonalCases(s)?.length), [promptSets]);
-  const { pack, packError } = useMemo((): { pack?: UpgradePack; packError?: string } => {
+  const [privateScope, setPrivateScope] = useState<{source: UpgradePack; value: UpgradePack}>();
+  const [judgementDraft, setJudgementDraft] = useState<JudgementRule[]>();
+  const { pack: sourcePack, packError } = useMemo((): { pack?: UpgradePack; packError?: string } => {
     try {
       if (packChoice === "history" && draft) return { pack: revision ?? draft.pack };
       if (packChoice === "public") return { pack:publicChoice?.pack };
@@ -193,6 +198,10 @@ export function UpgradePlanner({
       return { packError: String(error instanceof Error ? error.message : error) };
     }
   }, [packChoice, savedPacks, uploaded, draft, publicChoice, revision]);
+  const pack = privateScope && privateScope.source === sourcePack ? privateScope.value : sourcePack;
+  const publicCases = pack?.cases.filter(row => row.choiceRule) ?? [];
+  const onlyPublic = !!pack && publicCases.length === pack.cases.length;
+  const rules = onlyPublic ? undefined : judgementDraft ?? (packChoice === "history" ? draft?.prior.plan.input.judgement?.rules : undefined);
   const lineageId = series ?? (packChoice === "history" && draft ? draft.pack.scope.lineageId : packChoice === "file" ? fileSeries : packChoice === "public" && publicChoice ? publicChoice.lineage : packChoice);
   const scope = useMemo(() => ({projectId:project.trim(),lineageId:lineageId.trim()}), [project,lineageId]);
   const [checked, setChecked] = useState<{
@@ -229,6 +238,7 @@ export function UpgradePlanner({
   const result = useMemo((): { plan: UpgradePlan | null; error?: string } => {
     if (verifiedTargets !== targets || !catalog || editing || reading || fileError || !pool || !baseline || !candidate)
       return { plan: null };
+    if (rules?.length && judgementProblem(rules, pool)) return { plan: null };
     if (checkMaterials && !matched) return { plan: null };
     if (checkMaterials && matched?.error) return { plan: null, error: matched.error };
     try {
@@ -239,6 +249,7 @@ export function UpgradePlanner({
           {
             input: {
               pack: pool,
+              ...(rules?.length && { judgement: {version: 1, rules} }),
               ...(entrySource && { entrySource }),
               ...(draft && { reuseOf: draft.reuseOf }),
               baselineId: baseline,
@@ -271,6 +282,7 @@ export function UpgradePlanner({
     draft,
     entrySource,
     pool,
+    rules,
     catalog,
     fileError,
     reading,
@@ -314,6 +326,8 @@ export function UpgradePlanner({
   }
 
   function changePack(value: string) {
+    setPrivateScope(undefined);
+    setJudgementDraft(undefined);
     selectionVersion.current++;
     fileRequest.current++;
     setReading(false);
@@ -339,6 +353,8 @@ export function UpgradePlanner({
       setFileSeries("json-" + Array.from(new Uint8Array(fingerprint).slice(0,12), byte=>byte.toString(16).padStart(2,"0")).join(""));
       setSeries(null);
       setFresh(false);
+      setPrivateScope(undefined);
+      setJudgementDraft(undefined);
       setUploaded(parsed);
       setPackChoice("file");
       setChanges({});
@@ -524,17 +540,21 @@ export function UpgradePlanner({
           setCalls(String(next.cases.length*2));
         }} />
       </div>
+      {sourcePack && pack && pool && !editing && !reading && !fileError && sourcePack.cases.some(c => !c.choiceRule) && <>
+        <PrivateScopeEditor source={sourcePack} pack={pack} onChange={value => setPrivateScope({source: sourcePack, value})} />
+        {!onlyPublic && <JudgementSetup pack={pool} prior={draft?.prior.plan} rules={rules ?? []} onChange={setJudgementDraft} />}
+      </>}
       <button type="button" className="text-xs text-cyan-300 underline" onClick={downloadExample}>
         {ui("下载可编辑的 JSON 示例", "Download an editable JSON example", "下載可編輯的 JSON 示例", "편집 가능한 JSON 예제 다운로드", "編集用の JSON サンプルをダウンロード")}
       </button>
-      {pack?.cases.some(row=>row.choiceRule) && <div className="space-y-2 rounded-lg bg-cyan-400/5 p-3 text-sm text-slate-200">
+      {publicCases.length > 0 && <div data-public-preview className="space-y-2 rounded-lg bg-cyan-400/5 p-3 text-sm text-slate-200">
         <p>{ui("公开选择题仅按生成的单个选项字母计分。结果供参考，换模建议还需要个人任务。", "Public multiple-choice tasks use single-letter generation. Use personal tasks for a switch decision.", "公開選擇題僅按生成的單個選項字母計分。結果供參考，換模建議還需要個人任務。", "공개 객관식 문제는 생성된 단일 선택 문자만 채점합니다. 참고용이며 교체 권장에는 개인 문제가 필요합니다.", "公開選択問題は出力された1文字のみで採点します。参考用であり、切替の推奨には個人の課題が必要です。")}</p>
         <details>
-          <summary className="cursor-pointer text-cyan-200">{ui("预览所选原题", "Preview selected questions", "預覽所選原題", "선택한 원문 미리보기", "選択した原文をプレビュー")} · {pack.cases.length}</summary>
-          {pack.cases.slice(0,4).map(c=><p key={c.caseId} className="mt-3 whitespace-pre-wrap break-words" lang={c.choiceRule?.locale} dir="auto">{c.prompt}</p>)}
-          {pack.cases.length>4&&<p>{ui("仅预览前 4 题。", "Showing the first 4 questions.", "僅預覽前 4 題。", "처음 4문제만 표시합니다.", "最初の4問のみ表示します。")}</p>}
+          <summary className="cursor-pointer text-cyan-200">{ui("预览所选原题", "Preview selected questions", "預覽所選原題", "선택한 원문 미리보기", "選択した原文をプレビュー")} · {publicCases.length}</summary>
+          {publicCases.slice(0,4).map(c=><p key={c.caseId} className="mt-3 whitespace-pre-wrap break-words" lang={c.choiceRule?.locale} dir="auto">{c.prompt}</p>)}
+          {publicCases.length>4&&<p>{ui("仅预览前 4 题。", "Showing the first 4 questions.", "僅預覽前 4 題。", "처음 4문제만 표시합니다.", "最初の4問のみ表示します。")}</p>}
         </details>
-        {subset==="holdout" && <button type="button" className="underline" onClick={()=>setSubset("development")}>{ui("仅公开题时请切换到开发题", "Use development tasks for public tests", "僅公開題時請切換到開發題", "공개 문제만 있으면 개발용으로 전환하세요", "公開課題のみの場合は開発用に切り替えてください")}</button>}
+        {onlyPublic && subset==="holdout" && <button type="button" className="underline" onClick={()=>setSubset("development")}>{ui("仅公开题时请切换到开发题", "Use development tasks for public tests", "僅公開題時請切換到開發題", "공개 문제만 있으면 개발용으로 전환하세요", "公開課題のみの場合は開発用に切り替えてください")}</button>}
       </div>}
       {packChoice.startsWith("parallel-v1-") && pack && (
         <div className="space-y-1 rounded-lg border border-cyan-300/25 p-3 text-sm">

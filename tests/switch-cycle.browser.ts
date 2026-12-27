@@ -223,3 +223,55 @@ test("case-level trial uses saved scores only, never unmasks a blind assessment"
   assert.equal(await page.locator("[data-trial-panel]").count(), 0);
   assert.deepEqual(calls, []);
 });
+
+test("2.6.0-dev.4 · two examples count correct answers within the same deadline, including ties", async (t) => {
+  const browser = await engine.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage(setup);
+  page.setDefaultTimeout(10000);
+  await page.route("**/api/**", route => route.fulfill({ json: { sessions: [] } }));
+  await page.goto(base);
+  const example = page.locator("article.sample").first();
+  await example.getByText("试算等待上限").press("Enter");
+  const deadline = example.getByLabel("整题时限");
+  for (const [ms, expected] of [[1065, 0], [1066, 1], [1200, 1], [1278, 1], [1279, 2], [999999, 2]]) {
+    await deadline.fill(String(ms));
+    await example.getByText("A 0/2 · B " + expected + "/2").waitFor();
+  }
+});
+
+test("2.9.0-dev.3–4 · show two trial conditions and navigate to the second answer of the same task", async (t) => {
+  const browser = await engine.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage(setup);
+  page.setDefaultTimeout(10000);
+  const record = fixture();
+  record.evaluation = upgradeReportFixture(3, false, 2).log;
+  record.session.plan.rounds = 2;
+  record.session.plan.totalCalls = 12;
+  const writes: string[] = [];
+  await page.route("**/api/benchmarks/upgrade*", route => {
+    const req = route.request();
+    if (req.method() !== "GET") writes.push(req.method());
+    return route.fulfill({ json: req.url().includes("?id=") ? record : { sessions: [] } });
+  });
+  await page.goto(base + "/benchmarks/upgrade?id=" + item.id);
+  await page.locator(".up-scene > summary").first().press("Enter");
+  const area = page.locator("[data-trial-panel]").first();
+  await area.locator("summary").first().press("Enter");
+  const value = area.getByLabel("试算值");
+  for (const deadline of ["600", "200"]) {
+    await value.fill(deadline);
+    await value.press("Enter");
+    const trial = area.locator("details").filter({ hasText: "→ " + deadline });
+    await trial.locator("summary").press("Enter");
+    const hard = deadline === "200" ? "6" : "0";
+    await trial.getByText("候选触及硬限制 " + hard + " · 待核项 +0 / −0").waitFor();
+  }
+  const changed = area.locator("details").filter({ hasText: "→ 200" });
+  await changed.getByLabel("定位原答").selectOption({ label: "#4 · case-1 · 2" });
+  const focused = page.locator("details[open] > summary:focus").filter({ hasText: /#4 .*轮次 2/ });
+  await focused.waitFor();
+  assert.match(await focused.locator("..").innerText(), /回答new11/);
+  assert.deepEqual(writes, []);
+});

@@ -94,10 +94,13 @@ test("a downloaded worksheet preserves the old split for review, but exposes no 
   const original = detail.session.plan;
   original.input.pack.scope = {projectId:"私人甲",lineageId:"采购"};
   original.selected[0].regressionId = "former-failure";
+  original.selected[0].localOnly = true;
+  detail.evaluation!.personalCaseSnapshot!.find(c => c.caseId === original.selected[0].caseId)!.localOnly = true;
   original.selected[0].partition = "development";
   const view = portableView(inspectPackage(exportUpgradePackage(detail,"private")));
   if (view.kind !== "private") assert.fail();
   assert.deepEqual(view.taskPack.scope,original.input.pack.scope);
+  assert.equal(parseUpgradePack(view.taskPack).cases[0].localOnly,true);
   assert.equal(view.taskPack.cases.filter(row=>row.previousRun.holdout).length,2);
   assert.equal(view.taskPack.cases.filter(row=>row.previousRun.regressionId).length,1);
   const input = {...original.input,pack:view.taskPack};

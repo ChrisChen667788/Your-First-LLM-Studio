@@ -43,7 +43,9 @@ export function normalizePersonalCases(prompts: unknown, value: unknown): Benchm
     if (row.contextProbe !== undefined && row.contextProbe !== "verbatim-v1") throw new Error("Unknown context probe.");
     if (row.choiceRule !== undefined && (row.jsonRule !== undefined || row.contextProbe !== undefined))
       throw new Error("Only one grading protocol is allowed for a choice item.");
+    if (row.localOnly !== undefined && row.localOnly !== true) throw new Error("Invalid local-only restriction.");
     const entry = { caseId, sourceGroupId, prompt, scenario, source,
+      ...(row.localOnly === true && { localOnly: true as const }),
       ...(row.contextProbe === "verbatim-v1" && { contextProbe: "verbatim-v1" as const }),
       ...(row.choiceRule !== undefined && { choiceRule: normalizeChoiceRule(row.choiceRule) }),
       ...(row.jsonRule !== undefined && { jsonRule: normalizePersonalJsonRule(row.jsonRule) }) };

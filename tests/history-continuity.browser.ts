@@ -133,3 +133,44 @@ test("history can cancel an in-flight search, restore its predecessor and undo l
   await row.filter({hasText:"cursor"}).waitFor();
   assert.equal(requests.at(-2)?.toString(),requests.at(-1)?.toString());
 });
+
+test("1.30.0-dev.2 · a timed out history search retries the exact query and ignores late results", async t => {
+  const browser = await engine.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: "en-US" });
+  page.setDefaultTimeout(10000);
+  await page.clock.install();
+  const reads: string[] = [];
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/**", async route => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (!pathname.endsWith("/upgrade"))
+      return route.fulfill({ json: { targets: [], variants: {}, destinations: {}, promptSets: [], regressions: [] } });
+    const match = searchParams.get("model") === "test-timeout";
+    if (match) reads.push(searchParams.toString());
+    const late = match && reads.length === 1;
+    if (late) await slow;
+    await route.fulfill({ json: { sessions: [{
+      id: "bbbd7777-1234-4211-9342-987654321007", label: late ? "Stale row" : match ? "Retry succeeded" : "Initial",
+      createdAt: "2026-09-23T12:00:00.000Z",
+    }], nextCursor: null } }).catch(() => {});
+  });
+  await page.goto(base + "/benchmarks/upgrade");
+  const drawer = page.locator("details.up-history");
+  await drawer.locator(":scope > summary").press("Enter");
+  await drawer.locator("a.up-saved-run").filter({ hasText: "Initial" }).waitFor();
+  await drawer.getByLabel("Model or series", { exact: true }).fill("test-timeout");
+  const pending = page.waitForRequest(req => req.url().includes("model=test-timeout"));
+  await drawer.getByRole("button", { name: "Search", exact: true }).press("Enter");
+  await pending;
+  await page.clock.fastForward(16000);
+  await drawer.getByRole("alert").filter({ hasText: /Could not load/ }).waitFor();
+  await drawer.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await drawer.locator("a.up-saved-run").filter({ hasText: "Retry succeeded" }).waitFor();
+  release();
+  await page.clock.fastForward(100);
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0], reads[1]);
+  assert.doesNotMatch(await drawer.innerText(), /Stale row/);
+});

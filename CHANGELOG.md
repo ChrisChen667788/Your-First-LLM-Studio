@@ -5,13 +5,21 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `5.14.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `5.24.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### 5.24.0-dev.5 · 私题比较前的检查 / Private task checks
+
+- 聊天追问须先补足前提。两侧共用题面与材料，按段号核对引用。
+- 聊天题默认锁定本机。恢复旧计划要重新确认，通用代理和无法核实的服务不能接收受限批次。
+- 可选用兼容的本地渲染服务核对输入长度。先试评少量开发题，再按冻结判据复测，单列无法判定的回答。
+
+[Review the source preview](./docs/continuation-700.md) for shared premises, citation checks, local-only dispatch, context budgets and private grading trials. Existing chat plans require a new local confirmation.
 
 ### 5.14.0-dev.5 · 从常用提问开始选模型 / Compare models on your own questions
 

@@ -78,8 +78,13 @@ export function exposedGroups(rows: UpgradeSession[]): SeenGroup[] {
   const seen = new Map<string, SeenGroup>();
   for (const { plan, jobs } of rows) {
     const scope = plan.input.pack.scope;
-    if (!scope || !jobs.evaluation) continue;
-    for (const {sourceGroupId, prompt} of plan.selected) {
+    if (!scope) continue;
+    const trial = jobs.pilot && plan.input.judgement;
+    const exposed = trial ? plan.input.pack.cases.filter(c => trial.groups.includes(c.sourceGroupId)) : [];
+    // Keep the whole material group in development, even after a failed pilot
+    // or an abandoned draft. Synthetic timing probes expose no private material.
+    if (jobs.evaluation) exposed.push(...plan.selected);
+    for (const {sourceGroupId, prompt} of exposed) {
       const hash = materialDigest(scope.projectId, prompt);
       seen.set(JSON.stringify([scope.projectId, scope.lineageId, sourceGroupId, hash]), {
         scope, sourceGroupId, materialDigest: hash,

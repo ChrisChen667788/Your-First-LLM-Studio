@@ -1,4 +1,5 @@
 "use client";
+import { judgementCases, pilotCalls } from "./private-judgement";
 import { reportIndex } from "./report-labels";
 
 import { interfaceText } from "@/components/layout/workspace-routes";
@@ -67,18 +68,26 @@ function runtimeSummary(detail?: UpgradeDetail) {
   }
 
   if (stage === "pilot") {
-    // The pilot is a single synthetic case per side, independent of the frozen task pack.
-    [plan.baselineId, plan.candidateId].forEach((id, side) => {
-      const groups = log.results.filter(g => g.targetId === id);
-      if (groups.length !== 1 || groups[0].samples.length !== 1) return;
-      const group = groups[0];
-      const sample = group.samples[0];
-      if (sample.run !== 1 || (log.personalCaseSnapshot && (log.personalCaseSnapshot.length !== 1 ||
-        log.personalCaseSnapshot[0].itemId !== sample.itemId || log.personalCaseSnapshot[0].caseId !== "timing-probe"))) return;
-      count(side, sample, !!identities[side].variantKey &&
-        !conflictsWithPlan({ identities, maxTokens: settings.maxTokens }, side, group, sample) &&
-        group.modelIdentity?.variantKey === identities[side].variantKey && observedAsRequested(group, sample));
-    });
+    const tasks = judgementCases(plan);
+    const size = tasks.length || 1;
+    const snapshot = log.personalCaseSnapshot;
+    if ((!tasks.length || snapshot) && (!snapshot || snapshot.length === size)) {
+      [plan.baselineId, plan.candidateId].forEach((id, side) => {
+        const groups = log.results.filter(g => g.targetId === id);
+        if (groups.length !== 1 || groups[0].samples.length > size) return;
+        const group = groups[0];
+        for (let i = 0; i < size; i++) {
+          const rows = group.samples.filter(s => s.run === i + 1);
+          const sample = rows[0];
+          if (rows.length !== 1 || (snapshot && (snapshot[i]?.itemId !== sample.itemId ||
+              snapshot[i]?.caseId !== (tasks[i]?.caseId ?? "timing-probe") ||
+              (tasks[i] && snapshot[i]?.prompt !== tasks[i].prompt)))) continue;
+          count(side, sample, !!identities[side].variantKey &&
+            !conflictsWithPlan({ identities, maxTokens: settings.maxTokens }, side, group, sample) &&
+            group.modelIdentity?.variantKey === identities[side].variantKey && observedAsRequested(group, sample));
+        }
+      });
+    }
   } else {
     for (const pair of buildUpgradePairs(reportInput(session, log))) {
       count(0, pair.baseline, pair.baselineVerified);
@@ -93,7 +102,7 @@ export function RuntimePreflight({ locale, plan, settings, targets, detail, isEn
   const summary = useMemo(() => runtimeSummary(detail), [detail]);
   const stage = detail?.session.jobs.evaluation ? "evaluation" : "pilot";
   const job = detail?.session.jobs[stage];
-  const expected = stage === "pilot" ? 2 : plan.totalCalls;
+  const expected = stage === "pilot" ? pilotCalls(plan) : plan.totalCalls;
   const catalog = [plan.baselineId, plan.candidateId].map((id, side) => {
     const target = targets?.find(target => target.id === id);
     const frozen = detail?.session.identities[side];
@@ -122,7 +131,14 @@ export function RuntimePreflight({ locale, plan, settings, targets, detail, isEn
             : t("没有匹配本次运行的记录", "No matching run record", "沒有匹配本次執行的記錄", "일치하는 실행 기록 없음", "一致する実行記録なし")}
         </> : t("目录可见 · 尚未实测", "Catalog listed · No inference yet", "目錄可見 · 尚未實測", "목록에 등록됨 · 아직 실행하지 않음", "一覧に登録済み · 未実行")}
       </p>
-      {!job && <p>{t("可先试跑内置题，额外调用 2 次。正式评测计划调用 " + plan.totalCalls + " 次，确认后才发送。",
+      {!job && plan.input?.judgement && <p>{t(
+        `先试评 ${expected} 次，再正式调用 ${plan.totalCalls} 次。两次运行分别确认。`,
+        `Confirm the pilot (${expected} calls) and evaluation (${plan.totalCalls} calls) separately.`,
+        `先試評 ${expected} 次，再正式呼叫 ${plan.totalCalls} 次。兩次執行分別確認。`,
+        `예비 평가 ${expected}회와 본 평가 ${plan.totalCalls}회를 각각 확인하세요.`,
+        `試行 ${expected} 回、本評価 ${plan.totalCalls} 回の実行を個別に確認します。`,
+      )}</p>}
+      {!job && !plan.input?.judgement && <p>{t("可先试跑内置题，额外调用 2 次。正式评测计划调用 " + plan.totalCalls + " 次，确认后才发送。",
         `An optional pilot uses a built-in task (2 extra calls). The evaluation plans ${plan.totalCalls} calls. Each run starts only on confirmation.`,
         "可先試跑內建題，額外呼叫 2 次。正式評測計畫呼叫 " + plan.totalCalls + " 次，確認後才傳送。",
         "시험 실행 시 기본 문제로 2회 추가 호출합니다. 본 평가는 " + plan.totalCalls + "회이며 확인 후에만 전송합니다.",

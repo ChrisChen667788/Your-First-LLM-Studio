@@ -14,6 +14,9 @@ export async function runUserManagedChat(input: {
   // An explicit connection check also verifies compatible models without artifact pins.
   beforeProbe?: () => void;
   directOllamaProbe?: boolean;
+  // Apply the user's explicit standard-mode choice only to native Ollama
+  // benchmarks. A generic compatible service need not understand this option.
+  standardBenchmark?: boolean;
 }) {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
@@ -36,7 +39,9 @@ export async function runUserManagedChat(input: {
     signal: input.signal,
     body: JSON.stringify({
       model: input.target.resolvedModel, messages: input.messages, max_tokens: input.maxTokens,
-      ...(input.beforeProbe && input.directOllamaProbe && { reasoning_effort: "none" }),
+      ...(((input.beforeProbe && input.directOllamaProbe) ||
+        (input.standardBenchmark && "catalogService" in input.target && input.target.catalogService === "ollama"))
+        && { reasoning_effort: "none" }),
       stream: true, stream_options: { include_usage: true },
     }),
   }, {

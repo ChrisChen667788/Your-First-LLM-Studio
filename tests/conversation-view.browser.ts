@@ -167,3 +167,74 @@ test("5.10 · replacement confirmation, rejected or late reads and old pasted dr
   assert.equal(await editor.getByLabel("Paste tasks").inputValue(), "Retain draft");
   assert.deepEqual(unexpected, []);
 });
+
+test("5.18 · complete a follow-up, match both previews, withdraw and hand off a citation in five languages", async (t) => {
+  const browser = await (process.env.CONTINUITY_WEBKIT === "1" ? webkit : chromium).launch();
+  t.after(() => browser.close());
+  for (const [locale, width] of [
+    ["en", 320], ["zh-CN", 1280], ["ja", 780], ["ko", 390], ["zh-TW", 1024],
+  ] as const) {
+    const page = await browser.newPage({
+      locale, viewport: { width, height: process.env.ANALYSIS_UI_SCREENSHOTS ? 3200 : 1080 },
+      colorScheme: width <= 390 ? "dark" : "light", reducedMotion: "reduce",
+    });
+    const { panel, unexpected } = await openChats(page, locale);
+    const filter = panel.locator("[data-question-filter]");
+    await filter.selectOption("pending");
+    const pick = panel.locator("[data-question-pick]");
+    assert.equal(await pick.count(), 1);
+    await pick.press("Space");
+    const consent = panel.locator("[data-question-consent]");
+    assert.ok(await consent.isDisabled());
+    await panel.locator("[data-context-locate]").press("Enter");
+    const mode = panel.locator("[data-followup-mode]");
+    await mode.selectOption("defer");
+    assert.equal(await panel.locator("[data-question-pick]:checked").count(), 0);
+    const current = panel.locator("[data-question-row]:has([data-followup-mode])");
+    assert.ok(await current.locator("[data-question-pick]").isDisabled());
+    await mode.selectOption("premise");
+    await current.locator("[data-question-pick]").press("Space");
+    const premise = panel.locator("[data-shared-premise]");
+    assert.equal(await premise.inputValue(), "");
+    await premise.fill("Use the updated pickup schedule.");
+    await consent.press("Space");
+    await panel.locator("[data-premise-withdraw]").press("Enter");
+    assert.equal(await consent.isChecked(), false);
+    assert.ok(await consent.isDisabled());
+    await mode.selectOption("premise");
+    await premise.fill("Use the updated pickup schedule.");
+    await panel.locator("[data-question-editor]").fill("What time does the post office open?");
+    await panel.locator("[data-material-mode]").selectOption("support");
+    assert.ok(await consent.isDisabled());
+    await panel.locator("[data-material-excerpts]").fill("Bank opens at 10.\nPost office opens at 8.");
+    await panel.locator("[data-citation-number]").selectOption("2");
+    const exact = panel.locator("[data-exact-answer]");
+    await exact.fill("10");
+    assert.ok(await consent.isDisabled());
+    await exact.fill("8");
+    const preview = panel.locator("[data-context-preview]");
+    await preview.locator(":scope > summary").press("Enter");
+    const a = await preview.locator('[data-context-side="A"]').innerText();
+    const b = await preview.locator('[data-context-side="B"]').innerText();
+    assert.equal(a, b);
+    assert.match(a, /Use the updated pickup schedule/);
+    assert.match(a, /\[2\] Post office opens at 8/);
+    assert.doesNotMatch(a, /Example reply|delivery update|Can you make that more formal/);
+    await checkAnalysisPanel(current, "follow-up-citation-" + locale);
+    await exact.press("Escape");
+    await exact.waitFor({ state: "detached" });
+    assert.doesNotMatch(await panel.innerHTML(), /updated pickup|office opens|Bank opens/);
+    if (locale === "en") {
+      const summary = await previewAndSave(panel);
+      assert.equal(summary.selectedIncomplete, 0);
+      assert.ok(Object.values(summary).every(Number.isSafeInteger));
+    }
+    await consent.press("Space");
+    await panel.locator("[data-question-handoff]").press("Enter");
+    const review = page.locator("[data-import-review]");
+    await review.waitFor();
+    assert.doesNotMatch(await review.innerText(), /Example reply|delivery update|Bank opens|updated pickup/);
+    assert.deepEqual(unexpected, []);
+    await page.close();
+  }
+});
