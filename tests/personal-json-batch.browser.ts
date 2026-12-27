@@ -66,9 +66,11 @@ test("8.10–12 · local files and pasted lines, native controls, export and lat
     await batch.locator('[data-jsonl-status="error"]').waitFor();
     await batch.locator("[data-jsonl-jump]").selectOption("2");
     await batch.locator('[data-jsonl-status="missing"]').waitFor();
+    await batch.locator("[data-batch-history] > summary").press("Enter");
     const [download]=await Promise.all([page.waitForEvent("download"),batch.locator("[data-jsonl-export]").press("Enter")]);
     const raw=await readFile(await download.path(),"utf8");
     assert.doesNotMatch(raw,/private-|secret-name|12\.31/);
+    assert.equal(JSON.parse(raw).schema,"studio.json-lines-counts.v2");
     assert.equal(JSON.parse(raw).expected,3);
     assert.equal(JSON.parse(raw).reviewed,1);
     assert.deepEqual(requests,[]);

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
+import { InventorySetup } from "./InventorySetup";
 import { DualBatchReview } from "./DualBatchReview";
 import { pairDual, type DualSide, type DualInput } from "./dual-batch";
 import { PersonalJsonBatchReview } from "./PersonalJsonBatchReview";
@@ -134,6 +135,7 @@ export function PersonalJsonBatch() {
       "兩側各選一份檔案或貼上內容。依 custom_id 配對，不限順序。僅接受下方格式，無法直接匯入 API 批次檔案。",
       "파일을 선택하거나 붙여 넣으세요. 순서와 관계없이 custom_id로 연결합니다. 아래 형식만 지원하며 API 일괄 처리 원본은 지원하지 않습니다.",
       "両側にファイルを選ぶか貼り付けてください。順序を問わず custom_id で照合します。下記形式のみ対応し、API バッチの原本は読み込めません。")}</p>}
+    {dual && <InventorySetup onLoad={replaceAll} busy={pending || sides.some(side=>!!draft[side].text)}/>}
     <div className={css.guide}>
       <code>{example.expected.text.split("\n")[0]}</code>
       <code>{example.observed.text.split("\n")[1]}</code>

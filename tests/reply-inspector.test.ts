@@ -30,7 +30,7 @@ test("8.24 · bound before reading, decode strict UTF-8 and handle IO failure wi
   assert.deepEqual(await readReplyFile({size:replyBytes+1,arrayBuffer:()=>assert.fail()} as unknown as Blob),{issue:"limit"});
   assert.deepEqual(await readReplyFile(new Blob([" ".repeat(12001)])),{issue:"limit"});
   assert.deepEqual(await readReplyFile(new Blob([new Uint8Array([0x80])])),{issue:"encoding"});
-  assert.deepEqual(await readReplyFile({size:10,arrayBuffer:async()=>{throw Error("private-path");}} as Blob),{issue:"read"});
+  assert.deepEqual(await readReplyFile(Object.assign(new Blob(["test"]),{arrayBuffer:async()=>{throw Error("private-path");}})),{issue:"read"});
   const s=response(choice("[]"));
   assert.deepEqual(await readReplyFile(new Blob(["\ufeff"+s])),{text:s});
   assert.equal(inspectReply("\ufeff"+s).selected?.strict,"pass");

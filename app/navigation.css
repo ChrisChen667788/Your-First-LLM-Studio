@@ -789,3 +789,30 @@ html:has(.nav-dialog[open]) {
     padding-inline: 6px;
   }
 }
+
+/* At high zoom a wide viewport can leave little room beside the rail.
+   Collapse only the toolbar controls, based on their actual inline space. */
+.desk-header {
+  container: studio-toolbar / inline-size;
+}
+@container studio-toolbar (max-width: 810px) {
+  .desk-header .theme-choices,
+  .desk-header .jump-key span,
+  .desk-header .jump-key kbd,
+  .desk-header .desk-trail span,
+  .desk-header .desk-trail svg {
+    display: none;
+  }
+  .desk-header .theme-mobile {
+    display: flex;
+  }
+  .desk-header .jump-key {
+    min-width: 40px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+    border: none;
+  }
+}

@@ -5,13 +5,19 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `8.29.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.9.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [9.9.0-dev.5](./docs/next-local-inventory.md) · 复用判分条件与本机样例 / Reuse rules and run a local pair
+
+- **格式变更**　[单答卷摘要](./docs/batch-history.md)默认下载 v2。期望未核对、额外答卷和规则变更分开统计，历史文件可读，也能显式下载 v1。旧工具请选择 v1。
+- [库存对照](./docs/inventory.md)在两个本机配置上串行执行同组固定题。支持预览、反向运行、查看单题状态和填入双答卷。
+- Single-output summary downloads now default to v2. Select v1 for older readers. The optional stock check runs six fixed tasks on two loopback services.
 
 ### [8.29.0-dev.5](./docs/reply-workflow.md) · 找出等分时丢掉的题 / Find regressions behind a tie
 

@@ -4,8 +4,9 @@ import { usePersonalJsonText } from "./personal-json-text";
 import { defaultPolicy, switches } from "./personal-json-check";
 import { displayLocalPath, type SourceSpan } from "./personal-json-document";
 import {
-  assessBatch, batchFilters, batchSummary, batchView, type BatchFilter, type BatchPair, type BatchSide,
+  assessBatch, batchFilters, batchView, type BatchFilter, type BatchPair, type BatchSide,
 } from "./personal-json-batch";
+import { BatchHistory } from "./BatchHistory";
 import layout from "./PersonalJsonCheck.module.css";
 import pane from "./DeviceInsight.module.css";
 import css from "./PersonalJsonBatch.module.css";
@@ -18,7 +19,7 @@ export function PersonalJsonBatchReview({pairs,locate}:Props) {
   const [filter,setFilter]=useState<BatchFilter>("attention");
   const [index,move]=useState(0);
   const [paths,reveal]=useState(false);
-  const [failed,fail]=useState(false);
+  const [prior,keep]=useState<{rule:typeof rule;filter:BatchFilter;index:number}>();
   const analysis=useMemo(()=>assessBatch(pairs,rule),[pairs,rule]);
   const {counts}=analysis;
   const rows=batchView(analysis,filter);
@@ -48,18 +49,6 @@ export function PersonalJsonBatchReview({pairs,locate}:Props) {
     return (r.expected ? expected+" #"+r.expected.line : "") +
       (r.expected && r.observed ? " / " : "") + (r.observed ? observed+" #"+r.observed.line : "");
   }
-  function save() {
-    try {
-      const blob=new Blob([JSON.stringify(batchSummary(analysis))],{type:"application/json"});
-      const url=URL.createObjectURL(blob);
-      setTimeout(()=>URL.revokeObjectURL(url),1500);
-      const a=document.createElement("a");
-      a.href=url;
-      a.download="json-lines-counts.json";
-      a.click();
-      fail(false);
-    } catch { fail(true); }
-  }
   const issues=item?.result?.rows.filter(field=>field.issue!=="match")??[];
   return <div className={layout.results}>
     <div role="status">
@@ -83,10 +72,10 @@ export function PersonalJsonBatchReview({pairs,locate}:Props) {
       <legend>{t("本批统一试算","Trial rules for this batch","本批統一試算","이번 일괄 시험 규칙","この一括処理の試算ルール")}</legend>
       {switches.map(key=><label key={key}>
         <input type="checkbox" data-jsonl-rule={key} checked={rule[key]} onChange={e=>{
-          apply({...rule,[key]:e.target.checked});move(0);
+          keep(undefined);apply({...rule,[key]:e.target.checked});move(0);
         }}/>{words.policy[key]}
       </label>)}
-      <button type="button" data-jsonl-reset="" className="analysis-action" onClick={()=>{apply(defaultPolicy);move(0);setFilter("attention");}}>
+      <button type="button" data-jsonl-reset="" className="analysis-action" onClick={()=>{keep(undefined);apply(defaultPolicy);move(0);setFilter("attention");}}>
         {t("恢复默认规则","Reset rules","還原預設規則","기본 규칙 복원","標準に戻す")}
       </button>
     </fieldset>
@@ -143,12 +132,8 @@ export function PersonalJsonBatchReview({pairs,locate}:Props) {
         </div>
       </>}
     </div>
-    <div className={pane.flex}>
-      <button className="analysis-action" type="button" data-jsonl-export="" onClick={save}>
-        {t("下载本批计数","Download batch counts","下載本批計數","일괄 집계 다운로드","一括集計を保存")}
-      </button>
-      <span>{t("不含编号、路径和原文。","No IDs, paths or source text.","不含編號、路徑與原文。","ID, 경로, 원문 제외","ID、パス、原文を除外。")}</span>
-    </div>
-    {failed && <p role="alert">{t("请重试下载。","Retry download.","請重試下載。","다운로드를 다시 시도하세요.","もう一度保存してください。")}</p>}
+    <BatchHistory pairs={pairs} analysis={analysis} rule={rule}
+      apply={next=>{keep({rule,filter,index});apply(next);move(0);}}
+      undo={prior?()=>{apply(prior.rule);setFilter(prior.filter);move(prior.index);keep(undefined);}:undefined}/>
   </div>;
 }
