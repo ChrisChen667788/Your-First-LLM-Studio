@@ -24,6 +24,13 @@ export function DeviceReplication({ report }: { report: Receipt }) {
   const reasons = {
     invalid: ui("无法校验文件", "Invalid summary", "無法驗證檔案", "요약 검증 실패", "概要を確認できません"),
     size: ui("超过 256 KiB", "Over 256 KiB", "超過 256 KiB", "256 KiB 초과", "256 KiB 超"),
+    copy: ui(
+      "开始时间、耗时和各窗口数据完全相同，仅计一次",
+      "Identical start, duration and window data. Counted once.",
+      "開始時間、耗時與各視窗資料完全相同，僅計一次",
+      "시작 시각, 소요 시간 및 모든 구간 데이터가 같아 한 번만 집계합니다.",
+      "開始時刻、所要時間、各区間のデータが一致するため、1回のみ集計します。",
+    ),
     duplicate: ui("重复运行编号", "Duplicate run", "重複執行編號", "중복 실행", "実行番号重複"),
     conflict: ui("同一编号内容冲突", "Conflicting copies", "同一編號內容衝突", "동일 ID의 내용 충돌", "同じ番号で内容が競合"),
     recipe: ui(

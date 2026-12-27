@@ -25,7 +25,7 @@ export function labels(t: ReturnType<typeof useInterfaceText>) {
   };
   const field: Record<CatalogField, string> = {
     digest: t("摘要", "Digest", "摘要", "다이제스트", "ダイジェスト"),
-    quantization: t("量化", "Quantization", "量化", "양자화", "量子化"),
+    quantization: t("目录量化", "Catalog quantization", "目錄量化", "목록의 양자화", "一覧の量子化"),
     bytes: t("大小（字节）", "Size (bytes)", "大小（位元組）", "크기(바이트)", "サイズ（バイト）"),
     loaded: t("已加载实例数", "Loaded instances", "已載入執行個體數", "로드한 인스턴스 수", "読込済みインスタンス数"),
     context: t("当前上下文", "Current context", "目前上下文", "현재 컨텍스트", "現在のコンテキスト"),

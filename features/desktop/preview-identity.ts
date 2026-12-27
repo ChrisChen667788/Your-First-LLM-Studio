@@ -8,7 +8,7 @@ export function readPreviewIdentity(file = process.env.FIRST_LLM_DESKTOP_RELEASE
     if (value.schemaVersion !== "desktop.embedded-release-manifest.v1" ||
         !value.package?.embeddedApp || typeof value.buildId !== "string" ||
         !/^[0-9a-f]{16}$/.test(value.buildId) ||
-        typeof value.version !== "string" || !/^\d+\.\d+\.\d+-decision-preview$/.test(value.version)) return null;
+        typeof value.version !== "string" || !/^\d+\.\d+\.\d+(?:-dev\.[1-9]\d*)?-decision-preview$/.test(value.version)) return null;
     return { version: value.version as string, buildId: value.buildId as string };
   } catch {
     return null;

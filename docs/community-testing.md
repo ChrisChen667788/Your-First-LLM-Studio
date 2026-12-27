@@ -31,3 +31,11 @@ Use a public model ID, approximate memory size and OS family when needed. Omit p
 - 设备结果按协议检查、开发机、本机用户和独立操作者分层。保留失败、冲突与未复现案例。单人换端口或重装仍属同一设备。
 
 Accepted improvements and verified reproductions can be [credited](../CONTRIBUTORS.md) under a public name you choose. 采纳的建议和经核实的复测可按本人意愿署名。无需先提交代码。
+
+## 复访核实与设备复测 / Follow-up and reproduction
+
+请先区分「尚未遇到换模机会」和「遇到了，但没再用 Studio」。一次内部演练、同一人重试多次或同一份回执改名，均不能增加独立机会数。收集方在本机逐份核实，保留未复用的反馈。合计至少五位参与者后，再确认整批并查看比例。只在公开帖提供经过检查的文字摘要。
+
+Please distinguish “no later switch opportunity” from “I considered a model but did not come back”. Count each participant once. Keep negative feedback. Share a short summary only. Keep prompts, answers, receipts and logs private.
+
+[本机复核与限制 / Local checks and limitations](./maturity-524.md) · [设备反馈 / Device feedback](./device-feedback.md)

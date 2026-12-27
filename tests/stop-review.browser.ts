@@ -101,6 +101,10 @@ test("voluntary interruption link, explicit consent and reviewer confirmation ga
   const effect = summary.locator("[data-repeat-effect]");
   assert.equal(await effect.count(), 0);
   await uploadBatch.setInputFiles(records.map(upload));
+  const reviewed = form.locator("[data-opportunity-review] input");
+  await reviewed.first().waitFor();
+  assert.ok(await form.getByRole("status").getByRole("checkbox").isDisabled());
+  for (const entry of await reviewed.all()) await entry.check();
   await form.getByRole("status").getByRole("checkbox").check();
   await effect.waitFor();
   assert.match(await effect.innerText(), /33.3%.*20.0%/);

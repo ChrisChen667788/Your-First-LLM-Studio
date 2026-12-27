@@ -66,6 +66,8 @@ export function fixtureLoad(id = 1): Receipt {
   for (const w of [1, 2, 3]) stages.push(stage(4, w, true));
   return {
     ...original,
+    // Distinct synthetic runs must not share the exact same start and measurements.
+    startedAt: new Date(Date.parse(original.startedAt) + (id - 1) * 60_000).toISOString(),
     runId: "00000000-0000-4000-a000-" + String(id).padStart(12, "0"),
     recipe,
     recipeSha256: sha(recipe),

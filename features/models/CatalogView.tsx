@@ -188,13 +188,13 @@ function Session() {
       )}
       {before && after && (
         <>
-          <p>
+          <p data-catalog-scope="">
             {t(
-              "目录仅反映服务声明。摘要一致也不能证明实际推理用了该文件。选中变体不等于运行量化。",
-              "Catalogs show what a service reports. Even matching digests do not prove which file ran. A selected variant does not establish runtime quantization.",
-              "目錄僅反映服務聲明。摘要一致也無法證實實際推論用的檔案。選取的變體不代表執行時量化。",
-              "목록은 서비스의 보고 내용입니다. 다이제스트가 같아도 실제 실행 파일은 확인할 수 없습니다. 선택한 변형이 실제 양자화를 보장하지 않습니다.",
-              "一覧はサービスの申告値です。同じダイジェストでも推論で使ったファイルは確認できません。選択中のバリアントは実行時の量子化を保証しません。",
+              "两份目录只显示服务声明。即使摘要相同，也请用这次推理的加载记录确认实际文件和量化。仅凭选中变体无法确认。",
+              "Catalogs report what the service lists. Even when digests match, check the load record for this run to verify the file and quantization. The selected variant alone cannot confirm either.",
+              "兩份目錄只顯示服務聲明。即使摘要相同，也請用這次推論的載入記錄確認實際檔案和量化。僅憑選取的變體無法確認。",
+              "목록은 서비스가 보고한 정보입니다. 다이제스트가 같아도 이번 추론의 로드 기록에서 실제 파일과 양자화를 확인하세요. 선택한 변형만으로는 알 수 없습니다.",
+              "一覧はサービスの申告値です。ダイジェストが同じでも、今回の推論の読み込み記録で実際のファイルと量子化を確認してください。選択中のバリアントだけでは判断できません。",
             )}
           </p>
           {before.kind !== after.kind ? (

@@ -160,6 +160,10 @@ test("feedback repairs a bad file without losing the batch, invalidates consent,
   await checkAnalysisPanel(audit, "revisit-file-error");
   await audit.getByLabel("替换文件 5").setInputFiles(file(records[4]));
   const consent = panel.getByRole("status").getByRole("checkbox");
+  const reviewed = panel.locator("[data-opportunity-review] input");
+  await reviewed.first().waitFor();
+  assert.ok(await panel.getByRole("status").getByRole("checkbox").isDisabled());
+  for (const entry of await reviewed.all()) await entry.check();
   await consent.check();
   await audit.getByText(/首用过程/).click();
   await audit.getByText(/Wilson 95%/).waitFor();

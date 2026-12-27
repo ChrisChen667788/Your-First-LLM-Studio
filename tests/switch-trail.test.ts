@@ -234,3 +234,64 @@ test("unmeasured passes never erase an observed late answer and filtered plans p
   data.columns[2].cells[0] = "conditions";
   assert.ok(!validTrail(data, last.session, last.log.id, 4));
 });
+
+test("3.11.1 a different lineage in the same project stops history before reading that answer log", () => {
+  for (const distance of [1, 2]) {
+    const { runs, read, last } = series();
+    const foreign = runs[distance].session;
+    const anchor = last.session.plan.input.pack.scope!;
+    foreign.plan.input.pack.scope = { ...anchor, lineageId: anchor.lineageId + "-other" };
+    sealRetest(foreign);
+    const origin = read();
+    assert.equal(origin.stop, "scope");
+    assert.deepEqual(
+      origin.sessions.map((s) => s.id),
+      runs.slice(0, distance).map((r) => r.session.id),
+    );
+    const accessed: string[] = [];
+    const result = buildTrail(origin, (id) => {
+      accessed.push(id);
+      return runs.find((r) => r.log.runId === id)?.log;
+    });
+    assert.equal(result?.stop, "scope");
+    assert.equal(result.columns.length, distance);
+    assert.deepEqual(
+      accessed,
+      runs.slice(0, distance).map((r) => r.log.runId),
+    );
+  }
+});
+
+test("3.17.4 tied priorities rank risk, then pattern, then original task position across all three orders", () => {
+  const { last, build } = series(8);
+  const source = traceRows(build(), last.session.plan.selected, 0, null);
+  const specs = [
+    [true, "again", true, 2, 120],
+    [false, "lost", true, 1, 90],
+    [true, "failed", true, 0, 120],
+    [true, "steady", false, 0, 200],
+    [true, "gap", null, 0, null],
+    [true, "again", true, 2, 120],
+    [false, "steady", false, 0, 120],
+    [false, "lost", true, 1, null],
+  ] as const;
+  const rows = specs
+    .map(([critical, pattern, risk, flips, worst], i) => ({
+      ...source[i],
+      task: { ...source[i].task, critical },
+      pattern,
+      risk,
+      flips,
+      worst,
+    }))
+    .reverse();
+  const order = (key: Parameters<typeof filterRows>[3]) =>
+    filterRows(rows, "all", "all", key).map((r) => r.index);
+  assert.deepEqual(order("required"), [0, 5, 2, 4, 3, 1, 7, 6]);
+  assert.deepEqual(order("changes"), [0, 5, 1, 7, 2, 4, 3, 6]);
+  assert.deepEqual(order("slow"), [3, 0, 5, 2, 6, 1, 7, 4]);
+  assert.deepEqual(
+    rows.map((r) => r.index),
+    [7, 6, 5, 4, 3, 2, 1, 0],
+  );
+});

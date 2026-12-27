@@ -82,6 +82,39 @@ def digest_json(value: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def recipe_digest(recipe: Any, plan: Any) -> str:
+    """Match fineTuneRecoveryDigest's sorted JSON.stringify for a parsed job."""
+    from decimal import Decimal
+    from math import isfinite
+
+    def key_order(key):
+        # JS enumerates array-index properties before the sorted string keys.
+        if (key.isascii() and key.isdigit() and len(key) <= 10 and
+                str(int(key)) == key and int(key) < 4294967295):
+            return (0, int(key))
+        return (1, key.encode("utf-16-be"))
+
+    def encode(value):
+        if isinstance(value, dict):
+            return "{" + ",".join(encode(k) + ":" + encode(value[k])
+                                  for k in sorted(value, key=key_order)) + "}"
+        if isinstance(value, list):
+            return "[" + ",".join(encode(v) for v in value) + "]"
+        if isinstance(value, float):
+            if not isfinite(value):
+                raise ValueError("Training parameters must be finite.")
+            if value == 0:
+                return "0"
+            raw = repr(value)
+            if 1e-6 <= abs(value) < 1e21:
+                return format(Decimal(raw), "f").removesuffix(".0")
+            mantissa, exponent = raw.split("e")
+            return mantissa + "e" + format(int(exponent), "+d")
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+    return hashlib.sha256(encode({"recipe": recipe, "plan": plan}).encode("utf-8")).hexdigest()
+
+
 def hash_directory(root: Path, allow_external: bool = False) -> str:
     root_real = root.resolve(strict=True)
     entries: list[Dict[str, Any]] = []
@@ -136,7 +169,7 @@ def assert_pinned_launch(job_bundle_path: Path, bundle: Dict[str, Any]) -> None:
             or sha256_file(Path(__file__).resolve()) != environment.get("workerSha256")
             or sha256_file(Path(sys.executable).resolve()) != environment.get("pythonSha256")
             or sha256_file(Path(plan["configFile"])) != identity.get("configSha256")
-            or digest_json({"recipe": bundle.get("recipe"), "plan": plan}) != identity.get("recipeSha256")
+            or recipe_digest(bundle.get("recipe"), plan) != identity.get("recipeSha256")
             or plan.get("modelRef") != model.get("ref")
             or hash_directory(Path(plan["modelRef"]), allow_external=True) != model.get("sha256")
             or dataset_spec.get("id") != dataset.get("id") or dataset_digest != dataset.get("sha256")

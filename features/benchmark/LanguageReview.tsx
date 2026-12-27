@@ -8,7 +8,7 @@ import type { UpgradePoolCase } from "./upgrade-planner";
 import type { TaskLanguage } from "./task-language";
 import type { UpgradePair, UpgradeVote, UpgradeScenarioReport } from "./upgrade-report";
 import { calibrationReport, type ReviewEvidence } from "./review-calibration";
-import { useMemo } from "react";
+import React, { useMemo } from "react";
 
 const field = "mt-1 block w-full min-w-0 rounded border border-white/20 bg-slate-900 p-2 text-sm text-white";
 const labels = {
@@ -309,10 +309,31 @@ export function CalibrationResult({ locale, data, en }: { locale?: AppLocale; da
         {t("按回答语言核对裁判", "Check judges by answer language", "按回答語言核對裁判", "답변 언어별 심사 모델 검증", "回答言語ごとに判定モデルを確認")}
       </summary>
       <p>
-        {t("开发组用于校准，未见留出组用于独立核对。每组至少两份新来源，仅作诊断。换边为同一人的复评，裁判不能改票。", "Use development data for calibration and fresh holdouts for independent checks. Diagnostics need at least two fresh sources per group. A swap is one person reviewing again. Judges cannot override votes.", "開發組用於校准，未見留出組用於獨立核對。每組至少兩份新來源，僅作診斷。換邊為同一人的復評，裁判不能改票。", "개발용 자료로 보정하고 처음 보는 검증 자료로 독립 확인합니다. 그룹마다 새 출처가 두 개 이상 필요합니다. 진단용입니다. 동일인이 좌우를 바꿔 재평가하며 심사 모델은 투표를 바꿀 수 없습니다.", "開発用資料で調整し、未使用の検証用資料で独立して確認します。各組に新しい出典が2件以上必要です。診断用です。左右を入れ替えて同じ人が再評価し、判定モデルは票を変更できません。")}
+        {t(
+          "按语言方向和判据分组。开发题用于校准，未见留出题用于复核。每组至少需要两份新来源。结果仅供诊断，不改变人评。",
+          "Compare each language direction and rubric separately. Calibrate on development tasks and check fresh holdouts. Each split needs at least two new sources. These diagnostics never override votes.",
+          "按語言方向和判據分組。開發題用於校準，未見留出題用於複核。每組至少需要兩份新來源。結果僅供診斷，不改變人評。",
+          "언어 방향과 평가 기준별로 개발 자료에서 보정하고 새 검증 자료에서 확인합니다. 각 그룹에 새 출처가 두 개 이상 필요합니다. 진단 결과는 사람의 평가를 바꾸지 않습니다.",
+          "言語の方向と基準ごとに開発用の課題で調整し、未使用の課題で確認します。各組に新しい出典が2件以上必要です。診断結果は人の評価を変更しません。"
+        )}
+      </p>
+      <p className="analysis-note">
+        {t(
+          "评审语言和换边复评无法证明有多位评审者。相同题面换名后仍按同一来源计算。",
+          "Review languages and swapped answers do not establish independent reviewers. Renamed copies count as one source.",
+          "評審語言和換邊複評無法證明有多位評審者。相同題面改名後仍按同一來源計算。",
+          "평가 언어나 순서를 바꾼 재평가로 독립 평가자 수를 확인할 수 없습니다. 이름만 다른 같은 문제는 한 출처로 계산합니다.",
+          "評価言語や左右を入れ替えた再評価では、複数の評価者を確認できません。同じ課題は名前が違っても同一の出典として扱います。"
+        )}
       </p>
       {data.leaked && (
-        <p role="alert">{t("来源跨组，不能独立核对。", "Shared sources prevent an independent check.", "來源跨組，不能獨立核對。", "그룹 간 출처가 중복되어 독립 검증이 불가능합니다.", "出典が重複しているため独立した確認ができません。")}</p>
+        <p role="alert">{t(
+          "留出材料已用过，或与开发题重复。请更换留出来源后复测。",
+          "Holdout material was previously used or overlaps development tasks. Retest with new holdout sources.",
+          "留出材料已用過，或與開發題重複。請更換留出來源後複測。",
+          "검증 자료를 이미 사용했거나 개발 자료와 겹칩니다. 새 출처로 다시 검증하세요.",
+          "検証資料が既出、または開発用資料と重複しています。新しい出典で再確認してください。"
+        )}</p>
       )}
       {data.drift && (
         <p role="alert">
@@ -327,12 +348,17 @@ export function CalibrationResult({ locale, data, en }: { locale?: AppLocale; da
       {!data.drift &&
         !data.leaked &&
         data.groups.map((g) => (
-          <div key={g.language + "/" + g.rubric} className="judge-stratum">
-            <strong><bdi>{g.language}</bdi> · {labels[g.rubric][reportIndex(locale,en)]}</strong>
+          <div key={JSON.stringify([g.input,g.language,g.rubric,g.format,g.locale])} className="judge-stratum">
+            <strong className="break-words">
+              <bdi>{g.input} → {g.language}</bdi> · {labels[g.rubric][reportIndex(locale,en)]}
+              {g.format === "iso" && " · ISO"}
+              {g.format === "regional" && " · " + t("地区格式", "Regional format", "地區格式", "지역 형식", "地域書式")}
+              {g.locale && <> · <bdi>{g.locale}</bdi></>}
+            </strong>
             {[g.calibration, g.independent].map((x, i) => (
               <div key={i}>
                 <p>
-                  {i ? t("独立检查", "Independent check", "獨立檢查", "독립 검증", "独立検証") : t("校准", "Calibration", "校准", "보정", "調整")} · {t("来源", "Sources", "來源", "출처", "出典")}{" "}
+                  {i ? t("留出复核", "Holdout check", "留出複核", "검증 자료 확인", "未使用資料の確認") : t("校准", "Calibration", "校准", "보정", "調整")} · {t("来源", "Sources", "來源", "출처", "出典")}{" "}
                   {x.sources} · {t("弃权", "Abstained", "棄權", "기권", "棄権")} {x.abstained} · {t("待评或缺裁判", "Incomplete", "待評或缺裁判", "평가 대기 또는 심사 기록 없음", "未評価または判定記録なし")}{" "}
                   {x.omitted} · {t("已见或旧错排除","Seen or retested, excluded","已見或舊錯排除","기존 자료 제외","既出・再評価を除外")} {x.reused}
                 </p>
@@ -341,7 +367,13 @@ export function CalibrationResult({ locale, data, en }: { locale?: AppLocale; da
                   {t("误放事实错误", "Accepted factual errors", "誤放事實錯誤", "놓친 사실 오류", "見逃した事実誤認")} {ratio(x.accepted,x.errors)} ·{" "}
                   {t("换边改选", "Order flips", "換邊改選", "순서 교환 후 변경", "入れ替え後の変更")} {ratio(x.flips,x.swapped)}
                 </p>
-                <p>{t("各来源等权分歧率","Source-balanced disagreement","各來源等權分歧率","출처별 동일 가중 불일치율","出典均等の不一致率")} <b>{x.disagreementBySource === null || x.omitted || x.abstained || x.reused ? "—" : rate.format(x.disagreementBySource)}</b></p>
+                {!!x.mergedAliases && <p className="analysis-note">
+                  {t("已合并重复来源", "Duplicate sources merged", "已合併重複來源", "중복 출처 통합", "統合した重複出典")} · {x.mergedAliases}
+                </p>}
+                <p>
+                  {t("人评与裁判一致率（来源等权）","Source-balanced human–judge agreement","人評與裁判一致率（來源等權）","출처별 동일 가중 평가자·심사 모델 일치율","出典均等の人と判定モデルの一致率")}{" "}
+                  <b>{x.disagreementBySource === null ? "—" : rate.format(1 - x.disagreementBySource)}</b>
+                </p>
                 {!!x.reviewerLanguages.length && <p className="analysis-note">{t("评审语言","Review languages","評審語言","평가 언어","評価言語")} · <bdi>{x.reviewerLanguages.join(" / ")}</bdi></p>}
               </div>
             ))}

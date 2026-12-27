@@ -34,13 +34,14 @@ export async function fetchWithTimeout(
   init: RequestInit,
   timeoutMs: number,
   externalSignal?: AbortSignal,
+  transport: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ) {
   const controller = new AbortController();
   // Keep user cancellation connected after fetch resolves the response headers.
   const signal = externalSignal ? AbortSignal.any([controller.signal, externalSignal]) : controller.signal;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, {
+    return await transport(url, {
       ...init,
       signal,
     });

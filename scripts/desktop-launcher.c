@@ -19,9 +19,86 @@ extern char **environ;
 #ifdef STUDIO_PREVIEW_MARKER
 #include <libproc.h>
 #include <fcntl.h>
+#include <time.h>
 #include "desktop-window.h"
 static const char *repair_folder;
 static char **launch_args;
+
+// Record only fixed stages and numeric observations. Never copy a command, path,
+// request, server log line, or environment variable into the failure summary.
+static struct {
+  const char *folder, *stage;
+  long long started, spawn_ms, first_http_ms;
+  int port, attempts, http_status, spawn_error, child_exit, child_signal;
+} startup = {.child_exit = -1, .spawn_ms = -1, .first_http_ms = -1};
+
+static long long monotonic_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void save_startup(int code) {
+  if (!startup.folder) return;
+  char path[4096], pending[4096];
+  snprintf(path, sizeof(path), "%s/desktop-startup-%s.json", startup.folder, code ? "failure" : "ready");
+  snprintf(pending, sizeof(pending), "%s/.startup.XXXXXX", startup.folder);
+  int fd = mkstemp(pending);
+  if (fd < 0) return;
+  int bytes = dprintf(fd, "{\"schema\":1,\"stage\":\"%s\",\"port\":%d,\"launcherExit\":%d,"
+    "\"elapsedMs\":%lld,\"spawnMs\":%lld,\"firstHttpMs\":%lld,\"attempts\":%d,\"lastHttp\":%d,"
+    "\"spawnError\":%d,\"childExit\":%d,\"childSignal\":%d}\n",
+    startup.stage, startup.port, code, monotonic_ms()-startup.started,
+    startup.spawn_ms, startup.first_http_ms, startup.attempts, startup.http_status,
+    startup.spawn_error, startup.child_exit, startup.child_signal);
+  if (close(fd) || bytes < 0 || rename(pending, path)) unlink(pending);
+}
+
+// Require an actual 200 for the build marker. Redirects and error pages must
+// never open an unrelated browser destination or count as service readiness.
+static bool preview_ready(const char *url) {
+  startup.attempts++;
+  startup.http_status = 0;
+  int out[2];
+  if (pipe(out)) return false;
+  char *args[] = {"curl", "-q", "--noproxy", "*", "-s", "-o", "/dev/null",
+                  "--max-time", "2", "-w", "%{http_code}", (char *)url, NULL};
+  posix_spawn_file_actions_t actions;
+  if (posix_spawn_file_actions_init(&actions) != 0) {
+    close(out[0]); close(out[1]);
+    return false;
+  }
+  pid_t pid = 0;
+  int failed = posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO) ||
+               posix_spawn(&pid, "/usr/bin/curl", &actions, NULL, args, environ);
+  posix_spawn_file_actions_destroy(&actions);
+  close(out[1]);
+  int status = 0;
+  pid_t waited = -1;
+  if (!failed) {
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+  }
+  char http[4] = {0};
+  ssize_t length = failed ? 0 : read(out[0], http, 3);
+  close(out[0]);
+  if (failed || waited != pid || !WIFEXITED(status) || WEXITSTATUS(status) || length != 3)
+    return false;
+  startup.http_status = atoi(http);
+  if (startup.http_status && startup.first_http_ms < 0)
+    startup.first_http_ms = monotonic_ms()-startup.started;
+  return startup.http_status == 200;
+}
+
+static bool child_alive(pid_t child) {
+  int status;
+  pid_t done;
+  do { done = waitpid(child, &status, WNOHANG); } while (done < 0 && errno == EINTR);
+  if (!done) return true;
+  startup.stage = "child-exit";
+  if (done == child && WIFEXITED(status)) startup.child_exit = WEXITSTATUS(status);
+  if (done == child && WIFSIGNALED(status)) startup.child_signal = WTERMSIG(status);
+  return false;
+}
 #endif
 
 static int mkdir_recursive(const char *path) {
@@ -39,6 +116,7 @@ static int mkdir_recursive(const char *path) {
   return 0;
 }
 
+#ifndef STUDIO_PREVIEW_MARKER
 static bool healthy(const char *url) {
   pid_t pid = 0;
   char *argv[] = {"curl", "-q", "--noproxy", "*", "-fs", "-o", "/dev/null", "--max-time", "2", (char *)url, NULL};
@@ -48,7 +126,6 @@ static bool healthy(const char *url) {
   return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-#ifndef STUDIO_PREVIEW_MARKER
 static bool launch_url(const char *url) {
   pid_t pid = 0;
   int status = 0;
@@ -66,6 +143,10 @@ static bool no_browser(void) {
 
 // CFBundle resolves the preferred macOS language before the browser can load.
 static int launch_error(int code, CFStringRef key, const char *url) {
+#ifdef STUDIO_PREVIEW_MARKER
+  save_startup(code);
+  if (CFEqual(key, CFSTR("service"))) key = CFSTR("previewService");
+#endif
   char message[1536] = "Unable to open First LLM Studio.";
   CFBundleRef app = CFBundleGetMainBundle();
   if (app) {
@@ -110,6 +191,7 @@ static bool port_available(int port) {
 
 int main(int argc, char **argv) {
 #ifdef STUDIO_PREVIEW_MARKER
+  startup.started = monotonic_ms();
   launch_args = argv;
   if (!no_browser() && studio_needs_install()) {
     repair_folder = "/Applications";
@@ -194,6 +276,9 @@ int main(int argc, char **argv) {
   snprintf(pid_path, sizeof(pid_path), "%s/desktop-server.pid", data_dir);
   snprintf(url, sizeof(url), "http://127.0.0.1:%s%s", port, route);
 #ifdef STUDIO_PREVIEW_MARKER
+  startup.port = atoi(port);
+  startup.folder = data_dir;
+  startup.stage = "port";
   char marker[256];
   snprintf(marker,sizeof(marker),"http://127.0.0.1:%s/%s",port,STUDIO_PREVIEW_MARKER);
   bool reuse = !port_available(atoi(port));
@@ -208,12 +293,13 @@ int main(int argc, char **argv) {
     if (previous <= 1 || proc_pidpath(previous, running, sizeof(running)) <= 0 ||
         !strstr(running, ".app/Contents/Resources/runtime/bin/node"))
       return launch_error(19, CFSTR("busy"), NULL);
-    if (strcmp(running, node_bin) != 0 || !healthy(marker)) {
+    startup.stage = "previous";
+    if (strcmp(running, node_bin) != 0 || !preview_ready(marker)) {
       repair_folder = data_dir;
       return launch_error(22, CFSTR("previous"), NULL);
     }
   }
-  const char *health_url = marker;
+  startup.stage = reuse ? "attached" : "log";
 #else
   const char *health_url = url;
 #endif
@@ -248,9 +334,15 @@ int main(int argc, char **argv) {
     int spawned = posix_spawn(&server_pid, node_bin, &actions, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&actions);
     fclose(log);
+#ifdef STUDIO_PREVIEW_MARKER
+    startup.stage = "spawn";
+    startup.spawn_error = spawned;
+    startup.spawn_ms = monotonic_ms()-startup.started;
+#endif
     if (spawned != 0) return launch_error(17, CFSTR("service"), NULL);
 
 #ifdef STUDIO_PREVIEW_MARKER
+    startup.stage = "pid";
     int pid_fd = open(pid_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     FILE *pid_file = pid_fd < 0 ? NULL : fdopen(pid_fd, "w");
     if (!pid_file) {
@@ -261,9 +353,33 @@ int main(int argc, char **argv) {
     FILE *pid_file = fopen(pid_path, "w");
 #endif
     if (pid_file != NULL) {
-      fprintf(pid_file, "%d\n", server_pid);
-      fclose(pid_file);
+      int written = fprintf(pid_file, "%d\n", server_pid);
+      if (fclose(pid_file) != 0 || written < 0) {
+        kill(server_pid, SIGTERM);
+        return launch_error(16, CFSTR("folder"), data_dir);
+      }
     }
+#ifdef STUDIO_PREVIEW_MARKER
+    // One positive probe followed by a transient miss used to kill a healthy
+    // service immediately. Retry within a single monotonic startup budget.
+    long long deadline = monotonic_ms() + 45000;
+    int consecutive = 0;
+    do {
+      if (!child_alive(server_pid)) return launch_error(18, CFSTR("service"), NULL);
+      consecutive = preview_ready(marker) ? consecutive + 1 : 0;
+      if (!child_alive(server_pid)) return launch_error(18, CFSTR("service"), NULL);
+      if (consecutive >= 2) break;
+      usleep(consecutive ? 100000 : 250000);
+    } while (monotonic_ms() < deadline);
+    if (consecutive < 2) {
+      startup.stage = "timeout";
+      if (child_alive(server_pid)) kill(server_pid, SIGTERM);
+      return launch_error(18, CFSTR("timeout"), NULL);
+    }
+    startup.stage = "ready";
+  }
+  save_startup(0);
+#else
     for (int attempt = 0; attempt < 120 && !healthy(health_url); attempt++) {
       if (waitpid(server_pid, NULL, WNOHANG) != 0) return launch_error(18, CFSTR("service"), NULL);
       usleep(250000);
@@ -274,6 +390,7 @@ int main(int argc, char **argv) {
     if (server_pid > 0 && waitpid(server_pid,NULL,WNOHANG)==0) kill(server_pid, SIGTERM);
     return launch_error(18, CFSTR("service"), NULL);
   }
+#endif
 #ifdef STUDIO_PREVIEW_MARKER
   if (!no_browser()) return studio_window(url, data_dir, server_pid);
 #else

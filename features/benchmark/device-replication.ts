@@ -6,11 +6,29 @@ import { parseDeviceReceipt, type Receipt } from "./device-receipt";
 export const repeatLimit = 8;
 export type RepeatEntry = { slot: number } & ({ issue: "invalid" | "size" | "duplicate" | "conflict" } | { run: Receipt });
 
+// Receipt object keys have no ordering semantics. Keep array order for the
+// ordered stages, samples and tasks. This stays in memory and is never shared.
+function canonical(value: unknown) {
+  return JSON.stringify(value, (_, field: unknown) =>
+    field && typeof field === "object" && !Array.isArray(field)
+      ? Object.fromEntries(Object.entries(field).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+      : field,
+  );
+}
+
+// A relabelled export is not additional evidence. Neither equal hardware nor
+// equal scores alone disqualify a real repeat. Treat exact coincidences as
+// unresolved, without claiming that we can identify the physical machine.
+function sameObservation(a: Receipt, b: Receipt) {
+  return a.startedAt === b.startedAt && a.elapsedMs === b.elapsedMs &&
+    a.recipeSha256 === b.recipeSha256 && canonical(a.stages) === canonical(b.stages);
+}
+
 // A batch is committed only after all files have been checked. Names are
 // deliberately not retained. The same run ID cannot provide another observation.
 export async function readRepeats(base: Receipt, files: File[], active: () => boolean = () => true) {
   if (!files.length || files.length > repeatLimit) return null;
-  const seen = new Map([[base.runId, JSON.stringify(base)]]);
+  const seen = new Map([[base.runId, canonical(base)]]);
   const entries: RepeatEntry[] = [];
   for (const [i, file] of files.entries()) {
     if (!active()) return null;
@@ -22,7 +40,7 @@ export async function readRepeats(base: Receipt, files: File[], active: () => bo
     try {
       const run = await parseDeviceReceipt(file);
       const saved = seen.get(run.runId);
-      const value = JSON.stringify(run);
+      const value = canonical(run);
       if (saved) {
         const conflict = saved !== value;
         // Two versions of a new run cannot be resolved by their import order.
@@ -53,6 +71,7 @@ type Status =
   | "sensor"
   | "clock"
   | "origin"
+  | "copy"
   | "invalid"
   | "size"
   | "duplicate"
@@ -106,7 +125,10 @@ export function replicate(base: Receipt, entries: RepeatEntry[], directOnly = fa
     if ("issue" in entry) return { slot: entry.slot, reason: entry.issue, direct: false, level: null };
     const candidate = entry.run;
     const direct = candidate.repeat?.originRunId === base.runId && candidate.repeat.restart === false;
-    const reason = issue(base, candidate) ?? (directOnly && !direct ? "origin" : null);
+    const reason = issue(base, candidate) ??
+      (directOnly && !direct ? "origin" : null) ??
+      (runs.some(run => run.runId === candidate.runId) ? "duplicate" : null) ??
+      (runs.some(run => sameObservation(run, candidate)) ? "copy" : null);
     if (!reason) runs.push(candidate);
     return { slot: entry.slot, reason, direct, level: reason ? null : evalDeviceGoals(candidate).highestLevel };
   });

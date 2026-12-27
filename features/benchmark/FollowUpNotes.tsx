@@ -79,7 +79,13 @@ export function FollowUpNotes({
   const ticket = useRef(0);
   const filesRef = useRef<HTMLDivElement>(null);
   const returnToPicker = () => requestAnimationFrame(() => filesRef.current?.querySelector("input")?.focus());
-  const [confirmed, setConfirmed] = useState(false);
+  const [attested, setConfirmed] = useState(false);
+  const [review, setReview] = useState<{batch: AuditRow[]; checked: number[]}>();
+  const checked = review?.batch === batch ? review.checked : [];
+  const missing = Math.max(0, minimumOpportunities - checked.length);
+  const ready = !!summary && summary.opportunities >= minimumOpportunities &&
+    audit?.opportunities.length === summary.opportunities && audit.opportunities.every(row => checked.includes(row.index));
+  const confirmed = ready && attested;
   const decision = summary && reuseDecision(summary, confirmed, ui);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,7 +131,7 @@ export function FollowUpNotes({
   async function replace(index: number, file: File) {
     const token = ++ticket.current;
     setBusy(true);
-    setConfirmed(false);
+    setConfirmed(false); setReview(undefined);
     const row = await inspectReceipt(file, index);
     if (ticket.current !== token) return;
     setPrior(batch);
@@ -147,7 +153,7 @@ export function FollowUpNotes({
     } else {
       setBatch([]);
       setPrior(undefined);
-      setConfirmed(false);
+      setConfirmed(false); setReview(undefined);
     }
     try {
       if (mode === "batch") {
@@ -389,10 +395,38 @@ export function FollowUpNotes({
           {audit && <ReturnAuditPanel audit={audit} busy={busy} confirmed={confirmed}
             replace={replace} clear={() => {
               ticket.current++;
-              setBatch([]); setPrior(undefined); setConfirmed(false); setBusy(false); setError(""); returnToPicker();
+              setBatch([]); setPrior(undefined); setConfirmed(false); setReview(undefined); setBusy(false); setError(""); returnToPicker();
             }} restore={prior ? () => {
-              setBatch(prior); setPrior(undefined); setConfirmed(false); returnToPicker();
+              setBatch(prior); setPrior(undefined); setConfirmed(false); setReview(undefined); returnToPicker();
             } : undefined} />}
+          {summary && audit && !!audit.opportunities.length && (
+            <fieldset data-opportunity-review disabled={busy} className="min-w-0 space-y-2 rounded-lg border border-current/15 px-3 py-2">
+              <legend className="px-1 font-medium">
+                {ui("逐份核实换模机会","Verify each switch","逐份核實換模機會","교체 기회별 확인","切替機会ごとの確認")} · {checked.length} / {audit.opportunities.length}
+              </legend>
+              <p className="text-xs leading-5">
+                {ui("按文件序号向参与者核实。主动复用需确认沿用了题单或旧错。更换文件后重新核实。",
+                  "Confirm each file with the participant. For voluntary returns, check that tasks or failures were reused. Replacing files resets checks.",
+                  "按檔案序號向參與者核實。主動重用需確認沿用了題組或舊錯。更換檔案後重新核實。",
+                  "파일별로 참여자에게 확인하세요. 자발적 재사용은 과제나 오답을 다시 쓴 경우입니다. 파일을 바꾸면 확인이 초기화됩니다.",
+                  "ファイルごとに本人に確認してください。自主的な再利用は課題や過去の誤答を再利用した場合です。差し替えると確認はリセットされます。")}
+              </p>
+              <div className="max-h-64 divide-y divide-current/10 overflow-y-auto">
+                {audit.opportunities.map(({index,result,evidenceIndex})=>{
+                  const done=checked.includes(index);
+                  return <label key={index} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-sm">
+                    <input type="checkbox" checked={done} onChange={()=>{
+                      setConfirmed(false);
+                      setReview({batch,checked:done?checked.filter(n=>n!==index):[...checked,index]});
+                    }}/>
+                    <span className="min-w-0 flex-1">#{index} · {labels[result]}</span>
+                    <span className="text-xs">{evidenceIndex !== undefined ? ui("两次记录","Two runs","兩次記錄","실행 2회","実行2回") + " #" + evidenceIndex :
+                      ui("自报","Self-report","自報","자가 보고","自己申告")}</span>
+                  </label>;
+                })}
+              </div>
+            </fieldset>
+          )}
           {summary && decision && (
             <div role="status" className="space-y-2">
               <strong>
@@ -400,8 +434,8 @@ export function FollowUpNotes({
                   ui("暂无可确认的换模机会，无法计算复用率。", "No confirmed opportunity to switch. No rate available.", "暫無可確認的換模機會，無法計算復用率。", "교체 기회가 확인되지 않아 재사용률을 계산할 수 없습니다.", "切替機会を確認できず、再利用率は算出できません。")
                 ) : decision.rate === null ? (
                   <>
-                    {ui("有换模机会", "Opportunities", "有換模機會", "모델 교체 기회 있음", "切替機会あり")} {summary.opportunities}
-                    {ui(" 人", "", " 人", "명", "人")}
+                    {ui("已核实", "Verified", "已核實", "확인 완료", "確認済み")} {checked.length}
+                    {" · "}{ui("待核实", "To review", "待核實", "확인 필요", "未確認")} {summary.opportunities - checked.length}
                   </>
                 ) : (
                   <>
@@ -411,19 +445,24 @@ export function FollowUpNotes({
                   </>
                 )}
               </strong>
-              {decision.remaining > 0 ? (
+              {missing > 0 ? (
                 <p>
                   {ui(
-                    "还需 " + decision.remaining + " 人有换模机会。继续收集，暂不判断。",
-                    decision.remaining + " more opportunities needed.",
-                  `還需 ${decision.remaining} 人有換模機會。繼續收集，暫不判斷。`,
-                  `교체 기회가 있는 ${decision.remaining}명이 더 필요합니다.`,
-                  `切替機会がある人があと${decision.remaining}人必要です。`,
+                    `还需核实 ${missing} 人的换模机会才能达到最低人数。`,
+                    `Verify ${missing} more participants to reach the minimum.`,
+                    `還需核實 ${missing} 人的換模機會才能達到最低人數。`,
+                    `최소 인원에 도달하려면 ${missing}명의 교체 기회를 더 확인하세요.`,
+                    `最低人数に達するには、あと${missing}人の切替機会を確認してください。`,
                   )}
                 </p>
-              ) : (
+              ) : !ready && (
+                <p>{ui("已达到最低人数，请核实本批剩余记录。", "Minimum reached. Verify the rest of this batch.",
+                  "已達到最低人數，請核實本批剩餘記錄。", "최소 인원에 도달했습니다. 나머지 기록도 확인하세요.",
+                  "最低人数に達しました。残りの記録も確認してください。")}</p>
+              )}
+              {decision.remaining === 0 && (
                 <label className="block">
-                  <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
+                  <input type="checkbox" disabled={!ready || busy} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
                   {ui(
                     "已核实这 " + summary.opportunities + " 人各有真实换模机会，无重复参与者，主动复用者均沿用了题单或旧错",
                     "I confirmed " + summary.opportunities + " distinct people with real switch opportunities. Voluntary returns reused tasks or failures.",

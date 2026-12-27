@@ -120,7 +120,7 @@ export async function discoverUserManagedEndpoint(value: unknown, protocol?: unk
 
 // Recheck a native tag immediately before dispatch. Discovery metadata is a
 // guard against a changed selection, never a substitute for generation evidence.
-export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: string, model: string, signal?: AbortSignal, checkUnpinned = false) {
+export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: string, model: string, signal?: AbortSignal, checkUnpinned = false, direct = false) {
   const service = target.catalogService;
   if (!service) {
     if (catalogService(baseUrl, undefined) !== "compatible")
@@ -128,7 +128,7 @@ export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: strin
     return;
   }
   if (!checkUnpinned && service === "compatible" && !target.artifactRevision && !target.quantizationLabel && !target.sourceRepoId) return;
-  const live = await readServiceCatalog(baseUrl, service, signal);
+  const live = await readServiceCatalog(baseUrl, service, signal, direct);
   const observed = live.artifacts?.find(item => item.model === model);
   // A model not yet loaded at discovery may have been auto-loaded since then.
   // Preserve the original lack of evidence until the user refreshes the catalog.

@@ -100,6 +100,9 @@ export async function prepareRecoveryFiles(targets: ResolvedTarget[]) {
       for (const n of ["adapter_config.json", "adapters.safetensors"])
         files.add(path.join(t.adapterPath, n));
   }
+  await prepareFileDigests(files);
+}
+export async function prepareFileDigests(files: Iterable<string>) {
   for (const file of files) {
     const stamp = fileStamp(file);
     if (contents.get(file)?.stamp === stamp) continue;
@@ -117,7 +120,7 @@ export async function prepareRecoveryFiles(targets: ResolvedTarget[]) {
     await inflight.get(key);
   }
 }
-function fileDigest(file: string) {
+export function fileDigest(file: string) {
   const stamp = fileStamp(file);
   const known = contents.get(file);
   if (known?.stamp === stamp) return known.value;

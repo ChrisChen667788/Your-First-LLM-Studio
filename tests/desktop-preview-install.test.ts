@@ -20,3 +20,17 @@ test("only an embedded decision preview exposes the build number, not the packag
     assert.equal(readPreviewIdentity(file),null);
   }
 });
+
+test("development preview identity accepts only the supported numeric developer suffix", t => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-version-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "manifest.json");
+  const buildId = "0123456789abcdef";
+  for (const version of ["5.24.0-dev.5-decision-preview","5.24.0-dev.0-decision-preview",
+      "5.24.0-dev.5", "5.24.0-dev.5/invalid-decision-preview"]) {
+    writeFileSync(file, JSON.stringify({
+      version, buildId, schemaVersion:"desktop.embedded-release-manifest.v1", package:{embeddedApp:true}
+    }));
+    assert.deepEqual(readPreviewIdentity(file), version === "5.24.0-dev.5-decision-preview" ? { version,buildId } : null);
+  }
+});

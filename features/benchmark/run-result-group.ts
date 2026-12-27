@@ -187,6 +187,7 @@ export async function runBenchmarkResultGroup(
       {
         ensureGateway: false,
         singleAttempt: Boolean(input.resolvedPlan.executionBudget),
+        privateRun: input.resolvedPlan.executionBudget?.privateRun,
         legacyOllama: input.resolvedPlan.executionBudget?.legacyOllama,
         personalOutputBudget: task.personalOutputBudget,
         workloadId: task.workloadId,

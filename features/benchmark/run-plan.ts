@@ -104,6 +104,7 @@ export type PlannedSampleTask = {
 export type BenchmarkPlan = BenchmarkWorkload & {
   /** A frozen upgrade plan starts each scheduled generation at most once. */
   executionBudget?: {
+    privateRun?: boolean;
     legacyOllama?: boolean;
     beforeDispatch?: (target: import("@/lib/agent/types").ResolvedTarget) => Promise<void>;
     deadlineMs?: number;

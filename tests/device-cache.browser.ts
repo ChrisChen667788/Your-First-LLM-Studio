@@ -16,6 +16,7 @@ const upload = (value: unknown) => ({
 test("cache coverage distinguishes missing data from misses, filters equal lengths and exports only aggregates", async t => {
   const model = "cache-fixture-private";
   const marker = "private-answer-canary";
+  let call = 0;
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -23,7 +24,7 @@ test("cache coverage distinguishes missing data from misses, filters equal lengt
     res.setHeader("content-type", "application/x-ndjson");
     // Preserve a deliberately failed answer so the privacy check has something to catch.
     res.end(JSON.stringify({
-      model, done: true, prompt_eval_count: 32,
+      model, done: true, prompt_eval_count: call++ % 6 < 4 ? 32 : 64,
       message: { content: JSON.stringify({ amount: amount + 1, private: marker }) },
     }));
   });
@@ -33,18 +34,21 @@ test("cache coverage distinguishes missing data from misses, filters equal lengt
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const cfg = options(["--base", "http://127.0.0.1:" + address.port, "--model", model,
-    "--levels", "1", "--requests", "4", "--windows", "2"])!;
+    "--levels", "1", "--requests", "6", "--windows", "2"])!;
   const { summary, details } = await check({ ...cfg, keepAnswers: true }, undefined,
     () => ({ sensor: "darwin-vm", level: "normal" }));
   const stages = details.stages as { rows: DeviceRow[] }[];
   assert.equal(stages.length, 2);
   for (const { rows } of stages) {
-    assert.equal(rows.length, 4);
-    rows.forEach((row, index) => {
-      assert.equal(row.promptTokens, 32);
-      assert.ok(row.answer?.includes(marker));
-      row.cachedTokens = [0, 16, 32, null][index];
-    });
+    assert.equal(rows.length, 6);
+    for (const [length, cached] of [[32, [0,16,32,null]], [64,[0,16]]] as const) {
+      const group = rows.filter(row => row.promptTokens === length);
+      assert.equal(group.length, cached.length);
+      group.forEach((row, index) => {
+        assert.ok(row.answer?.includes(marker));
+        row.cachedTokens = cached[index];
+      });
+    }
   }
 
   const base = process.env.BENCHMARK_BROWSER_BASE_URL || process.env.BASE_URL || "http://localhost:3011";
@@ -67,7 +71,7 @@ test("cache coverage distinguishes missing data from misses, filters equal lengt
     const input = page.getByLabel(text("导入本机逐题明细"));
     await input.setInputFiles(upload(details));
     await panel.locator(":scope > summary").press("Enter");
-    await panel.locator("[data-cache-known]").filter({ hasText: /3\s*\/\s*4/ }).waitFor();
+    await panel.locator("[data-cache-known]").filter({ hasText: /5\s*\/\s*6/ }).waitFor();
     if (process.env.ANALYSIS_UI_SCREENSHOTS) {
       const height = await panel.evaluate(node => node.scrollHeight);
       if (height > 980) await page.setViewportSize({ width, height: height + 100 });
@@ -79,12 +83,24 @@ test("cache coverage distinguishes missing data from misses, filters equal lengt
     assert.ok(!colors.includes("rgba(0, 0, 0, 0)"));
     const length = panel.locator("[data-cache-length]");
     const slice = panel.locator("[data-cache-slice]");
-    await length.selectOption("32");
+    // 3.38.1 Pairs must be recomputed, even when the whole-window filter has not changed.
+    assert.deepEqual(await length.locator("option").allTextContents(), ["32", "64"]);
+    const sampleCounts = () => panel.locator("dd").evaluateAll(items => items
+      .map(item => item.textContent?.match(/n=(\d+)/)?.[1])
+      .filter(Boolean));
+    for (const [value, hit] of [["32", "2"], ["64", "1"], ["32", "2"]] as const) {
+      await length.selectOption(value);
+      assert.equal(await length.inputValue(), value);
+      const counts = await sampleCounts();
+      assert.equal(counts.length, 4);
+      assert.equal(counts[1], hit, "hit count for total wait");
+      assert.equal(counts[3], "1", "miss count for total wait");
+    }
     for (const [mode, count] of [
-      ["all", 4], ["hit", 2], ["miss", 1], ["full", 1], ["unknown", 1], ["partial", 1],
+      ["all", 6], ["hit", 3], ["miss", 2], ["full", 1], ["unknown", 1], ["partial", 2],
     ] as const) {
       await slice.selectOption(mode);
-      await panel.locator("[data-cache-count]").filter({ hasText: new RegExp(count + "\\s*/\\s*4") }).waitFor();
+      await panel.locator("[data-cache-count]").filter({ hasText: new RegExp(count + "\\s*/\\s*6") }).waitFor();
       assert.equal(await slice.inputValue(), mode);
       assert.equal(await length.inputValue(), "32");
     }
@@ -93,12 +109,31 @@ test("cache coverage distinguishes missing data from misses, filters equal lengt
       page.waitForEvent("download"), panel.locator("[data-export-cache]").press("Enter"),
     ]);
     const contents = readFileSync(await download.path(), "utf8");
-    assert.equal(JSON.parse(contents).known,3);
+    assert.equal(JSON.parse(contents).known, 5);
     assert.equal(JSON.parse(contents).schema, "first-llm-studio.prompt-cache.v1");
     for (const secret of [marker, model, summary.runId, summary.modelHash, summary.recipeSha256, summary.recipe.tasksSha256]) {
       assert.ok(!contents.includes(secret), "cache export leaked fixture data");
     }
     assert.doesNotMatch(contents, /https?:\/\/|127\.0\.0\.1|"(?:answer|prompt|model|modelHash|runId|recipeSha256|tasksSha256|index|indices|requestIds?|sampleIds?|rowIds?|caseIds?|sampleIndex|itemIds?|url|endpoint)"\s*:/i);
+    // 3.39.2 An unrelated replacement cannot clear or relabel the accepted rows.
+    await length.selectOption("64");
+    const oldCounts = await sampleCounts();
+    const oldPreview = await panel.locator("[data-cache-preview] pre").textContent();
+    await input.setInputFiles(upload({...details, runId: "other-run"}));
+    const retained = page.getByRole("alert").getByText(text("仍显示上次导入的明细。"));
+    await retained.waitFor();
+    assert.equal(await length.inputValue(), "64");
+    assert.equal(await slice.inputValue(), "partial");
+    assert.deepEqual(await sampleCounts(), oldCounts);
+    assert.equal(await panel.locator("[data-cache-preview] pre").textContent(), oldPreview);
+    await input.setInputFiles(upload(details));
+    await retained.waitFor({ state:"detached" });
+    await length.waitFor({ state: "detached" });
+    await panel.locator(":scope > summary").press("Enter");
+    await length.waitFor();
+    assert.equal(await length.inputValue(),"32");
+    assert.equal(await slice.inputValue(),"all");
+    await slice.selectOption("full");
     const windowChoice = page.getByLabel(text("查看窗口"));
     const other = (await windowChoice.inputValue()) === "0" ? "1" : "0";
     await windowChoice.selectOption(other);

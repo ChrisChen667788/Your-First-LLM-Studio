@@ -104,15 +104,30 @@ test("5.20.3 MLX must match the pinned revision or, when absent, the registered 
   let metadata: Record<string, unknown> = { repo };
   t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ ...record, ...metadata }] }));
 
-  await verifyPrivateRuntime(mlx);
+  await verifyPrivateRuntime(mlx,undefined,fetch);
   for (metadata of [
     {}, { repo: "/models/replacement" }, { repo: ["not a reference"] },
     { repo, artifact_revision: "different" }, { repo, runtime_fingerprint: "new-engine" },
   ]) {
-    await assert.rejects(verifyPrivateRuntime(mlx), /^Error: LOCAL_SCOPE_BLOCKED$/);
+    await assert.rejects(verifyPrivateRuntime(mlx,undefined,fetch), /^Error: LOCAL_SCOPE_BLOCKED$/);
   }
   metadata = { repo: "  " };
-  await assert.rejects(verifyPrivateRuntime({ ...mlx, artifactRevision: modelReferenceDigest("  ") }), /LOCAL_SCOPE/);
-  metadata = { artifact_revision: "snapshot" };
-  await verifyPrivateRuntime({ ...mlx, artifactRevision: "snapshot" });
+  await assert.rejects(verifyPrivateRuntime({ ...mlx, artifactRevision: modelReferenceDigest("  ") },undefined,fetch), /LOCAL_SCOPE/);
+  for (metadata of [{ artifact_revision: "snapshot" },
+    { source_path: "/models/other", repo, artifact_revision: "snapshot" },
+    { source_path: repo, repo: "/models/other", artifact_revision: "snapshot" }]) {
+    await assert.rejects(verifyPrivateRuntime({ ...mlx, artifactRevision: "snapshot" },undefined,fetch), /LOCAL_SCOPE/);
+  }
+  metadata = { source_path:repo, artifact_revision: "snapshot" };
+  await verifyPrivateRuntime({ ...mlx, artifactRevision: "snapshot" },undefined,fetch);
+});
+
+test("a private sample cannot dispatch to a remote service or unverified local proxy", async t => {
+  const { runBenchmarkSample } = await import("@/features/benchmark/run-sample-orchestration");
+  const transport = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected request"); });
+  for (const change of [{execution:"remote" as const}, {resolvedBaseUrl:"http://127.0.0.1:1234/v1"}]) {
+    await assert.rejects(runBenchmarkSample({...target,...change},2048,32,"synthetic","balanced",
+      {privateRun:true}), /LOCAL_SCOPE_BLOCKED/);
+  }
+  assert.equal(transport.mock.callCount(),0);
 });

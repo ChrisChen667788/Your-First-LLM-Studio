@@ -1,3 +1,4 @@
+import { privateLoopback } from "@/features/runtime/private-loopback";
 import { reportsRemote } from "./remote-flags";
 import { parseProviderJson, requestProviderText } from "@/lib/agent/provider-response";
 
@@ -67,9 +68,9 @@ function compatible(row: Row): CatalogArtifact {
   return result;
 }
 
-async function query(url: string, signal?: AbortSignal) {
+async function query(url: string, signal?: AbortSignal, direct = false) {
   const { response, text } = await requestProviderText(url,
-    { method: "GET", cache: "no-store", signal }, { timeoutMs: 8000 });
+    { method: "GET", cache: "no-store", signal }, { timeoutMs: 8000, transport: direct ? privateLoopback : undefined });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403)
       throw new Error("The inference service requires its own authentication. No workspace token was sent.");
@@ -152,15 +153,15 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
 
 // The caller must pass a normalized loopback base URL. Native requests carry no
 // query, prompt, user credentials, model path or workspace settings.
-export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal) {
-  const payload = await query(baseUrl + "/models", signal);
+export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal, direct = false) {
+  const payload = await query(baseUrl + "/models", signal, direct);
   if (reportsRemote(payload) || !Array.isArray(payload.data) || !payload.data.every(item => validModelId(item?.id)))
     throw new Error("The service returned an invalid /v1/models catalog.");
   const modelIds = new Set<string>(payload.data.map(item => item.id));
   let native: Map<string, CatalogArtifact> | undefined;
   if (service !== "compatible" && modelIds.size) {
     const path = service === "ollama" ? "/api/tags" : "/api/v1/models";
-    const response = await query(new URL(baseUrl).origin + path, signal);
+    const response = await query(new URL(baseUrl).origin + path, signal, direct);
     if (reportsRemote(response) || !Array.isArray(response.models)) throw new Error("Invalid native model catalog.");
     native = nativeIndex(response.models, service);
   }

@@ -1,5 +1,7 @@
 # First LLM Studio · Documentation / 文档导航
 
+[5.24.0-dev.6 · 首次启动与可信复测 / Startup and repeat comparisons](./maturity-524.md)
+
 [Private task checks / 私题比较与试评](./continuation-700.md)
 
 [Personal questions, repeatability and local trials / 提问选题、结果波动与本机试跑](./continuation-650.md) · [Trial protocol 2 / 试跑协议迁移](./trial-profile.md)

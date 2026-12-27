@@ -1,3 +1,5 @@
+import { privateLoopback } from "@/features/runtime/private-loopback";
+import { verifyPrivateFiles } from "./private-artifact";
 import { reportsRemote } from "@/features/runtime/remote-flags";
 import { createHash } from "node:crypto";
 import { modelReferenceDigest } from "@/lib/agent/model-reference";
@@ -32,7 +34,7 @@ export function localBinding(row: Frozen, confirmed: unknown) {
   return createHash("sha256").update(JSON.stringify([keys,row.plan.manifestDigest])).digest("hex");
 }
 
-export async function verifyPrivateRuntime(t: ResolvedTarget, read?: TrialRead) {
+export async function verifyPrivateRuntime(t: ResolvedTarget, read?: TrialRead, transport = privateLoopback) {
   const route = privateRoute(t,t.resolvedBaseUrl,t.resolvedModel);
   const signal = AbortSignal.timeout(6000);
   try {
@@ -42,14 +44,16 @@ export async function verifyPrivateRuntime(t: ResolvedTarget, read?: TrialRead) 
       if (m && await checkTrialTarget(m,signal,read) === "ready") return;
     }
     if (route === "mlx") {
-      const res = await fetch("http://127.0.0.1:4000/v1/models",{signal,redirect:"error",cache:"no-store"});
+      const res = await transport("http://127.0.0.1:4000/v1/models",{signal,redirect:"error",cache:"no-store"});
       const payload = res.ok ? await res.json() : null;
       if (reportsRemote(payload)) block();
       const data = payload?.data;
       const models = Array.isArray(data) ? data.filter(m=>m?.id === t.resolvedModel) : [];
       if (models.length !== 1) block();
       const m = models[0];
-      // Match server-targets discovery. A runtime fingerprint alone identifies no model.
+      // The gateway loads repo. Its file inventory and our local hash must describe the same path,
+      // even when the server also supplies an explicit revision.
+      if ((m.source_path ?? m.repo) !== t.sourcePath || (m.repo != null && m.repo !== t.sourcePath)) block();
       const revision = m.artifact_revision || (typeof m.repo === "string" && m.repo.trim()
         ? modelReferenceDigest(m.repo) : undefined);
       if (typeof revision === "string" && revision.trim() && revision === t.artifactRevision &&
@@ -67,10 +71,15 @@ export async function guardPrivateRoute(row: UpgradeSession, sending?: ResolvedT
   if (!row.localBinding || localBinding(row,true) !== row.localBinding) block();
   const ids = [row.plan.baselineId,row.plan.candidateId];
   if (!sending) {
-    for (const id of ids) await verifyPrivateRuntime(resolve(id,row));
+    for (const id of ids) {
+      const target = resolve(id,row);
+      await verifyPrivateRuntime(target);
+      await verifyPrivateFiles(target,row.recovery?.targets.find(t=>t.targetId===id));
+    }
     return;
   }
   const index = ids.indexOf(sending.id);
   if (index < 0 || JSON.stringify(key(sending,row,index)) !== JSON.stringify(key(resolve(sending.id,row),row,index))) block();
+  await verifyPrivateFiles(sending,row.recovery?.targets.find(t=>t.targetId===sending.id));
   await verifyPrivateRuntime(sending);
 }

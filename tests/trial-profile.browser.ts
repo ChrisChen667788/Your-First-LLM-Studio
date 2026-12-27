@@ -60,8 +60,10 @@ test("Choose a local model before generation, cancel, reject stale selections an
     const pending = new Promise<void>((resolve) => {
       resume = resolve;
     });
-    const choice = randomUUID(),
-      ticket = randomUUID();
+    const choice = randomUUID();
+    let ticket = randomUUID();
+    let taskLanguage = "zh";
+    const stoppedTickets = new Set<string>();
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/api/benchmarks/device-check", async (route) => {
       const req = route.request(),
@@ -86,11 +88,13 @@ test("Choose a local model before generation, cancel, reject stale selections an
         });
       }
       if (action === "prepare") {
-        if (h["x-device-choice"] !== choice || h["x-device-language"] !== "zh" || h["x-device-profile"] !== "extended")
+        if (h["x-device-choice"] !== choice || h["x-device-language"] !== taskLanguage || h["x-device-profile"] !== "extended")
           errors.push("wrong recipe");
+        ticket = randomUUID();
         return route.fulfill({ json: { ticket, ttlMs: ticketLifetime, version: "0.30.1" } });
       }
       if (action === "stop") {
+        stoppedTickets.add(h["x-device-ticket"]);
         revoked++;
         return route.fulfill({ json: { requested: true } });
       }
@@ -125,6 +129,25 @@ test("Choose a local model before generation, cancel, reject stale selections an
     await verify();
     assert.equal(starts, 0);
     await checkAnalysisPanel(section, "trial-profile-" + locale);
+    // 5.3.2 A task-language change must stop the actual lease, even after consent.
+    const initialTicket = ticket;
+    for (const [index, language] of ["en", "ja", "zh"].entries()) {
+      const previous = ticket;
+      const revokedRequest = page.waitForRequest(req =>
+        req.headers()["x-device-action"] === "stop" && req.headers()["x-device-ticket"] === previous);
+      taskLanguage = language;
+      await page.locator('input[name="workload-language"]').nth((index + 1) % 3).check();
+      await revokedRequest;
+      await section.waitFor();
+      assert.equal(await by("start").count(), 0);
+      assert.equal(await section.getByRole("checkbox").count(), 0);
+      assert.equal(await page.locator("html").getAttribute("lang"), locale);
+      await verify();
+      assert.ok(stoppedTickets.has(previous));
+      assert.notEqual(ticket, previous);
+      assert.equal(starts, 0);
+    }
+    assert.notEqual(ticket, initialTicket);
     await enter("list");
     await by("model").waitFor();
     assert.equal(await by("start").count(), 0);

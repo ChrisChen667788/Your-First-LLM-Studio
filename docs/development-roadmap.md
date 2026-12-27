@@ -1,5 +1,7 @@
 # First LLM Studio · Development roadmap / 开发路线
 
+[5.24.0-dev.6 · 首次启动与可信复测 / Startup and repeat comparisons](./maturity-524.md)
+
 [5.15 至 5.24 私题比较与试评](./continuation-700.md) · [原始验收计划](./next-private-context.md)
 
 ## 2026-12-27 · 从日常问题到再次选型 / From real questions to a second comparison

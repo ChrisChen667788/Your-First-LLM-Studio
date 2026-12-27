@@ -5,13 +5,20 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `5.24.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `5.24.0-dev.6`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [5.24.0-dev.6](./docs/maturity-524.md) · 首次启动与可信复测 / Startup and repeat comparisons
+
+- 启动时容忍短暂未就绪，失败后留存脱敏诊断。私题发送前复核模型文件，模型推理直连本机。
+- 逐份确认真实换模机会，排除重复设备观测，按语言方向与判据分开校准。修复小学习率导致的训练配方校验失败。
+- Recover from transient startup failures, verify private model files and isolate local dispatch. Review each switch opportunity, deduplicate device observations and keep judge calibration separate by language direction. Small learning rates now survive recipe verification.
+
 
 ### 5.24.0-dev.5 · 私题比较前的检查 / Private task checks
 

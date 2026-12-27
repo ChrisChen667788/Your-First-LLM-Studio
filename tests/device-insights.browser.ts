@@ -102,8 +102,14 @@ test("load planning, fixed and scheduled evidence, redacted sharing, invalid rep
     assert.match(await panel.innerText(), /21 \/ 24/);
     await choice.selectOption("repeats");
     const batch = panel.locator("input[type=file]");
-    await batch.setInputFiles([upload(fixtureLoad(2), 2), upload(fixtureLoad(2), 3), upload({}, 4)]);
-    await panel.getByText("#3", { exact: true }).waitFor();
+    const relabelled = fixtureLoad(2);
+    relabelled.runId = fixtureLoad(3).runId;
+    relabelled.controller.chip = "Different label";
+    await batch.setInputFiles([
+      upload(fixtureLoad(2), 2), upload(fixtureLoad(2), 3), upload({}, 4), upload(relabelled, 5),
+    ]);
+    await panel.getByText("#4", { exact: true }).waitFor();
+    await panel.getByRole("status").filter({ hasText: /· 2$/ }).waitFor();
     await inspect(panel, "load-repeats-" + locale);
     await panel.locator("input[type=checkbox]").check();
     await panel.getByRole("status").filter({ hasText: /· 0$/ }).waitFor();

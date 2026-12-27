@@ -80,6 +80,12 @@ test("audit ignores unusable proof for the eligibility threshold and exports onl
   assert.equal(short.summary?.unknownOrigin, 1);
   assert.equal(aggregateReceipt(short, true), null);
   const complete = await batch([...replies, record, makeFollowUp(first, "reminded"), trial({ kind: "internal" })]);
+  assert.deepEqual(complete.opportunities.at(-1), { index: 6, result: "reminded", evidenceIndex: 5 });
+  assert.equal(complete.opportunities[0].evidenceIndex, undefined);
+  const split = await batch([makeFollowUp(first, "self"), record, record]);
+  assert.deepEqual(split.opportunities, [{ index: 1, result: "self", evidenceIndex: 2 }]);
+  const joined = await batch([await linkedRecord({ first, pair: record.pair }, "self")]);
+  assert.deepEqual(joined.opportunities, [{ index: 1, result: "self", evidenceIndex: 1 }]);
   assert.equal(aggregateReceipt(complete, false), null);
   const data = aggregateReceipt(complete, true)!;
   assert.equal(data.voluntaryRate, 0.8);

@@ -27,6 +27,10 @@ test("reply check compares delivery in five locales and clears both sides on clo
       errors.push(e.message);
       console.error(e.message);
     });
+    page.on("request", req => {
+      if ([req.url(), req.postData() ?? "", JSON.stringify(req.headers())].some(v => v.includes("LOCAL_INPUT_42")))
+        errors.push("response marker left the page");
+    });
     await page.route("**/api/**", (route) => {
       const req = route.request();
       if (req.method() !== "GET" || /LOCAL_INPUT_42/i.test(req.url())) errors.push("dispatched");
@@ -72,6 +76,22 @@ test("reply check compares delivery in five locales and clears both sides on clo
     await a.fill('{"message":{"content":"LOCAL_INPUT_42"},"done":true,"done_reason":"length"}');
     await expectResult("single");
     assert.equal(await panel.locator('[data-body="text"]').count(), 1);
+    // 4.6.4 A tool call opens the inspector by keyboard without handing off the raw replies.
+    await b.fill('{"message":{"content":"LOCAL_INPUT_42"},"done":true}');
+    await expectResult("unknown");
+    await b.fill(JSON.stringify({choices: [{index: 0, finish_reason: "tool_calls", message: {
+      role: "assistant", content: "", tool_calls: [{id:"LOCAL_INPUT_42", type:"function", function:{name:"example", arguments:"{}"}}]
+    }}]}));
+    await expectResult("tool");
+    await panel.locator('a[href="#tool-replay"]').press("Enter");
+    const tools = page.locator("#tool-replay");
+    await tools.locator("[data-tool-replay]").waitFor();
+    assert.ok(await tools.locator(":scope > summary").evaluate(el => el === document.activeElement));
+    assert.deepEqual(await tools.locator("[data-trace] textarea").evaluateAll(nodes =>
+      nodes.map(el => (el as HTMLTextAreaElement).value)), ["", ""]);
+    assert.ok(!(await tools.innerHTML()).includes("LOCAL_INPUT_42"));
+    assert.ok(!page.url().includes("LOCAL_INPUT_42"));
+    assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes("LOCAL_INPUT_42")), false);
     await summary.press("Enter");
     await a.waitFor({ state: "detached" });
     await summary.press("Enter");

@@ -1,3 +1,4 @@
+import { privateLoopback } from "@/features/runtime/private-loopback";
 import { BENCHMARK_DEFAULT_SYSTEM_PROMPT as DEFAULT_SYSTEM_PROMPT } from "./contracts";
 import { readMlxMeasurement } from "./upgrade-performance";
 import { runUserManagedChat } from "@/features/runtime/user-managed-chat";
@@ -30,6 +31,7 @@ const MATH_SYSTEM_PROMPT = "Solve the problem directly in at most six concise se
 const LOCAL_BENCHMARK_STREAM_TIMEOUT_MS = 300000;
 
 type LocalBenchmarkSampleRunnerOptions = {
+  privateRun?: boolean;
   legacyOllama?: boolean;
   singleAttempt?: boolean;
   ensureGateway?: boolean;
@@ -99,6 +101,7 @@ function buildLocalBenchmarkRequest(input: {
 }
 
 async function requestLocalBenchmarkStream(input: {
+  privateRun?: boolean;
   singleAttempt?: boolean;
   personalOutputBudget?: boolean;
   target: ResolvedTarget;
@@ -118,9 +121,10 @@ async function requestLocalBenchmarkStream(input: {
       request.init,
       LOCAL_BENCHMARK_STREAM_TIMEOUT_MS,
       runSignal,
+      input.privateRun ? privateLoopback : undefined,
     );
   } catch (error) {
-    if (input.singleAttempt) throw error;
+    if (input.singleAttempt || input.privateRun) throw error;
     if (input.runId) {
       assertBenchmarkRunActive(input.runId);
     }
@@ -177,6 +181,7 @@ export async function runLocalBenchmarkSample(
     if (target.runtimeOwnership === "user-managed") {
       const reply = await runUserManagedChat({
         target, maxTokens: effectiveMaxTokens,
+        privateRun: options?.privateRun,
         standardBenchmark: options?.personalOutputBudget && !options.legacyOllama && options.thinkingMode === "standard",
         messages: [
           { role: "system", content: options?.workloadId === "math-500-qualified" ? MATH_SYSTEM_PROMPT : DEFAULT_SYSTEM_PROMPT },
@@ -216,6 +221,7 @@ export async function runLocalBenchmarkSample(
     }
 
     const response = await requestLocalBenchmarkStream({
+      privateRun: options?.privateRun,
       singleAttempt: options?.singleAttempt,
       target,
       personalOutputBudget: options?.personalOutputBudget,

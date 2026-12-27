@@ -125,6 +125,39 @@ test("catalog snapshots are transient, private, searchable after reveal and expo
     await button("catalog-example").waitFor();
     assert.ok(await button("catalog-undo").isDisabled());
     assert.equal(await button("catalog-item").count(), 0);
+    // 4.16.3 Compare native selection, service declarations and execution evidence separately.
+    const [scope, declared, selected, runtime, unknown] = {
+      "zh-CN": ["加载记录", "目录量化", "选中变体", "本次推理量化", "未经核实"],
+      "zh-TW": ["載入記錄", "目錄量化", "已選變體", "本次推論量化", "未經核實"],
+      en: ["load record", "Catalog quantization", "Selected variant", "Runtime quantization", "Unverified"],
+      ko: ["로드 기록", "목록의 양자화", "선택한 변형", "추론 시 양자화", "미확인"],
+      ja: ["読み込み記録", "一覧の量子化", "選択中のバリアント", "推論時の量子化", "未確認"],
+    }[locale];
+    const catalog = {models: [{
+      key: "demo", variants:["tiny-a", "tiny-b"], selected_variant:"tiny-b",
+      quantization: {name:"Q4_K_M"}, loaded_instances:[{config:{context_length:1024}}]
+    }]};
+    await load("before", catalog);
+    await pane.locator('[data-count="before"]').waitFor();
+    await load("after", catalog);
+    await matches(1);
+    assert.ok((await button("catalog-scope").innerText()).includes(scope));
+    await button("reveal-catalog").press("Space");
+    const values = button("catalog-item").locator("details");
+    await values.locator("summary").press("Enter");
+    const fields = values.locator("dl");
+    for (const [name, value] of [[declared, "Q4_K_M"], [selected, "tiny-b"], [runtime, unknown]]) {
+      const row = fields.getByText(name, {exact:true});
+      await row.waitFor();
+      assert.deepEqual(await row.evaluate(el => [
+        el.nextElementSibling?.querySelector("bdi")?.textContent,
+        el.nextElementSibling?.nextElementSibling?.querySelector("bdi")?.textContent
+      ]), [value, value]);
+    }
+    await load("after", { data: [{id:"model",object:"model",owned_by:marker}] });
+    const source = pane.locator('[data-count="after"]');
+    await source.filter({hasText:"/v1/models"}).waitFor();
+    assert.doesNotMatch(await source.innerText(), /openai|owned_by|fixture-private-directory/i);
     assert.deepEqual(errors, []);
     await page.close();
   }

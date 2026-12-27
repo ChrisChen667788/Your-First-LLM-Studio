@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import { checkAnalysisPanel } from "./fixtures/analysis-panel";
 
-test("offline proposal comparison is keyboard accessible, exportable and ephemeral", async (t) => {
+test("3.26.5 / 3.28.5 keyboard recovery preserves local replies and identifies both streaming formats across five locales", async (t) => {
   const engine = process.env.CONTINUITY_WEBKIT === "1" ? webkit : chromium;
   const browser = await engine.launch();
   t.after(() => browser.close());
@@ -52,7 +52,10 @@ test("offline proposal comparison is keyboard accessible, exportable and ephemer
     const result = (s: string) => panel.locator('[data-tool-change="' + s + '"]');
     await result("fixed").waitFor();
     assert.equal(await panel.locator("[data-trace] pre").count(), 0);
-    await page.setViewportSize({ width, height: Math.ceil(await panel.evaluate((n) => n.scrollHeight)) + 420 });
+    await page.setViewportSize({
+      width,
+      height: Math.ceil(await panel.evaluate((n) => n.scrollHeight)) + 420,
+    });
     await checkAnalysisPanel(panel, "proposed-tools-" + locale);
     await panel.locator("[data-tool-reveal]").press("Space");
     const a = panel.locator('[data-trace="a"]');
@@ -71,11 +74,58 @@ test("offline proposal comparison is keyboard accessible, exportable and ephemer
     await result("single").waitFor();
     await a.locator("textarea").fill("bad sample");
     await result("unknown").waitFor();
+    assert.equal(await panel.locator('[data-example][aria-pressed="true"]').count(), 0);
     await panel.locator('[data-example="none"]').press("Enter");
     assert.equal(await a.locator("textarea").inputValue(), "bad sample");
+    const keep = {
+      en: "Keep inputs",
+      "zh-CN": "保留输入",
+      "zh-TW": "保留輸入",
+      ja: "入力を保持",
+      ko: "입력 유지",
+    };
+    const controls = panel.locator('textarea, input:not([type="checkbox"])');
+    const readDraft = () => controls.evaluateAll((el) => el.map((n) => (n as HTMLInputElement).value));
+    const draft = await readDraft();
+    await panel.getByRole("button", { name: keep[locale], exact: true }).press("Enter");
+    await panel.locator("[data-accept-example]").waitFor({ state: "detached" });
+    assert.deepEqual(await readDraft(), draft);
+    assert.equal(await a.locator("textarea").inputValue(), "bad sample");
+    await result("unknown").waitFor();
+    await panel.locator('[data-example="none"]').press("Enter");
     await panel.locator("[data-accept-example]").press("Enter");
     await result("lost").waitFor();
     await panel.locator('[data-example="protocol"]').press("Enter");
+    await result("both").waitFor();
+    const b = panel.locator('[data-trace="b"]');
+    const calls = { en: "Calls", "zh-CN": "调用", "zh-TW": "呼叫", ja: "呼び出し", ko: "호출" };
+    const empty = { en: "Text None", "zh-CN": "正文 无", "zh-TW": "正文 無", ja: "本文 なし", ko: "본문 없음" };
+    const label = (kind: string) => kind + " · " + calls[locale] + " 1 · " + empty[locale];
+    await a.getByText(label("Chat Completions")).waitFor();
+    await b.getByText(label("Ollama")).waitFor();
+    const chat = JSON.parse(await a.locator("textarea").inputValue());
+    const native = JSON.parse(await b.locator("textarea").inputValue());
+    const firstCall = chat.choices[0].message.tool_calls[0];
+    const chunk = (delta: unknown, finish_reason: string | null) =>
+      "data: " + JSON.stringify({ id: "local", choices: [{ index: 0, delta, finish_reason }] });
+    const sse = [
+      chunk({ tool_calls: [{ ...firstCall, index: 0 }] }, null),
+      chunk({}, "tool_calls"),
+      "data: [DONE]",
+      "",
+    ].join("\n\n");
+    const ndjson = [
+      JSON.stringify({ model: "local", message: native.message, done: false }),
+      JSON.stringify({ model: "local", done: true, done_reason: "stop" }),
+    ].join("\n");
+    await a.locator("textarea").fill(sse);
+    await b.locator("textarea").fill(ndjson);
+    await a.getByText(label("SSE")).waitFor();
+    await b.getByText(label("Ollama NDJSON")).waitFor();
+    await result("both").waitFor();
+    await panel.locator("[data-swap]").press("Enter");
+    await b.getByText(label("SSE")).waitFor();
+    await a.getByText(label("Ollama NDJSON")).waitFor();
     await result("both").waitFor();
     await panel.locator("[data-tool-args]").fill("{");
     await panel.getByRole("alert").waitFor();

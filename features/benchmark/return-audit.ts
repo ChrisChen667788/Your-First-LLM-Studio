@@ -97,6 +97,8 @@ export function auditBatch(rows: readonly AuditRow[]) {
   for (const ids of owners.values()) {
     if (ids.size > 1) for (const list of ids.values()) for (const index of list) issues.set(index, "shared");
   }
+  // File numbers only. Never expose participant identifiers in the UI or export.
+  const opportunities: { index: number; result: NonNullable<Observation["result"]>; evidenceIndex?: number }[] = [];
   const records: Observation[] = [];
   const first: FirstUseReceipt[] = [];
   const duplicates: number[] = [];
@@ -138,6 +140,17 @@ export function auditBatch(rows: readonly AuditRow[]) {
     }
     const start = items.find((r) => r.first.attempt === "first");
     if (start) first.push(start.first);
+    if (start?.first.kind === "participant" && start.first.seconds.length >= 4) {
+      const reply = group.find(({record}) => record?.first.attempt === "first" && record.result);
+      const result = reply?.record?.result;
+      if (reply && result && result !== "lost" && result !== "none") {
+        // A participant can supply a separate reply after sharing the two-run receipt.
+        const evidence = reply.record && "pair" in reply.record
+          ? reply
+          : group.find(({record}) => record && "pair" in record);
+        opportunities.push({ index: reply.index, result, evidenceIndex: evidence?.index });
+      }
+    }
     records.push(...items);
   }
   // Never silently drop a suspect record to produce a more favorable rate.
@@ -154,6 +167,7 @@ export function auditBatch(rows: readonly AuditRow[]) {
     voluntary:annotated.reduce((sum,r)=>sum+(r.result==="self"?r.interruption!.retries:0),0)
   }:null;
   return {
+    opportunities: valid ? opportunities : [],
     issues,
     recovery,
     duplicates,

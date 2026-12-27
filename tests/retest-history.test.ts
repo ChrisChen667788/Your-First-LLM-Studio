@@ -151,3 +151,55 @@ test("3.13.2 paired and multi-run history both recognize NFC and line endings wi
     assert.equal(candidateTransitions(altered, next)?.entries[0]?.state, "no-match");
   }
 });
+
+test("3.13.3 reordered JSON fields and object properties match across both comparisons and history", async () => {
+  const { reportInput } = await import("@/features/benchmark/upgrade-session");
+  const { scoreFrozenFixture } = await import("./fixtures/upgrade-report");
+  const { buildTrail, followOrigins } = await import("@/features/benchmark/switch-trail-server");
+  const { prior, next } = retestFixture(1);
+  const runs = [prior, next];
+  for (const run of runs) {
+    const { plan } = run.session;
+    const fields =
+      run === prior
+        ? [
+            { key: "n", type: "number", equals: 42 },
+            { key: "currency", type: "string", equals: "CNY" },
+          ]
+        : [
+            { type: "string", equals: "CNY", key: "currency" },
+            { equals: 42, type: "number", key: "n" },
+          ];
+    for (const row of [
+      plan.input.pack.cases[0],
+      plan.population[0],
+      plan.selected[0],
+      run.log.personalCaseSnapshot![0],
+    ])
+      Object.assign(row, { jsonRule: { version: 1, exactKeys: true, fields } });
+    sealRetest(run.session);
+    scoreFrozenFixture(
+      reportInput(run.session, run.log),
+      run === prior ? '{"n":41,"currency":"CNY"}' : '{"currency":"CNY","n":42}',
+    );
+  }
+  const trace = () =>
+    buildTrail(
+      followOrigins(next.session.id, 4, (id) => runs.find((r) => r.session.id === id)?.session),
+      (id) => runs.find((r) => r.log.runId === id)?.log,
+    );
+  assert.equal(candidateTransitions(prior, next)?.entries[0]?.state, "recovered");
+  assert.deepEqual(
+    trace()
+      ?.columns.map((c) => c.cells[0])
+      .map((c) => (typeof c === "string" ? c : c.pass)),
+    [
+      [false, false],
+      [true, true],
+    ],
+  );
+  prior.session.plan.selected[0].jsonRule!.fields[1].equals = "USD";
+  sealRetest(prior.session);
+  assert.equal(candidateTransitions(prior, next)?.entries[0]?.state, "no-match");
+  assert.equal(trace()?.columns[0].cells[0], "revised");
+});

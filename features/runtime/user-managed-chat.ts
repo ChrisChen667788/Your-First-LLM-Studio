@@ -1,3 +1,4 @@
+import { privateLoopback } from "@/features/runtime/private-loopback";
 import type { BenchmarkRuntimeEvidence, ResolvedTarget } from "@/lib/agent/types";
 import { ProviderResponseError, requestProviderText } from "@/lib/agent/provider-response";
 import { isInferenceOutOfMemory } from "@/lib/agent/metrics";
@@ -17,11 +18,12 @@ export async function runUserManagedChat(input: {
   // Apply the user's explicit standard-mode choice only to native Ollama
   // benchmarks. A generic compatible service need not understand this option.
   standardBenchmark?: boolean;
+  privateRun?: boolean;
 }) {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
   const startedAt = Date.now();
-  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal, !!input.beforeProbe);
+  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal, !!input.beforeProbe, input.privateRun);
   input.beforeProbe?.();
   input.signal?.throwIfAborted();
   const catalogMs = Date.now() - startedAt;
@@ -45,6 +47,7 @@ export async function runUserManagedChat(input: {
       stream: true, stream_options: { include_usage: true },
     }),
   }, {
+    transport: input.privateRun ? privateLoopback : undefined,
     timeoutMs: 300_000, stream: true, recoveryAllowed: false, retainLocalErrorText: true,
     onSseEvent(chunk) {
       stream.push(chunk);

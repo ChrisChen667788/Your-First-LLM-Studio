@@ -124,7 +124,7 @@ export async function runUpgrade(id: string, stage: UpgradeStage, previousRunId?
     const outcome = await executeBenchmarkRunRequest({
       lifecycle,
       executionBudget: {
-        deadlineMs, attempts, legacyOllama: !session.recovery?.ollamaStandard,
+        deadlineMs, attempts, privateRun: !!session.localBinding, legacyOllama: !session.recovery?.ollamaStandard,
         beforeDispatch: async target => {
           guardLengths(plan,settings);
           await guardPrivateRoute(session,target);

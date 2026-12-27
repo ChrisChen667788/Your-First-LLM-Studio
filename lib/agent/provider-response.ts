@@ -128,12 +128,13 @@ export async function readOpenAICompatibleStreamSource(response: Response, optio
 }
 
 export async function requestProviderText(url: string, init: RequestInit, options: {
+  transport?: (url: string, init: RequestInit) => Promise<Response>;
   timeoutMs: number; stream?: boolean; ndjson?: boolean; maxBytes?: number; retainLocalErrorText?: boolean; recoveryAllowed?: boolean;
 } & ResponseCallbacks) {
   return withDeadline(init.signal, options.timeoutMs, async signal => {
     let response: Response;
     try {
-      response = await boundedWait(fetch(url, { ...init, signal, redirect: "error" }).then(value => {
+      response = await boundedWait((options.transport ?? fetch)(url, { ...init, signal, redirect: "error" }).then(value => {
         if (signal.aborted) { void value.body?.cancel().catch(() => undefined); throw aborted(signal); }
         return value;
       }), signal);

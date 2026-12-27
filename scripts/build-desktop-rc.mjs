@@ -21,6 +21,9 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const preview = process.argv.includes("--decision-preview");
 const sourceVersion = readFileSync(path.join(root,"VERSION"),"utf8").trim();
+// Keep the SemVer developer label in the two manifests. Finder needs a numeric version.
+const previewVersion = /^(\d+\.\d+\.\d+)(?:-dev\.([1-9]\d*))?$/.exec(sourceVersion);
+if (preview && (!previewVersion || Number(previewVersion[2]) > 255)) throw new Error("Unsupported desktop source version.");
 const version = preview ? sourceVersion+"-decision-preview" : "1.1.0-rc.2";
 const nodeVersion = process.env.FIRST_LLM_DESKTOP_NODE_VERSION || "22.23.1";
 const distDirName = process.env.NEXT_BUILD_DIST_DIR?.trim() || ".next-build";
@@ -199,8 +202,8 @@ function writeAppBundle(serverRoot) {
   ${preview ? '<key>StudioBuild</key><string>' + buildId + '</string>' : ""}
   <key>CFBundleName</key><string>First LLM Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${preview ? sourceVersion : "1.1.0"}</string>
-  <key>CFBundleVersion</key><string>${preview ? sourceVersion.replaceAll(".", "") : "11002"}</string>
+  <key>CFBundleShortVersionString</key><string>${preview ? previewVersion[1] : "1.1.0"}</string>
+  <key>CFBundleVersion</key><string>${preview ? sourceVersion.replace("-dev.", "d") : "11002"}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><false/>
 </dict></plist>
@@ -244,7 +247,7 @@ async function main() {
     symlinkSync("/Applications", path.join(dmgStage, "Applications"));
     writeInstallGuide(dmgStage, buildId);
   }
-  run("/usr/bin/hdiutil", ["create", "-quiet", "-fs", "HFS+", "-volname", "First LLM Studio", "-srcfolder", dmgStage, dmgPath]);
+  run("/usr/bin/hdiutil", ["create", "-quiet", "-fs", "HFS+", "-volname", preview ? "First LLM Studio " + buildId.slice(0,8) : "First LLM Studio", "-srcfolder", dmgStage, dmgPath]);
   rmSync(dmgStage, { recursive: true, force: true });
 
   const manifest = {

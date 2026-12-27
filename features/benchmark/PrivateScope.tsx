@@ -6,6 +6,13 @@ import { permittedRoute, privateRoute, publicSelection, restrictedTask } from ".
 
 type Ui = ReturnType<typeof useInterfaceText>;
 export function scopeMessage(text: string, t: Ui) {
+  if (text.includes("LOCAL_SCOPE_BLOCKED:ARTIFACT")) return t(
+    "无法核对模型文件。请检查模型盘、Ollama 模型目录或 MLX 权重与模板，文件变更后请重新建单。",
+    "Model files could not be verified. Check the disk, Ollama folder or MLX weights and template. If files changed, create a new plan.",
+    "無法核對模型檔案。請檢查模型磁碟、Ollama 目錄或 MLX 權重與範本。檔案變更後請重建計畫。",
+    "모델 파일을 확인할 수 없습니다. 디스크, Ollama 폴더 또는 MLX 가중치와 템플릿을 확인하세요. 파일이 바뀌면 새 계획을 만드세요.",
+    "モデルファイルを確認できません。ディスク、Ollama の保存先、MLX の重みとテンプレートを確認し、変更後は計画を作り直してください。"
+  );
   return text.includes("LOCAL_SCOPE_BLOCKED") ? t(
     "未能核实本机模型。请检查服务、模型版本与发送范围，再重新确认。",
     "Local execution could not be verified. Check the service, model revision and scope before confirming again.",

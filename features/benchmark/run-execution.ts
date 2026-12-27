@@ -87,8 +87,10 @@ export async function executeBenchmarkRunRequest({
     return buildBenchmarkRunValidationErrorOutcome(requestContext.error);
   }
 
-  if (requestContext.resolvedPlan.personalCaseSnapshot?.some(restrictedTask) &&
-      (!executionBudget?.beforeDispatch || requestContext.remoteTargets.length))
+  const restricted = requestContext.resolvedPlan.personalCaseSnapshot?.some(restrictedTask);
+  // A hook alone cannot guarantee that inference uses the private transport.
+  if ((restricted || executionBudget?.privateRun) &&
+      (executionBudget?.privateRun !== true || !executionBudget.beforeDispatch || requestContext.remoteTargets.length))
     return buildBenchmarkRunValidationErrorOutcome("LOCAL_SCOPE_BLOCKED");
   requestContext.resolvedPlan.executionBudget = executionBudget;
   const attempts = executionBudget?.attempts;

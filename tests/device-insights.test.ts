@@ -343,3 +343,46 @@ test("a pressure stop is a measured event, not a missing sensor in observation v
   assert.equal(shareObservation(r, false, false).complete, false);
   assert.equal(legacyObservation(r, false, false).pressureObserved, false);
 });
+
+test("a new receipt ID, new hardware label or reordered fields cannot turn identical observations into another run", async () => {
+  const base = fixtureLoad();
+  const copy = structuredClone(base);
+  copy.runId = fixtureLoad(4).runId;
+  copy.controller.chip = "Different label";
+  copy.repeat = {originRunId:base.runId, restart:false};
+  copy.stages = copy.stages.map(row => ({...Object.fromEntries(Object.entries(row).reverse())} as typeof row));
+  const files = await readRepeats(base, [upload(copy)]);
+  assert.ok(files);
+  for (const direct of [false, true]) {
+    const result = replicate(base, files, direct);
+    assert.equal(result.count, 0);
+    assert.equal(result.valid, false);
+    assert.equal(result.status[0].reason, "copy");
+    assert.equal(result.common, null);
+    assert.deepEqual(result.summaries, []);
+  }
+});
+
+test("distinct starts can repeat a result on the same device, while copied windows contribute only once", async () => {
+  const base = fixtureLoad();
+  const next = fixtureLoad(2);
+  const copy = {...next,runId:fixtureLoad(3).runId};
+  const reordered = Object.fromEntries(Object.entries(next).reverse());
+  const sameId = await readRepeats(base, [upload(next), upload(reordered)]);
+  assert.ok(sameId);
+  assert.deepEqual(replicate(base, sameId).status.map(s => s.reason), [null, "duplicate"]);
+  const entries = await readRepeats(base, [upload(next), upload(copy)]);
+  assert.ok(entries);
+  for (const order of [entries, [...entries].reverse()]) {
+    const stats = replicate(base, order);
+    assert.equal(stats.count, 2);
+    assert.equal(stats.status[0].reason, null);
+    assert.equal(stats.status[1].reason, "copy");
+    assert.equal(stats.summaries[0].overall?.planned, 2 * base.recipe.windows * base.recipe.requests);
+    assert.deepEqual(stats.influential, []);
+  }
+  const simultaneous = structuredClone(next);
+  simultaneous.stages[0].firstVisibleP50Ms = 115;
+  simultaneous.runId = fixtureLoad(4).runId;
+  assert.equal(replicate(base, [{slot:1,run:next}, {slot:2,run:simultaneous}]).count,3);
+});

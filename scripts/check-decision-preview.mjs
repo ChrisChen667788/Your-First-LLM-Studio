@@ -16,7 +16,7 @@ export async function checkPreview(directory, expectedZip, checkImage = true) {
   const read = file => JSON.parse(readFileSync(join(directory, file), "utf8"));
   const manifest = read("release-manifest.json");
   if (manifest.schemaVersion !== "desktop.release-manifest.v1" ||
-      !/^\d+\.\d+\.\d+-decision-preview$/.test(manifest.version) ||
+      !/^\d+\.\d+\.\d+(?:-dev\.[1-9]\d*)?-decision-preview$/.test(manifest.version) ||
       manifest.package?.zipSha256 !== expectedZip) throw Error("候选版本或 ZIP 摘要不匹配。");
   const entries = readdirSync(directory, {withFileTypes:true});
   const find = ext => {

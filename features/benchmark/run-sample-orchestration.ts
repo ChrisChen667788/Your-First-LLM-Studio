@@ -1,3 +1,4 @@
+import { permittedRoute, privateRoute } from "./private-scope";
 import { isBenchmarkOutOfMemory } from "./upgrade-performance";
 import { runLocalBenchmarkSample } from "@/features/benchmark/local-sample-runner";
 import { runRemoteBenchmarkSample } from "@/features/benchmark/remote-sample-runner";
@@ -13,6 +14,7 @@ export type BenchmarkSampleRunnerOptions = {
   singleAttempt?: boolean;
   ensureGateway?: boolean;
   personalOutputBudget?: boolean;
+  privateRun?: boolean;
   legacyOllama?: boolean;
   workloadId?: string;
   thinkingMode?: AgentThinkingMode;
@@ -28,6 +30,9 @@ export function runBenchmarkSample(
   providerProfile: AgentProviderProfile,
   options?: BenchmarkSampleRunnerOptions,
 ) {
+  if (options?.privateRun && !permittedRoute(privateRoute(target, target.resolvedBaseUrl, target.resolvedModel))) {
+    return Promise.reject(new Error("LOCAL_SCOPE_BLOCKED"));
+  }
   return target.execution === "local"
     ? runLocalBenchmarkSample(target, contextWindow, maxTokens, prompt, providerProfile, options)
     : runRemoteBenchmarkSample(target, contextWindow, maxTokens, prompt, providerProfile, options);

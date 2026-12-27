@@ -32,6 +32,7 @@ function save(content: string) {
 export function CatalogRows({ before, after, example }: { before: Catalog; after: Catalog; example?: boolean }) {
   const t = useInterfaceText();
   const l = labels(t);
+  const unverified = t("未经核实", "Unverified", "未經核實", "미확인", "未確認");
   const [filter, setFilter] = useState<CatalogFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -231,6 +232,12 @@ export function CatalogRows({ before, after, example }: { before: Catalog; after
                       current={value(row.after, f)}
                     />
                   ))}
+                  <RowField
+                    field={t("本次推理量化", "Runtime quantization", "本次推論量化", "추론 시 양자화", "推論時の量子化")}
+                    labels={l}
+                    prior={row.before ? unverified : "—"}
+                    current={row.after ? unverified : "—"}
+                  />
                 </dl>
               </details>
             )}

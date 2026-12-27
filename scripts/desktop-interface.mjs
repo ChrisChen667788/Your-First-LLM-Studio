@@ -61,12 +61,26 @@ const messages = {
     "ポートは使用中です。他のサービスを終了するか、FIRST_LLM_STUDIO_PORT を空きポートに設定してください。",
     "사용 중인 포트입니다. 다른 서비스를 종료하거나 FIRST_LLM_STUDIO_PORT에 빈 포트를 지정하세요.",
   ],
+  timeout: [
+    "The local service did not become ready in time. Wait a moment and retry. If it fails again, check desktop-startup-failure.json in the data folder.",
+    "等待本地服务就绪超时。稍后重试，若仍失败，请查看数据目录中的 desktop-startup-failure.json。",
+    "等待本機服務就緒逾時。稍後重試，若仍失敗，請查看資料目錄中的 desktop-startup-failure.json。",
+    "ローカルサービスの起動がタイムアウトしました。しばらくしてから再試行し、解決しない場合はデータフォルダの desktop-startup-failure.json を確認してください。",
+    "로컬 서비스 시작 시간이 초과되었습니다. 잠시 후 다시 시도하세요. 문제가 계속되면 데이터 폴더의 desktop-startup-failure.json을 확인하세요.",
+  ],
   service: [
     "The local service did not start. Check desktop-server.log in the data folder, then reopen the app.",
     "本地服务未启动。请查看数据目录中的 desktop-server.log，排查后重新打开应用。",
     "本機服務無法啟動。請查看資料目錄中的 desktop-server.log，排除問題後再開啟應用程式。",
     "ローカルサービスが起動しません。データフォルダの desktop-server.log を確認してください。",
     "로컬 서비스가 시작되지 않았습니다. 데이터 폴더의 desktop-server.log를 확인하세요.",
+  ],
+  previewService: [
+    "The local service did not start. Check desktop-startup-failure.json in the data folder, then reopen the app.",
+    "本地服务未启动。请查看数据目录中的 desktop-startup-failure.json，排查后重新打开应用。",
+    "本機服務無法啟動。請查看資料目錄中的 desktop-startup-failure.json，排除問題後再開啟應用程式。",
+    "ローカルサービスが起動しません。データフォルダの desktop-startup-failure.json を確認してください。",
+    "로컬 서비스가 시작되지 않았습니다. 데이터 폴더의 desktop-startup-failure.json를 확인하세요.",
   ],
   browser: [
     "The service is running. Open this address in your browser.",

@@ -1,3 +1,4 @@
+import { installModelFixture } from "./fixtures/ollama-files";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -15,7 +16,10 @@ test("private follow-up: both lanes receive the exact same material, pilot and r
   const dir = mkdtempSync(path.join(tmpdir(),"private-workflow-"));
   process.env.LOCAL_AGENT_DATA_DIR = dir;
   const names = ["baseline:tiny","candidate:tiny"];
-  const tags = names.map((model,i)=>({model,name:model,size:3000,digest:String(i+1).repeat(64),
+  const previousModels = process.env.OLLAMA_MODELS;
+  process.env.OLLAMA_MODELS=dir;
+  const fixtures=names.map(name=>installModelFixture(dir,name.split(":")[0]));
+  const tags = names.map((model,i)=>({model,name:model,size:3000,digest:fixtures[i].digest,
     details:{format:"gguf",quantization_level:"Q4_0"},capabilities:["completion"],remote:false}));
   const sent:{model:string;messages:{content:string}[];reasoning_effort?:string}[]=[];
   const server = http.createServer(async (req,res)=>{
@@ -49,12 +53,16 @@ test("private follow-up: both lanes receive the exact same material, pilot and r
   });
   syncBuiltinESMExports();
   t.mock.method(globalThis,"fetch",async (value:string|URL,init?:RequestInit)=>{
+    // Private completions must bypass global fetch, including its proxy settings.
     const url=new URL(value);
+    assert.notEqual(url.pathname,"/v1/chat/completions");
     assert.equal(url.origin,"http://127.0.0.1:11434");
     url.port=String(addr.port);
     return original(url,init);
   });
   t.after(()=>{
+    if(previousModels===undefined) delete process.env.OLLAMA_MODELS;
+    else process.env.OLLAMA_MODELS=previousModels;
     masked.mock.restore();
     syncBuiltinESMExports();
     server.closeAllConnections();
@@ -120,7 +128,26 @@ test("private follow-up: both lanes receive the exact same material, pilot and r
   assert.ok(sent.every(v=>v.messages.length===2 && v.messages[1].content===item.prompt && v.reasoning_effort==="none"));
   assert.ok(!JSON.stringify(sent).includes("not-for-dispatch"));
   assert.ok(final.evaluation?.personalCaseSnapshot?.[0].localOnly);
+  const { executeBenchmarkRunRequest } = await import("@/features/benchmark/run-execution");
+  const { createBenchmarkRunLifecycleRuntime } = await import("@/features/benchmark/run-lifecycle");
+  for (const executionBudget of [{beforeDispatch:async()=>{}}, {privateRun:true}]) {
+    const runId=randomUUID(), lifecycle=createBenchmarkRunLifecycleRuntime(runId);
+    try {
+      const { payload } = await executeBenchmarkRunRequest({
+        lifecycle, executionBudget,
+        body:{runId,benchmarkMode:"prompt",promptSetId:final.evaluation.promptSetId,runs:1,
+          targetIds:[a.id,b.id],maxTokens:64,contextWindow:4096},
+      });
+      assert.ok("error" in payload && payload.error==="LOCAL_SCOPE_BLOCKED");
+      assert.equal(sent.length,4);
+    } finally { lifecycle.cleanup(); }
+  }
   const another=freeze(true);
+  const {writeFileSync}=await import("node:fs");
+  writeFileSync(fixtures[1].weights,"GGUFcandidatX");
+  await assert.rejects(runUpgrade(another.id,"pilot"),/ARTIFACT/);
+  assert.equal(sent.length,4);
+  writeFileSync(fixtures[1].weights,"GGUFcandidate");
   tags[1].remote=true;
   await assert.rejects(runUpgrade(another.id,"pilot"),/LOCAL_SCOPE/);
   assert.equal(sent.length,4);

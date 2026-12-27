@@ -210,3 +210,75 @@ test("inconsistent or resumed repeats cannot establish a change in reliability",
     assert.equal(summarizeRepeats(items, 3).complete, 3);
   }
 });
+
+test("calibration collapses renamed source aliases and excludes all linked development copies once seen", () => {
+  const { pairs, votes } = audits();
+  pairs[0].prompt = "Café\n金额";
+  pairs[1].prompt = "Cafe\u0301\r\n金额";
+  for (const i of [0, 1]) votes[i].check!.evidence!.quote = "金额";
+  const group = () => calibrationReport(pairs, votes)!.groups[0].calibration;
+  assert.equal(group().sources, 2);
+  assert.equal(group().mergedAliases, 1);
+  assert.equal(group().disagreementBySource, 0.5);
+  pairs[0].seen = true;
+  assert.equal(group().reused, 2);
+  assert.equal(group().sources, 1);
+  assert.equal(group().disagreementBySource, null);
+});
+
+test("cross-split aliases through unlabeled tasks invalidate both rates without exposing the prompt or identifiers", () => {
+  const { pairs, votes } = audits();
+  const bridge = { ...pairs[0], language: undefined, preference: false, id: "bridge", caseId: "alias", prompt: pairs[4].prompt };
+  const report = calibrationReport([...pairs, bridge], votes)!;
+  assert.equal(report.leaked, true);
+  assert.equal(report.incomplete, true);
+  for (const split of [report.groups[0].calibration, report.groups[0].independent])
+    assert.equal(split.disagreementBySource, null);
+  assert.doesNotMatch(JSON.stringify(report), /题目|source-|private note|bridge|alias"/);
+});
+
+test("repeated pair IDs cannot supply extra agreement evidence, incomplete groups have no rate", () => {
+  const { pairs, votes } = audits();
+  const duplicate = { ...pairs[0], sourceGroupId: "duplicate-source", prompt: pairs[0].prompt + "!" };
+  const report = calibrationReport([...pairs, duplicate], votes)!;
+  const dev = report.groups[0].calibration;
+  assert.equal(dev.omitted, 2);
+  assert.equal(dev.judged, 2);
+  assert.equal(dev.disagreementBySource, null);
+  assert.equal(report.incomplete, true);
+});
+
+test("separate directions and regional rules never pool same-answer-language reviews", () => {
+  const { pairs, votes } = audits();
+  pairs[1].language = { ...pairs[1].language!, input:"de" };
+  pairs[2].language = { ...pairs[2].language!, format:"regional", locale:"en-US" };
+  const report = calibrationReport(pairs, votes)!;
+  assert.equal(report.groups.length,3);
+  assert.ok(report.incomplete);
+  assert.ok(report.groups.every(g => g.calibration.sources === 1));
+});
+
+test("five localized calibration panels disclose merged sources and distinguish holdouts from independent reviewers", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement } = await import("react");
+  const { CalibrationResult } = await import("@/features/benchmark/LanguageReview");
+  const { pairs, votes } = audits();
+  pairs[1].prompt = votes[1].check!.evidence!.quote = pairs[0].prompt;
+  const data = calibrationReport(pairs, votes)!;
+  for (const [locale, notice, merged, check] of [
+    ["en", "independent reviewers", "Duplicate sources merged", "Holdout check"],
+    ["zh-CN", "多位评审者", "已合并重复来源", "留出复核"],
+    ["zh-TW", "多位評審者", "已合併重複來源", "留出複核"],
+    ["ja", "複数の評価者", "統合した重複出典", "未使用資料の確認"],
+    ["ko", "독립 평가자", "중복 출처 통합", "검증 자료 확인"],
+  ] as const) {
+    const html = renderToStaticMarkup(createElement(CalibrationResult, { locale, data, en:locale === "en" }));
+    for (const token of [notice, merged, check, "fr → en", "50%", "100%"]) assert.ok(html.includes(token), token);
+    assert.doesNotMatch(html, /题目|source-|private note/);
+  }
+  pairs[3].prompt = votes[3].check!.evidence!.quote = pairs[0].prompt;
+  const blocked = calibrationReport(pairs,votes);
+  const html = renderToStaticMarkup(createElement(CalibrationResult, { locale:"en", en:true, data:blocked }));
+  assert.match(html,/Retest with new holdout sources/);
+  assert.doesNotMatch(html, /%|judge-stratum/);
+});
