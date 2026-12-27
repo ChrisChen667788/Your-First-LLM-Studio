@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { useDeviceReportText } from "./device-report-copy";
 import { readRepeats, replicate, repeatLimit, shareObservation, legacyObservation, type RepeatEntry } from "./device-replication";
+import { ReplicationAudit } from "./ReplicationAudit";
 import type { Receipt } from "./device-receipt";
 import styles from "./DeviceInsight.module.css";
 
@@ -10,6 +11,7 @@ export function DeviceReplication({ report }: { report: Receipt }) {
   const ui = useInterfaceText();
   const { t, locale } = useDeviceReportText();
   const [batch, setBatch] = useState<RepeatEntry[]>([]);
+  const [revision, renew] = useState(0);
   const [direct, setDirect] = useState(false);
   const [state, setState] = useState<"idle" | "reading" | "error">("idle");
   const input = useRef<HTMLInputElement>(null);
@@ -78,7 +80,7 @@ export function DeviceReplication({ report }: { report: Receipt }) {
     const entries = await readRepeats(report, files, () => ticket === generation.current);
     if (ticket !== generation.current) return;
     setState(entries ? "idle" : "error");
-    if (entries) setBatch(entries);
+    if (entries) { renew(v=>v+1); setBatch(entries); }
   }
   function remove(slot?: number) {
     generation.current++;
@@ -163,6 +165,9 @@ export function DeviceReplication({ report }: { report: Receipt }) {
           </button>
         </div>
       ))}
+      {state === "idle" && batch.some(entry=>"run" in entry) &&
+        <ReplicationAudit key={revision+"-"+String(direct)+"-"+batch.map(e=>e.slot).join(",")}
+          base={report} entries={batch} direct={direct}/>}
       {data.valid && (
         <>
           <p>

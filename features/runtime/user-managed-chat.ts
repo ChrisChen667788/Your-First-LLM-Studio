@@ -19,11 +19,12 @@ export async function runUserManagedChat(input: {
   // benchmarks. A generic compatible service need not understand this option.
   standardBenchmark?: boolean;
   privateRun?: boolean;
+  probeTransport?: typeof privateLoopback;
 }) {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
   const startedAt = Date.now();
-  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal, !!input.beforeProbe, input.privateRun);
+  await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal, !!input.beforeProbe, input.privateRun || input.probeTransport);
   input.beforeProbe?.();
   input.signal?.throwIfAborted();
   const catalogMs = Date.now() - startedAt;
@@ -47,7 +48,7 @@ export async function runUserManagedChat(input: {
       stream: true, stream_options: { include_usage: true },
     }),
   }, {
-    transport: input.privateRun ? privateLoopback : undefined,
+    transport: input.privateRun ? privateLoopback : input.probeTransport,
     timeoutMs: 300_000, stream: true, recoveryAllowed: false, retainLocalErrorText: true,
     onSseEvent(chunk) {
       stream.push(chunk);

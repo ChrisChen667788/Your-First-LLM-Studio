@@ -79,7 +79,7 @@ export function judgePayload(pair: UpgradePair, vote: UpgradeVote) {
 // Join aliases across *all* rows, before partitioning by language or rubric.
 // An ungraded example can connect two otherwise distinct source labels.
 // Keep material keys inside this calculation, never in the returned summary.
-function calibrationSources(pairs: UpgradePair[]) {
+export function calibrationSources(pairs: UpgradePair[]) {
   const parent = pairs.map((_, i) => i);
   const root = (i: number) => {
     while (parent[i] !== i) {
@@ -150,6 +150,8 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
       const sources = new Map<number, { total: number; disagreements: number }>();
       const labels = new Set<string>();
       let reused = 0;
+      const directional = { baseline: 0, candidate: 0, tie: 0, bothBad: 0 };
+      let unverifiedFacts = 0;
       const reviewers = new Set<string>();
       let omitted = 0,
         abstained = 0,
@@ -184,6 +186,13 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
           omitted++;
           continue;
         }
+        if (v.check.baseline === "unknown" || v.check.candidate === "unknown" ||
+            (v.choice === "tie" && (v.check.baseline === "fail" || v.check.candidate === "fail")) ||
+            ((v.choice === "baseline" || v.choice === "candidate") && v.check[v.choice] === "fail")) {
+          unverifiedFacts++;
+          omitted++;
+          continue;
+        }
         labels.add(p.sourceGroupId);
         const source = sources.get(id) ?? { total: 0, disagreements: 0 };
         source.total++;
@@ -191,7 +200,10 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
         sources.set(id, source);
         reviewers.add(v.check.evidence!.reviewerLanguage);
         judged++;
-        if (v.choice !== v.check.judge) disagreements++;
+        if (v.choice !== v.check.judge) {
+          disagreements++;
+          directional[v.check.judge === "both-bad" ? "bothBad" : v.check.judge]++;
+        }
         for (const side of ["baseline", "candidate"] as const) {
           if (v.check[side] === "fail") {
             errors++;
@@ -199,14 +211,25 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
           }
         }
       }
+      const usable = !(leaked || drift || omitted || abstained || reused || sources.size < 2);
+      const rates = Array.from(sources.values(), r => r.disagreements / r.total);
+      const total = rates.reduce((sum, rate) => sum + rate, 0);
+      // Descriptive influence of one original source, not a confidence interval.
+      const leaveOneOut = usable && rates.length >= 3
+        ? rates.map(rate => 1 - (total - rate) / (rates.length - 1))
+        : [];
       return {
+        directional,
+        unverifiedFacts,
+        agreementRange: leaveOneOut.length ? {
+          low: Math.max(0, Math.min(...leaveOneOut)), high: Math.min(1, Math.max(...leaveOneOut)),
+        } : null,
         sources: sources.size,
         mergedAliases: labels.size - sources.size,
         reused,
         reviewerLanguages: [...reviewers].sort(),
         // A frequently repeated source must not dominate this diagnostic.
-        disagreementBySource: leaked || drift || omitted || abstained || reused || sources.size < 2 ? null : [...sources.values()]
-          .reduce((sum, r) => sum + r.disagreements / r.total, 0) / sources.size,
+        disagreementBySource: usable ? total / sources.size : null,
         omitted,
         abstained,
         judged,
@@ -217,7 +240,10 @@ export function calibrationReport(pairs: UpgradePair[], votes: UpgradeVote[]) {
         flips,
       };
     }
-    return { language, rubric, input, format, locale, calibration: split(false), independent: split(true) };
+    const calibration = split(false), independent = split(true);
+    const agreementChange = calibration.disagreementBySource == null || independent.disagreementBySource == null
+      ? null : calibration.disagreementBySource - independent.disagreementBySource;
+    return { language, rubric, input, format, locale, calibration, independent, agreementChange };
   });
   const incomplete = leaked || drift || groups.some((g) =>
     [g.calibration, g.independent].some((x) => x.sources < 2 || x.omitted || x.abstained || x.reused),

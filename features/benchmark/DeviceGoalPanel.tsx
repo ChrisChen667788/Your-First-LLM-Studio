@@ -10,6 +10,7 @@ import dynamic from "next/dynamic";
 import { sizeLoad, standardLoad } from "./device-sizing";
 import { evalDeviceGoals, isDeviceGoals, type DeviceGoals } from "./device-goals";
 
+const DeviceMemory = dynamic(() => import("./DeviceMemory").then(m => m.DeviceMemory));
 const DeviceSizing = dynamic(() => import("./DeviceSizing").then(m => m.DeviceSizing));
 
 type DeviceReceipt = Parameters<typeof evalDeviceGoals>[0];
@@ -156,6 +157,7 @@ export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
       {scheduled && <p className="text-xs leading-5 text-slate-600 sm:col-span-2">{ui("请先确认固定档表现稳定。定时档只观察排队与排空，不参与建议档位计算。", "Check the fixed levels first. Scheduled tests measure queueing and drain time separately and do not affect the recommended level.", "請先確認固定檔表現穩定。定時檔只觀察排隊與排空，不參與建議檔位計算。", "고정 부하가 안정적인지 먼저 확인하세요. 시간 지정 단계는 대기열 관찰에만 사용되며 권장 단계 산출에서 제외됩니다.", "先に固定負荷で安定性を確認します。定時実行は待ち行列の観測専用で、推奨段階の算出には使いません。")}</p>}
       {privateLog && <p className="text-xs leading-5 text-amber-800 sm:col-span-2">{ui("private.json 可能包含模型原答，仅供本地导入核查。不要分享此文件。", "Keep private.json on this device. It may contain original model answers.", "private.json 可能包含模型原答，僅供本地匯入核查。不要分享此檔案。", "private.json에 원본 답변이 포함될 수 있습니다. 로컬 검토 전용이며 공유하지 마세요.", "private.json には元の回答を含むことがあります。ローカル確認専用です。共有しないでください。")}</p>}
     </div>
+    <DeviceMemory />
     <DeviceSizing load={load} plan={plan} scheduled={scheduled} single={single} valid={valid} change={next=>{
       if (next.control) setMixed(false);
       if (next.timingOnly) setPrivateLog(false);

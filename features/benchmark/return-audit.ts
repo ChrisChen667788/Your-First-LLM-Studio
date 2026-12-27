@@ -1,3 +1,4 @@
+import {fieldPeople} from "./field-review";
 import {countJsonMembers} from "@/lib/agent/benchmark-personal-json";
 import { readObservation, reuseDecision, summarizeValidated, type Observation } from "./follow-up";
 import { type FirstUseReceipt, steps } from "./first-use";
@@ -167,6 +168,7 @@ export function auditBatch(rows: readonly AuditRow[]) {
     voluntary:annotated.reduce((sum,r)=>sum+(r.result==="self"?r.interruption!.retries:0),0)
   }:null;
   return {
+    people: valid ? fieldPeople(rows.filter(row => classifications.get(row.index) !== "duplicate")) : [],
     opportunities: valid ? opportunities : [],
     issues,
     recovery,

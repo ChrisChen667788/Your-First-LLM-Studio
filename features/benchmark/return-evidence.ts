@@ -426,3 +426,32 @@ export async function readLinked(raw: unknown) {
   if (checksum !== (await digest(rest))) throw Error("复访文件已更改，请重新导出。");
   return record;
 }
+
+// Read-only. Do not reserve a follow-up, modify storage, or imply that a
+// participant returned voluntarily just because an answer log is present.
+export async function inspectReturnReport(detail?: UpgradeDetail | null, marker?: ReturnMarker | null) {
+  if (!detail) return "open";
+  const {session, evaluation} = detail;
+  const id = await digest(["report", session.id]);
+  if (marker) {
+    if (marker.original.report === id) return marker.next ? "reopen" : "reuse";
+    if (!marker.next) return "unlinked";
+    if (marker.next.report !== id) return "different";
+    if (marker.next.manifest !== await digest([marker.salt, session.plan.manifestDigest])) return "modified";
+  }
+  if (!evaluation || session.jobs.evaluation?.status !== "completed") return "finish";
+  if (!session.plan.input.pack.scope || !session.plan.manifestDigest) return "unscoped";
+  const target = await completed(detail, marker?.salt ?? crypto.randomUUID(), !!marker && !marker.original.scope);
+  if (!target) return "unverified";
+  if (!marker) return target.details.some(t => t.privateTask) ? "eligible" : "personal";
+  if ([marker.original.candidate, marker.original.current].includes(target.run.candidate)) return "unchanged";
+  const comparison = compare(marker, target);
+  if (!comparison.common) return "disjoint";
+  if (comparison.coverage && !comparison.coverage.privateCommon) return "personal";
+  const pair = pairSchema.safeParse(comparison);
+  if (!pair.success) return "different";
+  if (!marker.pair) return "recheck";
+  if (JSON.stringify(pair.data) !== JSON.stringify(marker.pair)) return "modified";
+  if (!pair.data.coverage) return "legacy";
+  return pair.data.coverage.covered < pair.data.coverage.required ? "missing" : "linked";
+}

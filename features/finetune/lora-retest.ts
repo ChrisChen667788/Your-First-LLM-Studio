@@ -32,6 +32,9 @@ const item = z.strictObject({
   id,
   source: id,
   originalSourceGroupId: id.optional(),
+  // Declared task language. Missing labels are not guessed from the UI or text.
+  language: z.string().regex(/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?$/)
+    .refine((value) => !["und", "mul", "zxx"].includes(value.split("-")[0])).optional(),
   material: z.string().min(1).max(800),
   instruction: z.string().min(1).max(400),
   expected: z
@@ -122,6 +125,24 @@ export function readLoraJson(raw: string): unknown {
   }
   if (count !== countJsonMembers(raw, true)) throw Error("复测记录含重复的 JSON 字段。");
   return value;
+}
+
+// The same failed rule can hide a changed value (e.g. 7 -> 8 when 9 was expected).
+// Ignore whitespace and key order only for flat, unambiguous JSON objects.
+export function sameRollbackValue(before: string, after: string): boolean {
+  if (before === after) return true;
+  try {
+    const flat = (raw: string) => {
+      const value = readLoraJson(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+      const fields = Object.entries(value);
+      if (!fields.every(([, x]) => typeof x === "string" || typeof x === "boolean" || Number.isSafeInteger(x))) return null;
+      const keys = fields.map(([key]) => key).sort();
+      return JSON.stringify(keys.map((key) => [key, (value as Record<string,unknown>)[key]]));
+    };
+    const first = flat(before);
+    return first !== null && first === flat(after);
+  } catch { return false; }
 }
 
 /** Recompute from raw answers and the planned Cartesian product. Never trust imported totals. */
@@ -237,6 +258,7 @@ export function inspectLoraRetest(value: unknown) {
       score,
       decoding,
       stable: measured && score?.fingerprint === p.baseline?.fingerprint,
+      sameValue: measured && sameRollbackValue(p.raw!.baseline!.text, again!.text),
       exact: measured && again?.text === p.raw?.baseline?.text,
     };
   });
@@ -255,7 +277,7 @@ export function inspectLoraRetest(value: unknown) {
     detailed && sentinelMatches && planned.every((p) => p.decoding) && rollback.every((r) => r.decoding);
   const restored =
     (!roundTrip ||
-      Boolean(verifiedInputs && identity?.before === identity?.after && rollback.every((r) => r.stable))) &&
+      Boolean(verifiedInputs && identity?.before === identity?.after && rollback.every((r) => r.stable && r.sameValue))) &&
     sentinelMatches &&
     sentinel.remaining === 0 &&
     sentinel.before.finish === "stop" &&
@@ -302,6 +324,7 @@ export function inspectLoraRetest(value: unknown) {
   if (roundTrip && (!identity || identity.before !== identity.after)) gaps.push("挂载前后基座权重未能核对");
   if (roundTrip && rollback.some((r) => !r.measured)) gaps.push("缺少同种子卸载复测");
   if (roundTrip && rollback.some((r) => r.measured && !r.stable)) gaps.push("卸载复测的判分发生变化");
+  if (roundTrip && rollback.some(r => r.stable && !r.sameValue)) gaps.push("卸载复测同分但内容不一致");
   if (!audit.train || audit.overlap.length) gaps.push("训练来源未知或材料重叠");
   if (audit.custom) gaps.push("自选材料尚需人工确认未参与训练与挑选检查点");
   if (planned.some((p) => !p.complete)) gaps.push("有缺答、截断或无法判分的记录");

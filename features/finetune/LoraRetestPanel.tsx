@@ -1,5 +1,6 @@
 "use client";
 
+import { LoraSignals } from "./LoraSignals";
 import { trainingText } from "@/features/finetune/localized-copy";
 import { useEffect, useRef, useState } from "react";
 import type { AgentFineTuneJob } from "@/lib/agent/types";
@@ -40,11 +41,12 @@ export function LoraRetestResult({
           !r.complete ||
           !r.verified ||
           !r.independent ||
-          (roundTrip && !rollback[i].stable) ||
+          (roundTrip && (!rollback[i].stable || !rollback[i].sameValue)) ||
           r.baseline?.strict !== r.candidate?.strict,
       ),
     ),
   );
+  const answerPicker = useRef<HTMLSelectElement>(null);
   const current = planned[index] ?? planned[0];
   const check = rollback[index] ?? rollback[0];
   const t = trainingText(locale);
@@ -220,9 +222,13 @@ export function LoraRetestResult({
           </p>
         </div>
       </div>
+      <LoraSignals report={report} locale={locale} jump={(i)=>{
+        setIndex(i);
+        requestAnimationFrame(()=>answerPicker.current?.focus());
+      }} />
       <label className="block">
         {t("逐题核对原答和参考值", "Review answers and references", "逐題核對原答和參考值", "과제별 답변과 정답 비교", "タスク別に回答と正解を確認")}
-        <select className={field + " mt-2"} value={index} onChange={(e) => setIndex(Number(e.target.value))}>
+        <select ref={answerPicker} className={field + " mt-2"} value={index} onChange={(e) => setIndex(Number(e.target.value))}>
           {planned.map((p, i) => (
             <option key={i} value={i}>
               {p.task.id} · {t("种子", "Seed", "種子", "시드", "シード")} {p.seed} ·{" "}
@@ -232,7 +238,7 @@ export function LoraRetestResult({
                   ? t("缺答或未完成", "Incomplete", "缺答或未完成", "누락 또는 미완료", "未回答または未完了")
                   : !p.verified
                     ? unknown
-                    : roundTrip && !rollback[i].stable
+                    : roundTrip && (!rollback[i].stable || !rollback[i].sameValue)
                       ? t("卸载待查", "Check rollback", "卸載待查", "해제 확인 대기", "解除の確認待ち")
                       : p.candidate?.strict
                         ? t("候选通过", "Candidate passed", "候選通過", "후보 통과", "候補が合格")
@@ -479,6 +485,13 @@ export function LoraRetestPanel({ jobs }: { jobs: AgentFineTuneJob[] }) {
         </summary>
         <p className="my-2 text-xs leading-5 text-slate-300">
           {t("请使用未参与训练或检查点筛选的材料。同一来源填相同的 source，译本可用 originalSourceGroupId 标注原作。最多 20 题，留空恢复默认题目。仅提交给本机服务。", "Use material excluded from training and checkpoint selection. Reuse source IDs or link translations via originalSourceGroupId. Up to 20 cases. Leave blank for defaults. Sent to your local service only.", "請使用未參與訓練或檢查點篩選的材料。同一來源填相同的 source，譯本可用 originalSourceGroupId 標注原作。最多 20 題，留空恢復預設題目。僅提交給本機服務。", "학습이나 체크포인트 선택에 사용하지 않은 데이터를 지정하세요. 출처가 같으면 같은 source를 사용하고 번역은 originalSourceGroupId로 원작을 표시할 수 있습니다. 최대 20문항이며 비우면 기본값으로 돌아갑니다. 로컬로만 전송됩니다.", "学習やチェックポイントの選択に使っていないデータを指定します。同じ出典には同じ source を指定し、翻訳には originalSourceGroupId で原典を示せます。最大 20 問。空欄で既定に戻ります。送信先はローカルのみです。")}
+        </p>
+        <p className="mb-2 text-xs leading-5">
+          {t("可用 language 标注题目语言，如 zh-CN、en、ja。未标注的题单独统计。",
+            "Use language to label each task, e.g. zh-CN, en or ja. Unlabelled tasks are counted separately.",
+            "可用 language 標註題目語言，如 zh-TW、en、ja。未標註的題目分開統計。",
+            "language에 ko, en, ja 등 문항 언어를 적으세요. 미지정 문항은 별도로 집계합니다.",
+            "language に ja、en、zh-CN などの課題の言語を指定できます。未指定の課題は別に集計します。")}
         </p>
         <textarea
           className={field}

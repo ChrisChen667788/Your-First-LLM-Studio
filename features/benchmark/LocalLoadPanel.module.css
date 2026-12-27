@@ -1,0 +1,62 @@
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  font-variant-numeric: tabular-nums;
+}
+.grid > div {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  padding: 14px;
+  min-width: 0;
+}
+.sheet,
+.command {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 6px;
+}
+.clock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block: 6px;
+  font-size: 13px;
+}
+.clock dd {
+  margin: 0;
+  color: var(--ink);
+}
+.command,
+.button {
+  display: block;
+  padding: 8px 12px;
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+}
+.command {
+  margin-block-start: 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.button {
+  min-height: 38px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.button:hover { border-color: var(--ink); }
+.button:disabled { cursor: wait; opacity: 0.65; }
+.rows {
+  max-height: 15rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0 6px;
+}
+@media (pointer: coarse) {
+  .button { min-height: 44px; }
+}

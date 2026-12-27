@@ -1,0 +1,40 @@
+.section {
+  min-width: 0;
+  border-block-start: 1px solid var(--line);
+  padding-block: 12px 4px;
+  overflow-wrap: anywhere;
+}
+.stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.stack > button { justify-self: start; }
+.metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 124px), 1fr));
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  margin: 0;
+}
+.metrics dt { font-size: 12px; line-height: 1.6; }
+.metrics dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.list { display: grid; gap: 8px; max-height: 300px; overflow: auto; padding: 4px; }
+.section summary { line-height: 1.6; padding-block: 6px; }
+.section textarea { margin-block: 10px; font-family: ui-monospace, monospace; }
+.section :is(summary,button,select,input):focus-visible, .list:focus-visible {
+  outline: 2px solid currentColor; outline-offset: 3px;
+}
+/* Split the six MoE fields into balanced rows, even inside a side panel. */
+.stack { container-type: inline-size; }
+@container (min-width: 550px) {
+  .stack .weightFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

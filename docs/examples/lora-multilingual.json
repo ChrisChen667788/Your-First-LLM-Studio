@@ -1,0 +1,51 @@
+[
+  {
+    "id": "dispatch-zh",
+    "source": "dispatch",
+    "language": "zh-CN",
+    "material": "北仓原计划发送 90 箱，取消了 7 箱，实际发出 83 箱。",
+    "instruction": "仅返回 JSON 对象。字段 sent 表示已发出的箱数，类型为整数。",
+    "expected": { "sent": 83 }
+  },
+  {
+    "id": "dispatch-en",
+    "source": "translated-dispatch",
+    "originalSourceGroupId": "dispatch",
+    "language": "en",
+    "material": "The north warehouse planned to ship 90 boxes, cancelled 7 and actually dispatched 83.",
+    "instruction": "Return JSON only. The single integer field sent gives the actual shipment count.",
+    "expected": { "sent": 83 }
+  },
+  {
+    "id": "pass-ja",
+    "source": "pass",
+    "language": "ja",
+    "material": "南口の会員証番号は00104です。窓口番号は12です。",
+    "instruction": "会員証番号を文字列として code に入れてください。JSON オブジェクトだけを返し、先頭のゼロは残してください。",
+    "expected": { "code": "00104" }
+  },
+  {
+    "id": "meeting-ko",
+    "source": "meeting",
+    "language": "ko",
+    "material": "회의 일정이 화요일에서 금요일로 바뀌었습니다. 취소된 것은 아닙니다.",
+    "instruction": "취소 여부를 cancelled라는 불리언 필드 하나로 표시하세요. JSON 객체만 출력하세요.",
+    "expected": { "cancelled": false }
+  },
+  {
+    "id": "budget-tw",
+    "source": "budget",
+    "language": "zh-TW",
+    "material": "展覽預算 720 元，已支付場地費 350 元，尚餘 370 元。",
+    "instruction": "僅回傳一個 JSON 物件。以整數欄位 remaining 表示剩餘金額。",
+    "expected": { "remaining": 370 }
+  },
+  {
+    "id": "visit-en",
+    "source": "visit",
+    "language": "en",
+    "material": "The booking was moved from room K10 to B09. The visitor arrives at noon.",
+    "instruction": "Return only a JSON object with one string field room naming the current room.",
+    "expected": { "room": "B09" }
+  }
+]

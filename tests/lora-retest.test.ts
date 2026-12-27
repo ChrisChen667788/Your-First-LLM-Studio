@@ -246,3 +246,46 @@ test("translations count once and any overlap excludes the complete source group
   assert.throws(() => inspectLoraRetest(d), /题号/);
   assert.throws(() => readLoraJson('{"notes":[{"seed":17,"seed":43}]}'), /重复/);
 });
+
+test("6.13 multilingual filters retain translated lineage and distinguish compliance from value corrections", async ()=>{
+  const {loraSignals}=await import("@/features/finetune/lora-signals");
+  const d=detailedReceipt();
+  d.cases[0].language="zh-CN";
+  d.cases[1].language="ja";
+  d.cases[1].originalSourceGroupId=d.cases[0].source;
+  d.rows[0].baseline!.text=d.rows[0].rollback!.text="I cannot extract the field.";
+  d.rows[1].baseline!.text=d.rows[1].rollback!.text='{"refund":100}';
+  d.rows[3].candidate!.text='{"refund":99}';
+  d.rows[6].candidate!.text="no result";
+  const report=inspectLoraRetest(d);
+  const {matches,summary}=loraSignals(report);
+  assert.deepEqual([summary.sources,summary.comparableSources,summary.mixed],[2,0,1]);
+  assert.deepEqual([summary.eligible,summary.comparable,summary.unknown],[9,7,2]);
+  assert.deepEqual([summary.rescued,summary.damaged,summary.gain,summary.loss],[1,1,1,1]);
+  assert.deepEqual(matches("mixed"),[0,1,2,3,4,5]);
+  assert.deepEqual(matches("gain"),[1]);
+  assert.deepEqual(matches("loss"),[3]);
+  assert.deepEqual(loraSignals(report,"").matches("damaged"),[6]);
+  assert.equal(loraSignals(report,"ja").summary.regressed,1);
+  assert.equal(loraSignals(report,"zh-CN").summary.improved,0);
+  assert.doesNotMatch(JSON.stringify(summary),/refund|ja|zh-CN|group-|sha256|seed/i);
+  d.audit.overlap=["1"];
+  const excluded=loraSignals(inspectLoraRetest(d));
+  assert.equal(excluded.summary.gain,0);
+  assert.equal(excluded.summary.loss,0);
+  assert.equal(excluded.summary.overlap,6);
+  assert.equal(loraSignals(inspectLoraRetest(fixture())).summary.restored,null);
+});
+
+test("6.14 changing an incorrect value after unload blocks a restored verdict even with matching grades",async()=>{
+  const {loraSignals}=await import("@/features/finetune/lora-signals");
+  const d=detailedReceipt();
+  d.rows[2].baseline!.text='{"refund":20}';
+  d.rows[2].rollback!.text='{"refund":30}';
+  const report=inspectLoraRetest(d);
+  assert.equal(report.rollback[2].stable,true);
+  assert.equal(report.rollback[2].sameValue,false);
+  assert.equal(report.restored,false);
+  assert.equal(report.verdict,"unverified");
+  assert.deepEqual(loraSignals(report).matches("drift"),[2]);
+});

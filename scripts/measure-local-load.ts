@@ -1,57 +1,151 @@
-// Small, opt-in end-to-end check. Only synthetic prompts and loopback services.
-// The same questions run at both widths. Failures stay in the denominator.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// Explicit CLI probes only. The service and its runner are user-managed.
+// Run with --dry-run before opting into a larger plan.
+import { createHash } from "node:crypto";
+import { totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
+import { planLoad, taskAt, classifyAnswer } from "./local-load-plan";
+import { localLoadSchema, failedLoad, loadReportPayload, type LoadBatch, type LoadRow, type LocalLoad } from "../features/benchmark/local-load";
+import { parseLocalLoad } from "../features/benchmark/local-load-import";
+import { BENCHMARK_DEFAULT_SYSTEM_PROMPT } from "../features/benchmark/contracts";
+import { loadLoopback } from "../features/runtime/private-loopback";
+import { readServiceCatalog } from "../features/runtime/user-managed-catalog";
+import { listUserManagedTargets, EndpointRefreshConflict } from "../features/runtime/user-managed-endpoints";
+import { runUserManagedChat } from "../features/runtime/user-managed-chat";
+import { resolveEvaluationTarget } from "../features/benchmark/evaluation-targets";
+
+const usage = "tsx scripts/measure-local-load.ts lm-studio|ollama|vllm MODEL_ID [port] [--format v1|v2] [--dry-run] " +
+  "[--widths 1,2] [--rounds 1] [--warmups 1] [--deadline-ms 5000] [--timeout-ms 300000] [--budget-ms 900000] [--workload arithmetic|json]";
+
+function exportLegacy(report: LocalLoad, reasons: Map<LoadRow,string>) {
+  if (report.warmup.length !== 1 || failedLoad(report.warmup[0]) || !report.batches.length ||
+      report.status === "budget" || report.status === "cancelled") throw Error("Incomplete legacy run");
+  function old(r: LoadRow) {
+    return { index:r.index, ms:r.ms, firstMs:r.firstMs, tokens:r.tokens ?? 0,
+      finish: reasons.get(r), ok:!failedLoad(r), correct:r.outcome === "correct" };
+  }
+  const { service, protocol, quantization, loadedContext, node, platform, arch, measuredAt } = report;
+  return { schema:"studio.local-load.v1", service, protocol, requestedContext:2048, quantization:quantization ?? undefined,
+    loadedContext:loadedContext ?? undefined, node, platform, arch, measuredAt, warmup:old(report.warmup[0]),
+    batches:report.batches.map(b => ({
+      width:b.width, wallMs:b.wallMs, planned:4, completed:b.rows.filter(r => !failedLoad(r)).length,
+      correct:b.rows.filter(r => r.outcome === "correct").length, rows:b.rows.map(old),
+    })),
+  };
+}
 
 async function measure() {
-  const [service, model, rawPort] = process.argv.slice(2);
-  if (!["lm-studio","ollama","vllm"].includes(service) || !model)
-    throw Error("Usage: tsx scripts/measure-local-load.ts lm-studio|ollama|vllm model-id [port]");
-  const port = Number(rawPort ?? (service==="lm-studio" ? 1234 : service==="ollama" ? 11434 : 8000));
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid port");
-  const dir = mkdtempSync(join(tmpdir(), "studio-load-"));
-  process.env.LOCAL_AGENT_DATA_DIR=dir;
+  if (process.argv[2] === "--help") { console.log(usage); return; }
+  let options: ReturnType<typeof planLoad>;
+  try { options = planLoad(process.argv.slice(2)); }
+  catch { console.error(usage); process.exitCode = 2; return; }
+  const { service, model, port, plan, legacy } = options;
+  const protocol = service === "vllm" ? "compatible" : service;
+  if (options.dry) {
+    const timedCalls = 4 * plan.rounds * plan.widths.length;
+    console.log(JSON.stringify({ dryRun:true, format:legacy ? "v1" : "v2", service, protocol, plan,
+      timedCalls, maxCalls:timedCalls+plan.warmups, peak:Math.max(...plan.widths) }, null, 2));
+    return;
+  }
+  const baseUrl = "http://127.0.0.1:" + port + "/v1";
+  const transport = loadLoopback(port);
+  const started = performance.now();
+  const budget = AbortSignal.timeout(plan.budgetMs);
+  const cancel = new AbortController();
+  const stop = () => cancel.abort();
+  process.once("SIGINT",stop);
+  process.once("SIGTERM",stop);
+  const control = AbortSignal.any([budget,cancel.signal]);
+  const stopped = () => {
+    if (performance.now()-started >= plan.budgetMs && !control.aborted) return true;
+    return control.aborted;
+  };
   try {
-    const {discoverUserManagedEndpoint,listUserManagedTargets} = await import("../features/runtime/user-managed-endpoints");
-    const {resolveEvaluationTarget} = await import("../features/benchmark/evaluation-targets");
-    const {runBenchmarkSample} = await import("../features/benchmark/run-sample-orchestration");
-    await discoverUserManagedEndpoint("http://127.0.0.1:"+port+"/v1",service==="vllm"?"compatible":service);
-    const item=listUserManagedTargets().find(m=>m.modelDefault===model);
-    if (!item) throw Error("Model missing from eligible local catalog");
-    const target=resolveEvaluationTarget(item,"standard");
-    const tasks=[["7+4","11"],["6+8","14"],["9+8","17"],["8+4","12"]];
-    async function sample([q,expected]:string[],index:number){
-      const start=performance.now();
-      const result=await runBenchmarkSample(target,2048,96,
-        "Calculate "+q+". Return just the number. /no_think","balanced",
-        {singleAttempt:true,ensureGateway:false,personalOutputBudget:true,thinkingMode:"standard"});
-      return {index,ms:Math.round(performance.now()-start),firstMs:result.firstTokenLatencyMs,
-        tokens:result.completionTokens,finish:result.finishReason,ok:result.ok,
-        correct:result.ok && result.finishReason!=="length" && result.outputText?.trim()===expected};
-    }
-    const warmup=await sample(["2+1","3"],-1);
-    if (!warmup.ok) throw Error("Local warmup failed");
-    const batches=[];
-    for (const width of [1,2]) {
-      const rows=[];
-      const start=performance.now();
-      for(let i=0;i<tasks.length;i+=width) {
-        const group=await Promise.all(tasks.slice(i,i+width).map((t,k)=>sample(t,i+k)));
-        rows.push(...group);
-        if(group.some(r=>!r.ok))break;
+    // No workspace registry reads, writes or registration side effects.
+    const snapshot = await readServiceCatalog(baseUrl, protocol, control, transport);
+    const item = listUserManagedTargets([{baseUrl, service:protocol, ...snapshot}]).find(m => m.modelDefault === model);
+    if (!item) throw Error("Missing model");
+    const target = resolveEvaluationTarget(item,"standard");
+    if (target.resolvedBaseUrl !== baseUrl || target.resolvedModel !== model) throw Error("Unverified target");
+    const artifact = snapshot.artifacts?.find(a => a.model === model);
+    const revision = artifact?.artifactRevision?.toLowerCase().replace(/^sha256:/,"");
+    const reasons = new Map<LoadRow,string>();
+    const warmup: LoadRow[] = [];
+    const batches: LoadBatch[] = [];
+    async function sample(index: number, clock: () => number): Promise<LoadRow> {
+      const startMs = clock();
+      const timeout = AbortSignal.timeout(plan.timeoutMs);
+      const signal = AbortSignal.any([control,timeout]);
+      const task = taskAt(index,plan.workload);
+      try {
+        const reply = await runUserManagedChat({
+          target, maxTokens:96, signal, standardBenchmark:true, probeTransport:transport,
+          beforeProbe:() => { signal.throwIfAborted(); },
+          messages:[{role:"system", content:BENCHMARK_DEFAULT_SYSTEM_PROMPT}, {role:"user",content:task.prompt}],
+        });
+        signal.throwIfAborted();
+        if (reply.actualModel && reply.actualModel !== model) throw new EndpointRefreshConflict("Model changed");
+        const ms = clock()-startMs;
+        const first = reply.firstTokenLatencyMs;
+        const firstMs = first !== null && first >= 0 && first <= ms ? first : null;
+        const visible = reply.firstVisibleTokenLatencyMs;
+        const visibleMs = firstMs !== null && visible !== null && visible >= firstMs && visible <= ms ? visible : null;
+        const row: LoadRow = { index, startMs, ms, firstMs, visibleMs,
+          tokens:reply.usage?.completionTokens ?? null,
+          outcome:classifyAnswer(reply.content,reply.finishReason,task.expected,plan.workload) };
+        reasons.set(row,reply.finishReason);
+        return row;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        const outcome = cancel.signal.aborted ? "cancelled" : budget.aborted ? "budget" : timeout.aborted ? "timeout"
+          : error instanceof EndpointRefreshConflict || /differs from the selected|conflicting model identities/.test(message) ? "identity"
+          : /out of memory/i.test(message) ? "memory" : /HTTP (429|503)/.test(message) ? "busy" : "transport";
+        return { index, startMs, ms:clock()-startMs, firstMs:null, visibleMs:null, tokens:null, outcome };
       }
-      const wallMs=Math.round(performance.now()-start);
-      batches.push({width,wallMs,planned:tasks.length,completed:rows.filter(r=>r.ok).length,
-        correct:rows.filter(r=>r.correct).length,rows});
-      if (rows.some(r=>!r.ok))break;
     }
-    console.log(JSON.stringify({schema:"studio.local-load.v1",service,protocol:service==="vllm"?"compatible":service,
-      requestedContext:2048,quantization:item.quantizationLabel,
-      loadedContext:"loadedContext" in item ? item.loadedContext : undefined,
-      node:process.version,platform:process.platform,arch:process.arch,measuredAt:new Date().toISOString(),warmup,batches},null,2));
-    if(batches.length!==2||batches.some(b=>b.completed!==b.planned))process.exitCode=1;
-  } finally { rmSync(dir,{recursive:true,force:true}); }
+
+    const clock = () => {
+      const zero = performance.now();
+      return () => Math.round(performance.now()-zero);
+    };
+    const warmClock = clock();
+    for (let i=0; i<plan.warmups && !stopped(); i++) {
+      const row = await sample(-i-1,warmClock);
+      warmup.push(row);
+      if (failedLoad(row)) break;
+    }
+    if (warmup.length === plan.warmups && !warmup.some(failedLoad)) {
+      outer: for (const width of plan.widths) {
+        const rows: LoadRow[] = [];
+        const elapsed = clock();
+        for (let i=0; i<plan.rounds*4 && !stopped(); i+=width) {
+          const group = await Promise.all(Array.from({length:Math.min(width,plan.rounds*4-i)},(_,k) => sample(i+k,elapsed)));
+          rows.push(...group);
+          if (group.some(failedLoad)) break;
+        }
+        if (rows.length) batches.push({width, wallMs:elapsed(), rows});
+        if (rows.some(failedLoad) || stopped()) break outer;
+      }
+    }
+    const complete = batches.length === plan.widths.length && batches.every(b => b.rows.length === plan.rounds*4 && !b.rows.some(failedLoad));
+    const status = complete ? "complete" : cancel.signal.aborted ? "cancelled" : stopped() ? "budget" : "failed";
+    const report: LocalLoad = {
+      schema:localLoadSchema, service, protocol, node:process.version, platform:process.platform, arch:process.arch,
+      memoryGiB:Math.max(1,Math.round(totalmem()/1024**3)), measuredAt:new Date().toISOString(), status,
+      modelKey:createHash("sha256").update(model).digest("hex"),
+      artifact:revision && revision.length === 64 ? revision : null,
+      loadedContext:artifact?.loadedContext ?? null, quantization:item.quantizationLabel ?? null,
+      plan, warmup, batches,
+    };
+    const output = JSON.stringify(legacy ? exportLegacy(report,reasons) : loadReportPayload(report),null,2);
+    parseLocalLoad(output);
+    console.log(output);
+    if (!complete) process.exitCode = status === "cancelled" ? 130 : 1;
+  } finally {
+    process.off("SIGINT",stop);
+    process.off("SIGTERM",stop);
+  }
 }
-measure().catch(error=>{console.error(error.message);process.exitCode=1;});
+measure().catch(() => {
+  console.error("No verified report. Check the selected local model, service protocol and time budget.");
+  process.exitCode=1;
+});

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { loraSignals } from "@/features/finetune/lora-signals";
 import { inspectLoraRetest, readLoraJson } from "@/features/finetune/lora-retest";
 
 function sourceFile() {
@@ -18,6 +19,7 @@ function sourceFile() {
   const seeds = [17, 43, 91];
   const cases = ["one", "two"].map((id) => ({
     id,
+    language: id === "one" ? "zh-CN" : "en",
     material: id,
     source: id,
     instruction: "Return JSON",
@@ -46,9 +48,9 @@ function sourceFile() {
       seeds.map((seed) => ({
         id: task.id,
         seed,
-        baseline: answer(seed),
+        baseline: task.id==="two" ? {...answer(seed),text:"No JSON"} : answer(seed),
         candidate: answer(seed),
-        rollback: answer(seed),
+        rollback: task.id==="two" ? {...answer(seed),text:"No JSON"} : answer(seed),
       })),
     ),
   });
@@ -100,6 +102,26 @@ test("offline LoRA importer shows all three answers, switches tasks and saves th
       await page.getByRole("alert").waitFor();
       await picker.setInputFiles(file(raw));
       const select = page.getByLabel(t("逐题核对原答和参考值", "Review answers and references"));
+      const signals = page.locator("[data-lora-signals]");
+      await signals.locator("summary").press("Enter");
+      const first = expected.data.cases[0].language ?? "";
+      await signals.locator("[data-lora-language]").selectOption(first);
+      const data=loraSignals(expected,first);
+      const exportCounts=page.waitForEvent("download");
+      await signals.locator("[data-counts]").click();
+      const counts = await exportCounts;
+      const rawCounts = readFileSync(await counts.path(),"utf8");
+      assert.deepEqual(JSON.parse(rawCounts),data.summary);
+      assert.doesNotMatch(rawCounts,/adapterSha256|checkpointSha256|outputText|instruction|material/);
+      await counts.delete();
+      await signals.locator("[data-lora-language]").selectOption("*");
+      const rescued = loraSignals(expected).matches("rescued");
+      if (rescued.length) {
+        await signals.locator('[data-signal="rescued"]').click();
+        await signals.locator("[data-signal-jump]").press("Enter");
+        assert.equal(await select.inputValue(),String(rescued[0]));
+        await page.waitForFunction(()=>document.activeElement?.tagName==="SELECT");
+      }
       const last = expected.planned.at(-1)!;
       await select.selectOption(String(expected.planned.length - 1));
       await page.getByText(t("固定检查题", "Sentinel"), { exact: false }).first().waitFor();

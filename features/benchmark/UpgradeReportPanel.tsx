@@ -563,7 +563,7 @@ function ReportWorkspace({
                 {revealed ? t("隐藏已评原答的模型归属", "Hide model identities in reviewed pairs", "隱藏已評原答的模型歸屬", "평가한 답변의 모델 숨기기", "評価済みの回答のモデルを隠す") :
                   t("显示已评模型归属与判定", "Reveal reviewed models and verdicts", "顯示已評模型歸屬與判定", "평가한 모델과 판정 표시", "評価済みのモデルと判定を表示")}
               </button>}
-              <JudgeAudit locale={locale} en={isEnglish} votes={votes} pairs={pairs}/>
+              <JudgeAudit key={logKey} revealed={revealed} locale={locale} en={isEnglish} votes={votes} pairs={pairs}/>
               <ReviewSummary locale={locale} en={isEnglish} votes={votes} pairs={eligible} saving={savingVote} onReview={review} />
             </>
           ) : (

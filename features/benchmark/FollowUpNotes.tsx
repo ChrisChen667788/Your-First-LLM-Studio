@@ -7,6 +7,7 @@ import { auditBatch, inspectReceipt, inspectReceipts, type AuditRow } from "./re
 import { ReturnInterruption } from "./ReturnInterruption";
 import type {Interruption} from "./stop-review";
 import {attachInterruption} from "./follow-up";
+import { FieldReview } from "./FieldReview";
 import { ReturnAuditPanel } from "./ReturnAuditPanel";
 import {
   linkedRecord,
@@ -76,6 +77,7 @@ export function FollowUpNotes({
   const [prior, setPrior] = useState<AuditRow[]>();
   const audit = useMemo(() => batch.length ? auditBatch(batch) : null, [batch]);
   const summary = audit?.summary;
+  const verification = useRef<HTMLFieldSetElement>(null);
   const ticket = useRef(0);
   const filesRef = useRef<HTMLDivElement>(null);
   const returnToPicker = () => requestAnimationFrame(() => filesRef.current?.querySelector("input")?.focus());
@@ -203,7 +205,7 @@ export function FollowUpNotes({
       );
       const link = document.createElement("a");
       link.href = url;
-      link.download = "follow-up-" + first.participant.slice(0, 8) + ".json";
+      link.download = "follow-up.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -216,7 +218,7 @@ export function FollowUpNotes({
     }
   }
   return (
-    <details
+    <details data-return-notes=""
       onToggle={(event) => setExpanded(event.currentTarget.open)}
       className="rounded-xl border border-white/10 p-3 text-sm"
     >
@@ -399,8 +401,12 @@ export function FollowUpNotes({
             }} restore={prior ? () => {
               setBatch(prior); setPrior(undefined); setConfirmed(false); setReview(undefined); returnToPicker();
             } : undefined} />}
+          {audit && !busy && audit.people.length > 0 && (
+            <FieldReview audit={audit} confirmed={confirmed} labels={labels} feedback={feedbackNames} checked={checked}
+              focusFile={index => verification.current?.querySelector<HTMLInputElement>(`[data-reply-file="${index}"]`)?.focus()}/>
+          )}
           {summary && audit && !!audit.opportunities.length && (
-            <fieldset data-opportunity-review disabled={busy} className="min-w-0 space-y-2 rounded-lg border border-current/15 px-3 py-2">
+            <fieldset ref={verification} data-opportunity-review disabled={busy} className="min-w-0 space-y-2 rounded-lg border border-current/15 px-3 py-2">
               <legend className="px-1 font-medium">
                 {ui("逐份核实换模机会","Verify each switch","逐份核實換模機會","교체 기회별 확인","切替機会ごとの確認")} · {checked.length} / {audit.opportunities.length}
               </legend>
@@ -415,7 +421,7 @@ export function FollowUpNotes({
                 {audit.opportunities.map(({index,result,evidenceIndex})=>{
                   const done=checked.includes(index);
                   return <label key={index} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-sm">
-                    <input type="checkbox" checked={done} onChange={()=>{
+                    <input type="checkbox" data-reply-file={index} checked={done} onChange={()=>{
                       setConfirmed(false);
                       setReview({batch,checked:done?checked.filter(n=>n!==index):[...checked,index]});
                     }}/>

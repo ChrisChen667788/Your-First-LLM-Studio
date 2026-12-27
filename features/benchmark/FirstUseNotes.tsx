@@ -4,7 +4,7 @@ import { LocalFilePicker } from "@/components/layout/LocalFilePicker";
 import type { UpgradeDetail } from "./upgrade-session";
 import { confirmReturn, markerKey, readMarker, rememberComparison, type ReturnMarker } from "./return-evidence";
 import { FollowUpNotes } from "./FollowUpNotes";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   insight,
   issues,
@@ -14,6 +14,10 @@ import {
   summarizeObservations,
   type FirstUseReceipt,
 } from "./first-use";
+
+import { correctTime, markStep, resumeClock, timerLimit, timingProblem, undoStep } from "./first-timing";
+import { inspectReceipts } from "./return-audit";
+import { ReportCheck } from "./ReportCheck";
 
 const key = "studio.first-use.v1";
 type Trial = FirstUseReceipt & { started: number };
@@ -75,17 +79,25 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
   const [readError, setReadError] = useState(false);
   const recorded = row?.attempt === "first" && marker?.first.participant === row.participant;
   const [message, show] = useState("");
+  const [clockError, setClockError] = useState(false);
+  const invalidTime = row ? timingProblem(row) : -1;
+  const summaryTicket = useRef(0);
   const [results, display] = useState("");
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(key);
-      if (raw) set(trialSchema.parse(JSON.parse(raw)));
+      if (raw) {
+        const current = trialSchema.parse(JSON.parse(raw));
+        if (current.seconds[0] !== 0) throw Error();
+        set(current);
+      }
     } catch {
       setReadError(true);
     }
   }, []);
   function save(next: Trial | null) {
     set(next);
+    setClockError(false);
     setReadError(false);
     show("");
     try {
@@ -136,13 +148,14 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
       setMarker(null);
       setUnreadable(false);
       if (recorded) save(null);
+      summaryTicket.current++;
       display("");
     } catch {
       setUnreadable(true);
     }
   }
   function download(trial: Trial) {
-    const { started, ...receipt } = trial;
+    const { started: _started, ...receipt } = trial;
     const checked = receiptSchema.safeParse(receipt);
     if (!checked.success) {
       show(
@@ -150,19 +163,25 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
       );
       return;
     }
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(checked.data, null, 2)], { type: "application/json" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "first-use-" + trial.attempt + "-" + started + ".json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return true;
+    try {
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(checked.data, null, 2)], { type: "application/json" }),
+      );
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "first-use-" + trial.attempt + ".json";
+        link.click();
+        return true;
+      } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } catch {
+      show(ui("下载未启动。记录已保留，请检查下载权限。", "Download failed. Check permissions. The trial is still here.", "下載未啟動，記錄已保留。請檢查下載權限。", "다운로드 권한을 확인하세요. 기록은 유지됩니다.", "ダウンロード権限を確認してください。記録は残っています。"));
+      return false;
+    }
   }
   return (
     <>
-      <details className="rounded-xl border border-white/10 p-3 text-sm">
+      <details data-first-trial="" className="rounded-xl border border-white/10 p-3 text-sm">
         <summary className="cursor-pointer text-slate-300">
           {ui("自愿记录首次体验", "Record first use (optional)", "自願記錄首次體驗", "첫 사용 기록(선택)", "初回利用を記録（任意）")}
         </summary>
@@ -204,16 +223,15 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                           aria-label={step + ui("累计秒数", " elapsed seconds", "累計秒數", "누적 초", "経過秒数")}
                           className={style + " w-24"}
                           min="0"
+                          step="1"
+                          max={timerLimit}
+                          aria-invalid={invalidTime === i}
                           value={row.seconds[i]}
                           disabled={i === 0}
                           onChange={(e) => {
-                            const seconds = row.seconds.slice();
-                            seconds[i] = Number(e.target.value);
-                            save({
-                              ...row,
-                              seconds,
-                              started: row.started + (row.seconds.at(-1)! - seconds.at(-1)!) * 1000,
-                            });
+                            const next = correctTime(row, i, e.target.valueAsNumber);
+                            if (next) save(next);
+                            else show(ui("请填 0 到 604800 的整数秒。", "Use whole seconds from 0 to 604800.", "請填 0 至 604800 的整數秒。", "0~604800 사이의 정수 초를 입력하세요.", "0〜604800 の整数秒を入力してください。"));
                           }}
                         />{" "}
                         {ui("秒", "s", "秒", "초", "秒")}
@@ -222,18 +240,36 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                       <button
                         key={step}
                         className={style}
-                        onClick={() =>
-                          save({
-                            ...row,
-                            seconds: [...row.seconds, Math.max(0, Math.round((Date.now() - row.started) / 1000))],
-                          })
-                        }
+                        data-mark-step={i}
+                        disabled={invalidTime >= 0 || clockError}
+                        onClick={() => {
+                          const next = markStep(row, Date.now());
+                          if (next) save(next);
+                          else setClockError(true);
+                        }}
                       >
                         {ui("记录", "Record ", "記錄", "기록", "記録")}
                         {step}
                       </button>
                     ) : null,
                   )}
+                </div>
+                <div data-trial-progress className="flex flex-wrap items-center gap-2 text-xs leading-5">
+                  <span>{row.seconds.length} / {steps.length} · {stepNames[row.seconds.length - 1]}</span>
+                  {invalidTime < 0 && row.seconds.length > 1 && <span>
+                    {ui("本步耗时", "Last step", "本步耗時", "이번 단계 소요 시간", "今回の所要時間")} {row.seconds.at(-1)! - row.seconds.at(-2)!} s
+                  </span>}
+                  {row.seconds.length > 1 && <button type="button" className="analysis-action"
+                    onClick={() => save(undoStep(row))}>
+                    {ui("撤销上一步", "Undo last step", "復原上一步", "마지막 단계 취소", "直前の手順を取り消す")}
+                  </button>}
+                  {invalidTime >= 0 && <p role="alert">{stepNames[invalidTime]} · {ui("累计用时不能早于前一步。", "Elapsed time cannot go backwards.", "累計時間不能早於前一步。", "누적 시간은 이전 단계보다 짧을 수 없습니다.", "累計時間は前の手順以上にしてください。")}</p>}
+                  {clockError && <div role="alert">
+                    {ui("时钟回退或累计超过七天。可从最后记录续计，间隔不计入。", "Clock changed or seven days elapsed. Resume from the last mark, excluding the gap.", "時鐘回退或累計超過七天。可從最後記錄續計，不計間隔。", "시계가 바뀌었거나 7일이 지났습니다. 공백을 제외하고 마지막 기록부터 계속할 수 있습니다.", "時計の変更または7日超過です。空白時間を除き、最後の記録から再開できます。")}
+                    <button type="button" className="analysis-action" onClick={() => save(resumeClock(row, Date.now()))}>
+                      {ui("从上一步续计", "Resume timer", "從上一步續計", "타이머 재개", "計時を再開")}
+                    </button>
+                  </div>}
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <label>
@@ -251,7 +287,7 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                     >
                       <option value="">{ui("无", "None", "無", "없음", "なし")}</option>
                       {stepNames.map((s, i) => (
-                        <option key={s} value={i}>
+                        <option key={s} value={i} disabled={i > row.seconds.length}>
                           {s}
                         </option>
                       ))}
@@ -261,6 +297,7 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                     {ui("原因", "Reason", "原因", "이유", "理由")}{" "}
                     <select
                       className={style}
+                      disabled={row.blockedAt === null}
                       value={row.problem}
                       onChange={(e) => save({ ...row, problem: e.target.value as Trial["problem"] })}
                     >
@@ -279,7 +316,7 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                       onChange={(e) => save({ ...row, outcome: e.target.value as Trial["outcome"] })}
                     >
                       {insight.map((s, index) => (
-                        <option key={s} value={s}>
+                        <option key={s} value={s} disabled={index === 1 ? row.seconds.length < 5 : index === 2 && row.seconds.length < 4}>
                           {outcomes[index]}
                         </option>
                       ))}
@@ -301,12 +338,12 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <button className={style} disabled={binding} onClick={() => download(row)}>
+                <button className={style} disabled={binding || invalidTime >= 0} onClick={() => download(row)}>
                   {ui("导出本轮记录", "Export this trial", "匯出本輪記錄", "이번 기록 내보내기", "今回の記録を出力")}
                 </button>
                 <button
                   className={style}
-                  disabled={binding}
+                  disabled={binding || invalidTime >= 0}
                   onClick={() => {
                     if (download(row)) start(row);
                   }}
@@ -324,8 +361,9 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
               <p>
                 {ui("可选。先核对首次记录，保存后这些信息会固定。匿名记录和报告摘要只留在此浏览器，不含题目或回答。", "Optional. Check the first-use entry before saving. This browser stores only an anonymous record and report summary, without tasks or answers.", "可選。先核對首次記錄，儲存後這些資訊會固定。匿名記錄和報告摘要只留在此瀏覽器，不含題目或回答。", "선택 사항입니다. 첫 기록을 저장하면 변경할 수 없습니다. 익명 기록과 보고서 요약은 브라우저에만 남으며 문제와 답변은 포함되지 않습니다.", "任意です。初回記録は保存すると変更できません。匿名記録と概要はこのブラウザだけに保存し、課題や回答は含みません。")}
               </p>
+              {row.seconds.length >= 4 && <ReportCheck detail={detail} />}
               {detail?.evaluation && row.seconds.length >= 4 ? (
-                <button type="button" disabled={binding} className={style} onClick={() => void remember(row)}>
+                <button type="button" disabled={binding || invalidTime >= 0} className={style} onClick={() => void remember(row)}>
                   {ui("在本机保留复用记录", "Save first comparison in this browser", "在本機保留復用記錄", "이 기기에 재사용 기록 보관", "このデバイスに再利用記録を保持")}
                 </button>
               ) : (
@@ -339,11 +377,15 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
             label={ui("本地汇总匿名记录", "Summarize anonymous trials", "本地匯總匿名記錄", "익명 기록 로컬 집계", "匿名記録をローカルで集計")}
             multiple
             onFiles={async (files) => {
+              const ticket = ++summaryTicket.current;
+              display("");
               try {
-                if (files.length > 100 || files.some((f) => f.size > 8192)) throw new Error();
-                const r = summarizeObservations(
-                  await Promise.all(files.map(async (f) => JSON.parse(await f.text()))),
-                );
+                const rows = await inspectReceipts(files);
+                if (summaryTicket.current !== ticket) return;
+                const r = summarizeObservations(rows.map(({record}) => {
+                  if (!record || "schema" in record) throw Error("expected first-use receipts");
+                  return record.first;
+                }));
                 const counts = [
                   [ui("非作者初测", "First trials", "非作者初測", "외부 첫 평가", "外部初回評価"), r.participants],
                   [ui("完成", "Completed", "完成", "완료", "完了"), r.completed],
@@ -359,6 +401,7 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
                     : ui("未出现两人同一步受阻。", "No shared blocker.", "沒有兩人在同一步受阻。", "같은 단계에서 막힌 두 명이 없습니다.", "同じ手順でつまずいた人は2人未満です。");
                 display([...counts, next].join(" · "));
               } catch {
+                if (summaryTicket.current !== ticket) return;
                 display(
                   ui("记录格式不符、文件过大或同一参与者的初测记录冲突。请只选择有效的最终记录。", "Invalid, oversized or conflicting records. Select one final version per person.", "記錄格式不符、檔案過大或同一參與者的初測記錄衝突。請只選擇有效的最終記錄。", "형식 오류, 파일 크기 초과 또는 동일 참여자의 첫 기록 충돌입니다. 유효한 최종 기록만 선택하세요.", "形式の不一致、サイズ超過、同一参加者の初回記録の競合があります。有効な最終記録だけを選んでください。"),
                 );
@@ -386,6 +429,7 @@ export function FirstUseNotes({ detail }: { detail?: UpgradeDetail | null }) {
           <p className="text-xs text-slate-400">
             {ui("清除后停止本机关联。原报告、个人决定和已导出的文件保留。", "Clearing stops local follow-up. Reports, personal decisions and exported files remain available.", "清除後停止本機關聯。原報告、個人決定和已匯出的檔案保留。", "지우면 이 기기에서 연결이 중지됩니다. 기존 보고서, 선택과 내보낸 파일은 유지됩니다.", "消去するとこのデバイスでの関連付けを停止します。元のレポート、選択、出力したファイルは残ります。")}
           </p>
+          {marker && <ReportCheck detail={detail} marker={marker} />}
           <button type="button" className={style} disabled={binding} onClick={clear}>
             {ui("清除本机复用记录", "Clear local follow-up", "清除本機復用記錄", "로컬 재사용 기록 지우기", "ローカル再利用記録を消去")}
           </button>

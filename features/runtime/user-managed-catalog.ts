@@ -2,6 +2,7 @@ import { privateLoopback } from "@/features/runtime/private-loopback";
 import { reportsRemote } from "./remote-flags";
 import { parseProviderJson, requestProviderText } from "@/lib/agent/provider-response";
 
+export type CatalogConnection = boolean | typeof privateLoopback;
 export type CatalogService = "compatible" | "ollama" | "lm-studio";
 export type CatalogArtifact = {
   model: string;
@@ -68,9 +69,9 @@ function compatible(row: Row): CatalogArtifact {
   return result;
 }
 
-async function query(url: string, signal?: AbortSignal, direct = false) {
+async function query(url: string, signal?: AbortSignal, direct: CatalogConnection = false) {
   const { response, text } = await requestProviderText(url,
-    { method: "GET", cache: "no-store", signal }, { timeoutMs: 8000, transport: direct ? privateLoopback : undefined });
+    { method: "GET", cache: "no-store", signal }, { timeoutMs: 8000, transport: direct === true ? privateLoopback : direct || undefined });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403)
       throw new Error("The inference service requires its own authentication. No workspace token was sent.");
@@ -153,7 +154,7 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
 
 // The caller must pass a normalized loopback base URL. Native requests carry no
 // query, prompt, user credentials, model path or workspace settings.
-export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal, direct = false) {
+export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal, direct: CatalogConnection = false) {
   const payload = await query(baseUrl + "/models", signal, direct);
   if (reportsRemote(payload) || !Array.isArray(payload.data) || !payload.data.every(item => validModelId(item?.id)))
     throw new Error("The service returned an invalid /v1/models catalog.");

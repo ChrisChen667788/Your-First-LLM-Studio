@@ -8,6 +8,7 @@ import type { UpgradePoolCase } from "./upgrade-planner";
 import type { TaskLanguage } from "./task-language";
 import type { UpgradePair, UpgradeVote, UpgradeScenarioReport } from "./upgrade-report";
 import { calibrationReport, type ReviewEvidence } from "./review-calibration";
+import { PeerReview } from "./PeerReview";
 import React, { useMemo } from "react";
 
 const field = "mt-1 block w-full min-w-0 rounded border border-white/20 bg-slate-900 p-2 text-sm text-white";
@@ -285,6 +286,7 @@ export function LanguageResult({
   );
 }
 export function JudgeAudit({
+  revealed,
   locale,
   pairs,
   votes,
@@ -292,13 +294,21 @@ export function JudgeAudit({
 }: {
   locale?: AppLocale;
   pairs: UpgradePair[];
+  revealed?: boolean;
   votes: UpgradeVote[];
   en: boolean;
 }) {
   const data = useMemo(() => calibrationReport(pairs, votes), [pairs, votes]);
-  return <CalibrationResult locale={locale} data={data} en={en} />;
+  if (!data) return null;
+  const column = reportIndex(locale, en);
+  return <>
+    <PeerReview pairs={pairs} locale={locale ?? (en ? "en" : "zh-CN")}
+      rubric={g=>labels[g.meta.rubric][column]}
+      guide={g=>guidance[g.meta.rubric][column]} />
+    <CalibrationResult locale={locale} data={data} en={en} revealed={revealed} />
+  </>;
 }
-export function CalibrationResult({ locale, data, en }: { locale?: AppLocale; data: ReturnType<typeof calibrationReport>; en: boolean }) {
+export function CalibrationResult({ locale, data, en, revealed }: { locale?: AppLocale; revealed?: boolean; data: ReturnType<typeof calibrationReport>; en: boolean }) {
   if (!data) return null;
   const rate = new Intl.NumberFormat(locale ?? (en ? "en" : "zh-CN"), {style:"percent",maximumFractionDigits:1});
   const ratio = (n:number, d:number) => d ? n + " / " + d : "—";
@@ -354,6 +364,9 @@ export function CalibrationResult({ locale, data, en }: { locale?: AppLocale; da
               {g.format === "iso" && " · ISO"}
               {g.format === "regional" && " · " + t("地区格式", "Regional format", "地區格式", "지역 형식", "地域書式")}
               {g.locale && <> · <bdi>{g.locale}</bdi></>}
+              {g.agreementChange != null && <> · {t("留出一致率变化","Holdout agreement change","留出一致率變化","검증 일치율 변화","検証一致率の変化")}{" "}
+                {g.agreementChange > 0 ? "+" : ""}{(100*g.agreementChange).toFixed(1)}
+                {t(" 个百分点"," pp"," 個百分點","%p"," ポイント")}</>}
             </strong>
             {[g.calibration, g.independent].map((x, i) => (
               <div key={i}>
@@ -374,6 +387,19 @@ export function CalibrationResult({ locale, data, en }: { locale?: AppLocale; da
                   {t("人评与裁判一致率（来源等权）","Source-balanced human–judge agreement","人評與裁判一致率（來源等權）","출처별 동일 가중 평가자·심사 모델 일치율","出典均等の人と判定モデルの一致率")}{" "}
                   <b>{x.disagreementBySource === null ? "—" : rate.format(1 - x.disagreementBySource)}</b>
                 </p>
+                {!!x.unverifiedFacts && <p>
+                  {t("事实核对与选择冲突，已排除","Conflicting fact checks excluded","事實核對與選擇衝突，已排除","사실 확인과 선택이 달라 제외","事実確認と選択の矛盾を除外")} · {x.unverifiedFacts}
+                </p>}
+                {x.agreementRange && <p>
+                  {t("逐一移除一个来源后的一致率范围","Agreement after omitting one source at a time","逐一移除一個來源後的一致率範圍","출처 하나씩 제외 시 일치율 범위","出典を1件ずつ除いた一致率の範囲")}{" "}
+                  {rate.format(x.agreementRange.low)}–{rate.format(x.agreementRange.high)}
+                </p>}
+                {!!x.disagreements && x.directional && <p>
+                  {t("分歧时裁判判为相当 / 都不合格","On disagreements, judge tied / rejected both","分歧時裁判判為相當 / 都不合格","불일치 시 심사 모델 동등 / 모두 미달","不一致時の判定モデルによる同等 / 両方不合格")}{" "}
+                  {x.directional.tie} / {x.directional.bothBad}
+                  {revealed && <> · {t("偏好当前 / 候选","Prefers baseline / candidate","偏好目前 / 候選","기존 / 후보 선호","現行 / 候補を優先")}{" "}
+                    {x.directional.baseline} / {x.directional.candidate}</>}
+                </p>}
                 {!!x.reviewerLanguages.length && <p className="analysis-note">{t("评审语言","Review languages","評審語言","평가 언어","評価言語")} · <bdi>{x.reviewerLanguages.join(" / ")}</bdi></p>}
               </div>
             ))}

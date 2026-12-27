@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { getLocalAgentDataPath } from "@/lib/agent/data-dir";
 import {
   catalogService, readServiceCatalog, validModelId, validArtifact,
-  type CatalogArtifact, type CatalogService,
+  type CatalogArtifact, type CatalogService, type CatalogConnection,
 } from "./user-managed-catalog";
 import type { AgentTarget } from "@/lib/agent/types";
 import { readJsonFileDurably, updateJsonFileDurably } from "@/features/persistence/durable-json-file";
@@ -120,7 +120,7 @@ export async function discoverUserManagedEndpoint(value: unknown, protocol?: unk
 
 // Recheck a native tag immediately before dispatch. Discovery metadata is a
 // guard against a changed selection, never a substitute for generation evidence.
-export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: string, model: string, signal?: AbortSignal, checkUnpinned = false, direct = false) {
+export async function assertCatalogCurrent(target: CatalogTarget, baseUrl: string, model: string, signal?: AbortSignal, checkUnpinned = false, direct: CatalogConnection = false) {
   const service = target.catalogService;
   if (!service) {
     if (catalogService(baseUrl, undefined) !== "compatible")

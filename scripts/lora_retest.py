@@ -5,6 +5,7 @@ import sys
 import hashlib
 import importlib.metadata
 import json
+import re
 import os
 import time
 import unicodedata
@@ -67,6 +68,13 @@ def adapter_digest(adapter):
                                    for f in ("adapter_config.json", "adapters.safetensors"))).hexdigest()
 
 
+def valid_task_language(value):
+    # Keep this portable subset identical to the web and receipt readers.
+    return (isinstance(value, str)
+            and re.fullmatch(r"[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?", value) is not None
+            and value.split("-")[0] not in {"und", "mul", "zxx"})
+
+
 def audit_cases(cases, dataset, source):
     def norm(value):
         return "".join(unicodedata.normalize("NFKC", value).split()).casefold()
@@ -78,7 +86,8 @@ def audit_cases(cases, dataset, source):
     by_source = {}
     for item in cases:
         if (not isinstance(item, dict)
-                or set(item) - {"id", "source", "material", "instruction", "expected", "originalSourceGroupId"}
+                or set(item) - {"id", "source", "material", "instruction", "expected", "originalSourceGroupId", "language"}
+                or ("language" in item and not valid_task_language(item["language"]))
                 or not all(isinstance(item.get(k), str) and item[k].strip() and len(item[k]) <= n
                     for k, n in (("id", 96), ("source", 96), ("material", 800), ("instruction", 400)))
                 or not isinstance(item.get("expected"), dict) or not 1 <= len(item["expected"]) <= 10

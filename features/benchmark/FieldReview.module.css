@@ -1,0 +1,53 @@
+.root > details + details {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+
+.root summary {
+  color: var(--ink);
+  font-weight: 540;
+  line-height: 1.55;
+  padding-block: 7px;
+  cursor: pointer;
+}
+
+.root summary::marker {
+  color: var(--quiet);
+}
+
+.root li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.tiles {
+  display: grid;
+  gap: 8px;
+  margin-block: 10px;
+}
+.tiles > div, .sensitivity {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 10px;
+}
+.tiles dt {
+  color: var(--ink);
+  margin-block-end: 3px;
+}
+.sensitivity {
+  margin-block: 10px;
+  border-inline-start: 3px solid var(--blue);
+  background: var(--tint);
+}
+.sensitivity > p {
+  margin-block-start: 6px;
+}
+@container (min-width: 470px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 690px) {
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 930px) {
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

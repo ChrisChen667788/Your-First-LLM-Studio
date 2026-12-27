@@ -15,6 +15,25 @@ export async function privateLoopback(url: string, init: RequestInit): Promise<R
   const method = init.method ?? "GET";
   if (!allowed.has(method + " " + url) || (method === "GET" ? init.body != null : typeof init.body !== "string"))
     throw new Error("LOCAL_SCOPE_BLOCKED");
+  return send(url,init,method);
+}
+
+// Synthetic CLI probes opt in to a specific loopback port. They never extend
+// the private-task whitelist or carry user-supplied prompts or headers.
+export function loadLoopback(port: number) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid local port");
+  const origin = "http://127.0.0.1:" + port;
+  const catalogs = ["/v1/models","/api/v1/models","/api/tags"].map(path => origin + path);
+  return async (url: string, init: RequestInit) => {
+    const method = init.method ?? "GET";
+    const allowedGet = method === "GET" && init.body == null && catalogs.includes(url);
+    const allowedPost = method === "POST" && typeof init.body === "string" && url === origin + "/v1/chat/completions";
+    if (!allowedGet && !allowedPost) throw Error("Invalid local probe");
+    return send(url,init,method);
+  };
+}
+
+async function send(url:string, init:RequestInit, method:string): Promise<Response> {
   init.signal?.throwIfAborted();
   const body = typeof init.body === "string" ? init.body : undefined;
   const target = new URL(url);

@@ -6,6 +6,7 @@ import { defaultUpgradePolicy } from "@/features/benchmark/upgrade-report";
 import { dispatchManifest, rebuildUpgradePlan } from "@/features/benchmark/upgrade-planner";
 import type { UpgradeDetail } from "@/features/benchmark/upgrade-session";
 import {
+  inspectReturnReport,
   rememberComparison,
   readMarker,
   markerKey,
@@ -20,10 +21,13 @@ import type { FirstUseReceipt } from "@/features/benchmark/first-use";
 function store() {
   const items = new Map<string, string>();
   return {
+    get length() { return items.size; },
+    clear: () => items.clear(),
+    key: (index: number) => [...items.keys()][index] ?? null,
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => items.set(key, value),
     removeItem: (key: string) => items.delete(key),
-  } as Storage;
+  } satisfies Storage;
 }
 const first = (kind: FirstUseReceipt["kind"] = "participant"): FirstUseReceipt => ({
   kind,
@@ -224,4 +228,33 @@ test("linked exports keep assisted, self-reported and unknown initiative distinc
   await assert.rejects(
     returnSummary([unspecified, await linkedRecord({ ...proof, first: first() }, "self")]),
   );
+});
+
+test("5.26 inspecting a report explains mismatches without reserving, linking or recording a run", async()=>{
+  const {storage,before,after,fresh}=await setup();
+  const original=readMarker(storage)!;
+  assert.equal(await inspectReturnReport(null),"open");
+  assert.equal(await inspectReturnReport(before),"eligible");
+  assert.equal(await inspectReturnReport({...before,evaluation:null}),"finish");
+  assert.equal(await inspectReturnReport(before,original),"reuse");
+  assert.equal(await inspectReturnReport(after,original),"unlinked");
+  assert.ok(await linkComparison(storage,before.session,fresh));
+  const draft=readMarker(storage)!;
+  assert.equal(await inspectReturnReport(before,draft),"reopen");
+  assert.equal(await inspectReturnReport(report("D"),draft),"different");
+  assert.equal(await inspectReturnReport(after,draft),"recheck");
+  const changed=structuredClone(after);
+  changed.session.plan.manifestDigest="f".repeat(64);
+  assert.equal(await inspectReturnReport(changed,draft),"modified");
+  assert.equal(await inspectReturnReport(after,{...draft,tasks:["0".repeat(64)]}),"disjoint");
+  assert.deepEqual(readMarker(storage),draft);
+  const link=await confirmReturn(storage,after);
+  assert.equal(await inspectReturnReport(after,link),"linked");
+  assert.deepEqual(readMarker(storage),link);
+  const same=await setup("participant",report("B"));
+  await linkComparison(same.storage,same.before.session,same.fresh);
+  assert.equal(await inspectReturnReport(same.after,readMarker(same.storage)),"unchanged");
+  const redacted=structuredClone(after);
+  redacted.evaluation!.results[0].samples[0].outputText="";
+  assert.equal(await inspectReturnReport(redacted,draft),"unverified");
 });

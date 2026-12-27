@@ -21,6 +21,7 @@ export { parseDeviceReceipt, comparisonBlockers } from "./device-receipt";
 
 const ReceiptMigration = dynamic(() => import("./ReceiptMigration").then(m => m.ReceiptMigration));
 const PressureRecheck = dynamic(() => import("./PressureRecheck").then(m => m.PressureRecheck));
+const LocalLoadPanel = dynamic(() => import("./LocalLoadPanel").then(m => m.LocalLoadPanel));
 const VllmCapacity = dynamic(() => import("./VllmCapacity").then(m => m.VllmCapacity));
 
 function ServeDisclosure() {
@@ -185,6 +186,9 @@ function Results({ report, protocol, second, pairKey }: { report: Receipt; proto
 }
 
 export function DeviceCheckPanel() {
+  const [showLocalLoad, setShowLocalLoad] = useState(false);
+  const localDisclosure = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (localDisclosure.current?.open) setShowLocalLoad(true); }, []);
   const ui = useInterfaceText();
   const { locale } = useLocale();
   const [trialBusy, setTrialBusy] = useState(false);
@@ -253,6 +257,11 @@ export function DeviceCheckPanel() {
       </div>
     </header>
     <ServeDisclosure />
+    <details ref={localDisclosure} className="analysis-pane" data-load="local-capacity" onToggle={e=>setShowLocalLoad(e.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">{ui("本机并发测试 · 复核耗时与答案", "Local concurrency · Review latency and answers",
+        "本機並行測試 · 複核耗時與答案", "로컬 동시 요청 · 지연 시간 및 답변 검토", "ローカル同時実行 · 遅延と回答を確認")}</summary>
+      {showLocalLoad && <LocalLoadPanel />}
+    </details>
     {reading && <p role="status" className={hint}>{ui("正在本机校验摘要…", "Checking the summary on this device…", "正在本機驗證摘要…", "기기에서 요약 확인 중…", "デバイスで概要を検証中…")}</p>}
     {error && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">{ui("无法校验结果。", "Could not verify the results. ", "無法驗證結果。", "결과를 확인할 수 없습니다.", "結果を確認できません。")}{report && ui("当前结果已保留。", "Your previous results are still here. ", "當前結果已保留。", "기존 결과는 유지됩니다.", "現在の結果は保持されます。")}{ui("请在本机或 HTTPS 页面导入原始摘要，检查是否误选了配方或逐题明细。", "Use a local or HTTPS page and choose the original summary JSON. Recipe and per-task files cannot be imported here.", "請在本機或 HTTPS 頁面匯入原始摘要，檢查是否誤選了配方或逐題明細。", "로컬 또는 HTTPS 페이지에서 원본 요약을 가져오세요. 설정이나 문제별 기록을 선택하지 않았는지 확인하세요.", "ローカルまたは HTTPS ページで元の概要を読み込んでください。設定や設問別の記録を選んでいないか確認してください。")}</p>}
     {!report && <fieldset className="device-language">

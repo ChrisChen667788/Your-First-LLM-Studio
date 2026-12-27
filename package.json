@@ -1,6 +1,6 @@
 {
   "name": "local-agent-lab",
-  "version": "5.24.0-dev.6",
+  "version": "6.14.0-dev.5",
   "private": true,
   "description": "First LLM Studio compares local models on your tasks, retests past failures and checks latency and MLX LoRA results.",
   "license": "MIT",

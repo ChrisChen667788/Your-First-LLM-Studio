@@ -7,6 +7,17 @@ from scripts.lora_retest import CASES, audit_cases
 
 
 class HoldoutAudit(unittest.TestCase):
+    def test_multilingual_holdout_audits_translations_and_rejects_invalid_language_labels(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "train.jsonl").write_text(json.dumps({"sourceGroupId": "translated-dispatch"}))
+            sample = Path(__file__).resolve().parents[1] / "docs/examples/lora-multilingual.json"
+            rows = json.loads(sample.read_text(encoding="utf8"))
+            self.assertEqual(audit_cases(rows, root, None)["overlap"], ["dispatch-en", "dispatch-zh"])
+            for language in ["zh_CN", "EN", "ja\n", "und", "zxx", "mul", "", None]:
+                with self.assertRaisesRegex(ValueError, "Invalid holdout"):
+                    audit_cases([dict(rows[0], language=language)], root, None)
+
     def test_training_text_and_selection_group_overlap_are_both_detected(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
