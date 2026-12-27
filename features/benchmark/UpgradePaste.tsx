@@ -172,7 +172,16 @@ export function UpgradePaste({ apply, editing, busy }: {
       </div>
     </div>
     {failed && <div role="alert" className="mt-2">{failed.message} {failed.line && <button type="button" className="analysis-action" onClick={() => locate(failed.line!)}>{t("定位此行", "Go to line", "定位此行", "행으로 이동", "該当行へ")}</button>}</div>}
-    <div ref={review}>{pack && <TaskCheckPanel pack={pack} onChoose={accept} busy={locked} back={() => { setPack(undefined); requestAnimationFrame(() => input.current?.focus()); }}/>}</div>
+    <div ref={review}>{pack && <TaskCheckPanel pack={pack} onChoose={accept} busy={locked} back={edited => {
+      if (edited) {
+        setFields(blankFields);
+        setMode("json");
+        setText(JSON.stringify(edited));
+        editing(true);
+      }
+      setPack(undefined);
+      requestAnimationFrame(() => input.current?.focus());
+    }}/>}</div>
   </details>
   </>;
 }

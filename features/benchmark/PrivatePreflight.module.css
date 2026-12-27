@@ -1,0 +1,88 @@
+.panel {
+  min-width: 0;
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.panel summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+}
+.body, .task, .grid, .edit {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  gap: 10px;
+}
+.body { margin-block-start: 12px; }
+.body p, .marks, .list { font-size: 13px; }
+.task {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+}
+.grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 160px), 1fr)); }
+.grid label, .edit label { min-width: 0; display: block; font-size: 13px; }
+.grid select, .grid input, .edit textarea {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 4px;
+  background: var(--paper);
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  min-height: 38px;
+  color: var(--ink);
+  padding: 7px 10px;
+  font: inherit;
+}
+.edit textarea { line-height: 1.65; resize: vertical; }
+.list, .marks { margin: 0; padding: 0; list-style: none; }
+.list > div, .marks li, .actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.list > div, .marks li { padding-block: 5px; justify-content: space-between; }
+.list > div+div, .marks li+li { border-top: 1px solid var(--line); }
+.list dd { font-weight: 600; margin: 0; }
+.actions { font-size: 13px; }
+.panel button { min-width: 0; max-width: 100%; white-space: normal; }
+.sub { border-block-start: 1px solid var(--line); padding-top: 8px; }
+.sub[open] > * + * { margin-top: 8px; }
+@media (pointer: coarse), (max-width: 540px) {
+  .grid input, .grid select, .panel button { min-height: 44px; }
+}
+.drill {
+  display: grid;
+  grid-template-columns: minmax(0,2fr) minmax(108px,1.3fr) repeat(2,minmax(0,1fr));
+  gap: 6px 10px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-block-start: 10px;
+  font-size: 13px;
+}
+.drill select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--select-line);
+  padding: 6px;
+  min-height: 38px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+.drill b { display: block; }
+.task[data-rule-drill] { container-type: inline-size; }
+@container (max-width: 486px) {
+  .drill { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .drill > :first-child, .drill > label { grid-column: 1/-1; }
+  .drill select { min-height: 44px; }
+}

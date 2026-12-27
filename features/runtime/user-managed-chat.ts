@@ -20,15 +20,20 @@ export async function runUserManagedChat(input: {
   standardBenchmark?: boolean;
   privateRun?: boolean;
   probeTransport?: typeof privateLoopback;
+  syntheticTotalSchema?: boolean;
+  onReasoningSignal?: () => void;
 }) {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
+  if (input.syntheticTotalSchema && (input.privateRun || !input.beforeProbe || !input.probeTransport ||
+    !input.standardBenchmark || new URL(baseUrl).hostname !== "127.0.0.1"))
+    throw new Error("Structured probe requires a local measurement transport.");
   const startedAt = Date.now();
   await assertCatalogCurrent(input.target, baseUrl, input.target.resolvedModel, input.signal, !!input.beforeProbe, input.privateRun || input.probeTransport);
   input.beforeProbe?.();
   input.signal?.throwIfAborted();
   const catalogMs = Date.now() - startedAt;
-  const stream = evaluationStream(startedAt);
+  const stream = evaluationStream(startedAt,input.onReasoningSignal,!!input.probeTransport && !!input.standardBenchmark);
   const runtimeEvidence: BenchmarkRuntimeEvidence = {};
   function observe<K extends keyof BenchmarkRuntimeEvidence>(key: K, value: BenchmarkRuntimeEvidence[K]) {
     if (runtimeEvidence[key] !== undefined && runtimeEvidence[key] !== value) throw new ProviderResponseError("The stream reported conflicting runtime evidence.", "shape");
@@ -45,6 +50,11 @@ export async function runUserManagedChat(input: {
       ...(((input.beforeProbe && input.directOllamaProbe) ||
         (input.standardBenchmark && "catalogService" in input.target && input.target.catalogService === "ollama"))
         && { reasoning_effort: "none" }),
+      ...(input.syntheticTotalSchema && { response_format: {
+        type: "json_schema", json_schema: { name: "total", strict: true, schema: {
+          type: "object", properties: { total: { type: "integer" } }, required: ["total"], additionalProperties: false,
+        } },
+      } }),
       stream: true, stream_options: { include_usage: true },
     }),
   }, {

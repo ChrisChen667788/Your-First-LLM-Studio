@@ -1,4 +1,4 @@
-import { defaultLoadPlan, services, validPlan, type LoadOutcome, type Workload } from "../features/benchmark/local-load";
+import { loadSums, defaultLoadPlan, services, validPlan, type Workload } from "../features/benchmark/local-load";
 import { countJsonMembers } from "../lib/agent/benchmark-personal-json";
 
 export function planLoad(args: string[]) {
@@ -11,7 +11,8 @@ export function planLoad(args: string[]) {
   const port = flags[0]?.startsWith("--") || !flags.length ? defaultPort : integer(flags.shift());
   if (port < 1024 || port > 65535) return invalid();
   const plan = { ...defaultLoadPlan };
-  let legacy = false, dry = false, probeOnly = false;
+  let format:"v1"|"v2"|"v3"="v3";
+  let dry = false, probeOnly = false;
   let environment: string | undefined;
   const seen = new Set<string>();
   while (flags.length) {
@@ -35,26 +36,27 @@ export function planLoad(args: string[]) {
       case "--budget-ms": plan.budgetMs = integer(value); break;
       case "--workload": plan.workload = value as Workload; break;
       case "--format":
-        if (!["v1","v2"].includes(value)) return invalid();
-        legacy = value === "v1";
+        if (value!=="v1" && value!=="v2" && value!=="v3") return invalid();
+        format=value;
         break;
       default: return invalid();
     }
   }
+  const legacy=format==="v1";
   if (!validPlan(plan) || (legacy && [...seen].some(s => !["--format","--dry-run"].includes(s)))) return invalid();
   if (probeOnly && seen.size !== 1) return invalid();
-  return { service, model, port, plan, legacy, dry, probeOnly, environment };
+  return { service, model, port, plan, legacy, format, dry, probeOnly, environment };
 }
 
 export function taskAt(index: number, workload: Workload) {
-  const [a,b] = index < 0 ? [2,1] : [[7,4],[6,8],[9,8],[8,4]][index % 4];
+  const [a,b] = index < 0 ? [2,1] : loadSums[index % loadSums.length];
   const prompt = workload === "json"
     ? 'Return only a JSON object with one key "total" containing the integer sum of ' + a + ' and ' + b + '. /no_think'
     : "Calculate " + a + "+" + b + ". Return just the number. /no_think";
   return { prompt, expected: a+b };
 }
 
-export function classifyAnswer(raw: string, finish: string, expected: number, workload: Workload): LoadOutcome {
+export function classifyAnswer(raw: string, finish: string, expected: number, workload: Workload): "correct"|"format"|"value"|"filtered"|"truncated"|"empty" {
   if (finish === "length" || finish === "max_tokens") return "truncated";
   if (finish === "content_filter") return "filtered";
   const answer = raw.trim();

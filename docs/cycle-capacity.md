@@ -4,7 +4,7 @@
 
 ## 从上一版迁移
 
-**6.0 改变了公开命令行的默认报告格式。** `scripts/measure-local-load.ts` 现在默认写出 `studio.local-load.v2`。依赖 `warmup.index`、`batches[].correct` 等旧字段的工具需显式加 `--format v1`，或按下表迁移。已有 v1 文件保留原样，在「设备与并发测试」展开「本机并发测试 · 复核耗时与答案」即可读取。该入口与原来的设备摘要和 vLLM bench 原始结果导入相互独立。
+**6.0 改变了公开命令行的默认报告格式。** `scripts/measure-local-load.ts` 在 6.x 默认写出 `studio.local-load.v2`。7.x 默认[写出 v3](./cycle-response-diagnostics.md)，需 v2 时加 `--format v2`。依赖 `warmup.index`、`batches[].correct` 等旧字段的工具需显式加 `--format v1`，或按下表迁移。已有 v1 文件保留原样，在「设备与并发测试」展开「本机并发测试 · 复核耗时与答案」即可读取。该入口与原来的设备摘要和 vLLM bench 原始结果导入相互独立。
 
 | v1 | v2 | 读取建议 |
 |---|---|---|

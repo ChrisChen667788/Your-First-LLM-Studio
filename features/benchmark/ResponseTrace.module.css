@@ -1,0 +1,40 @@
+.root {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.root summary { cursor:pointer; font-weight:600; color:var(--ink); }
+.cards {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 9rem),1fr));
+  gap:1px;
+  padding:1px;
+  margin:0;
+  background:var(--line);
+  border-radius:var(--radius-small);
+  overflow:hidden;
+}
+.cards div { padding:10px 12px; background:var(--paper); }
+.cards dt,.properties dt { font-size:12px;line-height:1.5; }
+.cards dd { margin:4px 0 0; color:var(--ink); font-size:16px; font-weight:600; }
+.properties { margin:0; min-width:0; }
+.properties div { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 14px; padding:6px 0; }
+.properties div + div { border-top:1px solid var(--line); }
+.properties dd { margin:0; font-size:13px; color:var(--ink); }
+.heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.track { height:7px; border-radius:4px; background:var(--line); overflow:hidden; }
+.track span { display:block; height:100%; background:var(--ink); }
+.note { border-inline-start:3px solid var(--select-line); padding-inline-start:10px; }
+.tally { display:block; margin:4px 0; color:var(--ink); font-size:20px; }
+
+.instructions {
+  margin-block: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--line);
+}
+.instructions code { margin-bottom:4px; }
+.comparison { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; gap:10px; }
+.comparison .cards div { padding:14px 16px; }
+.comparison .cards span { font-size:13px; line-height:1.5; }
+.comparison .cards .tally { font-size:22px; line-height:1.4; font-variant-numeric:tabular-nums; }

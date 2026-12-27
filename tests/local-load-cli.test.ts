@@ -109,6 +109,7 @@ test("v2 uses native local requests with validated clocks, defaults, timeouts an
   assert.equal(count,0);
   const good = await run("--workload","json","--widths","1,3","--rounds","2","--warmups","2");
   assert.equal(good.code,0,good.stderr);
+  assert.equal(JSON.parse(good.stdout).schema,"studio.local-load.v3");
   const valid = parseLocalLoad(good.stdout);
   assert.equal(valid.schema,"studio.local-load.v2");
   assert.deepEqual(valid.warmup.map(r => r.index),[-1,-2]);

@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chromium,webkit } from "playwright";
+import { probeFixture } from "./fixtures/json-probe";
+import { checkAnalysisPanel } from "./fixtures/analysis-panel";
+
+const base=process.env.BENCHMARK_BROWSER_BASE_URL??"http://127.0.0.1:3011";
+test("7.19 · constrained output preview, review and reset in five locales",async t=>{
+  const browser=await (process.env.CONTINUITY_WEBKIT==="1"?webkit:chromium).launch();
+  t.after(()=>browser.close());
+  for(const [locale,width] of [["zh-CN",1380],["en",320],["zh-TW",520],["ja",600],["ko",780]] as const){
+    const p=await browser.newPage({locale,viewport:{width,height:1620},reducedMotion:"reduce",colorScheme:width<600?"dark":"light"});
+    p.setDefaultTimeout(15000);
+    const errors:string[]=[];
+    p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(base+"/benchmarks/device-check");
+    await p.waitForFunction(l=>document.documentElement.lang===l,locale);
+    const panel=p.locator('[data-load="local-capacity"]');
+    await panel.locator(':scope > summary').press("Enter");
+    const root=panel.locator("[data-json-probe]");
+    await root.locator(":scope > summary").press("Enter");
+    const settings=root.locator("[data-probe-setup] > summary");
+    await settings.press("Enter");
+    const command=root.locator("code").first();
+    assert.doesNotMatch(await command.innerText(),/--run/);
+    await root.locator("input[type=checkbox]").press("Space");
+    assert.match(await command.innerText(),/--run > total-pairs.json/);
+    await root.locator("select").first().selectOption("lm-studio");
+    assert.doesNotMatch(await command.innerText(),/--run/);
+    await root.locator("select").nth(1).selectOption("4");
+    assert.match(await command.innerText(),/lm-studio .* --rounds 4/);
+    await settings.press("Enter");
+    const input=root.locator('input[type=file]');
+    const upload=(text:string)=>input.setInputFiles({name:"private-name.json",mimeType:"application/json",buffer:Buffer.from(text)});
+    await upload(JSON.stringify(probeFixture()));
+    const result=root.locator("[data-probe-results]");
+    await result.waitFor();
+    await result.locator("select").selectOption("lost");
+    const pairs=result.locator("[data-pair]");
+    assert.equal(await pairs.count(),2);
+    await pairs.first().locator("summary").press("Enter");
+    assert.match(await pairs.first().innerText(),/stop/);
+    assert.doesNotMatch(await root.innerText(),/private-name/);
+    await checkAnalysisPanel(root,"total-pairs-"+locale);
+    await upload("{}");
+    await root.getByRole("alert").waitFor();
+    assert.equal(await result.count(),0);
+    await root.locator("button").press("Enter");
+    assert.ok(await input.evaluate(n=>document.activeElement===n));
+    const partial=probeFixture();
+    partial.rows=[];partial.stopped="identity";
+    await upload(JSON.stringify(partial));
+    await result.waitFor();
+    assert.match(await result.innerText(),/0 \/ 8/);
+    assert.deepEqual(errors,[]);
+    await p.close();
+  }
+});

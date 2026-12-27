@@ -5,13 +5,19 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `6.34.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `7.19.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [7.19.0-dev.5](./docs/continuation-1000.md) · 解释换模结果与响应失败 / Review decisions and response failures
+
+- 找到会改变选型的任务，先试判私题规则，再用可承受的等待时间和正确率选择并发档。可保存复查进度与延迟目标。固定算术题支持普通提示和 JSON Schema 同题对照。
+- **命令行兼容性变化**　`measure-local-load.ts` 默认输出 v3。旧工具可指定 `--format v2`，或从响应诊断导出 v2 副本。旧 v1、v2 文件仍可直接打开。[迁移与测试](./docs/cycle-response-diagnostics.md)
+- Review pivotal tasks, challenge personal scoring rules, save review progress and reuse latency goals. Compare plain prompts and JSON Schema on the same four sums. **Breaking CLI change** — the default local load report now uses v3. Use `--format v2` with older tools. Readers still accept v1 and v2.
 
 ### [6.34.0-dev.5](./docs/continuation-900.md) · 复跑与逐题对照 / Retry and compare
 

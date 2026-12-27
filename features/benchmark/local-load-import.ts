@@ -1,3 +1,4 @@
+import { observationSchema, readObservations } from "./load-observations";
 import { countJsonMembers } from "@/lib/agent/benchmark-personal-json";
 import {
   batchMetrics, defaultLoadPlan, emissions, failedLoad, failures, localLoadSchema, services, validPlan,
@@ -73,8 +74,14 @@ function rowsInOrder(rows: LoadRow[], width: number, wallMs: number) {
 
 // No unknown fields, raw error messages or duplicate JSON keys. Do not trust
 // producer-provided counts, histograms or throughput.
+// Time and score semantics are identical across v2 and v3. All new fields
+// must pass validation even when only the timing projection is requested.
 export function parseLocalLoad(source: string): LocalLoad {
-  ensure(new TextEncoder().encode(source).length <= maxLoadBytes);
+  return parseLoadFile(source).report;
+}
+
+export function parseBoundedJson(source:string, maxBytes:number) {
+  ensure(new TextEncoder().encode(source).length <= maxBytes);
   const raw = source.replace(/^\uFEFF/, "");
   const value: unknown = JSON.parse(raw);
   let members = 0;
@@ -86,10 +93,16 @@ export function parseLocalLoad(source: string): LocalLoad {
   };
   visit(value,0);
   ensure(members === countJsonMembers(raw,true));
+  return value;
+}
+
+export function parseLoadFile(source:string) {
+  const value = parseBoundedJson(source,maxLoadBytes);
   const keys = "schema service protocol node platform arch measuredAt warmup batches quantization loadedContext ";
   const legacy = (value as Bag)?.schema === "studio.local-load.v1";
-  const data = record(value, keys + (legacy ? "requestedContext" : "memoryGiB modelKey artifact plan status"));
-  ensure(legacy ? data.requestedContext === 2048 : data.schema === localLoadSchema);
+  const current = (value as Bag)?.schema === observationSchema;
+  const data = record(value, keys + (legacy ? "requestedContext" : "memoryGiB modelKey artifact plan status") + (current ? " diagnostics" : ""));
+  ensure(legacy ? data.requestedContext === 2048 : current || data.schema === localLoadSchema);
   const service = services.find(s => s === data.service);
   ensure(service);
   const protocol = service === "vllm" ? "compatible" : service;
@@ -134,7 +147,7 @@ export function parseLocalLoad(source: string): LocalLoad {
   const loadedContext = optional(legacy ? data.loadedContext ?? null : data.loadedContext,1000000000);
   ensure(memoryGiB !== 0 && loadedContext !== 0);
   const hex = /^[a-f0-9]{64}$/;
-  return {
+  const report: LocalLoad = {
     schema: legacy ? "studio.local-load.v1" : localLoadSchema, service, protocol, measuredAt,
     node: text(data.node,/^v\d{1,3}\.\d{1,3}\.\d{1,4}$/),
     platform: text(data.platform,/^(?:darwin|win32|linux|aix|freebsd|openbsd|sunos|android|netbsd)$/),
@@ -145,4 +158,5 @@ export function parseLocalLoad(source: string): LocalLoad {
       ? null : text(data.quantization,/^[a-zA-Z0-9_.-]{1,24}$/),
     loadedContext, plan, status, warmup, batches,
   };
+  return {report, diagnostics:current ? readObservations(data.diagnostics,report) : null};
 }

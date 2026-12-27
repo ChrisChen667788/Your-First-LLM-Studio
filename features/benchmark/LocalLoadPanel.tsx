@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import { batchMetrics, failedLoad, loadDifferences, sameObservations, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
 import { LoadRecoveryPanel } from "./LoadRecoveryPanel";
+import { conflictingModes } from "./load-observations";
+import { JsonProbe } from "./JsonProbe";
 import { LoadServiceCheck, LoadEnvironment } from "./LoadServiceCheck";
 import { LoadFieldCheck } from "./LoadFieldCheck";
 import { LoadCountShare } from "./LoadCountShare";
@@ -11,7 +13,9 @@ import { LoadPlanHandoff } from "./LoadPlanHandoff";
 import { LoadPairPanel } from "./LoadPairPanel";
 import type { RetryMode } from "./load-handoff";
 import { LoadRepeatPanel } from "./LoadRepeatPanel";
-import { maxLoadBytes, parseLocalLoad } from "./local-load-import";
+import { LoadCapacityPanel } from "./LoadCapacityPanel";
+import { ResponseTrace } from "./ResponseTrace";
+import { maxLoadBytes, parseLoadFile } from "./local-load-import";
 import styles from "./DeviceInsight.module.css";
 import css from "./LocalLoadPanel.module.css";
 
@@ -22,11 +26,12 @@ function PlanPreview() {
   const t = useInterfaceText();
   const [service,setService] = useState("ollama");
   const [widths,setWidths] = useState("1,2");
+  const [compatible,setCompatible] = useState(false);
   const [rounds,setRounds] = useState(1);
   const [work,setWork] = useState("arithmetic");
   const calls = 1 + rounds * 4 * widths.split(",").length;
   const cmd = "node_modules/.bin/tsx scripts/measure-local-load.ts " + service +
-    " MODEL_ID --widths " + widths + " --rounds " + rounds + " --workload " + work;
+    " MODEL_ID --widths " + widths + " --rounds " + rounds + " --workload " + work + (compatible ? " --format v2" : "");
   return <details className={styles.row}>
     <summary>{t("准备本机测试命令","Prepare a local command","準備本機測試命令","로컬 테스트 명령 준비","ローカルテストの準備")}</summary>
     <div className={styles.box}>
@@ -57,6 +62,10 @@ function PlanPreview() {
       "在原始碼目錄替換 MODEL_ID。先預覽，確認資源充足再執行第二條指令。輸出另存為 JSON。",
       "소스 폴더에서 MODEL_ID를 바꾸세요. 먼저 미리 보고, 자원이 충분하면 두 번째 명령을 실행해 결과를 JSON으로 저장하세요.",
       "ソースフォルダで MODEL_ID を指定。最初にプレビューし、余裕があれば 2 番目のコマンドを実行して JSON に保存します。")}</p>
+    <label className={css.checkLine}>
+      <input type="checkbox" data-compatible-report="" checked={compatible} onChange={e=>setCompatible(e.target.checked)}/>
+      {t("使用旧格式 v2，省略 v3 响应诊断","Use v2 without v3 response diagnostics","使用舊格式 v2，省略 v3 回應診斷","이전 v2 형식 사용, v3 응답 진단 제외","旧形式 v2 を使用し、v3 の応答診断を省略")}
+    </label>
     <code className={css.command} tabIndex={0}>{cmd} --dry-run</code>
     <code className={css.command} tabIndex={0}>{cmd}</code>
   </details>;
@@ -192,8 +201,9 @@ export function LocalLoadPanel() {
   const t = useInterfaceText();
   const labels = useOutcomes();
   // Keep the exact UTF-8 source beside its parsed receipt for sidecar verification.
-  const [files,setFiles] = useState<{source:string; report:LocalLoad}[]>([]);
+  const [files,setFiles] = useState<({source:string} & ReturnType<typeof parseLoadFile>)[]>([]);
   const reports = files.map(f => f.report);
+  const mixedModes = conflictingModes(files.flatMap(f=>f.diagnostics?.observations ?? []));
   const [previews,setPreviews] = useState<Partial<Record<number,RetryMode>>>({});
   const [revision,setRevision] = useState(0);
   const [state,setState] = useState<"loading"|"invalid"|"size"|"ready">("ready");
@@ -210,9 +220,9 @@ export function LocalLoadPanel() {
     setState("loading");
     try {
       const source = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
-      const report = parseLocalLoad(source);
+      const parsed = parseLoadFile(source);
       if (ticket.current !== id) return;
-      const next = {source,report};
+      const next = {source,...parsed};
       setFiles(prev=>slot === 0 ? [next] : [prev[0],next]);
       setPreviews({});
       setDeadline("");
@@ -230,6 +240,7 @@ export function LocalLoadPanel() {
       "measure-local-load の JSON をこのページだけで読み込み、閉じると消去します。* vLLM は互換プロトコルの指定のみです。")}</p>
     <PlanPreview />
     <LoadServiceCheck />
+    <JsonProbe labels={labels} />
     <LoadPlanHandoff />
     <div className={styles.flex}>
       {[0,1].slice(0,reports.length ? 2 : 1).map(i=>{
@@ -254,11 +265,11 @@ export function LocalLoadPanel() {
         }}>{t("清空","Clear","清空","지우기","消去")}</button>}
     </div>
     {busy && <p role="status">{t("正在校验…","Checking…","正在驗證…","검증 중…","確認中…")}</p>}
-    {state === "invalid" && <p role="alert">{t("无法核对格式、时序或计数，请选择未修改的 v1 或 v2 原始报告。",
-      "Could not verify format, timing or totals. Choose the original v1 or v2 report.",
-      "無法核對格式、時序或計數，請選取未修改的 v1 或 v2 原始報告。",
-      "형식, 시간 또는 합계를 확인할 수 없습니다. v1 또는 v2 원본 보고서를 선택하세요.",
-      "形式、時間または件数を確認できません。元の v1 または v2 のレポートを選択してください。")}</p>}
+    {state === "invalid" && <p role="alert">{t("无法核对格式、时序或计数，请选择未修改的 v1、v2 或 v3 原始报告。",
+      "Could not verify format, timing or totals. Choose the original v1, v2 or v3 report.",
+      "無法核對格式、時序或計數，請選取未修改的 v1、v2 或 v3 原始報告。",
+      "형식, 시간 또는 합계를 확인할 수 없습니다. v1, v2 또는 v3 원본 보고서를 선택하세요.",
+      "形式、時間または件数を確認できません。元の v1、v2 または v3 のレポートを選択してください。")}</p>}
     {state === "size" && <p role="alert">{t("请选择非空文件，最大 512 KiB。","Choose a nonempty file up to 512 KiB.","請選擇非空檔案，最大 512 KiB。","비어 있지 않은 512 KiB 이하 파일을 선택하세요.","空でない 512 KiB 以下のファイルを指定してください。")}</p>}
     {!!reports.length && <>
       <div className={styles.box}>
@@ -273,16 +284,24 @@ export function LocalLoadPanel() {
         "延遲僅統計已完成請求。P95 至少 20 次觀測，P99 至少 100 次。重複四道合成題無法代表業務容量。重算不會呼叫模型。",
         "완료한 요청만 지연 시간에 반영합니다. P95는 20개, P99는 100개가 필요합니다. 합성 문제 4개 반복은 운영 용량을 보장하지 않습니다. 재계산 시 요청을 보내지 않습니다.",
         "遅延は完了した要求のみ。P95 は 20 件、P99 は 100 件以上が必要です。合成問題 4 問の反復では実用上の容量はわかりません。再計算は送信しません。")}</p>
-      {valid && reports.length === 2 && <CompareLoads first={reports[0]} second={reports[1]} override={override}/>}
+      {valid && mixedModes && <p role="status" data-mixed-modes="">{t(
+        "检测到不同思考模式。保留原始结果，暂停并发选档和差值比较。请固定模式后重新测量。",
+        "Thinking modes differ. Review individual results or retest in one mode before comparing or choosing a load level.",
+        "偵測到不同思考模式。保留原始結果，暫停並行選檔和差值比較。請固定模式後重新測量。",
+        "사고 모드가 다릅니다. 개별 결과를 확인하고 모드를 통일한 뒤 재측정하세요.",
+        "思考モードが異なるため、並列度の選択と差分比較を停止しました。モードを揃えて再測定してください。")}</p>}
+      {valid && !mixedModes && <LoadCapacityPanel key={"capacity-"+revision} reports={reports}/>}
+      {valid && !mixedModes && reports.length === 2 && <CompareLoads first={reports[0]} second={reports[1]} override={override}/>}
       {valid && <div className={css.grid}>{reports.map((report,i)=><div key={revision+"-"+i} data-report={i}>
         <strong>{i===0?"A":"B"}</strong>
         <Inspection report={report} onPreview={mode=>setPreviews(current=>({...current,[i]:mode}))} deadline={override ?? (report.schema===localLoadSchema ? report.plan.deadlineMs : null)}/>
         {report.schema === localLoadSchema && <>
+          {files[i].diagnostics && <ResponseTrace report={report} diagnostics={files[i].diagnostics} labels={labels}/>}
           <LoadEnvironment source={files[i].source} report={report}/>
           <LoadCountShare report={report}/>
         </>}
       </div>)}</div>}
-      {valid && <LoadPairPanel key={revision} first={reports[0]} second={reports[1]} deadline={override} labels={labels}/>}
+      {valid && !mixedModes && <LoadPairPanel key={revision} first={reports[0]} second={reports[1]} deadline={override} labels={labels}/>}
     </>}
     <LoadFieldCheck key={"field-"+revision} reports={reports} previews={previews} />
   </div>;

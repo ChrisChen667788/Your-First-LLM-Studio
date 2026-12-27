@@ -22,7 +22,7 @@ node --import tsx scripts/measure-local-load.ts ollama MODEL_ID --widths 1,2 \
   --environment run-01.env.json > run-01.json)
 ```
 
-先在短测面板导入 `run-01.json`，再到相应报告下方的「核对测试环境」读取 `run-01.env.json`。环境文件为可选项，默认 v2 与显式 `--format v1` 的原有读取路径不变。v1 不支持该选项。`--dry-run` 只给出预算，不读取服务或创建文件。元数据写入失败时保留已输出的报告，检查退出码与标准错误。
+先在短测面板导入 `run-01.json`，再到相应报告下方的「核对测试环境」读取 `run-01.env.json`。环境文件为可选项，7.x 默认 v3，旧版可显式加 `--format v2`。环境文件需要与原始短测报告逐字节匹配，导出 v2 副本后请保留原件。v1 不支持该选项。`--dry-run` 只给出预算，不读取服务或创建文件。元数据写入失败时保留已输出的报告，检查退出码与标准错误。
 
 按 [Ollama 版本](https://docs.ollama.com/api-reference/get-version)和[驻留列表](https://docs.ollama.com/api/ps)、[LM Studio 模型目录](https://lmstudio.ai/docs/developer/rest/list)、[vLLM 服务接口](https://docs.vllm.ai/en/stable/serving/openai_compatible_server/)区分可见信息。vLLM 仅代表兼容协议，没有凭目录或版本号确认服务端引擎。LM Studio 的版本留空。目录上限取自初始目录。Ollama 按模型名和制品摘要核对驻留条目，LM Studio 使用原生已加载实例。缺字段、远端声明和歧义不会被补成肯定读数。
 

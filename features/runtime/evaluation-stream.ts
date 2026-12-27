@@ -11,7 +11,8 @@ const markers = [...hidden.keys(), ...hidden.values()];
 const markerLength = Math.max(...markers.map(t => t.length));
 const terminalReasons = new Set(["stop", "length", "max_tokens", "content_filter", "end_turn", "stop_sequence", "eos", "eos_token"]);
 
-function visibleAnswer() {
+function visibleAnswer(onReasoning?:()=>void, strictPrefix=false) {
+  let hasAnswer=false;
   let pending = "";
   // A nested close must not expose the rest of an outer thought span.
   const closing: string[] = [];
@@ -24,9 +25,14 @@ function visibleAnswer() {
       if (!closing.length) visible += text.slice(cursor, match.index);
       const end = hidden.get(tag);
       if (end) {
+        // Removing an embedded span could join unrelated digits into a correct answer.
+        if (strictPrefix && !closing.length && (hasAnswer || visible.trim()))
+          throw new ProviderResponseError("Reasoning interrupted a visible answer.", "shape");
         if (closing.length >= 64) throw new ProviderResponseError("Too many nested reasoning markers.", "shape");
+        onReasoning?.();
         closing.push(end);
       } else if (closing.at(-1) === tag) closing.pop();
+      else if (strictPrefix) throw new ProviderResponseError("Unmatched reasoning marker.", "shape");
       cursor = match.index! + tag.length;
     }
     let tail = text.slice(cursor);
@@ -38,14 +44,16 @@ function visibleAnswer() {
     }
     if (final && closing.length && !["length", "max_tokens", "content_filter"].includes(finishReason ?? ""))
       throw new ProviderResponseError("Unterminated reasoning section.", "incomplete");
-    return visible + (closing.length ? "" : tail);
+    const answer=visible + (closing.length ? "" : tail);
+    if (strictPrefix && answer.trim()) hasAnswer=true;
+    return answer;
   };
 }
 
 // The transport owns UTF-8, size limits, cancellation and [DONE]. This state
 // belongs to one request and enforces the single chat choice across events.
-export function evaluationStream(startedAt: number) {
-  const project = visibleAnswer();
+export function evaluationStream(startedAt: number, onReasoning?:()=>void, strictPrefix=false) {
+  const project = visibleAnswer(onReasoning,strictPrefix);
   const parts: string[] = [];
   let actualModel: string | undefined;
   let finishReason: string | undefined;
@@ -81,6 +89,7 @@ export function evaluationStream(startedAt: number) {
     const delta = choice.delta ?? {};
     if ([delta.content, delta.reasoning_content, delta.reasoning, delta.thinking].some(v => typeof v === "string" && v))
       firstDelta ??= Date.now() - startedAt;
+    if (onReasoning && [delta.reasoning_content,delta.reasoning,delta.thinking].some(v=>typeof v==="string" && v.trim())) onReasoning();
     if (delta.content) append(project(delta.content));
     if (choice.finish_reason != null) {
       if (!terminalReasons.has(choice.finish_reason))

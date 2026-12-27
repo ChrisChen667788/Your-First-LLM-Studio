@@ -14,7 +14,7 @@ const labels = {"lm-studio":"LM Studio",ollama:"Ollama",vllm:"vLLM*"};
 const command = "node --import tsx scripts/measure-local-load.ts ";
 
 // No file names, untrusted error messages, raw responses or local model IDs in the UI.
-function ImportReading<T>({label,parse,children}:{label:string;parse:(text:string)=>Promise<T>;children:(data:T)=>ReactNode}) {
+export function ImportReading<T>({label,parse,children,maxBytes=maxEnvironmentBytes}:{label:string;maxBytes?:number;parse:(text:string)=>Promise<T>;children:(data:T)=>ReactNode}) {
   const t=useInterfaceText();
   const [data,setData]=useState<T>();
   const [state,setState]=useState<"idle"|"reading"|"error">("idle");
@@ -32,7 +32,7 @@ function ImportReading<T>({label,parse,children}:{label:string;parse:(text:strin
     setData(undefined);
     setState("reading");
     try {
-      if (file.size>maxEnvironmentBytes) throw Error();
+      if (file.size>maxBytes) throw Error();
       const parsed=await parse(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()));
       if (ticket!==seq.current) return;
       setData(parsed);
@@ -53,7 +53,7 @@ function ImportReading<T>({label,parse,children}:{label:string;parse:(text:strin
       {data!==undefined || state!=="idle" ? <button type="button" className="analysis-action" onClick={reset}>
         {t("清空并重选","Clear and retry","清空並重選","지우고 다시 선택","消去して再選択")}
       </button> : null}
-      <span className="analysis-note">JSON · ≤ 16 KiB</span>
+      <span className="analysis-note">JSON · ≤ {maxBytes/1024} KiB</span>
     </div>
     {state==="reading" && <p role="status">{t("正在核对…","Checking…","正在核對…","확인 중…","照合中…")}</p>}
     {state==="error" && <p role="alert">{t(

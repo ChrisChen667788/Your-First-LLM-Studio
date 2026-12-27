@@ -1,0 +1,262 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
+import { parseProbe, summarizeProbe } from "../features/benchmark/json-probe";
+import { outputLimit } from "../features/benchmark/load-observations";
+import { taskAt } from "../scripts/local-load-plan";
+
+// An isolated loopback SSE fixture for the wire contract. It neither runs nor
+// measures vLLM. Keep the prompt, reply and service identity out of CLI output.
+const model="synthetic-private-identifier";
+const revision="a".repeat(64);
+const replacement="b".repeat(64);
+type Scenario="ok"|"missing"|"omit"|"rejected"|"unsupported"|"unprocessable"|"busy"|"memory"|"redirect"|
+  "timeout"|"budget"|"cancelled"|"catalog"|"revision"|"response"|"quantization"|"raw"|
+  "reportedRevision"|"reportedQuantization"|"normalized";
+type RequestBody={
+  model:string;
+  messages:{role:string;content:string}[];
+  response_format?:unknown;
+  stream:boolean;
+  max_tokens:number;
+};
+type Exit={code:number|string;stdout:string;stderr:string};
+
+async function fixture(t:TestContext) {
+  const calls:RequestBody[]=[];
+  const paths:string[]=[];
+  let sensitiveHeaders=0,active=0,peak=0,sinkCalls=0;
+  let scenario:Scenario="ok";
+  let interrupt=()=>{};
+  const sink=createServer((_req,res)=>{sinkCalls++;res.end();});
+  sink.listen(0,"127.0.0.1");
+  await once(sink,"listening");
+  const proxy="http://127.0.0.1:"+(sink.address() as AddressInfo).port;
+  const server=createServer(async(req,res)=>{
+    paths.push(req.url??"");
+    if(req.headers.authorization || req.headers.cookie || req.headers["x-api-key"]) sensitiveHeaders++;
+    if(req.url==="/v1/models") {
+      const id=scenario==="missing" || (scenario==="catalog" && calls.length>0) ? "other-private-id" : model;
+      if(scenario==="reportedRevision" || scenario==="reportedQuantization" || scenario==="normalized")
+        return res.end(JSON.stringify({data:[{id}]}));
+      const artifact_revision=scenario==="revision" && calls.length>0 ? replacement : revision;
+      return res.end(JSON.stringify({data:[{id,artifact_revision,quantization:"Q4_0"}]}));
+    }
+    if(req.url!=="/v1/chat/completions" || req.method!=="POST") {
+      res.writeHead(404);return res.end();
+    }
+    const index=calls.length;
+    let body="";
+    for await(const chunk of req) body+=chunk;
+    const payload:RequestBody=JSON.parse(body);
+    calls.push(payload);
+    active++;
+    peak=Math.max(peak,active);
+    res.once("close",()=>{active--;});
+    if(index===1){
+      if(scenario==="cancelled") { interrupt();return; }
+      if(scenario==="timeout" || scenario==="budget") return;
+      if(scenario==="redirect") {res.writeHead(307,{Location:proxy});return res.end();}
+      const status={rejected:400,unsupported:415,unprocessable:422,busy:429,memory:500};
+      const code=status[scenario as keyof typeof status];
+      if(code) {
+        res.writeHead(code,{"Content-Type":"application/json"});
+        const message="private-service-error"+(scenario==="memory"?" out of memory":"");
+        return res.end(JSON.stringify({error:{message}}));
+      }
+    }
+    const answer=JSON.stringify({total:taskAt(Math.floor(index/2)%4,"json").expected});
+    const content=scenario==="raw" && index===0 ? "private-answer" :
+      payload.response_format ? answer : "```json\n"+answer+"\n```";
+    const actual=scenario==="response" && index===1 ? "other-private-id" : model;
+    const equivalent=scenario==="normalized" && index%2===1;
+    const artifact_revision=scenario==="reportedRevision" && index===1 ? replacement :
+      equivalent ? "sha256:"+revision.toUpperCase() : revision;
+    const quantization=(scenario==="quantization" || scenario==="reportedQuantization") && index===1
+      ? "Q8_0" : equivalent ? "q4_0" : "Q4_0";
+    const frame=(part:string,finish:string|null)=>"data: "+JSON.stringify({
+      ...(scenario!=="omit" && {model:actual}),quantization,artifact_revision,
+      choices:[{delta:{content:part},finish_reason:finish}],
+    })+"\n\n";
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    res.write(frame(content.slice(0,3),null));
+    res.end(frame(content.slice(3),"stop")+"data: [DONE]\n\n");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(()=>{for(const s of [server,sink]){s.closeAllConnections();s.close();}});
+  const port=String((server.address() as AddressInfo).port);
+  async function run(mode:Scenario,...options:string[]) {
+    scenario=mode; calls.length=0;paths.length=0;peak=0;
+    const result=await new Promise<Exit>(resolve=>{
+      const child=execFile(process.execPath,[
+        "--import","tsx","scripts/compare-json-output.ts","vllm",model,port,...options,
+      ],{
+        timeout:60000,killSignal:"SIGKILL",
+        env:{...process.env,HTTP_PROXY:proxy,http_proxy:proxy,ALL_PROXY:proxy,NO_PROXY:"",no_proxy:"",
+          NODE_USE_ENV_PROXY:"1",OPENAI_API_KEY:"fixture-not-a-credential"},
+      },(error,stdout,stderr)=>resolve({code:error?.code ?? (error ? "killed" : 0),stdout,stderr}));
+      interrupt=()=>{child.kill("SIGINT");};
+    });
+    assert.equal(sensitiveHeaders,0);
+    assert.equal(sinkCalls,0);
+    assert.doesNotMatch(result.stdout+"\n"+result.stderr,
+      /private-|fixture-not-a-credential|127\.0\.0\.1|Return only|no_think|a{64}|b{64}|Q[48]_0|response_format|"total"|\x60\x60\x60/i);
+    return result;
+  }
+  return {calls,paths,run,peak:()=>peak};
+}
+
+test("7.16 preview and invalid options never discover a service or dispatch requests",async t=>{
+  const {run,paths}=await fixture(t);
+  const preview=await run("ok");
+  assert.equal(preview.code,0,preview.stderr);
+  const p=JSON.parse(preview.stdout);
+  assert.deepEqual([p.preview,p.pairs,p.requests,p.peak,p.rounds,p.outputLimit],[true,8,16,1,2,outputLimit]);
+  assert.deepEqual(paths,[]);
+  const explicit=JSON.parse((await run("ok","--rounds","4","--timeout-ms","450","--budget-ms","2000")).stdout);
+  assert.deepEqual([explicit.pairs,explicit.requests,explicit.timeoutMs,explicit.budgetMs],[16,32,450,2000]);
+  assert.deepEqual(paths,[]);
+  for(const flags of [
+    ["--rounds","0"],["--rounds","5"],["--rounds","2","--rounds","2"],["--run"],
+    ["--timeout-ms","99"],["--budget-ms","999"],["--prompt","private-prompt"],["--widths","2"],
+  ]) {
+    const bad=await run("ok","--run",...flags);
+    assert.equal(bad.code,2,flags.join(" "));
+    assert.equal(bad.stdout,"");
+    assert.match(bad.stderr,/compare-json-output/);
+    assert.deepEqual(paths,[]);
+  }
+});
+
+test("7.16–17 send each task twice, reversing order each round and changing only response_format",async t=>{
+  const {calls,paths,run,peak}=await fixture(t);
+  const result=await run("ok","--run");
+  assert.equal(result.code,0,result.stderr);
+  const report=parseProbe(result.stdout);
+  assert.equal(report.stopped,null);
+  assert.equal(report.rows.length,16);
+  assert.equal(calls.length,16);
+  assert.equal(peak(),1);
+  assert.equal(paths.filter(p=>p==="/v1/models").length,17);
+  for(let pair=0;pair<8;pair++){
+    const [a,b]=calls.slice(pair*2,pair*2+2);
+    const plainFirst=pair<4 ? pair%2===0 : pair%2===1;
+    const [plain,structured]=plainFirst?[a,b]:[b,a];
+    assert.equal(plain.model,model);
+    assert.equal(plain.stream,true);
+    assert.equal(plain.max_tokens,outputLimit);
+    assert.equal(plain.messages.length,2);
+    assert.equal(plain.messages[0].role,"system");
+    assert.deepEqual(plain.messages[1],{role:"user",content:taskAt(pair%4,"json").prompt});
+    assert.ok(!Object.hasOwn(plain,"response_format"));
+    const {response_format,...rest}=structured;
+    assert.deepEqual(rest,plain);
+    assert.deepEqual(response_format,{type:"json_schema",json_schema:{
+      name:"total",strict:true,schema:{type:"object",properties:{total:{type:"integer"}},required:["total"],additionalProperties:false},
+    }});
+    const rows=report.rows.slice(pair*2,pair*2+2);
+    assert.deepEqual(rows.map(r=>r.arm),plainFirst ? ["prompt","schema"] : ["schema","prompt"]);
+    assert.ok(rows.every(r=>r.task===pair%4+1 && r.round===Math.floor(pair/4)+1 && r.detail?.echoed));
+  }
+  const review=summarizeProbe(report);
+  assert.deepEqual([review.paired,review.fixed,review.lost,review.missing,review.comparable],[8,8,0,0,true]);
+  assert.deepEqual([review.prompt.fenced,review.prompt.correct,review.schema.correct],[8,0,8]);
+});
+
+test("7.17 raw malformed replies stay private and missing model echoes preclude comparison",async t=>{
+  const {run}=await fixture(t);
+  const raw=await run("raw","--rounds","1","--run");
+  assert.equal(raw.code,0,raw.stderr);
+  const one=parseProbe(raw.stdout);
+  assert.equal(one.rows[0].detail?.shape,"syntax");
+  assert.equal(summarizeProbe(one).comparable,false);
+  const silent=await run("omit","--run");
+  assert.equal(silent.code,0,silent.stderr);
+  const missing=parseProbe(silent.stdout);
+  assert.ok(missing.rows.every(r=>r.detail && !r.detail.echoed));
+  assert.equal(summarizeProbe(missing).comparable,false);
+});
+
+test("7.17 schema rejection, congestion, OOM and redirects never fall back to plain mode",async t=>{
+  const {run,calls}=await fixture(t);
+  for(const [scenario,reason] of [
+    ["rejected","rejected"],["unsupported","rejected"],["unprocessable","rejected"],
+    ["busy","busy"],["memory","memory"],["redirect","transport"],
+  ] as const){
+    const exit=await run(scenario,"--run");
+    assert.equal(exit.code,1,scenario+exit.stderr);
+    const report=parseProbe(exit.stdout);
+    assert.equal(report.stopped,reason,scenario);
+    assert.equal(calls.length,2);
+    assert.ok(calls[1].response_format);
+    assert.deepEqual(report.rows.map(r=>r.outcome),["format",reason]);
+    assert.equal(report.rows[1].detail,null);
+    const review=summarizeProbe(report);
+    assert.deepEqual([review.paired,review.fixed,review.lost,review.missing,review.comparable],[0,0,0,8,false]);
+  }
+});
+
+test("7.17 catalog, artifact, response ID and quantization drift stop the comparison",async t=>{
+  const {run,calls}=await fixture(t);
+  for(const [scenario,dispatched,retained] of [
+    ["missing",0,0],["catalog",1,2],["revision",1,2],["response",2,2],["quantization",2,2],
+  ] as const){
+    const exit=await run(scenario,"--run");
+    assert.equal(exit.code,1,scenario+exit.stderr);
+    const report=parseProbe(exit.stdout);
+    assert.equal(report.stopped,"identity",scenario);
+    assert.equal(calls.length,dispatched,scenario);
+    assert.equal(report.rows.length,retained,scenario);
+    assert.equal(summarizeProbe(report).comparable,false);
+  }
+});
+
+for(const scenario of ["reportedRevision","reportedQuantization"] as const) {
+  test("7.17 a stable model ID cannot override SSE-only drift in "+scenario,async t=>{
+    const {run,calls}=await fixture(t);
+    const result=await run(scenario,"--run");
+    assert.equal(result.code,1,result.stderr);
+    assert.equal(calls.length,2);
+    const report=parseProbe(result.stdout);
+    assert.equal(report.stopped,"identity");
+    assert.deepEqual(report.rows.map(r=>r.outcome),["format","identity"]);
+    assert.equal(summarizeProbe(report).comparable,false);
+  });
+}
+
+test("7.17 case and optional SHA-256 prefixes do not imply artifact changes",async t=>{
+  const {run,calls}=await fixture(t);
+  const result=await run("normalized","--run");
+  assert.equal(result.code,0,result.stderr);
+  assert.equal(calls.length,16);
+  assert.equal(summarizeProbe(parseProbe(result.stdout)).comparable,true);
+});
+
+test("7.17 timeout and run budget retain the completed first response and the interrupted slot",async t=>{
+  const {run,calls}=await fixture(t);
+  for(const [scenario,key,ms] of [["timeout","--timeout-ms","500"],["budget","--budget-ms","1300"]] as const){
+    const exit=await run(scenario,"--run",key,ms);
+    assert.equal(exit.code,1,exit.stderr);
+    const report=parseProbe(exit.stdout);
+    assert.equal(calls.length,2);
+    assert.equal(report.stopped,scenario);
+    assert.deepEqual(report.rows.map(r=>r.outcome),["format",scenario]);
+    assert.equal(report.rows[0].detail?.shape,"fence");
+    assert.equal(report.rows[1].detail,null);
+  }
+});
+
+test("7.17 cancelling a live schema call preserves the previous row and stops immediately",
+  {skip:process.platform==="win32"},async t=>{
+    const {run,calls}=await fixture(t);
+    const exit=await run("cancelled","--run");
+    assert.notEqual(exit.code,0);
+    assert.equal(calls.length,2);
+    const report=parseProbe(exit.stdout);
+    assert.equal(report.stopped,"cancelled");
+    assert.deepEqual(report.rows.map(r=>r.outcome),["format","cancelled"]);
+  });

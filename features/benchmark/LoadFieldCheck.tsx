@@ -110,18 +110,18 @@ export function LoadFieldCheck({reports, previews}: {
         "4 問を実行し、別の記録の停止箇所を探します。ここでは操作手順だけを確認します。")}</p>
       <div className={css.checkpoints}>
         <div>1 · {t("单路四题","Four tasks, concurrency 1","單路四題","동시 요청 1개, 4문제","同時実行 1、4 問")}</div>
-        {trial.first < 0 ? <p>{t("在命令预览选 1 路、1 轮。运行后导入已完成的 v2 报告。",
-          "Preview one level at 1 and one round. Import the completed v2 report.",
-          "在指令預覽選 1 路、1 輪。執行後匯入已完成的 v2 報告。",
-          "동시 요청 1개, 1회로 실행하고 완료된 v2 보고서를 가져오세요.",
-          "同時実行 1、1 回で実行後、完了した v2 を読み込みます。")}</p>
+        {trial.first < 0 ? <p>{t("在命令预览选 1 路、1 轮。运行后导入已完成的 v2/v3 报告。",
+          "Preview one level at 1 and one round. Import the completed v2/v3 report.",
+          "在指令預覽選 1 路、1 輪。執行後匯入已完成的 v2/v3 報告。",
+          "동시 요청 1개, 1회로 실행하고 완료된 v2/v3 보고서를 가져오세요.",
+          "同時実行 1、1 回で実行後、完了した v2/v3 を読み込みます。")}</p>
           : <strong data-trial-score="">{marker(trial.first)} · {t("答对","Correct","答對","정답","正解")} {trial.correct} / 4</strong>}
         <div>2 · {t("中断报告","Interrupted report","中斷報告","중단 보고서","中断した記録")}</div>
-        {trial.stop < 0 ? <p>{t("用另一个位置导入中断的 v2 报告。没有记录可跳过，无需人为中断。",
-          "Import an interrupted v2 run in the other slot. Skip if unavailable. No need to force a stop.",
-          "在另一個位置匯入中斷的 v2 報告。若沒有可略過，無須刻意中斷。",
-          "다른 칸에 중단된 v2 기록을 가져오세요. 없으면 건너뛰세요. 일부러 중단하지 마세요.",
-          "もう一方に中断した v2 を読み込みます。なければスキップでき、中断させる必要はありません。")}</p>
+        {trial.stop < 0 ? <p>{t("用另一个位置导入中断的 v2/v3 报告。没有记录可跳过，无需人为中断。",
+          "Import an interrupted v2/v3 run in the other slot. Skip if unavailable. No need to force a stop.",
+          "在另一個位置匯入中斷的 v2/v3 報告。若沒有可略過，無須刻意中斷。",
+          "다른 칸에 중단된 v2/v3 기록을 가져오세요. 없으면 건너뛰세요. 일부러 중단하지 마세요.",
+          "もう一方に中断した v2/v3 を読み込みます。なければスキップでき、中断させる必要はありません。")}</p>
           : <strong>{marker(trial.stop)} · {t("已导入","Imported","已匯入","가져옴","読み込み済み")}</strong>}
         <div>3 · {t("定位与重跑","Locate and retry","定位與重跑","위치 확인 및 재실행","停止箇所と再実行")}</div>
         {!trial.selected ? <p>{t("打开中断报告里的重跑预览，选择整档或最小诊断。",

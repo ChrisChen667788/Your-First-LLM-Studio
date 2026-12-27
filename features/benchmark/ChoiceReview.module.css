@@ -1,0 +1,109 @@
+.review > summary {
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 600;
+}
+.review .section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.review .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.toolbar > * {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+.review .toolbar button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--ink);
+  border-color: var(--blue);
+  font-weight: 600;
+}
+.review .controls {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+}
+.review label {
+  min-width: 0;
+  display: block;
+}
+.review label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.review :is(select, input:not([type="checkbox"])):where(:not([hidden])) {
+  display: block;
+  margin-block-start: 5px;
+  min-height: 38px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+}
+.note {
+  padding: 10px 12px;
+  background: var(--rail);
+  border-radius: var(--radius-small);
+}
+.stack {
+  max-block-size: 24rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  scrollbar-gutter: stable;
+}
+.review .stack:focus-visible {
+  outline-offset: -2px;
+}
+.review .row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  border-block-start: 1px solid var(--line);
+  padding: 10px 4px;
+}
+.row strong {
+  color: var(--ink);
+}
+.review .row > * {
+  min-width: 0;
+}
+.review .row button {
+  white-space: normal;
+}
+.review .prompt {
+  max-block-size: 8rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+@container (max-width: 495px) {
+  .review .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review .toolbar button {
+    flex: 1 0 min(100%, 108px);
+  }
+}
+@media (pointer: coarse), (max-width: 540px) {
+  .review :is(select, input:not([type="checkbox"])):where(:not([hidden])) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+/* The surrounding report styles also target file inputs and grid sections. */
+.review [hidden] {
+  display: none !important;
+}

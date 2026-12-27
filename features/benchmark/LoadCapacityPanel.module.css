@@ -1,0 +1,147 @@
+.panel {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.panel summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+}
+.panel[open] > summary {
+  margin-bottom: 12px;
+}
+.flow, .choices, .details, .card, .option, .split, .facts, .track {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.preferences, .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.preferences label { min-width: 0; }
+.preferences select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 6px 8px;
+  min-height: 36px;
+  border: 1px solid var(--select-line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: var(--radius-small);
+}
+.panel input[aria-invalid="true"] { outline: 2px solid var(--bad); }
+.recommendation, .card, .option {
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--body);
+  border-radius: var(--radius-inset);
+}
+.recommendation {
+  background: var(--soft);
+  margin-top: 4px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.recommendation strong { font-size: 15px; }
+.recommendation[data-state="pick"] { background: var(--good-bg); }
+.recommendation[data-state="pick"] strong { color: var(--good); }
+.choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); }
+.option {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--travel), border-color var(--travel);
+}
+.option[aria-pressed="true"], .option:hover { border-color: var(--blue); }
+.option[aria-pressed="true"] { background: var(--tint); box-shadow: var(--ring-inset); }
+.option:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.top { align-items: baseline; }
+.top strong { font-size: 17px; }
+.track { gap: 5px; }
+.rail {
+  display: flex;
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-micro);
+  background: var(--line);
+}
+.rail > span { background: var(--blue); border-radius: var(--radius-micro); }
+.rail > .unknown { background: repeating-linear-gradient(120deg, var(--warning) 0 2px, transparent 2px 4px); }
+.rail > i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  border-inline-start: 2px solid var(--ink);
+  transform: translateX(-1px);
+}
+.warning { color: var(--warning); }
+.details { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); align-items: start; }
+.facts {
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr));
+}
+.facts > div { background: var(--soft); padding: 8px; border-radius: var(--radius-small); }
+.facts dt { font-size: 12px; }
+.facts dd { margin: 3px 0 0; color: var(--ink); font-weight: 600; }
+.split { border-block-start: 1px solid var(--line); padding-block-start: 10px; gap: 4px; }
+.trace {
+  min-width: 0;
+  max-height: 16rem;
+  overflow: auto;
+  list-style: none;
+  padding-inline: 8px;
+  margin: 0;
+}
+.trace:focus-visible { outline-offset: -2px; }
+.trace li { display: grid; gap: 2px; padding-block: 8px; }
+.trace li + li { border-block-start: 1px solid var(--line); }
+@media (pointer: coarse), (max-width: 540px) {
+  .preferences select { font-size: 16px; min-height: 44px; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .option { transition: none; }
+}
+@media (forced-colors: active) {
+  .rail > span { background: Highlight; forced-color-adjust: none; }
+  .rail > i { border-color: CanvasText; }
+  .option[aria-pressed="true"] { border: 2px solid Highlight; }
+}
+.file, .changes {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.file { padding-block: 4px; }
+.changes {
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: var(--radius-small);
+  background: var(--paper);
+}
+.changes dl { margin: 0; }
+.changes dl > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding-block: 6px;
+  font-size: 13px;
+}
+.changes dl > div + div { border-top: 1px solid var(--line); }
+.changes dd { margin: 0; color: var(--ink); font-weight: 600; }
+.file button { white-space: normal; }
+@media (pointer: coarse), (max-width: 540px) {
+  .file button { min-height: 44px; }
+}

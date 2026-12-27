@@ -6,6 +6,7 @@ This directory includes source milestones and historical drafts. The GitHub rele
 
 | Record | Scope / 适用范围 |
 |---|---|
+| [7.19.0-dev.5](../continuation-1000.md) | Source preview. 个人复查、私题判据、响应诊断及并发选档。旧短测脚本请显式选择 `--format v2`。 |
 | [6.34.0-dev.5](../continuation-900.md) | Source preview. 重跑、环境检查、同题复查、匿名分享与复访。 |
 | [6.25.0-dev.5](../next-load-recovery.md) | Source preview. 停测位置与单档重跑预览。 |
 | [6.24.0-dev.5](../continuation-850.md) | Source preview. 同题复跑、缓存与服务失败、LoRA 双次核对。 |

@@ -13,7 +13,20 @@ export async function checkAnalysisPanel(panel: Locator, name: string) {
   const directory = process.env.ANALYSIS_UI_SCREENSHOTS;
   if (directory) {
     await mkdir(directory, { recursive: true });
-    await panel.screenshot({ path: join(directory, name + ".png"), animations: "disabled" });
+    // Keep sticky navigation out of tall panel captures. Restore the real test
+    // viewport before measuring overflow or running accessibility checks.
+    const viewport = page.viewportSize();
+    const fit = Math.ceil((await panel.boundingBox())?.height ?? 0) + 360;
+    const expand = viewport && fit > viewport.height && fit < 15000;
+    try {
+      if (expand) {
+        await page.setViewportSize({ ...viewport, height: fit });
+        await panel.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      }
+      await panel.screenshot({ path: join(directory, name + ".png"), animations: "disabled" });
+    } finally {
+      if (expand) await page.setViewportSize(viewport);
+    }
   }
   const bounds = await panel.evaluate(node => {
     const rect = node.getBoundingClientRect();

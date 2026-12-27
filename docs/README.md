@@ -1,5 +1,7 @@
 # First LLM Studio · Documentation / 文档导航
 
+[6.35–7.19 · 复查决定、并发选档与 JSON 同题试验 / Review, capacity and schema tests](./continuation-1000.md)
+
 [6.26–6.34 · 短测重跑、逐题对照与复访 / Retry and compare](./continuation-900.md)
 
 [6.25 · 停测恢复与原始计划 / Recovery plan](./next-load-recovery.md)

@@ -1,5 +1,6 @@
 // Small synthetic end-to-end measurements from the Studio client. No provider
 // prompts, model names, response text or hardware identifiers belong here.
+export const loadSums = [[7,4],[6,8],[9,8],[8,4]] as const;
 export const localLoadSchema = "studio.local-load.v2";
 export const services = ["ollama", "lm-studio", "vllm"] as const;
 export type LoadService = typeof services[number];
