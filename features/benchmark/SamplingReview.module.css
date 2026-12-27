@@ -1,0 +1,130 @@
+.root {
+  --sampling-gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.root :is(label, select, input:not([type="checkbox"]), textarea) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.root :is(select, input:not([type="checkbox"]), textarea) {
+  margin-top: 5px;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--select-line);
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: var(--radius-control);
+  font-size: 13px;
+}
+.root textarea:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.root strong,
+.root b,
+.root legend {
+  color: var(--ink);
+  font-weight: 600;
+}
+.root [role="alert"] {
+  color: var(--bad);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.actions > * {
+  min-width: 0;
+}
+.keys {
+  font:
+    12px/1.65 ui-monospace,
+    monospace;
+}
+.details {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.details > * + * {
+  margin-top: 8px;
+}
+.summary,
+.estimate {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  border-radius: var(--radius-inset);
+  background: var(--rail);
+  padding: 14px;
+}
+.estimate {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.estimate legend {
+  padding: 0 5px;
+}
+.estimate label {
+  width: min(100%, 160px);
+}
+.estimate output b {
+  font-size: 16px;
+}
+.table {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  gap: var(--sampling-gap);
+  padding: 12px 4px;
+  border-block-end: 1px solid var(--line);
+}
+.name,
+.value {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  flex-direction: column;
+}
+.name > span {
+  max-width: 100%;
+}
+.value b {
+  color: var(--ink);
+}
+.root .value strong[data-tone="bad"] {
+  color: var(--bad);
+}
+@container (max-width: 670px) {
+  .root {
+    --sampling-gap: 8px;
+  }
+  .root :is(button, select, summary, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+  .root .actions {
+    gap: 8px;
+  }
+  .root .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .name {
+    grid-column: 1/-1;
+    flex-flow: row wrap;
+    gap: 6px;
+  }
+  .name strong {
+    width: 100%;
+  }
+  .root .estimate label {
+    width: 100%;
+  }
+}

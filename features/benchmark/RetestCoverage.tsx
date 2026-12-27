@@ -8,15 +8,20 @@ import { retestBreakdown, retestCoverage, retestStates, type RetestState } from 
 import type { UpgradePlan } from "./upgrade-planner";
 import type { UpgradeDecisionRow, UpgradePair } from "./upgrade-report";
 import type { UpgradeSession } from "./upgrade-session";
+import { ReviewControls, TaskCheck, issueNames, useReviewQueue } from "./RetestReview";
+import { reviewDefaults, reviewMatches } from "./retest-review";
 import { RetestHistoryControl, transitionLabels, useRetestHistory, type TransitionFilter } from "./RetestHistory";
 
 export function PreviousSample({ locale, prior, current }: {
   locale: AppLocale; prior: UpgradePlan; current: UpgradePlan;
 }) {
   const t = interfaceText(locale);
+  const [scope, setScope] = useState("all");
+  const [failures, setFailures] = useState(false);
   const sample = useMemo(() => retestCoverage(prior, current), [prior, current]);
   if (!sample?.previous) return null;
   const reasons = {
+    ambiguous: t("重复题目，需核对","Duplicate task, check manually","重複題目，需核對","중복 문제 확인 필요","重複問題を要確認"),
     outside: t("未抽中", "Outside sample", "未抽中", "표본에서 제외", "抽出対象外"),
     changed: t("内容或规则已变", "Content or rule changed", "內容或規則已變", "내용 또는 규칙 변경", "内容またはルール変更"),
     removed: t("已移出题单", "No longer on worksheet", "已移出題單", "목록에서 제외", "一覧から削除"),
@@ -34,7 +39,7 @@ export function PreviousSample({ locale, prior, current }: {
       )}
     </span>
   );
-  if (!sample.changes.length) return <p className="retest-retained"><StudioIcon name="check" size={16} />{count}</p>;
+  if (!sample.changes.length && !sample.added.length) return <p className="retest-retained"><StudioIcon name="check" size={16} />{count}</p>;
   return <details className="analysis-pane retest-pane">
     <summary className="retest-head">
       {count}
@@ -47,15 +52,45 @@ export function PreviousSample({ locale, prior, current }: {
       "출처, 질문, 언어, 규칙으로 대조합니다. 같은 번호의 문제도 바뀔 수 있습니다.",
       "出典、設問、言語、ルールで照合します。同じ問題番号でも内容が異なる場合があります。",
     )}</p>
+    {!!sample.omittedFailures && <p className="analysis-note">
+      {t("未确认继续复测的旧错","Prior failures not confirmed for retest","未確認繼續複測的舊錯","재평가 미확인 오답","再評価を確認できない誤答")} · {sample.omittedFailures}
+    </p>}
+    {!!sample.added.length && <p className="analysis-note">
+      {t("上次抽样之外","Outside the prior sample","上次抽樣之外","이전 표본 외 문제","前回抽出外")} · {sample.added.length} · {sample.extraCalls} {t("次计划调用","planned calls","次計畫呼叫","계획 호출","予定回数")} ·
+      {t("不一定是新材料。","May include previously seen material.","不一定是新材料。","이전에 본 자료일 수 있습니다.","既出の資料も含みます。")}
+    </p>}
+    <div className="retest-toolbar">
+      <select aria-label={t("沿用情况","Retention status","沿用情形","유지 상태","引き継ぎ状況")}
+        value={scope} onChange={e=>setScope(e.target.value)}>
+        <option value="all">{t("全部变化","All changes","全部變化","모든 변경","すべての変更")}</option>
+        {Object.entries(reasons).map(([key,reason])=>
+          <option key={key} value={key}>{reason} · {sample.changes.filter(row=>row.reason===key).length}</option>)}
+        <option value="added">{t("上次抽样之外","Outside the prior sample","上次抽樣之外","이전 표본 외 문제","前回抽出外")} · {sample.added.length}</option>
+      </select>
+      <label><input type="checkbox" checked={failures} onChange={e=>setFailures(e.target.checked)}/>
+        {t("仅旧错","Prior failures only","僅舊錯","이전 오답만","過去の誤答のみ")}</label>
+    </div>
     <ul className="retest-changes" tabIndex={0} aria-label={title}>
-      {sample.changes.map(({row, reason}) => <li key={row.caseId}>
+      {sample.changes.filter(({row,reason})=>(scope==="all" || scope===reason) && (!failures||row.regressionId))
+        .map(({row, reason},i) => <li key={row.caseId+"-"+i}>
         <div className="retest-meta">
           <span className="analysis-badge" data-tone={reason === "ordinary" ? "neutral" : "warn"}>{reasons[reason]}</span>
           <bdi>{row.caseId}</bdi>
         </div>
         <bdi>{row.prompt.slice(0,120)}{row.prompt.length > 120 ? "…" : ""}</bdi>
       </li>)}
+      {(scope==="added" || scope==="all") && sample.added.filter(row=>!failures||row.regressionId).map((row,i)=>
+        <li key={"added-"+row.caseId+"-"+i}>
+          <div className="retest-meta">
+            <span className="analysis-badge" data-tone="neutral">{t("上次抽样之外","Outside the prior sample","上次抽樣之外","이전 표본 외 문제","前回抽出外")}</span>
+            <bdi>{row.caseId}</bdi>
+          </div>
+          <bdi>{row.prompt.slice(0,120)}{row.prompt.length>120?"…":""}</bdi>
+        </li>)}
     </ul>
+    {!sample.changes.some(({row,reason})=>(scope==="all"||scope===reason)&&(!failures||row.regressionId)) &&
+      !((scope==="added"||scope==="all")&&sample.added.some(row=>!failures||row.regressionId)) &&
+      <p role="status" className="analysis-note">{t("没有匹配的变更。","No matching changes.","沒有符合的變更。","일치하는 변경 사항이 없습니다.","該当する変更はありません。")}</p>}
   </details>;
 }
 
@@ -87,6 +122,10 @@ export function RetestResults({ locale, rows, pairs, runs, inspect, session, log
   inspect: (id: string) => void;
 }) {
   const t = interfaceText(locale);
+  const [review, setReview] = useState(reviewDefaults);
+  const [showReview, setShowReview] = useState(false);
+  const queue = useReviewQueue();
+  const issues=issueNames(locale);
   const list = useRef<HTMLUListElement>(null);
   const [filter, setFilter] = useState<RetestState | "all">("all");
   const [limit, setLimit] = useState(8);
@@ -116,10 +155,12 @@ export function RetestResults({ locale, rows, pairs, runs, inspect, session, log
   const state = filter === "all" || !counts[filter] ? "all" : filter;
   const changes = transitionLabels(locale);
   const transition = view?.counts.has(change) ? change : "all";
-  const visible = items.filter(item =>
+  const options = !view && review.mode==="recurring" ? {...review,mode:"all" as const} : review;
+  const filtered = items.filter(item =>
     (state === "all" || state === item.state) &&
     (transition === "all" || view?.byCase.get(item.caseId)?.state === transition) &&
     (!index || index.get(item.caseId)?.some(text => text.includes(needle))));
+  const visible = reviewMatches(filtered,runs,options,queue.marked,queue.checked,view?.byCase);
   const title = t("旧错复测", "Retested failures", "舊錯複測", "이전 오답 재평가", "過去の誤答の再評価");
   const all = t("全部", "All", "全部", "전체", "すべて");
   const statuses = retestStates.filter(key => counts[key]);
@@ -159,7 +200,7 @@ export function RetestResults({ locale, rows, pairs, runs, inspect, session, log
       </label>
       <label className="retest-search">
         <StudioIcon name="search" size={16} />
-        <input ref={search} type="search" value={query} autoComplete="off" dir="auto" maxLength={200}
+        <input ref={search} disabled={review.hidePrompts} type="search" value={query} autoComplete="off" dir="auto" maxLength={200}
           aria-label={searchLabel} placeholder={searchLabel}
           onChange={event => { setQuery(event.target.value); setLimit(8); }}/>
       </label>
@@ -169,21 +210,46 @@ export function RetestResults({ locale, rows, pairs, runs, inspect, session, log
       </span>
     </div>
     <RetestHistoryControl history={history} locale={locale} filter={transition}
-      update={next => { setChange(next); setLimit(8); }} />
+      update={next => { setChange(next); setLimit(8);
+        if (review.mode==="recurring") setReview({...review,mode:"all"});
+      }} />
+    {session && <ReviewControls items={items} matches={visible} runs={runs} history={view?.byCase}
+      value={options} queue={queue} locale={locale} show={showReview} onShow={setShowReview}
+      update={next=>{
+        if (next.hidePrompts) setQuery("");
+        if (next.mode==="unread") { setFilter("all"); setChange("all"); setQuery(""); }
+        setReview(next); setLimit(8);
+      }}/>}
     {!visible.length && <div className="retest-empty">
       <p className="analysis-note">{t("没有符合条件的旧错。", "No matching retests.", "沒有符合條件的舊錯。", "일치하는 이전 오답이 없습니다.", "該当する誤答はありません。")}</p>
       <button type="button" className="analysis-action" onClick={() => {
-        setFilter("all"); setChange("all"); setQuery(""); setLimit(8); search.current?.focus();
+        setFilter("all"); setChange("all"); setQuery(""); setLimit(8);
+        setReview({...reviewDefaults,hidePrompts:review.hidePrompts});
+        if (review.hidePrompts) list.current?.closest("details")?.querySelector("select")?.focus();
+        else search.current?.focus();
       }}>{t("清除筛选", "Clear filters", "清除篩選", "필터 지우기", "絞り込みを解除")}</button>
     </div>}
-    <ul ref={list} className="retest-list">
-      {visible.slice(0,limit).map(item => {
+    <ul ref={list} className="retest-list" onChange={event=>{
+      if (options.mode!=="unread" && options.mode!=="flagged") return;
+      const origin=event.target as HTMLElement;
+      const position=Array.from(event.currentTarget.children).findIndex(row=>row.contains(origin));
+      requestAnimationFrame(()=>{
+        if (origin.isConnected || document.activeElement!==document.body || !list.current) return;
+        const index=Math.min(position,list.current.children.length-1);
+        const row=list.current.children[index];
+        const target=row?.querySelector<HTMLElement>('input[type="checkbox"]') ??
+          list.current.parentElement?.querySelector<HTMLElement>(".retest-empty button");
+        target?.focus();
+      });
+    }}>
+      {visible.slice(0,limit).map((item,i) => {
+        const displayID = review.hidePrompts ? "#"+(i+1) : item.caseId;
         const prior = view?.byCase.get(item.caseId);
         return <li key={item.caseId}>
           <div className="retest-task">
             <div className="retest-meta">
               <span className="analysis-badge" data-tone={tone[item.state]}>{labels[item.state]}</span>
-              <bdi>{item.caseId}</bdi>
+              <bdi>{displayID}</bdi>
               {item.state !== "human" && <>
                 {item.checked > 0 && <span>
                   {t("候选通过", "Candidate passes", "候選通過", "후보 통과", "候補合格")} <b>{item.passed}/{runs}</b>
@@ -191,7 +257,11 @@ export function RetestResults({ locale, rows, pairs, runs, inspect, session, log
                 {item.checked < runs && <span>{labels.unknown} <b>{runs-item.checked}</b></span>}
               </>}
             </div>
-            <RetestPrompt text={item.prompt} locale={locale} />
+            {!review.hidePrompts && <RetestPrompt text={item.prompt} locale={locale} />}
+            {item.issues.length>0 && <div className="retest-meta">
+              {item.issues.map(issue=><span className="analysis-badge" data-tone="warn" key={issue}>{issues[issue]}</span>)}
+            </div>}
+            {session && showReview && <TaskCheck queue={queue} task={item} locale={locale} inspect={inspect} label={displayID}/>}
             {prior && view && <div className="retest-comparison">
               <span>{t("上次 → 本次", "Previous → now", "上次 → 本次", "이전 → 현재", "前回 → 今回")}</span>
               {"previous" in prior && <b>{prior.previous}/{view.previousRuns} → {prior.current}/{runs}</b>}
@@ -204,9 +274,9 @@ export function RetestResults({ locale, rows, pairs, runs, inspect, session, log
           <div className="retest-rounds">
             {item.rounds.map(round => (
               <button key={round.id} className="analysis-action" type="button" onClick={() => inspect(round.id)}>
-                <span className="sr-only"><bdi>{item.caseId}</bdi> · </span>
-                <span>{inspectText} {round.round}</span>
-                <span className="retest-outcome" data-tone={tone[round.state]}>{labels[round.state]}</span>
+                <span className="sr-only"><bdi>{displayID}</bdi> · </span>
+                <span className="shrink-0">{inspectText} {round.round}</span>
+                <span className="retest-outcome" data-tone={tone[round.state]}>{round.issue ? issues[round.issue] : labels[round.state]}</span>
                 <StudioIcon name="right" size={14} />
               </button>
             ))}

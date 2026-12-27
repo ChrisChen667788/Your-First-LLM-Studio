@@ -1,5 +1,31 @@
 # First LLM Studio · Development roadmap / 开发路线
 
+[下轮候选 50 项 · 私题的前提、材料和发送范围](./next-private-context.md)　设计阶段，先验证追问是否能独立判分。
+
+## 2026-12-27 · 从日常问题到再次选型 / From real questions to a second comparison
+
+[4.20 至 5.14 集成记录及验证方法](./continuation-650.md) · [试跑接口升级](./trial-profile.md)
+
+先核对[波动和复测](./next-reproducibility.md)，再定位[本机启动问题](./next-local-trial.md)，最后让用户从[自己的对话中选择问题](./next-conversation.md)。独立用户、另一台设备和真实复访单列。
+
+## 2026-12-27 · 中止恢复、最终答复与模型核对 / Retrying and comparing runs
+
+[3.40 至 4.19 的实现、迁移与复核](./continuation-150.md) · [当前源码版本](../VERSION)
+
+先保留中止时仍可用的记录，再区分服务成功与正文交付。跨次比较前检查同名模型的制品和配置是否变化。真实复访、独立设备和发行仍需另行验证。
+
+## 2026-12-27 · 连续复测与应用接入 / Retest history and application compatibility
+
+[2.20 至 3.39 的源码改动与 v2 摘要迁移](./continuation-300.md) · [工具回放](./continuation-tool-replay.md) · [当前源码版本](../VERSION)
+
+[设备中断与再次换模的原始计划](./next-recovery.md)
+
+## 2026-12-27 · 首次试用与主动复用 / First trial and voluntary reuse
+
+[R80 后的集成开发版与迁移步骤](./next-200.md) · [当前源码版本](../VERSION)
+
+本轮先让用户在连接模型前判断试用是否值得，再让用户从首页直接回到旧题。研发编号、应用源码、分发包和真实用户验收分别记录。以下条目保留当时状态。
+
 ## 2026-12-27 · 第二次换模与多轮判断 / Choosing a model again
 
 [R31–R80 逐项改动、复测与实测方法](./continuation-50-r31-r80-2026-12-27.md) · [独立设备反馈](./device-feedback.md)

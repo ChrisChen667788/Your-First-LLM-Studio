@@ -17,7 +17,23 @@ export const stageFailures = {
   empty: "没有收到回答",
 };
 
+export type PressureReading = { atMs: number; level: "normal" | "warning" | "critical" };
+export type PressureWindow = {
+  first: PressureReading | null;
+  last: PressureReading | null;
+  peak: PressureReading | null;
+  readings: number;
+  missingIntervals: number;
+};
+export type ResidencySample = {
+  status: "resident" | "not-resident" | "unavailable" | "unsupported" | "not-requested" | "not-run";
+  identity: "digest" | "name" | "none";
+  others: number | null;
+};
+
 export type Stage = {
+  pressureWindow?: PressureWindow;
+  inFlightAtStop?: number | null;
   mode: "closed" | "rate";
   level: number;
   window: number;
@@ -63,6 +79,7 @@ export type Receipt = {
   runId: string;
   startedAt: string;
   elapsedMs: number;
+  residency?: { before: ResidencySample; after: ResidencySample };
   residencyBeforeWarmup?: "resident" | "not-resident" | "unknown";
   repeat?: { originRunId: string; restart: boolean };
   pressure?: { sensor: "darwin-vm" | "available-ratio" | null; peak: "normal" | "warning" | "critical" | null; missing: boolean; limit: string };
@@ -119,9 +136,69 @@ function only(value: object, fields: string) {
     throw Error("Unexpected receipt field");
 }
 
+const v2Schema = "local-llm-lab.device-check.v2";
+const pressureOrder = ["normal", "warning", "critical"];
+
+function validateResidency(data: Receipt) {
+  const pair = data.residency;
+  if (!pair || !data.pressure) throw Error();
+  only(pair, "before after");
+  const applicable = data.recipe.api !== "ollama" ? "unsupported" :
+    data.execution.source !== "user-declared-local" || !data.artifact ? "not-requested" : null;
+  for (const [i, sample] of [pair.before, pair.after].entries()) {
+    only(sample, "status identity others");
+    const { status, identity, others } = sample;
+    if (applicable ? status !== applicable : status === "unsupported" || status === "not-requested") throw Error();
+    if (!applicable && i === 1 && data.warmup.status !== "success" && status !== "not-run") throw Error();
+    if (!applicable && status === "not-run" && !data.stopped) throw Error();
+    if (others !== null && (!count(others) || others > 10000)) throw Error();
+    if (status === "resident") {
+      if (identity !== "name" && identity !== "digest") throw Error();
+    } else if (status === "not-resident") {
+      if (identity !== "none" || others === null) throw Error();
+    } else if (!["unsupported", "unavailable", "not-requested", "not-run"].includes(status) ||
+        identity !== "none" || others !== null) throw Error();
+  }
+  const before = pair.before.identity === "digest" ? "resident" :
+    pair.before.status === "not-resident" ? "not-resident" : "unknown";
+  if (data.residencyBeforeWarmup !== before) throw Error();
+}
+
+function validatePressureWindow(s: Stage, pressure: NonNullable<Receipt["pressure"]>) {
+  const w = s.pressureWindow;
+  if (!w) throw Error();
+  only(w, "readings missingIntervals first last peak");
+  if (s.incomplete ? !count(s.inFlightAtStop) || s.inFlightAtStop > s.maxInFlight || s.inFlightAtStop < s.cancelled : s.inFlightAtStop !== null)
+    throw Error();
+  if (!count(w.readings) || !count(w.missingIntervals) || w.missingIntervals > w.readings + 1 ||
+      (w.missingIntervals && !pressure.missing) ||
+      w.readings + w.missingIntervals > Math.ceil(s.durationMs / 700) + 3) throw Error();
+  const { first, last, peak } = w;
+  if (w.readings === 0) {
+    if (first !== null || last !== null || peak !== null || w.missingIntervals !== 1) throw Error();
+    return;
+  }
+  if (!first || !last || !peak || !pressure.peak) throw Error();
+  for (const reading of [first, last, peak]) {
+    only(reading, "level atMs");
+    if (!num(reading.atMs) || reading.atMs > s.durationMs ||
+        !pressureOrder.includes(reading.level) || pressureOrder.indexOf(reading.level) > pressureOrder.indexOf(peak.level))
+      throw Error();
+  }
+  if (peak.atMs < first.atMs || peak.atMs > last.atMs ||
+      pressureOrder.indexOf(peak.level) > pressureOrder.indexOf(pressure.peak) ||
+      (!w.missingIntervals && first.atMs !== 0) ||
+      (!s.incomplete && !w.missingIntervals && (w.readings < 2 || last.atMs !== s.durationMs)) ||
+      (first.level === peak.level && first.atMs !== peak.atMs) ||
+      (w.readings === 1 && (first.level !== last.level || first.atMs !== last.atMs || peak.level !== first.level)) ||
+      (w.readings === 2 && first.level !== peak.level && (last.level !== peak.level || peak.atMs !== last.atMs)))
+    throw Error();
+}
+
 function validateMetadata(data: Receipt) {
   const { recipe: r, artifact, warmup: w, pressure: p, repeat } = data;
-  only(data, "schema runId startedAt controller execution recipe recipeSha256 modelHash artifact warmup stages stopped elapsedMs pressure residencyBeforeWarmup repeat");
+  only(data, "schema runId startedAt controller execution recipe recipeSha256 modelHash artifact warmup stages stopped elapsedMs pressure residencyBeforeWarmup repeat" +
+    (data.schema === v2Schema ? " residency" : ""));
   only(data.controller, "release chip platform arch memoryGiB node");
   only(data.execution, "source");
   only(r, "id inputLanguage api levels requests windows rate timing queue deadlineMs timeoutMs maxSeconds goals pressureLimit temperature maxTokens warmups strictRule tasksSha256");
@@ -160,8 +237,9 @@ function validateMetadata(data: Receipt) {
   }
 }
 
-function validateWindow(s: Stage, r: Receipt["recipe"], extended: boolean) {
-  only(s, "mode level window rate maxInFlight incomplete failure planned dispatched succeeded correct timely correctTimely timeouts cancelled failed unsent queueFull durationMs p50Ms p95Ms p99Ms firstVisibleP50Ms firstVisibleCount queueP50Ms serviceGoodputRps businessGoodputPerMin queued firstDeltaP50Ms scheduleMs drainMs serverCancellationUnknown sources promptTokensMin promptTokensMax correctTimelyByLength conditions outcomes");
+function validateWindow(s: Stage, r: Receipt["recipe"], extended: boolean, v2: boolean) {
+  only(s, "mode level window rate maxInFlight incomplete failure planned dispatched succeeded correct timely correctTimely timeouts cancelled failed unsent queueFull durationMs p50Ms p95Ms p99Ms firstVisibleP50Ms firstVisibleCount queueP50Ms serviceGoodputRps businessGoodputPerMin queued firstDeltaP50Ms scheduleMs drainMs serverCancellationUnknown sources promptTokensMin promptTokensMax correctTimelyByLength conditions outcomes" +
+    (v2 ? " pressureWindow inFlightAtStop" : ""));
   // Compact per-task results contain no prompts, answers or device paths.
   if (s.outcomes !== undefined) {
     const bits = s.outcomes;
@@ -241,7 +319,8 @@ export async function parseDeviceReceipt(file: File) {
   if (keys !== countJsonMembers(raw, true)) throw Error();
   const { recipe: r, stages, controller: host, stopped } = data;
   validateMetadata(data);
-  if (data.schema !== "local-llm-lab.device-check.v1" ||
+  const v2 = data.schema === v2Schema;
+  if ((!v2 && data.schema !== "local-llm-lab.device-check.v1") ||
     (workloadOf(r.id) === "control" && r.requests % 4 !== 0) || (workloadOf(r.id) === "mixed" && r.requests < 2) || !hash(data.recipeSha256) || !hash(data.modelHash) ||
     !uuid(data.runId) || !num(data.elapsedMs) || typeof data.startedAt !== "string" ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.startedAt) ||
@@ -260,6 +339,7 @@ export async function parseDeviceReceipt(file: File) {
     (r.rate !== null && (!num(r.rate) || r.rate < 0.1 || r.rate > 20)) ||
     !Array.isArray(stages) || ![null, "budget", "cancelled", "stage-failed", "warmup-failed", "artifact-mismatch", "memory-pressure", "pressure-unavailable", "unsafe-escalation", "window-below-target"].includes(stopped) ||
     !(data.warmup.elapsedMs === null || num(data.warmup.elapsedMs))) throw Error();
+  if (v2) validateResidency(data);
   const artifact = data.artifact;
   if (artifact !== undefined && (r.api !== "ollama" ||
       !["catalog-match", "unknown", "changed"].includes(artifact.status) ||
@@ -269,7 +349,8 @@ export async function parseDeviceReceipt(file: File) {
   const total = (r.levels.length + Number(Boolean(r.rate))) * r.windows;
   if (stages.length > total || (!stopped && (stages.length !== total || data.warmup.status !== "success"))) throw Error();
   stages.forEach((s, i) => {
-    validateWindow(s, r, data.pressure !== undefined);
+    validateWindow(s, r, data.pressure !== undefined, v2);
+    if (v2) validatePressureWindow(s, data.pressure!);
     const group = Math.floor(i / r.windows);
     const rate = group === r.levels.length;
     if (s.mode !== (rate ? "rate" : "closed") || s.rate !== (rate ? r.rate : null) ||
@@ -299,10 +380,16 @@ export async function parseDeviceReceipt(file: File) {
   if (stopped === "pressure-unavailable" && !data.pressure?.missing) throw Error();
   if (stopped === "unsafe-escalation" || stopped === "window-below-target") {
     const last = stages.at(-1);
-    if (!last || last.incomplete || last.mode !== "closed" || (last.level === r.levels.at(-1) && !r.rate)) throw Error();
-    if (stopped === "unsafe-escalation" && (last.window !== r.windows ||
-        (!data.pressure?.missing && data.pressure?.peak !== "warning"))) throw Error();
+    if (!last || last.incomplete || stages.length >= total) throw Error();
+    if (stopped === "unsafe-escalation") {
+      const next = Math.floor(stages.length / r.windows);
+      const level = r.levels[Math.min(next, r.levels.length - 1)];
+      if ((!v2 && (last.mode !== "closed" || last.window !== r.windows)) ||
+          (level === 1 && next < r.levels.length) ||
+          ((!data.pressure?.missing || level === 1) && data.pressure?.peak !== "warning")) throw Error();
+    }
     if (stopped === "window-below-target") {
+      if (last.mode !== "closed" || (last.level === r.levels.at(-1) && !r.rate)) throw Error();
       const g = r.goals;
       const passed = !g ? last.correctTimely === last.planned :
         (last.planned-last.correctTimely)*100/last.planned <= g.maxMissPct &&

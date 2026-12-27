@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
@@ -7,8 +8,8 @@ import { RELEASE_TRAIN_ACTIVE_VERSION, RELEASE_TRAIN_DEVELOPMENT_VERSION, RELEAS
 test("product recovery adds fifteen contiguous source boundaries without changing public release authority", () => {
   const expected = [...Array.from({ length: 10 }, (_, n) => `v6.2.${n}`), ...Array.from({ length: 5 }, (_, n) => `v6.3.${n}`)];
   assert.deepEqual(PRODUCT_RECOVERY_PLANS.map((item) => item.version), expected);
-  assert.equal(RELEASE_TRAIN_ACTIVE_VERSION, "v1.5.1");
-  assert.equal(RELEASE_TRAIN_DEVELOPMENT_VERSION, "v1.7.0-v6.6.19 source");
+  assert.equal(RELEASE_TRAIN_ACTIVE_VERSION, releaseState.activeMilestone);
+  assert.equal(RELEASE_TRAIN_DEVELOPMENT_VERSION, releaseState.activeMilestone);
   assert.equal(RELEASE_TRAIN_MILESTONES.length, 420);
   assert.equal(new Set(RELEASE_TRAIN_MILESTONES.map((item) => item.version)).size, 420);
   for (const plan of PRODUCT_RECOVERY_PLANS) {

@@ -1,3 +1,4 @@
+import {interruptionSchema,type Interruption} from "./stop-review";
 import { readLinked, type LinkedRecord } from "./return-evidence";
 import { z } from "zod";
 import { receiptSchema, type FirstUseReceipt } from "./first-use";
@@ -105,10 +106,22 @@ export function followUpSummary(raw: unknown[]) {
   return { participants, pending, internal, opportunities, totals, ...(incomplete && { incomplete }) };
 }
 
-type Observation = (LinkedRecord | FollowUp | { first: FirstUseReceipt; result: null }) & {
+export type Observation = (LinkedRecord | FollowUp | { first: FirstUseReceipt; result: null }) & {
   feedback?: Feedback;
+  interruption?: Interruption;
 };
-export async function readObservation(raw: unknown): Promise<Observation> {
+const recovery = z.strictObject({schema:z.literal("studio.follow-up.v5"),record:z.unknown(),interruption:interruptionSchema});
+export function attachInterruption(record:unknown,interruption?:Interruption){
+  return interruption?recovery.parse({schema:"studio.follow-up.v5",record,interruption}):record;
+}
+export async function readObservation(raw: unknown): Promise<Observation>{
+ if((raw as {schema?:unknown})?.schema!=="studio.follow-up.v5")return readBase(raw);
+ const data=recovery.parse(raw);
+ const row=await readBase(data.record);
+ if(!row.result||row.result==="none"||row.result==="lost"||row.first.kind!=="participant"||row.first.attempt!=="first"||row.first.seconds.length<4)throw Error("ineligible");
+ return {...row,interruption:data.interruption};
+}
+async function readBase(raw: unknown): Promise<Observation> {
   const extra = (raw as { schema?: unknown })?.schema === "studio.follow-up.v3" ? annotated.parse(raw) : null;
   const data = extra ? extra.record : raw;
   if (!extra && (data as { schema?: unknown })?.schema === "studio.first-use.v1")
@@ -126,15 +139,26 @@ export async function readObservation(raw: unknown): Promise<Observation> {
 // Keep the reported reason independent of the observed second run. An operator
 // may export the run before collecting a response, or never receive a response.
 export async function returnSummary(raw: unknown[]) {
+  const observations = await Promise.all(raw.map(readObservation));
+  return summarizeValidated(observations);
+}
+
+// Internal use only after readObservation validated each file and its linked-run checksum.
+export function summarizeValidated(observations: readonly Observation[]) {
   const proofs = new Map<string, LinkedRecord>();
   const claimed = new Map<string, string>();
   const files = [];
   const answers = new Map<string, FollowUpResult>();
   const feedback = new Map<string, Feedback>();
-  for (const entry of raw) {
-    const row = await readObservation(entry);
+  const interruptions = new Map<string,Interruption>();
+  for (const row of observations) {
     const id = row.first.participant;
     files.push(row.first);
+    if(row.interruption){
+      const previous=interruptions.get(id);
+      if(previous && (previous.cause!==row.interruption.cause||previous.retries!==row.interruption.retries))throw Error("conflicting interruptions");
+      interruptions.set(id,row.interruption);
+    }
     if (row.result) {
       files.push(makeFollowUp(row.first, row.result));
       answers.set(id, row.result);
@@ -218,7 +242,8 @@ export async function returnSummary(raw: unknown[]) {
     unknownEvidence: summary.totals.self - strict - incompleteCoverage - withoutDecision,
     unknownOrigin,
     pending: summary.pending - unknownOrigin,
-    opportunities: summary.opportunities + unknownOrigin,
+    // v2 measures stated opportunities. A run cannot establish initiative.
+    opportunities: summary.opportunities,
   };
 }
 
@@ -228,15 +253,12 @@ type ReuseCopy = (zh: string, en: string, tw: string, ko: string, ja: string) =>
 
 export function reuseDecision(summary: Awaited<ReturnType<typeof returnSummary>>, confirmed: boolean, language: boolean | ReuseCopy = false) {
   const ui: ReuseCopy = typeof language === "function" ? language : (zh, en) => language ? en : zh;
-  const { opportunities, totals, unknownOrigin } = summary;
+  const { opportunities, totals } = summary;
   const remaining = Math.max(0, minimumOpportunities - opportunities);
   if (remaining || !confirmed) return { remaining, rate: null, action: null };
   const belowHalf = 2 * totals.self < opportunities;
   let action: string;
-  if (belowHalf && 2 * (totals.self + unknownOrigin) >= opportunities)
-    action = ui("先核对未说明的复用方式，这些回答可能改变判断。", "Check missing responses first. They could change the conclusion.",
-      "先核對未說明的重用方式，這些回答可能改變判斷。", "누락된 재사용 방식이 결과에 영향을 줄 수 있습니다. 먼저 확인하세요.", "未回答の再利用方法を先に確認してください。結果に影響する場合があります。");
-  else if (belowHalf)
+  if (belowHalf)
     action = ui("主动复用不足一半。优先检查维护题包和理解结论时遇到的困难。", "Less than half returned on their own. Check task editing and report clarity.",
       "主動重用不足一半。優先檢查維護題組和理解結論時遇到的困難。", "자발적 재사용이 절반 미만입니다. 문제 관리와 결론의 명확성을 우선 검토하세요.", "自主的な再利用は半数未満です。課題の更新と結論のわかりやすさを優先的に確認してください。");
   else if (summary.strict < totals.self)

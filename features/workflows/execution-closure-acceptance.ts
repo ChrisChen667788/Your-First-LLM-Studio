@@ -1,3 +1,4 @@
+import releaseState from "../../release-state.json";
 import { createHash, randomUUID } from "node:crypto";
 
 import {
@@ -211,7 +212,7 @@ export async function runWorkflowExecutionClosureAcceptance() {
       ? findLatestWorkflowNodeEnvelope(readWorker.execution, readGraph, "tool")
       : null;
     slices.push(slice("read-tool-executed", "Read-only tool execution", readWorker.receipt.executedNodes?.some((entry) => entry.executorId === "workspace-tool:read_file") === true, readEnvelope?.summary || "Read tool output missing."));
-    slices.push(slice("read-tool-evidence", "Read-only tool evidence", String(readEnvelope?.data.output || "").includes("1.5.1"), "VERSION was read through the workspace tool port."));
+    slices.push(slice("read-tool-evidence", "Read-only tool evidence", String(readEnvelope?.data.output || "").includes(releaseState.sourceVersion), "VERSION was read through the workspace tool port."));
 
     const protectedGraph = protectedToolGraph();
     ensurePublished(protectedGraph);

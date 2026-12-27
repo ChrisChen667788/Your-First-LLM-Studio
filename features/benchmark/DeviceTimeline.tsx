@@ -5,12 +5,18 @@ import { useDeviceReportText } from "./device-report-copy";
 import { StudioIcon } from "@/components/layout/StudioIcon";
 import { useRef, useState } from "react";
 import { countJsonMembers } from "@/lib/agent/benchmark-personal-json";
+import dynamic from "next/dynamic";
 import { DeviceBudget } from "./DeviceBudget";
 import { LatencyBreakdown, WindowMisses } from "./DeviceBreakdown";
 import { checkLatency, elapsed, matchesRow, slowest, type RowFilter, type DeviceRow as Row } from "./device-breakdown";
 import { explainReceiptAnswer } from "./receipt-answer";
 import { workloadOf, publicTasks, receiptAmount } from "./device-tasks";
 import { conditionAt, stageFailures, type Receipt } from "./device-receipt";
+
+// Keep the cache inspector out of the initial bundle and the receipt-only Node path.
+const ConcurrencyControl = dynamic(() => import("./ConcurrencyControl").then(m => m.ConcurrencyControl), { ssr: false });
+const DeviceRecovery = dynamic(() => import("./DeviceRecovery").then(m => m.DeviceRecovery), { ssr: false });
+const DeviceCache = dynamic(() => import("./DeviceCache").then(module => module.DeviceCache), { ssr: false });
 
 function formatMs(locale: string) {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
@@ -141,6 +147,7 @@ function PrivateRows({ report }: { report: Receipt }) {
   const [rows, setRows] = useState<Row[][]>();
   const [logId, setLogId] = useState(0);
   const [index, setIndex] = useState(() => Math.max(0, report.stages.findIndex(s => s.planned > s.correctTimely)));
+  const windowChoice = useRef<HTMLSelectElement>(null);
   const selected = report.stages[index];
   const otherMisses = report.stages.flatMap((s, i) => s.planned > s.correctTimely && i !== index ? [i] : []);
   const next = otherMisses.find(i => i > index) ?? otherMisses[0];
@@ -159,9 +166,14 @@ function PrivateRows({ report }: { report: Receipt }) {
     finally { if (version.current === id) setReading(false); }
   }
   return <div className="space-y-3 border-t border-slate-200 pt-3">
+    <DeviceRecovery report={report} rows={rows} index={index} choose={setIndex} jump={n => {
+      setIndex(n);
+      windowChoice.current?.focus();
+      windowChoice.current?.scrollIntoView({ block: "center" });
+    }} />
     <LengthSplit report={report} rows={rows} />
     <div className="latency-toolbar">
-      <select value={index} aria-label={t("查看窗口")} className="max-w-full rounded-md border p-1" onChange={e => setIndex(Number(e.target.value))}>
+      <select ref={windowChoice} value={index} aria-label={t("查看窗口")} className="max-w-full rounded-md border p-1" onChange={e => setIndex(Number(e.target.value))}>
         {report.stages.map((s, i) => <option key={i} value={i}>{s.mode === "rate" ? t("{0} 次/秒", s.rate) : t("{0} 个在途", s.level)} · {t("第 {0} 窗", s.window)}</option>)}
       </select>
       {next !== undefined && <button type="button" className="analysis-action" onClick={() => setIndex(next)}>{t("查看未达标窗口")}</button>}
@@ -191,8 +203,10 @@ function PrivateRows({ report }: { report: Receipt }) {
         {rows && <strong>{t("仍显示上次导入的明细。")}</strong>}
       </div>
     </div>}
-    {rows && <LatencyBreakdown rows={rows[index]} deadline={report.recipe.deadlineMs} />}
-    {rows && <DeviceBudget key={"budget:" + logId} stage={selected} recipe={report.recipe} rows={rows[index]} />}
+    <ConcurrencyControl key={"control:" + logId} report={report} logs={rows} />
+    {rows && !selected.incomplete && <LatencyBreakdown rows={rows[index]} deadline={report.recipe.deadlineMs} />}
+    {rows && !selected.incomplete && <DeviceBudget key={"budget:" + logId} stage={selected} recipe={report.recipe} rows={rows[index]} />}
+    {rows && !selected.incomplete && <DeviceCache key={"cache:" + logId + ":" + index} rows={rows[index]} />}
     {rows && <details key={logId} className="latency-tasks space-y-2">
       <summary>{t("逐题时间线与失败原答")}</summary>
       <TaskTimeline key={index} report={report} rows={rows[index]} />
@@ -292,6 +306,7 @@ export function DeviceTimeline({ report }: { report: Receipt }) {
         message(name) + " " + stages.reduce((n,s) => n + (s.sources?.[key as keyof typeof sources] ?? 0), 0)).join(" · ")}{" · "}
       {tokenRanges.length > 0 && t("已上报输入 {0}–{1} token。", Math.min(...tokenRanges), Math.max(...tokenRanges)) + " "}
       {w.thinkingRequested === false ? t("已请求关闭思考。") : t("思考开关未知。")}{" "}{t("未上报的指标留空，回放和非流式只计总耗时。")}</p>}
+    {!stages.length && <DeviceRecovery report={report} index={0} />}
     {stages.length > 0 && <PrivateRows key={report.runId + report.recipeSha256} report={report} />}
   </section>;
 }

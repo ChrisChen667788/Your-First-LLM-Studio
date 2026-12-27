@@ -9,6 +9,10 @@ VERSION="$(node - <<'NODE'
 const fs = require("node:fs");
 const version = fs.readFileSync("VERSION", "utf8").trim();
 const state = require("./release-state.json");
+if (/-dev\.\d+$/.test(version)) {
+  console.error("Development builds are not release candidates. See docs/release-process.md before preparing an RC.");
+  process.exit(1);
+}
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.[1-9]\d*)?$/.test(version)) {
   console.error("Expected X.Y.Z or X.Y.Z-rc.N in VERSION.");
   process.exit(1);

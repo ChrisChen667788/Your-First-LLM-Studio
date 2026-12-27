@@ -32,6 +32,7 @@ test("Chinese and English private translation review locks exactly the answers i
     bundle: true,
     jsx: "automatic",
     write: false,
+    outfile: "review.js",
     platform: "browser",
     define: { "process.env": "{}", "process.env.NODE_ENV": '"production"' },
   });
@@ -47,7 +48,10 @@ test("Chinese and English private translation review locks exactly the answers i
     for (const en of [false, true]) {
       const t = (zh: string, english: string) => (en ? english : zh);
       await page.goto("http://127.0.0.1:39000/" + (en ? "en" : "zh"));
-      await page.addScriptTag({ content: source.outputFiles[0].text });
+      for (const asset of source.outputFiles) {
+        if (asset.path.endsWith(".css")) await page.addStyleTag({ content: asset.text });
+        if (asset.path.endsWith(".js")) await page.addScriptTag({ content: asset.text });
+      }
       await page.getByLabel(t("评审语言", "Review language")).fill("ja-jp");
       await page.getByLabel(t("题中原文片段", "Exact excerpt from the prompt")).fill("题目0");
       await page.getByLabel(t("核对甲的关键事实", "Check the facts in A")).selectOption("pass");

@@ -6,6 +6,10 @@ This directory includes source milestones and historical drafts. The GitHub rele
 
 | Record | Scope / 适用范围 |
 |---|---|
+| [5.14.0-dev.5](../continuation-650.md) | Integrated source preview. 会话选题、结果复核、启动诊断与[网页试跑协议 2](../trial-profile.md)。 |
+| [4.19.0-dev.5](../continuation-150.md) | Integrated source preview. 中止恢复、答复交付和同名模型核对。[CLI 原始收据迁移](../receipt-migration.md)。 |
+| [3.39.0-dev.5](../continuation-300.md) | Integrated source preview. 设备摘要 v2、连续复测和离线回放，尚未打包发行。 |
+| [2.19.0-dev.5](../next-200.md) | Integrated source preview. 首用、续测和复访统计变更，尚未打包发行。 |
 | [1.5.1](./v1.5.1_2026-08-10.md) | Source milestone. 同一基线下的更新请记录 Git 提交号。 |
 | [v1.1.0-rc.2](./v1.1.0-rc.2_2026-07-16.md) · [rc.1](./v1.1.0-rc.1_2026-07-16.md) | Apple Silicon previews. 早期桌面包，使用前核对签名和功能范围。 |
 | [v0.4.0](./v0.4.0_2026-06-12.md) | Published source. 常用操作迁入前台，管理页集中配置和监控。 |

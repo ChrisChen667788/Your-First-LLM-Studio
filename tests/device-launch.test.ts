@@ -1,3 +1,4 @@
+import { selection, testRead } from "./fixtures/trial-api";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deviceLauncher } from "@/features/benchmark/device-launch";
@@ -18,22 +19,31 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
   process.env.FIRST_LLM_WEB_HOST = "127.0.0.1";
   let calls = 0;
   let warning = false;
-  const press = () => ({ sensor: "darwin-vm", level: warning ? "warning" : "normal" });
-  const handler = deviceLauncher(async (cfg, signal) => {
-    calls++;
-    assert.equal(cfg.endpoint.href, "http://127.0.0.1:11434/api/chat");
-    assert.equal(cfg.model, "qwen3.5:0.8b");
-    assert.equal(cfg.requireLocalGuard, true);
-    assert.equal(cfg.local, true);
-    assert.equal(cfg.verifyArtifact, true);
-    assert.equal(cfg.recipe.id, "zh-receipt-amount-mixed.v1");
-    assert.equal(cfg.recipe.requests, 4);
-    assert.deepEqual(cfg.recipe.levels, [1]);
-    assert.ok(signal);
-    if (!signal.aborted)
-      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
-    return check(cfg, signal, press);
-  }, press);
+  const press = () => ({ sensor: "darwin-vm", level: warning ? "warning" : "normal" }) as const;
+  let entered!: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const handler = deviceLauncher(
+    async (cfg, signal) => {
+      calls++;
+      entered();
+      assert.equal(cfg.endpoint.href, "http://127.0.0.1:11434/api/chat");
+      assert.equal(cfg.model, "qwen3.5:0.8b");
+      assert.equal(cfg.requireLocalGuard, true);
+      assert.equal(cfg.local, true);
+      assert.equal(cfg.verifyArtifact, true);
+      assert.equal(cfg.recipe.id, "zh-receipt-amount-mixed.v1");
+      assert.equal(cfg.recipe.requests, 4);
+      assert.deepEqual(cfg.recipe.levels, [1]);
+      assert.ok(signal);
+      if (!signal.aborted)
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+      return check(cfg, signal, press);
+    },
+    press,
+    testRead,
+  );
   const host = "127.0.0.1:3456";
   const request = (action: string, id = "", headers: Record<string, string> = {}, body?: string) =>
     handler(
@@ -46,6 +56,7 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
           "sec-fetch-site": "same-origin",
           "x-studio-lab": "device-check",
           "x-device-action": action,
+          "x-device-protocol": "2",
           "x-device-ticket": id,
           "x-device-confirm": "local-ollama",
           ...headers,
@@ -69,7 +80,12 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
   process.env.FIRST_LLM_OPERATOR_TOKEN = "fixture";
   assert.equal((await request("prepare")).status, 403);
   delete process.env.FIRST_LLM_OPERATOR_TOKEN;
-  const ticket = async () => (await (await request("prepare")).json()).ticket as string;
+  assert.equal((await request("prepare")).status, 400);
+  assert.equal((await request("prepare", "", { "x-device-protocol": "" })).status, 409);
+  const ticket = async () => {
+    const { options } = await (await request("catalog")).json();
+    return (await (await request("prepare", "", selection(options[0].id))).json()).ticket as string;
+  };
   const a = await ticket();
   assert.equal((await request("start", a, { "x-device-confirm": "" })).status, 400);
   warning = true;
@@ -79,8 +95,9 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
   assert.equal(calls, 0);
   const b = await ticket();
   const running = request("start", b);
+  await started;
   assert.equal((await request("start", b)).status, 409);
-  assert.equal((await request("prepare")).status, 409);
+  assert.equal((await request("catalog")).status, 409);
   assert.equal((await request("stop", b)).status, 200);
   assert.equal((await request("stop", b)).status, 200);
   const response = await running;

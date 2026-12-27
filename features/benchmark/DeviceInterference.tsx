@@ -3,7 +3,7 @@
 import { useDeviceReportText } from "./device-report-copy";
 
 import { useState } from "react";
-import { diagnosticCommand, inspectInterference, resultLabels } from "./device-interference";
+import { diagnosticCommand, inspectInterference, resultLabels, unfinishedControl } from "./device-interference";
 import type { Receipt } from "./device-receipt";
 import { workloadOf } from "./device-tasks";
 import { loadSummary } from "./device-comparison";
@@ -17,7 +17,8 @@ export function DeviceInterference({ mixed, control }: { mixed: Receipt; control
   const cmd = diagnosticCommand(mixed.recipe);
   const { failures, blockers, matched } = view;
   const first = matched[0];
-  const stats = pairing ? loadSummary(control.stages) : null;
+  const partial = pairing ? unfinishedControl(control) : null;
+  const stats = pairing && !partial ? loadSummary(control.stages) : null;
   const paired = new Map(matched.map((r) => [r.stage + "-" + r.index, r]));
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
@@ -29,6 +30,25 @@ export function DeviceInterference({ mixed, control }: { mixed: Receipt; control
             <code>--local-execution</code>{t("，再导入 control.json 作为第二份对照。")}</p>
           <code className="block break-all rounded-lg bg-slate-100 p-3">{cmd}</code>
           <p>{t("每笔实付金额各测四次，交替使用货架编号与作废标价。最多覆盖 30 笔，跳过与作废标价冲突的金额。")}</p>
+        </div>
+      )}
+      {partial && (
+        <div data-control-interrupted="" role="status" className="analysis-pane space-y-2">
+          <p className="text-sm font-semibold">{t("对照未完成，暂不计算通过率。")}</p>
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
+            {[
+              [t("计划请求"), partial.planned],
+              [t("成功完成"), partial.completed],
+              [t("派发后未完成"), partial.unfinished],
+              [t("未派发"), partial.unsent],
+              [t("按时且正确"), partial.passed],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt>{label}</dt>
+                <dd className="text-base font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       )}
       {pairing && stats && (

@@ -646,3 +646,64 @@
 .overview .overview-recent > p > a {
   display: inline-flex;
 }
+
+/* Recent comparisons keep navigation and an explicit reuse action separate. */
+.overview .home-view-toolbar,
+.overview .home-view-toolbar > div,
+.overview .home-practice,
+.overview .home-trial {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.overview .home-view-toolbar, .overview .home-practice {
+  padding: 10px 16px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.overview .home-view-toolbar > div { gap: 2px; }
+.overview .home-view-toolbar button {
+  color: var(--body);
+  min-height: 36px;
+  border-radius: var(--radius-small);
+  padding: 5px 9px;
+}
+.overview .home-view-toolbar button:hover { background: var(--rail) }
+.overview .home-view-toolbar button[aria-pressed="true"] { background: var(--selected); color: var(--blue) }
+.overview .overview-recent .home-recent-row {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 7px 14px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.overview .overview-recent .home-recent-row a {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 8px;
+  min-height: 42px;
+  border-radius: var(--radius-small);
+}
+.overview .overview-recent .home-record { min-width: 0; flex: 1 1 210px }
+.overview .overview-recent .home-record time { display: block; font-size: 12px; line-height: 1.6; margin-top: 3px }
+.overview .overview-recent .home-state { font-size: 13px; color: var(--body); margin-inline: 8px }
+.overview .overview-recent .home-reuse,
+.overview .overview-recent .home-reuse svg,
+.overview .home-practice a { font-size: 13px; font-weight: 550; color: var(--blue) }
+.overview .home-practice { padding: 6px 21px; border-bottom: 0; }
+.overview .home-practice details { min-width: 0; color: var(--body); overflow-wrap: anywhere }
+.overview .home-practice details[open] { flex: 1 1 100%; padding-bottom: 8px }
+.overview .home-practice summary, .overview .home-practice a { min-height: 38px; padding-block: 9px }
+.overview .home-practice a { display: inline-flex; align-items: center; gap: 6px; }
+.overview .home-trial { margin: 4px 0 12px }
+.overview .home-trial input { width: 8ch; margin-inline: 8px; border-radius: var(--radius-small); border: 1px solid var(--control); padding: 6px; background: var(--paper); color: var(--ink); }
+.overview .home-trial input[aria-invalid=true] { border-color: var(--bad) }
+@media (max-width: 640px), (pointer: coarse) {
+  .overview .home-view-toolbar button, .overview .home-practice :is(summary,button,a,input) { min-height: 44px }
+  .overview .home-practice, .overview .home-view-toolbar { padding-inline: 12px }
+  .overview .overview-recent .home-recent-row { padding-inline: 8px }
+}

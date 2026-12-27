@@ -5,11 +5,10 @@ import { UserManagedEndpointControl } from "./UserManagedEndpointControl";
 import { notifyEvaluationTargetsChanged } from "./use-evaluation-targets";
 import { LocalFilePicker } from "@/components/layout/LocalFilePicker";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getPersonalCases, UNASSIGNED_LEGACY_SOURCE_GROUP } from "@/lib/agent/benchmark-personal-cases";
 import type { AgentBenchmarkPromptSet, AgentTarget } from "@/lib/agent/types";
 import {
-  MAX_PACK_BYTES,
   parseUpgradePack,
   rebuildUpgradePlan,
   seenGroupIds,
@@ -25,12 +24,16 @@ import { sameUpgradeScope, type RegressionEntry } from "./upgrade-regression-typ
 import { readPersonalImport } from "./upgrade-import";
 import type { ReturnDraft } from "./reuse-upgrade";
 import { choiceDescription } from "./personal-decision";
+import { ContextCheck, useContextPlanning } from "./ContextCheck";
+import { sameSelection, type Sizing } from "./context-plan";
 import { WorksheetRevision } from "./WorksheetRevision";
 import { fullRevision, revisionSummary } from "./worksheet-revision";
 import { isPrivateReturnTask } from "./return-material";
 import { PreviousSample } from "./RetestCoverage";
 import { UpgradeFirstRun } from "./UpgradeFirstRun";
 import { PublicPackPicker } from "./PublicPackPicker";
+import { StarterPicker } from "./StarterPicker";
+import { readLocalTaskFile, TaskInputError, type TaskFormat } from "./task-input";
 import { UpgradePaste } from "./UpgradePaste";
 import { parallelDemoPacks, upgradePlannerPresets } from "./upgrade-planner-presets";
 
@@ -68,6 +71,7 @@ function downloadExample() {
 
 export function UpgradePlanner({
   settings,
+  onContextSettings,
   draft,
   suggestedCandidate,
   entrySource,
@@ -80,6 +84,7 @@ export function UpgradePlanner({
   isEnglish = false,
 }: {
   settings: import("./upgrade-session").UpgradeSettings;
+  onContextSettings?: (next: import("./upgrade-session").UpgradeSettings) => void;
   showExample?: boolean;
   draft?: ReturnDraft | null;
   suggestedCandidate?: string;
@@ -88,7 +93,7 @@ export function UpgradePlanner({
   thinkingMode?: "thinking" | "standard";
   targets: AgentTarget[];
   promptSets: AgentBenchmarkPromptSet[];
-  onChange: (plan: UpgradePlan | null, variants: Record<string,string>, destinations: Record<string,string>) => void;
+  onChange: (plan: UpgradePlan | null, variants: Record<string,string>, destinations: Record<string,string>, contextBlocked: boolean) => void;
   isEnglish?: boolean;
 }) {
   const ui = useInterfaceText();
@@ -287,9 +292,26 @@ export function UpgradePlanner({
   const summary = useMemo(() => draft && pool && revisionSummary(draft.prior.plan, pool, plan?.selected ?? []), [draft, pool, plan]);
   const skipped = !!(plan && summary?.skipped.length && subset !== "regression");
   const preview = skipped && allowPartial !== plan ? null : plan;
-  useEffect(() => {
-    onChange(preview, variants, destinations);
-  }, [onChange, preview, variants, destinations]);
+  const planning = useContextPlanning(plan, settings);
+  const { blocked, draft: contextDraft, protect } = planning;
+  // Revoke dispatch approval before the next frame, including on paste.
+  useLayoutEffect(() => {
+    onChange(preview, variants, destinations, blocked);
+  }, [onChange, preview, variants, destinations, blocked, protect, contextDraft]);
+  function allowResize(option: Sizing) {
+    if(!plan || !catalog || !preview || plan.input.budget.kind!=="calls") return false;
+    try {
+      const input = { ...plan.input, rounds:option.rounds, budget:{kind:"calls",calls:option.calls} };
+      const rebuilt = rebuildUpgradePlan({input},catalog,seenGroupIds(scope,seen,matched?.rows));
+      return sameSelection(plan,rebuilt,option);
+    } catch { return false; }
+  }
+  function applyResize(option: Sizing) {
+    if(!allowResize(option)) return;
+    setRounds(String(option.rounds));
+    setCalls(String(option.calls));
+    document.querySelector<HTMLElement>("#context-check > summary")?.focus();
+  }
 
   function changePack(value: string) {
     selectionVersion.current++;
@@ -301,14 +323,15 @@ export function UpgradePlanner({
     setChanges({});
     setFileError("");
   }
-  async function importFile(file: File | string, mode: "json" | "single" | "lines" = "json", singleSource?: string) {
+  async function importFile(file: File | string, mode: TaskFormat = "json", singleSource?: string) {
     selectionVersion.current++;
     const request = ++fileRequest.current;
     setFileError("");
     setReading(true);
     try {
-      if (typeof file !== "string" && file.size > MAX_PACK_BYTES) throw new Error(ui("文件超过 1 MiB。", "File exceeds 1 MiB.", "檔案超過 1 MiB。", "파일이 1 MiB를 초과합니다.", "ファイルが1 MiBを超えています。"));
-      const parsed = readPersonalImport(typeof file === "string" ? file : await file.text(), mode, isEnglish, singleSource);
+      const input = typeof file === "string" ? { text: file, mode } : await readLocalTaskFile(file, locale);
+      if (request !== fileRequest.current) return false;
+      const parsed = readPersonalImport(input.text, input.mode, locale, singleSource);
       // Labels, case IDs and order can change without making a worksheet independent.
       const material = parsed.cases.map(row=>JSON.stringify([row.sourceGroupId,row.prompt])).sort();
       const fingerprint = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(material)));
@@ -322,7 +345,9 @@ export function UpgradePlanner({
       return true;
     } catch (error) {
       if (request === fileRequest.current)
-        setFileError(error instanceof Error ? error.message : String(error));
+        setFileError(error instanceof TaskInputError ? error.message : ui(
+          "导入未完成。请检查浏览器支持和本机访问地址后重试。", "Import failed. Check browser support and the local address, then retry.",
+          "匯入失敗。請檢查瀏覽器支援與本機網址後重試。", "가져오지 못했습니다. 브라우저와 로컬 주소를 확인하고 다시 시도하세요.", "読み込めませんでした。ブラウザーとローカルアドレスを確認し、再試行してください。"));
       return false;
     } finally {
       if (request === fileRequest.current) setReading(false);
@@ -442,6 +467,17 @@ export function UpgradePlanner({
           </div>}
         </div>}
       </> : <>
+      <StarterPicker catalogReady={catalogLoaded !== false} blocked={editing || reading} apply={async sample => {
+        if (!(await importFile(JSON.stringify(sample.pack)))) return false;
+        setMode("stratified");
+        setSubset("all");
+        setHoldout("0");
+        setRounds(String(sample.rounds));
+        setBudgetKind("calls");
+        setCalls(String(sample.calls));
+        setSeed(sample.seed);
+        return true;
+      }}/>
       <div className="up-pack grid gap-3 sm:grid-cols-2">
         <Field title={ui("任务包", "Task pack", "任務包", "문제 묶음", "問題セット")}>
           <select className={fieldStyle} value={packChoice} onChange={(e) => changePack(e.target.value)}>
@@ -461,19 +497,20 @@ export function UpgradePlanner({
               </option>
             ))}
             {publicChoice && <option value="public">{publicChoice.pack.label} · {publicChoice.pack.cases.length} {ui("题", "tasks", "題", "문제", "問")}</option>}
-            {uploaded && <option value="file">{uploaded.label === "我的任务" && isEnglish ? "My tasks" : uploaded.label} · {uploaded.cases.length} {ui("题", "cases", "題", "문제", "問")}</option>}
+            {uploaded && <option value="file">{uploaded.label === "我的任务" ? ui("我的任务","My tasks","我的任務","내 문제","自分の課題") : uploaded.label} · {uploaded.cases.length} {ui("题", "cases", "題", "문제", "問")}</option>}
           </select>
         </Field>
         <LocalFilePicker
           label={ui("从本机导入 JSON 题包", "Import a local JSON pack", "從本機匯入 JSON 題包", "로컬 JSON 문제 묶음 가져오기", "ローカルの JSON 問題セットを読み込む")}
-          hint="≤ 1 MiB"
+          hint="CSV · TSV · TXT · JSONL · ≤ 1 MiB"
+          accept=".csv,.tsv,.txt,.jsonl,.ndjson,.json,application/json"
           className="w-full self-end"
-          disabled={reading}
+          disabled={editing || reading}
           onFiles={files => importFile(files[0])}
         />
       </div>
       <div className="up-sources">
-        <UpgradePaste apply={importFile} editing={setEditing} />
+        <UpgradePaste apply={importFile} editing={setEditing} busy={reading} />
         <PublicPackPicker project={scope.projectId}
           comparison={{targets:[baseline,candidate],settings,rounds:Number(rounds),budgetUnit:budgetKind,secondsPerCall:budgetKind==="minutes"?Number(seconds):null,budget:Number(budgetKind==="calls"?calls:minutes)}}
           beginSelection={beginSelection} english={isEnglish} blocked={editing || reading} apply={(next,lineage,drawSeed)=>{
@@ -817,6 +854,8 @@ export function UpgradePlanner({
           </details>
         </div>
       )}
+      {plan && <ContextCheck planning={planning} plan={plan} settings={settings} onSettings={onContextSettings}
+        allow={allowResize} resize={applyResize}/>}
     </section>
     </>
   );

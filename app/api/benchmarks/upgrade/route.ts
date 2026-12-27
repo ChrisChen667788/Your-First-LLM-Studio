@@ -6,6 +6,7 @@ import {
   hasUpgrade,
   readUpgrade,
   readRetestHistory,
+  readSwitchTrail,
   readUpgradeProgress,
   saveUpgradeRevision,
   saveUpgradeVote,
@@ -68,6 +69,16 @@ export function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
+    if (params.get("view") === "trail") {
+      const headers = { "Cache-Control": "private, no-store" };
+      try {
+        const depth = params.get("depth") ?? "4";
+        if (!/^[2-8]$/.test(depth)) return Response.json({error:"depth"}, {headers,status:400});
+        const result = readSwitchTrail(upgradeId(id), Number(depth));
+        if (result) return Response.json(result, {headers});
+      } catch { /* No propagation of operator paths or historic answers. */ }
+      return Response.json({ error:"trail_unavailable" }, {headers,status:409});
+    }
     if (params.get("view") === "retest") {
       const headers = { "Cache-Control": "private, no-store" };
       const result = readRetestHistory(upgradeId(id));

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { advice, reportIndex } from "./report-labels";
 import { explanation } from "./decision-copy";
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
@@ -25,6 +26,7 @@ import { returnDraft } from "./reuse-upgrade";
 import { RuntimePreflight } from "./RuntimePreflight";
 import { UpgradePlanner } from "./UpgradePlanner";
 import { UNASSIGNED_LEGACY_SOURCE_GROUP } from "@/lib/agent/benchmark-personal-cases";
+import { SwitchTrail } from "./SwitchTrail";
 import { UpgradeReportPanel, UpgradePolicyEditor } from "./UpgradeReportPanel";
 import { UpgradeExport } from "./UpgradePortablePanel";
 import { UpgradePerformance } from "./UpgradePerformance";
@@ -169,13 +171,15 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
   const [variants, setVariants] = useState<Record<string,string>>({});
   const [destinations,setDestinations] = useState<Record<string,string>>({});
   const [confirmed,setConfirmed] = useState(false);
+  const [contextBlocked,setContextBlocked] = useState(false);
   const approvedAt=useRef(0);
   useEffect(()=>{
     if(!confirmed)return;
     const timer=setTimeout(()=>setConfirmed(false),300_000);
     return ()=>clearTimeout(timer);
   },[confirmed]);
-  const updatePreview = useCallback((value: UpgradePlan | null, keys: Record<string,string>, urls: Record<string,string>) => {
+  const updatePreview = useCallback((value: UpgradePlan | null, keys: Record<string,string>, urls: Record<string,string>, blocked: boolean) => {
+    setContextBlocked(blocked);
     setConfirmed(false);
     setDestinations(urls);
     setPlan(value);
@@ -192,7 +196,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const retry = useRef({ key: "", id: "" });
+  const retry = useRef(new Map<string, string>());
   useEffect(() => {
     if (prior) return;
     const controller = new AbortController();
@@ -206,7 +210,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
     return () => controller.abort();
   }, [prior]);
   const destinationKeys = plan ? [plan.baselineId,plan.candidateId].map(id=>JSON.stringify([id,settings.thinkingMode])) : [];
-  const ready = destinationKeys.length===2 && destinationKeys.every(key=>variants[key] && destinations[key]);
+  const ready = !contextBlocked && destinationKeys.length===2 && destinationKeys.every(key=>variants[key] && destinations[key]);
   const modelLabel = (id: string) => targets.find(row => row.id === id)?.label || id;
   if (prior && !draft) return <p role="alert">{ui("原答卷与运行记录不一致，请重新打开报告。", "The answer log does not match this run. Reopen the original report.", "原答卷與執行記錄不一致，請重新打開報告。", "원본 답변과 실행 기록이 다릅니다. 보고서를 다시 여세요.", "元の回答と実行履歴が一致しません。レポートを開き直してください。")}</p>;
   async function freeze() {
@@ -225,20 +229,26 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
       const content = dispatchManifest(plan, settings, declaredPolicy, keys);
       const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
       const key = Array.from(new Uint8Array(hash), byte=>byte.toString(16).padStart(2, "0")).join("");
-      if (key !== retry.current.key) retry.current = { key, id: pendingFreezeKey(key,sessionStorage) };
+      const id = pendingFreezeKey(key, undefined, retry.current);
       const result = await post({
         action: "freeze",
-        id: retry.current.id,
+        id,
         plan: { input: plan.input, manifestDigest: key },
         settings,
         policy,
       });
+      if (result.session?.id !== id || result.session.plan?.manifestDigest !== key) {
+        throw new Error(ui("保存回执与当前方案不符，请先核对历史记录。", "Save receipt does not match this plan. Check history first.", "儲存回執與目前方案不符，請先核對歷史紀錄。", "저장 결과가 현재 계획과 다릅니다. 기록을 먼저 확인하세요.", "保存結果が計画と一致しません。先に履歴を確認してください。"));
+      }
       if (prior) {
         try { await linkComparison(localStorage, prior, result.session); }
         catch { /* Optional feedback must never block a saved plan. */ }
       }
-      sessionStorage.removeItem("upgrade.pending." + key);
-      router.push("/benchmarks/upgrade?id=" + result.session.id);
+      try {
+        const pending = "upgrade.pending." + key;
+        if (sessionStorage.getItem(pending) === id) sessionStorage.removeItem(pending);
+      } catch { /* Tab cleanup must not turn a confirmed save into a failure. */ }
+      router.push("/benchmarks/upgrade?id=" + id);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -261,7 +271,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
           {catalogError} <button onClick={refresh}>{ui("重试模型目录", "Reload models", "重試模型目錄", "모델 목록 다시 시도", "モデル一覧を再取得")}</button>
         </p>
       )}
-      <UpgradePlanner settings={settings} entrySource={entrySource} suggestedCandidate={candidate?.id} catalogLoaded={loaded} thinkingMode={settings.thinkingMode} isEnglish={isEnglish} showExample={showExample} draft={draft} targets={targets} promptSets={packs} onChange={updatePreview} />
+      <UpgradePlanner settings={settings} onContextSettings={next=>{setConfirmed(false);setSettings(next);}} entrySource={entrySource} suggestedCandidate={candidate?.id} catalogLoaded={loaded} thinkingMode={settings.thinkingMode} isEnglish={isEnglish} showExample={showExample} draft={draft} targets={targets} promptSets={packs} onChange={updatePreview} />
       <section id="upgrade-review" tabIndex={-1} className={panel + " up-review"} onChangeCapture={e=>{if((e.target as HTMLElement).id!=="approve-dispatch") setConfirmed(false);}}>
         <h2 className="step-title"><span>3</span>{ui("确认评测设置", "Review settings", "確認評測設定", "평가 설정 검토", "評価設定の確認")}</h2>
         <details className="setting-row" ref={settingsRef}>
@@ -353,7 +363,7 @@ function PlanForm({ source, showExample, entry, settingsRef }: { showExample?:bo
             {busy ? ui("正在保存…", "Saving…", "正在儲存…", "저장 중…", "保存中…") : ui("保存评测方案", "Save comparison plan", "儲存評測方案", "평가 계획 저장", "評価計画を保存")}
           </button>
           <div className="up-note" role="status">
-            {!plan ? <>
+            {contextBlocked ? <a href="#context-check" className="up-advance">{ui("返回上下文检查", "Review context limits", "返回上下文檢查", "컨텍스트 한도 확인", "コンテキスト上限を確認")}</a> : !plan ? <>
               {ui("请先核对", "Check ", "請先核對", "먼저 확인할 항목 · ", "要確認 · ")}
               <a className="up-advance" href="#upgrade-plan">{ui("模型配置", "models", "模型設定", "모델 구성", "モデル設定")}</a>
               {ui("和", " and ", "和", " 및 ", "と")}
@@ -793,6 +803,8 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
                     />
                   </RepairContext.Provider>
                 )}
+                <SwitchTrail key={JSON.stringify([session.id,session.plan.manifestDigest,data.evaluation.id])}
+                  session={session} logId={data.evaluation.id} locale={locale} />
                 <details ref={criteria}>
                   <summary className="cursor-pointer text-cyan-200">{ui("调整判定条件并复用这份答卷", "Review this run under different criteria", "調整判定條件並復用這份答卷", "판정 조건 변경 후 답변 재사용", "判定条件を変更して回答を再利用")}</summary>
                   <UpgradePolicyEditor isEnglish={isEnglish}
@@ -865,6 +877,48 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
   );
 }
 
+const ResponseCheck = dynamic(() => import("./ResponseCheck"));
+function ResponsePanel() {
+  const ui = useInterfaceText();
+  const [open,setOpen] = useState(false);
+  return <details className="analysis-pane" id="response-check" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer font-semibold">{ui("检查最终答复","Check final replies","檢查最終答覆","최종 응답 확인","最終回答を確認")}</summary>
+    {open && <ResponseCheck />}
+  </details>;
+}
+
+const SamplingReview = dynamic(() => import("./SamplingReview"));
+const StabilityFeedback = dynamic(() => import("./StabilityFeedback"));
+function SamplingPanel() {
+  const ui = useInterfaceText();
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function reveal() {
+      if (location.hash !== "#sampling-review" || !panel.current) return;
+      panel.current.open = true;
+      panel.current.querySelector("summary")?.focus();
+    }
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, []);
+  return <details ref={panel} className="analysis-pane" id="sampling-review" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer font-semibold">{ui("对照生成参数", "Compare generation settings", "對照生成參數", "생성 설정 비교", "生成設定の比較")}</summary>
+    {open && <SamplingReview />}
+  </details>;
+}
+
+const ToolReplay = dynamic(()=>import("./ToolReplay"));
+function ToolPanel(){
+  const ui=useInterfaceText();
+  const [open,setOpen]=useState(false);
+  return <details className="analysis-pane" id="tool-replay" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer font-semibold">{ui("检查工具调用","Check tool calls","檢查工具呼叫","도구 호출 확인","ツールの呼び出しを確認")}</summary>
+    {open&&<ToolReplay/>}
+  </details>;
+}
+
 export function UpgradeStudio({ id, showExample, resume, entry }: { id?: string; resume?: boolean; showExample?:boolean; entry?: UpgradeEntry }) {
   const ui = useInterfaceText();
   const { locale } = useUpgradeCopy();
@@ -884,6 +938,10 @@ export function UpgradeStudio({ id, showExample, resume, entry }: { id?: string;
         </header>
         {id && <UpgradeHistory key={id} locale={locale} entry={entry} />}
         {id ? <FrozenUpgrade key={formKey} id={id} resume={resume} entry={entry} onReport={setReport} /> : <PlanForm key={formKey} entry={entry} showExample={showExample} />}
+        <ResponsePanel key={"response-"+formKey} />
+        <SamplingPanel key={"sampling-"+formKey} />
+        {!id && <StabilityFeedback locale={locale} />}
+        <ToolPanel key={"tools-"+formKey} />
         <section className="space-y-2 pt-4" id="experience" aria-label={ui("体验反馈", "Feedback", "體驗反饋", "피드백", "フィードバック")}><FirstUseNotes detail={id && report?.session.id===id ? report : null} /></section>
       </main>
     </div>

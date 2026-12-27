@@ -1011,10 +1011,17 @@ export function prepareUpgradeReview(input: UpgradeReportInput) {
     (a, b) => (order.get(a.caseId) ?? Infinity) - (order.get(b.caseId) ?? Infinity) || a.round - b.round,
   );
   return { pairs, report: (policy: UpgradePolicy, votes: UpgradeVote[]) =>
-    assembleReport(input, ordered, parseUpgradePolicy(policy), votes) };
+    assembleReport(input, ordered, parseUpgradePolicy(policy), votes),
+    preview: (scenario: string, settings: UpgradeDecisionSettings, votes: UpgradeVote[]) => {
+      // Only the requested scenario is recomputed. Preserve source order,
+      // exclusions, provenance and every guard used by the saved verdict.
+      const result = assembleReport(input, ordered, parseSettings(settings), votes, scenario).scenarios[0];
+      if (!result) throw Error("unknown scenario");
+      return result;
+    } };
 }
 
-function assembleReport(input: UpgradeReportInput, ordered: UpgradePair[], policy: UpgradePolicy, votes: UpgradeVote[]): UpgradeReport {
+function assembleReport(input: UpgradeReportInput, ordered: UpgradePair[], policy: UpgradePolicy, votes: UpgradeVote[], only?: string): UpgradeReport {
   const byScenario = new Map<string, UpgradePair[]>();
   for (const p of ordered) {
     const group = byScenario.get(p.scenario) || [];
@@ -1032,7 +1039,7 @@ function assembleReport(input: UpgradeReportInput, ordered: UpgradePair[], polic
   return {
     version: 1,
     policy,
-    scenarios: [...byScenario].map(([scene, rows]) => {
+    scenarios: [...byScenario].filter(([name]) => only === undefined || only === name).map(([scene, rows]) => {
       const result = evaluateScenario(
         scene,
         rows,

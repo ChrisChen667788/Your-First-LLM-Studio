@@ -1,0 +1,56 @@
+.body, .row, .editor {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.body { margin-top: 10px; color: var(--body) }
+.body > *, .body label, .row > * { min-width: 0 }
+.body label { display: block; font-weight: 500; color: var(--ink) }
+.body :is(input, select, textarea) { font: inherit }
+.body select, .body textarea {
+  margin-top: 5px;
+  padding: 7px 9px;
+  display: block;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--select-line);
+  min-width: 0;
+  width: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+.body textarea {
+  font: 13px/1.6 ui-monospace, monospace;
+  resize: vertical;
+}
+.body textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+.body label.toggle, .flex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+}
+.body label.toggle { cursor: pointer; min-height: 34px; flex-wrap: nowrap }
+.body .toggle input { flex: none; width: 16px; height: 16px }
+.flex > * { min-width: 0 }
+.cards, .options, .filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.cards { align-items: stretch }
+.card, .delta, .editor {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--rail);
+}
+.card .flex { justify-content: space-between; margin-bottom: 5px }
+.card b { font-size: 16px; font-weight: 600 }
+.card b, .body strong { color: var(--ink) }
+.row { gap: 4px; padding-top: 10px; border-top: 1px solid var(--line) }
+.path { margin-inline-start: 8px; font: 13px/1.6 ui-monospace, monospace }
+.error { color: var(--bad); background: var(--bad-bg); padding: 8px; border-radius: var(--radius-small) }
+@media (max-width: 540px), (pointer: coarse) {
+  .body select, .body textarea, .body label.toggle { min-height: 44px; font-size: 16px }
+}

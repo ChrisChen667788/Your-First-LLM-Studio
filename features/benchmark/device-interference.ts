@@ -1,3 +1,4 @@
+import { runCoverage } from "./device-insights";
 import { conditionAt, receiptAmount, workloadOf } from "./device-tasks";
 import type { Receipt } from "./device-receipt";
 
@@ -8,6 +9,20 @@ export const resultLabels: Record<string, string> = {
   L: "答对但迟到",
   "-": "未完成",
 };
+
+// A stopped control is an inventory of work. It cannot provide a hit rate.
+export function unfinishedControl(report: Receipt) {
+  const run = runCoverage(report);
+  if (!report.stopped && run.completed === run.windows) return null;
+  const unsent = run.unstarted + run.unsent;
+  return {
+    planned: run.timed,
+    completed: run.timed - unsent - run.failed,
+    unfinished: run.failed,
+    unsent,
+    passed: run.passed,
+  };
+}
 
 export function diagnosticCommand(r: Receipt["recipe"]) {
   if (workloadOf(r.id) !== "mixed") return null;

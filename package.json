@@ -1,6 +1,6 @@
 {
   "name": "local-agent-lab",
-  "version": "1.5.1",
+  "version": "5.14.0-dev.5",
   "private": true,
   "description": "First LLM Studio compares local models on your tasks, retests past failures and checks latency and MLX LoRA results.",
   "license": "MIT",
@@ -43,7 +43,7 @@
     "typecheck:partitions": "./scripts/run-typecheck.sh partitions",
     "typecheck:changed": "./scripts/run-typecheck.sh changed",
     "smoke:routes": "bash ./scripts/route-smoke.sh",
-    "test:analysis-ui": "tsx --test --test-concurrency=2 tests/device-breakdown.browser.ts tests/endpoint-probe.browser.ts tests/public-packs.browser.ts tests/upgrade-score-breakdown.browser.ts tests/upgrade-history.browser.ts tests/review-reliability.browser.ts tests/benchmark-upgrade-review.browser.ts tests/language-review.browser.ts",
+    "test:analysis-ui": "tsx --test --test-concurrency=2 tests/device-breakdown.browser.ts tests/endpoint-probe.browser.ts tests/public-packs.browser.ts tests/upgrade-score-breakdown.browser.ts tests/upgrade-history.browser.ts tests/review-reliability.browser.ts tests/benchmark-upgrade-review.browser.ts tests/language-review.browser.ts tests/device-insights.browser.ts tests/history-continuity.browser.ts tests/retest-review.browser.ts tests/upgrade-starter.browser.ts tests/switch-cycle.browser.ts tests/context-planning.browser.ts tests/answer-contract.browser.ts tests/vllm-capacity.browser.ts tests/switch-trail.browser.ts tests/tool-replay.browser.ts tests/freeze-recovery.browser.ts tests/device-cache.browser.ts tests/device-recovery.browser.ts tests/pressure-recheck.browser.ts tests/stop-review.browser.ts tests/receipt-migration.browser.ts tests/response-view.browser.ts tests/delivery-review.browser.ts tests/catalog-view.browser.ts tests/identity-review.browser.ts tests/sampling-review.browser.ts tests/stability-review.browser.ts tests/concurrency-control.browser.ts tests/startup-check.browser.ts tests/trial-profile.browser.ts tests/conversation-view.browser.ts",
     "smoke:ci-routes": "node scripts/ci-route-smoke.mjs",
     "evidence:activation-intake": "node scripts/activation-intake.mjs",
     "evidence:activation-operations": "node scripts/activation-operations.mjs",

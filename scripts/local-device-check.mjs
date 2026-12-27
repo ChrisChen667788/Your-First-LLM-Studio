@@ -36,6 +36,7 @@ node scripts/local-device-check.mjs --api openai --base http://127.0.0.1:1234/v1
   --save-recipe FILE 保存可携带配方和公开题。中断后也可用新窗口重测
   --recipe FILE      重放配方，必须用 --model 重新绑定本地模型。不可覆盖负载参数
   --details FILE     本机复核用逐请求明细
+  --receipt-version 1   供旧版查看器读取。默认 2，记录窗口压力和预热前后驻留状态
   --failure-answers  仅在 --details 内保存未达标请求的原答，切勿分享
   --out FILE         可供自行审阅分享的汇总。省略则写至标准输出。文件不可已存在
 仅限本机 Ollama (默认 127.0.0.1:11434) 或 OpenAI 兼容端点。请确认后端不会转发到计费服务。
@@ -102,7 +103,7 @@ export function portableRecipe(summary) {
 // Treat the file as data only. Rebuild with the same bounds as a new run and only use local endpoint flags.
 function rebind(flags) {
   const allowed = ["recipe", "base", "model", "out", "details", "failure-answers", "save-recipe",
-    "local-execution", "remote-execution", "verify-artifact"];
+    "local-execution", "remote-execution", "verify-artifact", "receipt-version"];
   if (Object.keys(flags).some(k => !allowed.includes(k))) throw Error("Cannot override a saved recipe.");
   const stat = statSync(flags.recipe);
   if (!stat.isFile() || stat.size > 512 * 1024) throw Error("Invalid recipe file.");
@@ -131,7 +132,7 @@ function rebind(flags) {
 export function options(args) {
   const names = ["api", "base", "model", "levels", "requests", "windows", "rate", "queue",
     "deadline-ms", "timeout-ms", "max-seconds", "timing", "out", "details",
-    "recipe", "save-recipe", "language", "workload", "pressure-limit",
+    "recipe", "save-recipe", "language", "workload", "pressure-limit", "receipt-version",
     "min-goodput", "max-miss-pct", "first-p50-ms"];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(names.map(name => [name, { type: "string" }])),
@@ -140,6 +141,7 @@ export function options(args) {
     help: { type: "boolean", short: "h" },
   } });
   if (v.help) return null;
+  if (!["1", "2"].includes(v["receipt-version"] ?? "2")) throw Error("Use --receipt-version 1 or 2.");
   if (v.recipe !== undefined) return rebind(v);
   if (v["remote-execution"] && v["local-execution"]) throw Error("Choose one execution location.");
   if (v["failure-answers"] && !v.details) throw Error("--failure-answers requires --details.");
@@ -199,7 +201,7 @@ export function options(args) {
   };
   return {
     recipe, endpoint: base, model: v.model.trim(), local: Boolean(v["local-execution"]),
-    verifyArtifact: Boolean(v["verify-artifact"]),
+    verifyArtifact: Boolean(v["verify-artifact"]), receiptVersion: Number(v["receipt-version"] ?? 2),
     remote: Boolean(v["remote-execution"]), keepAnswers: Boolean(v["failure-answers"]),
     out: v.out, details: v.details, saveRecipe: v["save-recipe"],
   };
@@ -220,22 +222,23 @@ function receive(url, body, signal) {
 }
 
 // Inventory is read only on explicit opt-in. Never save the catalog, paths or raw service replies.
-async function catalogEntry(cfg, signal, observe = false) {
+async function readInventory(cfg, signal, path) {
+  const res = await receive(new URL(path, cfg.endpoint), undefined,
+    AbortSignal.any([signal, AbortSignal.timeout(2500)]));
+  if (res.statusCode !== 200) { res.destroy(); return null; }
+  let bytes = 0;
+  const chunks = [];
+  for await (const chunk of res) {
+    if ((bytes += chunk.length) > 1024 * 1024) return null;
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+async function catalogEntry(cfg, signal) {
   if (!cfg.verifyArtifact || signal.aborted) return null;
-  const read = async path => {
-    const res = await receive(new URL(path, cfg.endpoint), undefined,
-      AbortSignal.any([signal, AbortSignal.timeout(2500)]));
-    if (res.statusCode !== 200) { res.destroy(); return null; }
-    let bytes = 0;
-    const chunks = [];
-    for await (const chunk of res) {
-      if ((bytes += chunk.length) > 1024 * 1024) return null;
-      chunks.push(chunk);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  };
   try {
-    const catalog = await read("/api/tags");
+    const catalog = await readInventory(cfg, signal, "/api/tags");
     const matches = catalog?.models?.filter(m => m.name === cfg.model);
     if (matches?.length !== 1) return null;
     if (cfg.requireLocalGuard && (matches[0].remote_model || matches[0].remote_host)) return null;
@@ -243,20 +246,46 @@ async function catalogEntry(cfg, signal, observe = false) {
     const quantization = matches[0].details?.quantization_level;
     if (typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest) ||
         typeof quantization !== "string" || !/^[a-zA-Z0-9_.-]{1,32}$/.test(quantization)) return null;
-    const version = (await read("/api/version"))?.version;
+    const version = (await readInventory(cfg, signal, "/api/version"))?.version;
     if (typeof version !== "string" || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version)) return null;
-    if (observe && cfg.local) {
-      // Only read the resident list. Never evict a model or infer cold load from elapsed time.
-      try {
-        const resident = (await read("/api/ps"))?.models;
-        if (Array.isArray(resident) && resident.every(m => /^(sha256:)?[0-9a-f]{64}$/.test(m?.digest))) {
-          const loaded = resident.some(m => m.digest.replace(/^sha256:/, "") === digest);
-          cfg.residency = loaded ? "resident" : "not-resident";
-        }
-      } catch { /* Optional sensor. */ }
-    }
     return { digest, quantization, version };
   } catch { return null; }
+}
+
+const noObservation = status => ({ status, identity: "none", others: null });
+
+// Keep identifiers transient. A name alone cannot prove that the artifact is
+// loaded. An incomplete inventory cannot establish absence either.
+async function observeResidency(cfg, signal, artifact, attempted) {
+  if (cfg.recipe.api !== "ollama") return noObservation("unsupported");
+  if (!cfg.local || !cfg.verifyArtifact) return noObservation("not-requested");
+  if (!attempted || signal.aborted) return noObservation("not-run");
+  if (!artifact) return noObservation("unavailable");
+  try {
+    const loaded = (await readInventory(cfg, signal, "/api/ps"))?.models;
+    if (!Array.isArray(loaded) || loaded.length > 10000) return noObservation("unavailable");
+    let exact = 0, nameOnly = 0, unidentified = 0;
+    for (const m of loaded) {
+      const name = m?.name ?? m?.model;
+      const same = name === cfg.model;
+      if (m?.digest == null) {
+        if (typeof name !== "string" || !name.trim()) return noObservation("unavailable");
+        if (same) nameOnly++;
+        else unidentified++;
+      } else {
+        if (typeof m.digest !== "string" || !/^(sha256:)?[0-9a-f]{64}$/.test(m.digest))
+          return noObservation("unavailable");
+        if (m.digest.replace(/^sha256:/, "") === artifact.digest) exact++;
+        else if (same) return noObservation("unavailable");
+      }
+    }
+    if (exact || nameOnly) return {
+      status: "resident", identity: exact ? "digest" : "name",
+      others: unidentified ? null : loaded.length - exact - nameOnly,
+    };
+    return unidentified ? noObservation("unavailable") :
+      { status: "not-resident", identity: "none", others: loaded.length };
+  } catch { return noObservation("unavailable"); }
 }
 
 // Match leading reasoning blocks across arbitrary frame boundaries. Keep only
@@ -318,6 +347,31 @@ function streamReader(sse, packet) {
   return { push, end() { if (partial) line(partial); line(""); } };
 }
 
+const nativeCounters = new Set(["prompt_eval_count", "prompt_eval_cached_count"]);
+const chatCounters = new Set(["usage", "prompt_tokens", "prompt_tokens_details", "cached_tokens"]);
+
+// Only inspect frames carrying counters, after measuring the visible text.
+// JSON.parse keeps the last duplicate and may round a fraction to an integer.
+// Match every string, including escaped text, so quoted keys inside an answer
+// are never read as metadata. A suspect counter only invalidates cache evidence.
+function unambiguousCounters(data, native) {
+  const names = native ? nativeCounters : chatCounters;
+  const seen = new Set();
+  for (const [, key, colon, number] of data.matchAll(/("(?:[^"\\]|\\.)*")\s*(?:(:)\s*([0-9.eE+-]+)?)?/g)) {
+    if (!colon) continue;
+    const name = JSON.parse(key);
+    if (!names.has(name)) continue;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    if (number && !/^(0|[1-9]\d*)$/.test(number)) return false;
+  }
+  return true;
+}
+
+function conflictsWithCount(previous, next) {
+  return next !== undefined && (!validCount(next) || (previous !== null && next !== previous));
+}
+
 async function readAnswer(res, cfg, row, now) {
   const isOllama = cfg.recipe.api === "ollama";
   const type = String(res.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
@@ -337,6 +391,7 @@ async function readAnswer(res, cfg, row, now) {
   const answer = contentReader(row);
   let buffer = "", bytes = 0, done = false, identified = false, truncated = false;
   let requestId, finished = false, announcedFinish = false;
+  let cacheCount = null, ambiguousCache = false;
   function packet(block) {
     const data = sse ? block.split(/\r?\n/).filter(line => line.startsWith("data:"))
       .map(line => line.slice(5).replace(/^ /, "")).join("\n").trim() : block.trim();
@@ -385,10 +440,14 @@ async function readAnswer(res, cfg, row, now) {
     }
     const promptTokens = isOllama ? obj.prompt_eval_count : obj.usage?.prompt_tokens;
     const outputTokens = isOllama ? obj.eval_count : obj.usage?.completion_tokens;
+    const cached = isOllama ? obj.prompt_eval_cached_count : obj.usage?.prompt_tokens_details?.cached_tokens;
+    if (isOllama ? promptTokens !== undefined || cached !== undefined : obj.usage !== undefined) {
+      ambiguousCache ||= conflictsWithCount(row.promptTokens, promptTokens) ||
+        conflictsWithCount(cacheCount, cached) || !unambiguousCounters(data, isOllama);
+      if (validCount(cached)) cacheCount = cached;
+    }
     if (validCount(promptTokens)) row.promptTokens = promptTokens;
     if (validCount(outputTokens)) row.outputTokens = outputTokens;
-    const cached = obj.usage?.prompt_tokens_details?.cached_tokens;
-    if (validCount(cached)) row.cachedTokens = cached;
     if (isOllama && validCount(obj.load_duration)) row.loadMs = round(obj.load_duration / 1e6);
     const reason = isOllama ? obj.done_reason : choice?.finish_reason;
     if (reason != null && (typeof reason !== "string" || !reason.trim())) throw Error("invalid-payload");
@@ -421,6 +480,10 @@ async function readAnswer(res, cfg, row, now) {
   if (!identified) return "identity-missing";
   if (truncated) return "truncated";
   if (!content) return "empty";
+  // One observation per completed request, including warm-up. No inference
+  // from first-token latency, an earlier request or a missing denominator.
+  if (!ambiguousCache && cacheCount !== null && row.promptTokens !== null && cacheCount <= row.promptTokens)
+    row.cachedTokens = cacheCount;
   // Check the raw JSON shape as well: JSON.parse silently accepts repeated keys.
   const match = /^\{[ \t\r\n]*"amount"[ \t\r\n]*:[ \t\r\n]*(0|[1-9]\d*)(?:\.0+)?[ \t\r\n]*\}$/.exec(content);
   row.correct = match !== null && match[1] === String(publicTask(row.index, cfg.recipe.id).amount);
@@ -504,7 +567,7 @@ function newRow(index) {
     loadMs: null, serverCancellation: null, correct: false, timely: false };
 }
 
-async function measure(cfg, level, window, rate, signal) {
+async function measure(cfg, level, window, rate, signal, guard) {
   const { requests, queue } = cfg.recipe;
   const rows = Array.from({ length: requests }, (_, i) => newRow(i));
   const active = new Set(), waiting = [];
@@ -515,8 +578,14 @@ async function measure(cfg, level, window, rate, signal) {
   const admission = AbortSignal.any([signal, halt.signal]);
   let failure;
   let maxInFlight = 0;
+  let inFlightAtStop = null;
+  // Capture admission closing synchronously. An aborted client cannot
+  // establish whether any corresponding server work was actually cancelled.
+  const onStop = () => { inFlightAtStop = active.size; };
+  admission.addEventListener("abort", onStop, { once: true });
   const start = performance.now();
   const now = () => round(performance.now() - start);
+  guard.track(now);
   function dispatch(row) {
     const p = attempt(cfg, row, now, signal).finally(() => {
       active.delete(p);
@@ -561,12 +630,16 @@ async function measure(cfg, level, window, rate, signal) {
   const durationMs = rate && !admission.aborted ? Math.max(endMs, round(requests * 1000 / rate)) : endMs;
   if (durationMs > endMs) await sleep(Math.ceil(durationMs - endMs), null, { signal }).catch(() => {});
   const incomplete = admission.aborted;
+  admission.removeEventListener("abort", onStop);
+  const measuredMs = signal.aborted ? now() : durationMs;
+  const pressureWindow = guard.finishWindow(measuredMs, !signal.aborted);
   const scheduleMs = rate ? round(requests * 1000 / rate) : null;
   const drainMs = !rate || incomplete ? null : round(Math.max(0, endMs - scheduleMs));
   const summary = {
     mode: rate ? "rate" : "closed", level, window, rate, maxInFlight, incomplete, scheduleMs, drainMs,
     ...(failure && { failure }),
-    ...summarize(rows, signal.aborted ? now() : durationMs),
+    ...(pressureWindow ? { pressureWindow, inFlightAtStop } : {}),
+    ...summarize(rows, measuredMs),
   };
   if (workloadOf(cfg.recipe.id) !== "short") {
     // Per public exercise, not model answers: on time (pass / wrong), late
@@ -612,8 +685,47 @@ function watchPressure(limit, sample, strict) {
   const abort = new AbortController();
   const pressure = { sensor: null, peak: null, missing: false, limit };
   const severity = ["normal", "warning", "critical"];
+  // Window pressure is deliberately constant-space. Missing intervals are
+  // contiguous runs of failed polls, not a duration inferred between samples.
+  let current = null, now = () => 0, gap = false;
+  function startWindow() {
+    current = { first: null, last: null, peak: null, readings: 0, missingIntervals: 0 };
+    gap = false;
+    now = () => 0;
+    poll();
+  }
+  function record(level) {
+    if (!current) return;
+    if (!level) {
+      if (!gap) current.missingIntervals++;
+      gap = true;
+      return;
+    }
+    gap = false;
+    const point = { level, atMs: now() };
+    current.readings++;
+    current.first ??= point;
+    current.last = point;
+    if (!current.peak || severity.indexOf(level) > severity.indexOf(current.peak.level)) current.peak = point;
+  }
+  function finishWindow(duration, withBoundary) {
+    if (!current) return null;
+    // Boundary probes run outside the request clock. Clamp a timer firing
+    // during the final scheduled sleep to the reported window boundary.
+    now = () => duration;
+    if (withBoundary) poll();
+    const result = current;
+    current = null;
+    for (const mark of [result.first, result.last, result.peak]) {
+      if (mark) mark.atMs = Math.min(mark.atMs, duration);
+    }
+    return result;
+  }
   function poll() {
-    const next = sample();
+    let next;
+    try { next = sample(); } catch { /* Treat a read error as a missing sample. */ }
+    if (!severity.includes(next?.level) || !["darwin-vm", "available-ratio"].includes(next?.sensor)) next = null;
+    record(next?.level);
     if (!next) { pressure.missing = true; if (strict) abort.abort(); return; }
     pressure.sensor = next.sensor;
     if (severity.indexOf(next.level) > severity.indexOf(pressure.peak)) pressure.peak = next.level;
@@ -622,13 +734,14 @@ function watchPressure(limit, sample, strict) {
   poll();
   const timer = setInterval(poll, 750);
   timer.unref();
-  return { signal: abort.signal, pressure, poll, close: () => clearInterval(timer) };
+  return { signal: abort.signal, pressure, poll, startWindow, track(clock) { now = clock; },
+    finishWindow, close: () => clearInterval(timer) };
 }
 
 export async function check(input, stop = new AbortController().signal, sample = readPressure) {
   const guard = watchPressure(input.recipe.pressureLimit ?? "critical", sample, input.requireLocalGuard);
   try {
-    return await runCheck({ ...input, residency: "unknown" }, stop, guard);
+    return await runCheck(input, stop, guard);
   } finally { guard.close(); }
 }
 
@@ -659,30 +772,38 @@ async function runCheck(cfg, stop, guard) {
   const signal = AbortSignal.any([stop, budget, guard.signal]);
   const warmup = newRow(-1);
   const begin = performance.now();
-  const before = await catalogEntry(cfg, signal, true);
+  const v2 = cfg.receiptVersion !== 1;
+  const before = await catalogEntry(cfg, signal);
+  const prior = await observeResidency(cfg, signal, before, true);
+  const residencyBeforeWarmup = prior.identity === "digest" ? "resident" :
+    prior.status === "not-resident" ? "not-resident" : "unknown";
   const mismatch = (cfg.requireLocalGuard && !before) || (cfg.expectedArtifact && !isDeepStrictEqual(before, cfg.expectedArtifact));
   if (!signal.aborted && !mismatch) {
     const warm = performance.now();
     warmup.plannedMs = warmup.enqueuedMs = 0;
     await attempt(cfg, warmup, () => round(performance.now() - warm), signal);
   }
+  // Probe immediately after warm-up, before any measured request, using
+  // the same pre-warmup reference digest even if the catalog subsequently changes.
+  const residency = v2 ? { before: prior, after: await observeResidency(cfg, signal, before, warmup.status === "success") } : null;
   let stopped = mismatch ? "artifact-mismatch" : warmup.status !== "success" ? "warmup-failed" : null;
   const plans = recipe.levels.map(level => ({ level, rate: null }));
   if (recipe.rate) plans.push({ level: recipe.levels.at(-1), rate: recipe.rate });
   outer: for (const { level, rate } of plans) {
-    if ((rate || level > 1) && !stopped && !signal.aborted) {
-      guard.poll();
-      // A serial schedule cannot put a second request in flight. Keep
-      // low-risk serial runs possible on systems without a pressure sensor.
-      if ((level > 1 && guard.pressure.missing) ||
-          (guard.pressure.peak !== null && guard.pressure.peak !== "normal")) {
-        stopped = "unsafe-escalation";
-        break;
-      }
-    }
     for (let window = 1; window <= recipe.windows; window++) {
       if (signal.aborted || stopped) break outer;
-      const { summary, rows } = await measure(cfg, level, window, rate, signal);
+      if (v2) guard.startWindow();
+      else if (window === 1 && (rate || level > 1)) guard.poll();
+      if (signal.aborted) break outer;
+      // A serial schedule cannot put a second request in flight. Keep
+      // low-risk serial runs possible on systems without a pressure sensor.
+      if ((rate || level > 1) && (v2 || window === 1) &&
+          ((level > 1 && guard.pressure.missing) ||
+          (guard.pressure.peak !== null && guard.pressure.peak !== "normal"))) {
+        stopped = "unsafe-escalation";
+        break outer;
+      }
+      const { summary, rows } = await measure(cfg, level, window, rate, signal, guard);
       stages.push(summary);
       details.push({ mode: summary.mode, level, window, rows });
       if (summary.incomplete || summary.failed) stopped = "stage-failed";
@@ -695,13 +816,14 @@ async function runCheck(cfg, stop, guard) {
     JSON.stringify(before) !== JSON.stringify(after) ? { status: "changed" } :
     { status: "catalog-match", ...after };
   if (signal.aborted) stopped = guard.signal.aborted ?
-    (guard.pressure.missing && (!guard.pressure.peak || guard.pressure.peak === "normal") ? "pressure-unavailable" : "memory-pressure")
+    (guard.pressure.peak === "critical" || guard.pressure.peak === guard.pressure.limit ? "memory-pressure" : "pressure-unavailable")
     : budget.aborted ? "budget" : "cancelled";
   return {
     summary: {
-      schema: "local-llm-lab.device-check.v1", runId, startedAt, controller, execution,
+      schema: v2 ? "local-llm-lab.device-check.v2" : "local-llm-lab.device-check.v1", runId, startedAt, controller, execution,
+      ...(v2 ? { residency } : {}),
       recipe, recipeSha256: recipeHash(recipe), modelHash: sha(cfg.model),
-      residencyBeforeWarmup: cfg.residency, pressure: guard.pressure,
+      residencyBeforeWarmup, pressure: guard.pressure,
       ...(cfg.repeat ? { repeat: cfg.repeat } : {}),
       ...(cfg.verifyArtifact ? { artifact } : {}),
       warmup, stages, stopped, elapsedMs: round(performance.now() - begin),

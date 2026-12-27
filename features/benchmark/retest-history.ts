@@ -11,7 +11,10 @@ type Run = { session: UpgradeSession; log: StoredBenchmarkLog };
 type Compared = ReturnType<typeof transitionOf>;
 type Skipped = "unverified" | "conditions" | "no-match" | "ambiguous" | "manual";
 export type CandidateTransition = { state: Skipped } | { state: Compared; previous: number; current: number };
+export const changeFields = ["contextWindow", "maxTokens", "thinkingMode", "changeKind"] as const;
+export type ChangedField = typeof changeFields[number];
 export type RetestHistory = {
+  settingsChanged?: ChangedField[];
   manifest: string;
   logId: string;
   previousRuns: number;
@@ -19,7 +22,7 @@ export type RetestHistory = {
   entries: Array<CandidateTransition | null>;
 };
 
-function valid({ session, log }: Run) {
+export function validRetestRun({ session, log }: Run) {
   const { settings, policy, identities, plan, jobs } = session;
   const job = jobs.evaluation;
   if (!job || job.status !== "completed" || job.retryable || !job.runId || !log.id ||
@@ -52,7 +55,7 @@ function passes(pairs: UpgradePair[] | undefined, runs: number) {
   if (!pairs || pairs.length !== runs) return null;
   let count = 0;
   for (const [i, pair] of pairs.entries()) {
-    if (pair.round !== i + 1 || pair.candidate?.resumedFromCheckpoint) return null;
+    if (pair.round !== i + 1 || pair.candidate?.resumedFromCheckpoint || pair.baseline?.resumedFromCheckpoint) return null;
     const status = verifiedRetestRound(pair);
     if (status === "unknown" || status === "human") return null;
     if (status === "gain" || status === "both") count++;
@@ -69,13 +72,11 @@ export function candidateTransitions(prior: Run, next: Run): RetestHistory | nul
   if (!origin || origin.id !== before.id || before.id === after.id ||
       origin.runId !== before.jobs.evaluation?.runId || origin.runId === after.jobs.evaluation?.runId ||
       prior.log.id === next.log.id || !sameUpgradeScope(before.plan.input.pack.scope, after.plan.input.pack.scope) ||
-      !valid(prior) || !valid(next)) return null;
+      !validRetestRun(prior) || !validRetestRun(next)) return null;
 
   const previousRuns = before.plan.rounds, currentRuns = after.plan.rounds;
   const old = index(prior), recent = index(next);
-  const changed = before.settings.contextWindow !== after.settings.contextWindow ||
-    before.settings.maxTokens !== after.settings.maxTokens || before.settings.thinkingMode !== after.settings.thinkingMode ||
-    before.settings.changeKind !== after.settings.changeKind;
+  const settingsChanged = changeFields.filter(key => before.settings[key] !== after.settings[key]);
   const entries = after.plan.selected.map((task, i): CandidateTransition | null => {
     if (!task.regressionId) return null;
     if (!task.jsonRule && !task.choiceRule) return { state: "manual" };
@@ -84,7 +85,7 @@ export function candidateTransitions(prior: Run, next: Run): RetestHistory | nul
     if (match === null || !recent.byKey.get(key)) return { state: "ambiguous" };
     if (!match || match.prompt !== task.prompt || match.sourceGroupId !== task.sourceGroupId ||
       match.scenario !== task.scenario) return { state: "no-match" };
-    if (changed) return { state: "conditions" };
+    if (settingsChanged.length) return { state: "conditions" };
     const previous = passes(old.answers.get(match.caseId), previousRuns);
     const current = passes(recent.answers.get(task.caseId), currentRuns);
     if (previous === null || current === null) return { state: "unverified" };
@@ -93,5 +94,6 @@ export function candidateTransitions(prior: Run, next: Run): RetestHistory | nul
   });
   // Return positions in the current frozen plan, never keys containing
   // prompts, source names, model paths, raw answers or human review votes.
-  return { manifest: after.plan.manifestDigest!, logId: next.log.id, previousRuns, currentRuns, entries };
+  return { manifest: after.plan.manifestDigest!, logId: next.log.id, previousRuns, currentRuns, entries,
+    ...(entries.some(x=>x?.state==="conditions") && {settingsChanged}) };
 }

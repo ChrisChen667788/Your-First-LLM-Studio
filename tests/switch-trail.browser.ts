@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+import { readFileSync } from "node:fs";
+import { series } from "./fixtures/switch-trail";
+import { checkAnalysisPanel } from "./fixtures/analysis-panel";
+
+test("audit a saved sequence with optional prompts, strict time budget, keyboard, stale data and safe export", async (t) => {
+  const engine = process.env.CONTINUITY_WEBKIT === "1" ? webkit : chromium;
+  const browser = await engine.launch();
+  t.after(() => browser.close());
+  const { last, build } = series(7);
+  const { session, log: evaluation } = last;
+  const base = process.env.BENCHMARK_BROWSER_BASE_URL || "http://127.0.0.1:3011";
+  for (const [locale, width] of [
+    ["en", 320],
+    ["zh-CN", 1280],
+    ["zh-TW", 440],
+    ["ko", 720],
+    ["ja", 920],
+  ] as const) {
+    const page = await browser.newPage({
+      locale,
+      viewport: { width, height: 1000 },
+      colorScheme: width <= 720 ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.setDefaultTimeout(14500);
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/**", async (route) => {
+      const req = route.request(),
+        p = new URL(req.url()).searchParams;
+      if (req.method() !== "GET" || /题目|case-/.test(decodeURIComponent(req.url()))) errors.push(req.method());
+      if (p.get("view") === "trail") {
+        const index = calls++;
+        if (index === 0) await gate;
+        const data = build(Number(p.get("depth")));
+        if (index === 1) data.logId = "stale";
+        return route.fulfill({ json: data });
+      }
+      return route.fulfill({
+        json: p.get("id") === session.id ? { session, evaluation, pilot: null, progress: null } : { sessions: [] },
+      });
+    });
+    await page.goto(base + "/benchmarks/upgrade?id=" + session.id);
+    await page.waitForFunction((target) => document.documentElement.lang === target, locale);
+    const panel = page.locator("[data-switch-trail]");
+    const toggle = panel.locator("summary").first();
+    await toggle.press("Enter");
+    assert.equal(calls, 0);
+    const read = panel.locator("[data-read-trail]");
+    const requested = page.waitForRequest(/view=trail/);
+    await read.press("Enter");
+    await requested;
+    await panel.locator("button").first().press("Enter");
+    release();
+    await read.press("Enter");
+    await panel.getByRole("status").filter({ hasText: /.+/ }).first().waitFor();
+    assert.equal(await panel.locator("[data-trend]").count(), 0);
+    await read.press("Enter");
+    const again = panel.locator('[data-trend="again"]');
+    await again.waitFor();
+    assert.doesNotMatch(await panel.innerText(), /题目\d/);
+    await panel.locator("input[type=checkbox]").check();
+    assert.match(await panel.innerText(), /题目\d/);
+    await panel.locator("input[type=checkbox]").uncheck();
+    await panel.locator("[data-deadline]").fill("0");
+    await panel.getByRole("alert").waitFor();
+    await panel.locator("[data-deadline]").fill("500");
+    await panel.locator("[data-pattern]").selectOption("again");
+    assert.equal(await panel.locator("[data-trend]").count(), 1);
+    await panel.locator("[data-retry-list] summary").press("Enter");
+    const retry = panel.locator("[data-retry-list]");
+    await retry.locator("input").fill("3");
+    assert.match(await retry.innerText(), /0 \/ 3/);
+    await retry.locator("input").fill("4");
+    assert.match(await retry.innerText(), /4 \/ 4/);
+    await page.setViewportSize({ width, height: Math.ceil(await panel.evaluate((n) => n.scrollHeight)) + 460 });
+    await checkAnalysisPanel(panel, "switch-trail-" + locale);
+    await panel.locator("[data-trail-share] summary").press("Enter");
+    const file = page.waitForEvent("download");
+    await panel.locator("[data-trail-share] button").press("Enter");
+    const text = readFileSync(await (await file).path(), "utf8");
+    const totals = JSON.parse(text);
+    assert.equal(totals.tasks, 7);
+    assert.equal(totals.patterns.again, 1);
+    assert.doesNotMatch(text, /source-|case-|题目|invoices|manifest|outputText/);
+    await toggle.press("Enter");
+    await panel.locator("[data-trail-share]").waitFor({ state: "detached" });
+    assert.equal(calls, 3);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

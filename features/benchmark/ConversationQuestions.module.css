@@ -1,0 +1,40 @@
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.heading label {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.heading input {
+  flex: none;
+  inline-size: 17px;
+  block-size: 17px;
+  accent-color: var(--blue);
+}
+.info {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.editor {
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  min-width: 0;
+}
+.body {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .heading label {
+    min-height: 44px;
+  }
+}

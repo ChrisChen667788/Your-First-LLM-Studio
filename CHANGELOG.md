@@ -5,13 +5,48 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 基线 `1.5.1`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `5.14.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### 5.14.0-dev.5 · 从常用提问开始选模型 / Compare models on your own questions
+
+- 从本地聊天导出中挑选问题。先遮盖正文，单独检查追问和重复项，再将所选题目交给已有题单编辑器。历史答复不参与判分。
+- 复测结果不稳时，可直接回到翻转题核对原答和生成参数。设备自测把预热等待与正式任务分开，也能核对并发对照是否成立。
+- 修复混合收据对照中止后仍显示答对比例的问题。已取消和未派发的题现在单独列出。
+- **不兼容变更**　网页试跑需要先选本机 Ollama 模型，再确认小规模测试。自建客户端请按[协议迁移](./docs/trial-profile.md)升级。命令行和旧收据继续可用。
+
+Select questions locally from exported chats, revisit inconsistent answers and separate startup delays from measured work. **Breaking change for web clients.** Choose a local model before preparing a run with device protocol 2. The CLI and prior receipts remain compatible. [Source preview and evaluation limits](./docs/continuation-650.md).
+
+### 4.19.0-dev.5 · 这次复测能和上次比吗？ / Can you compare these runs?
+
+- 设备测试中止后，可先查看已完成、未发出和未收尾的请求，再决定是否重试。复访核对会合并同一次换模的重复尝试。
+- 在换模页检查空答、仅思考、截断和工具请求。逐题回查答复缺失的位置，原评分不变。
+- 在模型页比较前后两份目录。归档记录可复核实际型号、版本、量化及证据缺口。
+- **CLI migration** · Local device checks now write v2 receipts by default. Use `--receipt-version 1` for older readers. Existing receipts still open. [Migration](./docs/receipt-migration.md)
+- Check unfinished requests before retrying. Inspect reply delivery and model changes separately from scores. [Scope and checks / 范围与复核](./docs/continuation-150.md)
+
+### 3.39.0-dev.5 · 换模型后，哪些问题又出现了？ / Regressions across model changes
+
+- 沿着同一项目的复测记录，查看最近 2 至 8 次评测中反复出错、刚恢复或经常超时的题，估算下一轮最少调用次数。Compare repeat failures, recoveries and wait times across linked runs.
+- 运行前核对上下文余量。用已有答复检查 JSON 和工具请求，区分解析失败、参数错误与没有调用。Check prompt budgets and replay saved responses locally without executing tools.
+- **性能复查**　区分缓存命中、明确未命中和未报告。按同一输入长度对照两组的首字、总等待和按时答对数。Compare cache hits and misses at equal input lengths.
+- **导出格式变更 / Breaking change**　设备观测默认导出 v2。现在只有测试窗口跑完且达到目标并发，`complete` 才为真。只看窗口完成情况请读 `windowsComplete`，旧程序可选 v1。The default v2 report separates requested concurrency from the observed peak. [迁移与复核 / Migration and checks](./docs/continuation-300.md)
+
+### 2.19.0-dev.5 · 从第一道题到下次换模 / From the first task to a retest
+
+- **第一次用**。从首页打开示例题包，用五种语言试判会议通知或订单字段。检查导入问题和预计调用次数，再决定是否启动推理。
+- **第二次用**。在首页筛出可沿用或待恢复的方案，固定常用项目。核对旧错、比较运行条件，再用已有原答试算一项判定条件的影响。
+- **复访统计口径变化**。只有真实换模且明确回答是否复用的参与者计入分母。仅有运行凭据的记录单列。旧文件可重新导入，旧百分比需要重新汇总，无需重跑模型。汇总文件不能代替原始反馈。
+
+Try a starter task, pin a comparison and test a different decision threshold without another inference call. **Migration** · Reimport original feedback files to recalculate voluntary reuse. Unanswered linked runs no longer enter the denominator. Historical rates are not directly comparable. No new desktop binary is included.
+
+[开发版明细与迁移 / Development notes](./docs/next-200.md)
+
 
 ### 2026-12-27 · 上次答错的题，这次修好了吗？ / Did the fix stick?
 

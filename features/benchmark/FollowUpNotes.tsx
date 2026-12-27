@@ -2,7 +2,12 @@
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { LocalFilePicker } from "@/components/layout/LocalFilePicker";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { auditBatch, inspectReceipt, inspectReceipts, type AuditRow } from "./return-audit";
+import { ReturnInterruption } from "./ReturnInterruption";
+import type {Interruption} from "./stop-review";
+import {attachInterruption} from "./follow-up";
+import { ReturnAuditPanel } from "./ReturnAuditPanel";
 import {
   linkedRecord,
   markerKey,
@@ -18,7 +23,6 @@ import {
   feedbackOptions,
   minimumOpportunities,
   readObservation,
-  returnSummary,
   reuseDecision,
   makeFollowUp,
   withFeedback,
@@ -66,7 +70,15 @@ export function FollowUpNotes({
   const [result, setResult] = useState<FollowUpResult | "">("");
   const [feedback, setFeedback] = useState<Feedback | "">("");
   const options = feedbackOptions(result);
-  const [summary, setSummary] = useState<Awaited<ReturnType<typeof returnSummary>>>();
+  const [consented,setConsented]=useState<{scope:string;info:Interruption}>();
+  const scope=first&&first.kind==="participant"&&first.attempt==="first"&&first.seconds.length>=4&&options?first.participant+"."+result:"";
+  const [batch, setBatch] = useState<AuditRow[]>([]);
+  const [prior, setPrior] = useState<AuditRow[]>();
+  const audit = useMemo(() => batch.length ? auditBatch(batch) : null, [batch]);
+  const summary = audit?.summary;
+  const ticket = useRef(0);
+  const filesRef = useRef<HTMLDivElement>(null);
+  const returnToPicker = () => requestAnimationFrame(() => filesRef.current?.querySelector("input")?.focus());
   const [confirmed, setConfirmed] = useState(false);
   const decision = summary && reuseDecision(summary, confirmed, ui);
   const [error, setError] = useState("");
@@ -110,38 +122,56 @@ export function FollowUpNotes({
     };
   }, [marker, detail, expanded, selected]);
 
+  async function replace(index: number, file: File) {
+    const token = ++ticket.current;
+    setBusy(true);
+    setConfirmed(false);
+    const row = await inspectReceipt(file, index);
+    if (ticket.current !== token) return;
+    setPrior(batch);
+    setBatch(batch.map(item => item.index === index ? row : item));
+    setBusy(false);
+    returnToPicker();
+  }
+
   async function load(files: File[], mode: "single" | "batch") {
     if (!files.length) return;
+    const token = ++ticket.current;
     setError("");
     setBusy(true);
     if (mode === "single") {
       setApproved(undefined);
       select(undefined);
       setResult("");
-      setFeedback("");
+      setFeedback(""); setConsented(undefined);
     } else {
-      setSummary(undefined);
+      setBatch([]);
+      setPrior(undefined);
       setConfirmed(false);
     }
     try {
-      if (files.length > 100 || files.some((f) => f.size > 8192)) throw new Error();
-      const rows = await Promise.all(files.map(async (f) => JSON.parse(await f.text())));
-      if (mode === "batch") setSummary(await returnSummary(rows));
-      else {
-        const previous = await readObservation(rows[0]);
+      if (mode === "batch") {
+        const items = await inspectReceipts(files);
+        if (ticket.current === token) setBatch(items);
+      } else {
+        if (files.length !== 1 || files[0].size > 8192) throw new Error();
+        const { record: previous } = await inspectReceipt(files[0], 1);
+        if (!previous) throw new Error();
+        if (ticket.current !== token) return;
         if (previous.first.attempt !== "first") throw new Error();
         select(previous);
         setResult(previous.result ?? "");
         setFeedback(previous.feedback ?? "");
       }
     } catch {
+      if (ticket.current !== token) return;
       setError(
         mode === "single"
           ? ui("请选首次记录或复访记录，单个文件不超过 8 KiB。", "Select one first-use or follow-up file, up to 8 KiB.", "請選首次記錄或復訪記錄，單個檔案不超過 8 KiB。", "첫 기록 또는 재방문 기록을 선택하세요. 파일당 최대 8 KiB입니다.", "初回または再訪記録を選択してください。各ファイルは8 KiBまでです。")
           : ui("文件格式、大小或结果有冲突。每人只保留一份最终记录，每次最多 100 份，每份不超过 8 KiB。", "Invalid or conflicting records. Keep one final version per person, up to 100 files of 8 KiB each.", "檔案格式、大小或結果有衝突。每人只保留一份最終記錄，每次最多 100 份，每份不超過 8 KiB。", "기록 형식, 크기 또는 결과가 충돌합니다. 참여자별 최종 기록 하나, 한 번에 최대 100개, 파일당 8 KiB까지입니다.", "形式、サイズまたは結果に矛盾があります。1人1件の最終記録、1回100件、各8 KiBまでです。"),
       );
     } finally {
-      setBusy(false);
+      if (ticket.current === token) setBusy(false);
     }
   }
 
@@ -163,7 +193,7 @@ export function FollowUpNotes({
       if (!value) return;
       if (!selected && JSON.stringify(readMarker(localStorage)) !== JSON.stringify(marker)) throw Error();
       const url = URL.createObjectURL(
-        new Blob([JSON.stringify(withFeedback(value, feedback), null, 2)], { type: "application/json" }),
+        new Blob([JSON.stringify(attachInterruption(withFeedback(value, feedback),scope && consented?.scope===scope?consented.info:undefined), null, 2)], { type: "application/json" }),
       );
       const link = document.createElement("a");
       link.href = url;
@@ -203,7 +233,7 @@ export function FollowUpNotes({
             onClick={() => {
               select(undefined);
               setResult("");
-              setFeedback("");
+              setFeedback(""); setConsented(undefined);
               setError("");
             }}
           >
@@ -289,7 +319,7 @@ export function FollowUpNotes({
                 disabled={busy}
                 onChange={(e) => {
                   setResult(e.target.value as FollowUpResult | "");
-                  setFeedback("");
+                  setFeedback(""); setConsented(undefined);
                 }}
               >
                 <option value="">{pair ? ui("未说明", "Not stated", "未說明", "미기재", "記載なし") : ui("请选择", "Choose", "請選擇", "선택하세요", "選択してください")}</option>
@@ -323,6 +353,7 @@ export function FollowUpNotes({
                 </select>
               </label>
             )}
+            {scope&&<ReturnInterruption key={scope} busy={busy} onChange={info=>setConsented(info?{scope,info}:undefined)}/>}
             <button type="button" className={style} disabled={(!result && !pair) || busy} onClick={download}>
               {pair ? ui("导出复用凭据", "Export linked runs", "匯出復用憑據", "재사용 증빙 내보내기", "再利用の記録を出力") : ui("导出复访记录", "Export follow-up", "匯出復訪記錄", "재방문 기록 내보내기", "再訪記録を出力")}
             </button>
@@ -332,10 +363,10 @@ export function FollowUpNotes({
           <p className="text-xs text-slate-400">
             {first.seconds.length < 4
               ? ui("首次记录缺少「首次比较」这一步。请导入完成比较后的记录，才能计入换模机会。", "Import a completed first comparison to count a switch opportunity.", "首次記錄缺少「首次比較」這一步。請匯入完成比較後的記錄，才能計入換模機會。", "첫 비교 기록이 없습니다. 비교를 마친 기록을 가져와야 모델 교체 기회에 포함됩니다.", "初回比較の記録がありません。完了した記録を読み込むと切替機会に含まれます。")
-              : ui("收到提醒前已经自己打开旧报告，才算主动复用。遇到新候选却没回来，也请记录。", "Only count a return as voluntary if it happened before a reminder. Record missed opportunities too.", "收到提醒前已經自己打開舊報告，才算主動復用。遇到新候選卻沒回來，也請記錄。", "알림 전에 직접 이전 보고서를 연 경우만 자발적 재사용입니다. 새 후보가 있어도 다시 방문하지 않았다면 그 사실도 기록하세요.", "通知前に自分から旧レポートを開いた場合のみ自主的な再利用です。新たな候補があっても再訪しなかった場合も記録してください。")}
+              : ui("收到提醒前已自行沿用题单或旧错，才算主动复用。遇到新候选却没回来，也请记录。", "Count only reuse of tasks or failures before any reminder. Record missed opportunities too.", "提醒前已自行沿用題組或舊錯，才算主動重用。遇到新候選卻沒回來，也請記錄。", "알림 전에 문제나 오답을 직접 재사용한 경우만 자발적 재사용입니다. 새 후보가 있어도 다시 방문하지 않았다면 그 사실도 기록하세요.", "通知前に自ら課題や誤答を再利用した場合のみ自主的な再利用です。新たな候補があっても再訪しなかった場合も記録してください。")}
           </p>
         )}
-        <div className="space-y-2 border-t border-white/10 pt-3">
+        <div ref={filesRef} className="space-y-2 border-t border-white/10 pt-3">
           <LocalFilePicker
             label={ui("汇总首次与复访记录", "Summarize first-use and follow-up files", "匯總首次與復訪記錄", "첫 사용 및 재방문 기록 집계", "初回と再訪の記録を集計")}
             disabled={busy}
@@ -355,6 +386,13 @@ export function FollowUpNotes({
                   `全ファイルを一括選択してください。匿名 ID の重複と内部練習を除外し、機会なし・連絡不能を分けます。最低${minimumOpportunities}人の切替機会を確認すると率を表示します。`,
             )}
           </p>
+          {audit && <ReturnAuditPanel audit={audit} busy={busy} confirmed={confirmed}
+            replace={replace} clear={() => {
+              ticket.current++;
+              setBatch([]); setPrior(undefined); setConfirmed(false); setBusy(false); setError(""); returnToPicker();
+            }} restore={prior ? () => {
+              setBatch(prior); setPrior(undefined); setConfirmed(false); returnToPicker();
+            } : undefined} />}
           {summary && decision && (
             <div role="status" className="space-y-2">
               <strong>
@@ -387,11 +425,11 @@ export function FollowUpNotes({
                 <label className="block">
                   <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
                   {ui(
-                    "已核实这 " + summary.opportunities + " 人各自有真实换模机会，无重复参与者",
-                    "I confirmed " + summary.opportunities + " distinct people with real opportunities to switch.",
-                  `已核實這 ${summary.opportunities} 人各自有真實換模機會，沒有重複參與者`,
-                  `중복 없는 참여자 ${summary.opportunities}명에게 실제 교체 기회가 있었음을 확인했습니다.`,
-                  `重複のない${summary.opportunities}人に実際の切替機会があったことを確認しました。`,
+                    "已核实这 " + summary.opportunities + " 人各有真实换模机会，无重复参与者，主动复用者均沿用了题单或旧错",
+                    "I confirmed " + summary.opportunities + " distinct people with real switch opportunities. Voluntary returns reused tasks or failures.",
+                  `已核實這 ${summary.opportunities} 人各自有真實換模機會，沒有重複參與者，主動重用者均沿用了題組或舊錯`,
+                  `중복 없는 참여자 ${summary.opportunities}명에게 실제 교체 기회가 있었고 자발적 재사용자는 기존 문제나 오답을 다시 사용했음을 확인했습니다.`,
+                  `重複のない${summary.opportunities}人に実際の切替機会があり、自主的な再利用者は課題か過去の誤答を再利用したことを確認しました。`,
                   )}
                 </label>
               )}
@@ -401,20 +439,16 @@ export function FollowUpNotes({
                   {ui("首次比较记录不全，暂不计入", "Incomplete first comparisons excluded", "首次比較記錄不全，暫不計入", "첫 비교 기록 불완전으로 제외", "初回比較の記録不足で除外")} · {summary.incomplete}
                 </p>
               )}
+              {summary.unknownOrigin > 0 && <p>{ui(
+                "未说明复用方式，暂不计入分母", "No stated return method, excluded from denominator",
+                "未說明重用方式，暫不計入分母", "재사용 방식 미확인으로 분모에서 제외", "再利用方法が未記載のため分母から除外"
+              )} · {summary.unknownOrigin}</p>}
               {summary.opportunities > 0 && (
                 <>
                   <p>
                     {ui("有运行凭据", "Two recorded runs", "有執行記錄", "실행 기록 있음", "実行記録あり")} {summary.linked}{ui(" 人", "", " 人", "명", "人")} ·{" "}
                     {ui("其中自报主动复用", "Voluntary returns among them", "其中自報主動重用", "그중 자발적 재사용", "うち自主的な再利用")} {summary.linkedSelf}{ui(" 人", "", " 人", "명", "人")} ·{" "}
                     {ui("仅自报主动复用", "Self-report only", "僅自報主動重用", "자가 보고만", "自己申告のみ")} {summary.totals.self - summary.linkedSelf}{ui(" 人", "", " 人", "명", "人")}{" "}
-                    {summary.unknownOrigin > 0 &&
-                      ui(
-                        "有 " + summary.unknownOrigin + " 人未说明复用方式，计入换模机会，未计入主动复用。",
-                        " Unknown initiative " + summary.unknownOrigin + " counts as opportunities only.",
-                  `有 ${summary.unknownOrigin} 人未說明重用方式，只計入換模機會。`,
-                  `재사용 방식 미기재 ${summary.unknownOrigin}명은 교체 기회에만 포함됩니다.`,
-                  `再利用方法が未記載の${summary.unknownOrigin}人は切替機会のみに含めます。`,
-                      )}
                   </p>
                   <p className="font-medium">
                     {ui("严格完成", "Verified completions", "嚴格完成", "전체 조건 충족", "全条件を達成")} {summary.strict}

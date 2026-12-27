@@ -1,3 +1,5 @@
+import { buildWilsonInterval } from "./wilson-interval";
+export { buildWilsonInterval } from "./wilson-interval";
 import { isClippedAnswer } from "./answer-completeness";
 import { createHash } from "node:crypto";
 
@@ -11,7 +13,6 @@ import {
   MATH500_REPRODUCIBILITY_SCHEMA_VERSION,
   type Math500Breakdown,
   type Math500RunAnalysis,
-  type WilsonInterval,
 } from "@/features/benchmark/reproducibility-contracts";
 import {
   readBenchmarkQualification,
@@ -33,22 +34,6 @@ function digest(value: unknown) {
 
 function round(value: number, digits = 2) {
   return Number(value.toFixed(digits));
-}
-
-export function buildWilsonInterval(correct: number, total: number): WilsonInterval {
-  if (total <= 0) return { method: "wilson-95", low: 0, high: 0 };
-  const z = 1.959963984540054;
-  const p = correct / total;
-  const denominator = 1 + (z * z) / total;
-  const center = (p + (z * z) / (2 * total)) / denominator;
-  const margin =
-    (z / denominator) *
-    Math.sqrt((p * (1 - p)) / total + (z * z) / (4 * total * total));
-  return {
-    method: "wilson-95",
-    low: round(Math.max(0, (center - margin) * 100)),
-    high: round(Math.min(1, center + margin) * 100),
-  };
 }
 
 function percentile(values: number[], ratio: number) {

@@ -89,7 +89,7 @@ test("annotated feedback stays optional, rejects conflicting answers and cannot 
   );
 });
 
-test("unknown initiative counts once and triggers clarification when it can change the decision", async () => {
+test("unknown initiative stays outside the denominator until the participant replies", async () => {
   const hash = (n: number) => createHash("sha256").update(String(n)).digest("hex");
   const run = (n: number) => ({
     report: hash(n),
@@ -104,10 +104,10 @@ test("unknown initiative counts once and triggers clarification when it can chan
   const linked = await linkedRecord(proof, null);
   const others = [response("self"), response("self"), response("assisted"), response("reminded")];
   const summary = await returnSummary([...others, first, linked, linked]);
-  assert.equal(summary.opportunities, 5);
+  assert.equal(summary.opportunities, 4);
   assert.equal(summary.unknownOrigin, 1);
-  assert.equal(reuseDecision(summary, true).rate, 0.4);
-  assert.match(reuseDecision(summary, true).action!, /未说明/);
+  assert.equal(reuseDecision(summary, true).rate, null);
+  assert.equal(reuseDecision(summary, true).remaining, 1);
   const later = withFeedback(await linkedRecord(proof, "self"), "confirmed");
   const updated = await returnSummary([...others, linked, later]);
   assert.equal(reuseDecision(updated, true).rate, 0.6);

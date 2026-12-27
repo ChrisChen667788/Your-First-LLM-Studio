@@ -6,7 +6,11 @@ import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { StudioIcon } from "@/components/layout/StudioIcon";
 import type { DeviceLanguage } from "./device-tasks";
 import { useState } from "react";
+import dynamic from "next/dynamic";
+import { sizeLoad, standardLoad } from "./device-sizing";
 import { evalDeviceGoals, isDeviceGoals, type DeviceGoals } from "./device-goals";
+
+const DeviceSizing = dynamic(() => import("./DeviceSizing").then(m => m.DeviceSizing));
 
 type DeviceReceipt = Parameters<typeof evalDeviceGoals>[0];
 
@@ -88,7 +92,8 @@ export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
   const [local, setLocal] = useState(false);
   const [mixed, setMixed] = useState(false);
   const [scheduled, setScheduled] = useState(false);
-  const [extended, setExtended] = useState(false);
+  const [load, setLoad] = useState(standardLoad);
+  const extended = load.windows === 5 && load.requests === 24;
   const [privateLog, setPrivateLog] = useState(false);
   const [cautious, setCautious] = useState(false);
   const [copied, setCopied] = useState("");
@@ -96,20 +101,15 @@ export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
   const deadline = Number(values.deadline);
   const valid = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,255}$/.test(values.model)
     && isDeviceGoals(goals) && !!values.miss && Number.isInteger(deadline) && deadline > 0 && deadline <= 300000;
-  // Preserve the default recipe. For longer deadlines allow room for slower devices,
-  // still cap the whole run even when the per-request deadline is very large.
-  const requests = extended ? 24 : 8, windows = extended ? 5 : 3;
-  const count = requests * windows * ((single ? 1 : 3) + Number(scheduled));
-  const serial = 1 + requests * windows * ((single ? 1 : 1.75) + Number(scheduled));
-  const plannedSeconds = Math.ceil(serial * deadline / 1000);
-  const budgetSeconds = deadline > 5000 || scheduled || extended
-    ? Math.min(1800, Math.max(180, plannedSeconds)) : 180;
-  const cmd = valid ? "node scripts/local-device-check.mjs --model " + values.model + " --levels " + (single ? "1" : "1,2,4") +
+  const plan = sizeLoad(load, single, scheduled, deadline, goals.maxMissPct, goals.minGoodput);
+  const { count, budgetSeconds, plannedSeconds, levels } = plan;
+  const { requests, windows } = load;
+  const cmd = valid && !plan.scheduleCannotFit ? "node scripts/local-device-check.mjs --model " + values.model + " --levels " + levels.join(",") +
     " --requests " + requests + " --windows " + windows + " --deadline-ms " + deadline + " " + goalArgs(goals) +
     (deadline > 30000 ? " --timeout-ms " + deadline : "") +
     (budgetSeconds > 180 ? " --max-seconds " + budgetSeconds : "") +
     (language === "zh" ? "" : " --language " + language) +
-    (mixed ? " --workload mixed" : "") + (scheduled ? " --rate 2 --queue 1" : "") +
+    (mixed ? " --workload mixed" : "") + plan.extras +
     (cautious ? " --pressure-limit warning" : "") +
     (privateLog ? " --details private.json --failure-answers" : "") +
     (local ? " --local-execution" : "") + " --verify-artifact --out goals.json" : "";
@@ -124,7 +124,7 @@ export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
       <h2 className="device-goal-title text-lg font-semibold"><StudioIcon name="tune" size={18}/>{ui("为本次 Ollama 自测设定目标", "Set goals for Ollama", "為本次 Ollama 自測設定目標", "Ollama 테스트 목표 설정", "Ollama テストの目標を設定")}</h2>
       <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
         {[ui("只测单请求", "One at a time", "只測單請求", "한 번에 한 요청", "1件ずつ"), ui("依次测 1、2、4 档", "Step through 1, 2, 4", "依次測 1、2、4 檔", "1, 2, 4단계 순서로", "1、2、4件の順に実行")].map((label,i) =>
-          <button type="button" key={label} aria-pressed={single === (i === 0)} onClick={() => setSingle(i === 0)}
+          <button type="button" key={label} aria-pressed={i === 0 ? single : !single && !load.ceiling} onClick={() => { setSingle(i === 0); if (i === 1) setLoad({...load,ceiling:false}); }}
             className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 aria-pressed:bg-white aria-pressed:text-teal-800 aria-pressed:shadow-sm">{label}</button>)}
       </div>
     </div>
@@ -138,24 +138,29 @@ export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
     </div>
     <div className="device-sequence">
       <div className="device-load" aria-hidden="true">
-        {(single ? [1] : [1,2,4]).map(level =>
+        {levels.map(level =>
           <span key={level}><span>{Array.from({ length: level },(_,i) => <i key={i}/>)}</span>×{level}</span>
         )}
       </div>
-      <p>{single ? ui("每次只发一个请求，用作单请求延迟基线。", "One request at a time establishes baseline latency.", "每次只發一個請求，用作單請求延遲基線。", "기준 지연 시간을 측정하기 위해 한 번에 한 요청만 보냅니다.", "1件ずつ送信し、単一リクエストの遅延時間の基準を測ります。") :
+      <p>{!single && load.ceiling ? ui("1 档达标且内存读数正常后，最多升至 2 档。", "After a healthy first level, stop at two in flight.", "1 檔達標且記憶體讀數正常後，最多升至 2 檔。", "1단계 목표를 충족하고 메모리가 정상이면 2단계까지만 올립니다.", "1件で目標を達成し、メモリが正常なら2件まで増やします。") : single ? ui("每次只发一个请求，用作单请求延迟基线。", "One request at a time establishes baseline latency.", "每次只發一個請求，用作單請求延遲基線。", "기준 지연 시간을 측정하기 위해 한 번에 한 요청만 보냅니다.", "1件ずつ送信し、単一リクエストの遅延時間の基準を測ります。") :
         ui("从 1 个在途请求开始。每窗达标且内存压力读数完整、正常，才会升至 2 个、4 个。", "Start at 1, then increase to 2 and 4 only if each window meets the goals and memory pressure readings are complete and normal.", "從 1 個在途請求開始。每窗達標且記憶體壓力讀數完整、正常，才會升至 2 個、4 個。", "동시 요청 1개로 시작합니다. 모든 구간이 목표를 충족하고 메모리 측정값이 누락 없이 정상일 때만 2개, 4개로 늘립니다.", "同時リクエスト1件で開始します。全区間で目標を達成し、メモリ負荷の測定値に欠損や異常がなければ2件、4件と増やします。")}</p>
     </div>
     <div className="device-toggles grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={mixed} onChange={e=>setMixed(e.target.checked)}/>{ui(`长短收据交替，每窗各 ${requests / 2} 题`, `Alternate long and short receipts, ${requests / 2} of each per window`, `長短收據交替，每個區間各 ${requests / 2} 題`, `긴 영수증과 짧은 영수증을 번갈아 구간당 각각 ${requests / 2}문제`, `長短のレシートを交互に各区間${requests / 2}問ずつ`)}</label>
-      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={scheduled} onChange={e=>setScheduled(e.target.checked)}/>{ui("加测每秒 2 项，允许排队 1 项", "Also test 2 arrivals per second with 1 queue slot", "加測每秒 2 項，允許排隊 1 項", "초당 2건, 대기 1건 허용 테스트 추가", "毎秒2件、待機1件までのテストを追加")}</label>
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={mixed} onChange={e=>{setMixed(e.target.checked); setLoad({...load,control:false});}}/>{ui(`长短收据交替，每窗各 ${requests / 2} 题`, `Alternate long and short receipts, ${requests / 2} of each per window`, `長短收據交替，每個區間各 ${requests / 2} 題`, `긴 영수증과 짧은 영수증을 번갈아 구간당 각각 ${requests / 2}문제`, `長短のレシートを交互に各区間${requests / 2}問ずつ`)}</label>
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={scheduled} onChange={e=>setScheduled(e.target.checked)}/>{load.rate !== 2 || load.queue !== 1 ? ui("加测定时投递","Add scheduled arrivals","加測定時投遞","예약 도착 추가","定時投入を追加") + " · " + load.rate + " /s · " + ui("队列","Queue","佇列","대기열","待機") + " " + load.queue : ui("加测每秒 2 项，允许排队 1 项", "Also test 2 arrivals per second with 1 queue slot", "加測每秒 2 項，允許排隊 1 項", "초당 2건, 대기 1건 허용 테스트 추가", "毎秒2件、待機1件までのテストを追加")}</label>
       <label><input type="checkbox" className="mr-2 accent-teal-700" checked={cautious} onChange={e=>setCautious(e.target.checked)}/>{ui("内存警告即停（默认严重时停）", "Stop at a memory warning (default is critical)", "記憶體警告即停（預設嚴重時停）", "메모리 경고 시 중지(기본값은 심각 단계)", "メモリ警告で停止（標準は重大時のみ）")}</label>
-      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={privateLog} onChange={e=>setPrivateLog(e.target.checked)}/>{ui("本机保留逐题时间线和失败原答", "Keep per-task timings and failed answers locally", "本機保留逐題時間線和失敗原答", "문제별 시간 기록과 실패한 답변을 로컬에 보관", "各問の時系列と失敗した回答をローカル保存")}</label>
-      <label className="sm:col-span-2"><input type="checkbox" className="mr-2 accent-teal-700" checked={extended} onChange={e=>setExtended(e.target.checked)}/>{ui("加长测试 · 每档 5 窗，每窗 24 题", "Extended test · 5 windows per level, 24 tasks each", "加長測試 · 每檔 5 窗，每窗 24 題", "장시간 테스트 · 단계별 5구간, 구간당 24문제", "長時間テスト · 各段階5区間、1区間24問")}</label>
+      <label><input type="checkbox" className="mr-2 accent-teal-700" checked={privateLog} onChange={e=>{setPrivateLog(e.target.checked); setLoad({...load,timingOnly:false});}}/>{ui("本机保留逐题时间线和失败原答", "Keep per-task timings and failed answers locally", "本機保留逐題時間線和失敗原答", "문제별 시간 기록과 실패한 답변을 로컬에 보관", "各問の時系列と失敗した回答をローカル保存")}</label>
+      <label className="sm:col-span-2"><input type="checkbox" className="mr-2 accent-teal-700" checked={extended} onChange={e=>setLoad({...load,requests:e.target.checked?24:8,windows:e.target.checked?5:3})}/>{ui("加长测试 · 每档 5 窗，每窗 24 题", "Extended test · 5 windows per level, 24 tasks each", "加長測試 · 每檔 5 窗，每窗 24 題", "장시간 테스트 · 단계별 5구간, 구간당 24문제", "長時間テスト · 各段階5区間、1区間24問")}</label>
       {extended && <p className="text-xs leading-5 text-slate-600 sm:col-span-2">{ui("建议先跑完短测。每窗成功至少 20 次才显示 P95。长时间运行可能增加内存和散热压力。", "Run a short test first. P95 needs 20 successful responses per window. Long runs can increase memory use and heat.", "建議先跑完短測。每窗成功至少 20 次才顯示 P95。長時間執行可能增加記憶體和散熱壓力。", "짧은 테스트부터 실행하세요. P95는 구간당 20회 이상 성공해야 표시됩니다. 장시간 실행 시 메모리와 발열 부하가 늘 수 있습니다.", "まず短時間のテストを行ってください。P95 は区間ごとに20件以上成功した場合のみ表示します。長時間の実行ではメモリ負荷と発熱が増える場合があります。")}</p>}
       {valid && plannedSeconds > 1800 && <p className="text-xs leading-5 text-amber-800 sm:col-span-2">{ui("总时限为 30 分钟。按每题最长等待估算，可能无法测完。建议先只测单请求或减少测试项目。", "The test may exceed the 30-minute limit. Start with one request at a time or reduce the workload.", "總時限為 30 分鐘。按每題最長等待估算，可能無法測完。建議先只測單請求或減少測試項目。", "제한 시간은 30분입니다. 문제당 대기 시간에 따라 완료하지 못할 수 있습니다. 단일 요청부터 실행하거나 항목을 줄이세요.", "全体の制限は30分です。待ち時間の設定により完了できない可能性があります。1件ずつ試すか項目を減らしてください。")}</p>}
       {scheduled && <p className="text-xs leading-5 text-slate-600 sm:col-span-2">{ui("请先确认固定档表现稳定。定时档只观察排队与排空，不参与建议档位计算。", "Check the fixed levels first. Scheduled tests measure queueing and drain time separately and do not affect the recommended level.", "請先確認固定檔表現穩定。定時檔只觀察排隊與排空，不參與建議檔位計算。", "고정 부하가 안정적인지 먼저 확인하세요. 시간 지정 단계는 대기열 관찰에만 사용되며 권장 단계 산출에서 제외됩니다.", "先に固定負荷で安定性を確認します。定時実行は待ち行列の観測専用で、推奨段階の算出には使いません。")}</p>}
       {privateLog && <p className="text-xs leading-5 text-amber-800 sm:col-span-2">{ui("private.json 可能包含模型原答，仅供本地导入核查。不要分享此文件。", "Keep private.json on this device. It may contain original model answers.", "private.json 可能包含模型原答，僅供本地匯入核查。不要分享此檔案。", "private.json에 원본 답변이 포함될 수 있습니다. 로컬 검토 전용이며 공유하지 마세요.", "private.json には元の回答を含むことがあります。ローカル確認専用です。共有しないでください。")}</p>}
     </div>
+    <DeviceSizing load={load} plan={plan} scheduled={scheduled} single={single} valid={valid} change={next=>{
+      if (next.control) setMixed(false);
+      if (next.timingOnly) setPrivateLog(false);
+      setLoad(next);
+    }} />
     <label className="flex items-start gap-2 text-sm leading-6">
       <input type="checkbox" className="mt-1 size-4 accent-teal-700" checked={local} onChange={e=>setLocal(e.target.checked)}/>
       {ui("我确认模型在执行命令的设备上运行。未确认时只展示观测值。", "I confirm the model runs on this device. Without confirmation, only measurements will be shown.", "我確認模型在執行命令的裝置上執行。未確認時只展示觀測值。", "명령을 실행하는 기기에서 모델이 작동함을 확인했습니다. 미확인 시 관측값만 표시합니다.", "コマンドを実行するデバイスでモデルが動作することを確認しました。未確認の場合は観測値のみ表示します。")}
@@ -177,6 +182,9 @@ export function GoalSetup({ language = "zh" }: { language?: DeviceLanguage }) {
         </button>
       </div>
       {cmd ? <pre className="mt-3 whitespace-pre-wrap break-all text-sm leading-6 text-slate-200"><code>{cmd}</code></pre>
+        : valid && plan.scheduleCannotFit ? <p role="alert" className="mt-3 text-sm text-amber-200">
+          {ui("仅定时投递已耗尽预算。提高投递速率或减少题数。","Scheduled arrivals alone exhaust the budget. Raise the rate or reduce the task count.","僅定時投遞已耗盡預算。提高投遞速率或減少題數。","예약 도착만으로 예산이 소진됩니다. 속도를 높이거나 문제 수를 줄이세요.","定時投入だけで予算を使い切ります。速度を上げるか問題数を減らしてください。")}
+        </p>
         : <p role="alert" className="mt-3 text-sm text-amber-200">{ui("请检查模型名和整数范围。等待 1–300000 ms，任务量 1–60000，未达标比例 0–99%。", "Check the model name and enter whole numbers. Use 1–300,000 ms for time limits, 1–60,000 for correct tasks and 0–99% for misses.", "請檢查模型名和整數範圍。等待 1–300000 ms，任務量 1–60000，未達標比例 0–99%。", "모델 이름과 정수 범위를 확인하세요. 대기 1–300000 ms, 문제 수 1–60000, 미달률 0–99%.", "モデル名と整数の範囲を確認してください。待ち時間は1〜300000 ms、課題数は1〜60000、未達率は0〜99%です。")}</p>}
     </div>
     <p className="text-xs leading-5 text-slate-600">{ui("使用已有本地模型，先确认服务不会转发到付费端点。测试前后读取所选模型的目录摘要、量化和引擎版本。目标随配方保存，改目标需重新运行。输出文件已存在时请改用新文件名。", "Use an installed model and check that requests stay local. The test reads the model digest, quantization and engine version before and after each run. Changing the saved goals requires a fresh run. Use a new output filename if the file exists.", "使用已有本地模型，先確認服務不會轉發到付費端點。測試前後讀取所選模型的目錄摘要、量化和引擎版本。目標隨配方儲存，改目標需重新執行。輸出檔案已存在時請改用新檔案名。", "이미 설치한 모델을 사용하고 유료 서비스로 전송되지 않는지 확인하세요. 테스트 전후에 모델 해시, 양자화, 엔진 버전을 확인합니다. 목표 변경 시 재실행이 필요합니다. 기존 파일과 다른 이름으로 저장하세요.", "既存のローカルモデルを使い、有料サービスに転送しないことを確認してください。前後にモデルのハッシュ、量子化、エンジン版を確認します。目標は設定に保存され、変更時は再実行が必要です。既存ファイルとは別の名前を使ってください。")}</p>

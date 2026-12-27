@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -255,7 +256,7 @@ test("release train exposes all fifteen v3.0-v3.1 milestones", () => {
     assert.equal(RELEASE_TRAIN_MILESTONES.length, 420);
   assert.equal(
     RELEASE_TRAIN_DEVELOPMENT_VERSION,
-    "v1.7.0-v6.6.19 source",
+    releaseState.activeMilestone,
   );
   assert.ok(
     milestones.every(

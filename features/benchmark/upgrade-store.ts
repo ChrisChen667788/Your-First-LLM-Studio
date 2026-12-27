@@ -1,3 +1,5 @@
+import { buildTrail, followOrigins } from "./switch-trail-server";
+import { readHistoryFilters } from "./history-filters";
 import { assertReviewBinding } from "./review-binding-server";
 import { initializeCheckpoints, recoveryReview } from "./upgrade-checkpoints";
 import {buildDigest,endpointKind} from "./public-environment-server";
@@ -228,6 +230,7 @@ export function upgradeHistoryPage(params: URLSearchParams) {
   const cursor = params.get("cursor");
   const seriesOf = params.get("seriesOf");
   return withHistory("read", history => history.page({
+    ...readHistoryFilters(params),
     recent: params.get("recent") === "1",
     state: params.get("state") ?? undefined,
     model: params.get("model")?.trim(),
@@ -266,6 +269,13 @@ export function readUpgradeProgress(id: string) {
 export function supplementRuns(parent: string) {
   return withHistory("read", history => history.children(parent));
 }
+export function readSwitchTrail(id: string, depth: number) {
+  const chain = withHistory("read", history =>
+    followOrigins(id, depth, key => history.has(upgradeId(key)) ? history.get(key) : undefined)
+  );
+  return buildTrail(chain, readBenchmarkAnswerLog);
+}
+
 export function readUpgrade(id: string) {
   return detail(withHistory("read", history => history.get(id)));
 }

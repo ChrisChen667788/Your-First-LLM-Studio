@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -283,7 +284,7 @@ test("five contiguous source milestones preserve public release and local eviden
   assert.equal(train.RELEASE_TRAIN_MILESTONES[419]?.version, "v6.6.19");
   const batch = train.RELEASE_TRAIN_MILESTONES.slice(end - 5, end);
   assert.deepEqual(batch.map(entry => entry.version), ["v6.6.5", "v6.6.6", "v6.6.7", "v6.6.8", "v6.6.9"]);
-  assert.equal(train.RELEASE_TRAIN_ACTIVE_VERSION, "v1.5.1");
+  assert.equal(train.RELEASE_TRAIN_ACTIVE_VERSION, releaseState.activeMilestone);
   for (const entry of batch) {
     assert.equal(entry.status, "evidence-needed");
     assert.ok(entry.acceptance.some(line => line.includes("HOLD") && line.includes("BLOCKED")));

@@ -20,6 +20,8 @@ import {
 import { sides, type UpgradeSide } from "./upgrade-accounting";
 import type { UpgradePair, UpgradeReportInput, UpgradeScenarioReport, UpgradeVote } from "./upgrade-report";
 
+const ArchiveReview = React.lazy(() => import("./ArchiveReview"));
+const AnswerContract = React.lazy(() => import("./AnswerContract"));
 const button = "rounded border border-white/20 px-3 py-2 text-sm hover:border-cyan-300 disabled:opacity-50";
 const influence = {
   hard: ["硬性要求", "Hard requirement", "硬性要求", "필수 조건", "必須条件"],
@@ -92,8 +94,9 @@ function Answer({ locale, item, en, side, sessionId, input, showEvidence }: {
   </div>;
 }
 
-export function UpgradeAnswerRows({ locale, sessionId, s, byPair, input, voteById, languages, en, adjusted, reveal, requireHoldout, focusPair, onReview }: {
+export function UpgradeAnswerRows({ activeSession, locale, sessionId, s, byPair, input, voteById, languages, en, adjusted, reveal, requireHoldout, focusPair, onReview }: {
   locale?: AppLocale;
+  activeSession?: import("./upgrade-session").UpgradeSession;
   focusPair?: { id: string };
   onReview?: (id: string) => void;
   sessionId?: string;
@@ -109,6 +112,9 @@ export function UpgradeAnswerRows({ locale, sessionId, s, byPair, input, voteByI
 }) {
   const [current, setPage] = useState(1);
   const [handled, setHandled] = useState<{ id: string }>();
+  const [jump, setJump] = useState<{ id: string }>();
+  const [historyMounted, setHistoryMounted] = useState(false);
+  const [contractMounted, setContractMounted] = useState(false);
   const target = useRef<HTMLDetailsElement>(null);
   const evidence = useRef(new Map<string, HTMLDetailsElement>());
   const [filters, setFilters] = useState<InsightFilter>({});
@@ -124,13 +130,21 @@ export function UpgradeAnswerRows({ locale, sessionId, s, byPair, input, voteByI
     setHandled(focusPair);
     const index = items.findIndex(item => item.pair.id === focusPair.id);
     if (index >= 0) {
+      setJump(focusPair);
       setFilters({});
       setPage(1 + Math.floor(index / 10));
     }
   }
   useEffect(() => {
-    if (handled) showControl(target.current);
-  }, [handled]);
+    if (jump) showControl(target.current);
+  }, [jump]);
+  function inspect(id: string) {
+    const index = items.findIndex(item => item.pair.id === id);
+    if (index < 0) return;
+    setFilters({});
+    setPage(1 + Math.floor(index / 10));
+    setJump({ id });
+  }
   const visible = matches.slice((page - 1) * 10, page * 10);
   const directory = useRef<HTMLDivElement>(null);
   const text = interfaceText(locale ?? (en ? "en" : "zh-CN"));
@@ -144,6 +158,34 @@ export function UpgradeAnswerRows({ locale, sessionId, s, byPair, input, voteByI
     pair.sameCase && !pair.preference && row.delta !== null && pair.baseline?.outputText && pair.candidate?.outputText,
   );
   return <div>
+    {items.some(({ pair }) => pair.sameCase && !pair.preference) && (
+      <details className="analysis-pane mb-4" data-archive-review
+        onToggle={event => { if (event.currentTarget.open) setHistoryMounted(true); }}>
+        <summary className="cursor-pointer">
+          <span className="font-semibold text-[var(--ink)]">
+            <span className="mr-2 inline-flex align-text-bottom text-[var(--blue)]"><StudioIcon name="activity" size={16} /></span>
+            {t("逐轮复查", "Review all rounds", "逐輪複查", "회차별 검토", "各回の確認")}
+          </span>
+        </summary>
+        {historyMounted && <React.Suspense fallback={<span role="status">{t("加载中…", "Loading…", "載入中…", "로딩 중…", "読み込み中…")}</span>}>
+          <ArchiveReview session={activeSession} items={items} input={input} locale={locale ?? (en ? "en" : "zh-CN")} inspect={inspect} />
+        </React.Suspense>}
+      </details>
+    )}
+    {items.some(({pair}) => pair.jsonRule && !pair.preference && !pair.choiceRule) && (
+      <details className="analysis-pane mb-4" data-answer-contract
+        onToggle={event => { if (event.currentTarget.open) setContractMounted(true); }}>
+        <summary className="cursor-pointer">
+          <span className="font-semibold text-[var(--ink)]">
+            <span className="mr-2 inline-flex align-text-bottom text-[var(--blue)]"><StudioIcon name="code" size={16} /></span>
+            {t("JSON 接入检查", "JSON workflow check", "JSON 串接檢查", "JSON 연동 검사", "JSON 連携の確認")}
+          </span>
+        </summary>
+        {contractMounted && <React.Suspense fallback={<span role="status">{t("加载中…", "Loading…", "載入中…", "로딩 중…", "読み込み中…")}</span>}>
+          <AnswerContract items={items} input={input} locale={locale ?? (en ? "en" : "zh-CN")} inspect={inspect} />
+        </React.Suspense>}
+      </details>
+    )}
     <InsightFilters locale={locale} value={filters} items={items} count={matches.length} en={en} adjusted={adjusted}
       change={next => { setFilters(next); setPage(1); }} />
     {example && <section className="mb-5 rounded-xl border border-slate-700 bg-slate-900/80 p-4">
@@ -199,7 +241,7 @@ export function UpgradeAnswerRows({ locale, sessionId, s, byPair, input, voteByI
       const { pair, row, language } = item;
       const vote = voteById.get(row.pairId);
       const blind = pair.preference && pair.canVote && !(reveal && hasCompletedReview(pair, vote));
-      return <details key={row.pairId} ref={row.pairId === handled?.id ? target : undefined} className="answer-line border-t border-white/10 py-2">
+      return <details key={row.pairId} ref={row.pairId === jump?.id ? target : undefined} className="answer-line border-t border-white/10 py-2">
         <summary className="cursor-pointer break-words">
           <span className="answer-id">#{item.number} </span>
           <span className="answer-task">

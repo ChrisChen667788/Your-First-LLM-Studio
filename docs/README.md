@@ -1,5 +1,13 @@
 # First LLM Studio · Documentation / 文档导航
 
+[Personal questions, repeatability and local trials / 提问选题、结果波动与本机试跑](./continuation-650.md) · [Trial protocol 2 / 试跑协议迁移](./trial-profile.md)
+
+[Recovery, replies and identity / 中止恢复、答复与模型核对](./continuation-150.md) · [Receipt migration / 收据迁移](./receipt-migration.md)
+
+[Retest history and offline checks / 连续复测与离线检查](./continuation-300.md) · [Tool replay / 工具请求回放](./continuation-tool-replay.md)
+
+[First trial and retest / 从首次试用到再次换模](./next-200.md) · [Reuse measurement / 复访核对](./next-decision.md)
+
 [Start locally / 本地启动](../README.md#quick-start) · [中文首页](../README.zh-CN.md) · [Choose a version / 版本选择](../CHANGELOG.md#downloads)
 
 ## Start with a decision / 从手头的问题开始

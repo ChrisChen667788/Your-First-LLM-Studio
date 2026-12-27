@@ -11,7 +11,7 @@ import { portableRecipe as browserRecipe } from "../features/benchmark/device-re
 import { readDetails } from "../features/benchmark/DeviceTimeline";
 import { evalDeviceGoals } from "../features/benchmark/device-goals";
 import { check, options, summarize, portableRecipe } from "../scripts/local-device-check.mjs";
-import { comparisonBlockers, parseDeviceReceipt } from "../features/benchmark/DeviceCheckPanel";
+import { comparisonBlockers, parseDeviceReceipt } from "../features/benchmark/device-receipt";
 
 type Respond = (res: ServerResponse, amount: number, i: number, path: string) => void;
 const endpointModel = "private-identifier";
@@ -346,6 +346,164 @@ test("a failed later stage still checks the catalog after completed windows", as
 
 const receiptFile = (value: unknown) => new File([JSON.stringify(value)], "summary.json");
 const parseSummary = (value: unknown) => parseDeviceReceipt(receiptFile(value));
+
+type CacheAPI = "ollama" | "openai";
+const nativeUsage = (total: unknown, cached: unknown) =>
+  ({ prompt_eval_count: total, prompt_eval_cached_count: cached });
+const chatUsage = (total: unknown, cached: unknown) =>
+  ({ usage: { prompt_tokens: total, prompt_tokens_details: { cached_tokens: cached } } });
+
+function fullAnswer(api: CacheAPI, amount: number, fields: object) {
+  const message = { content: JSON.stringify({ amount }) };
+  const body = api === "ollama" ? { message, done: true, done_reason: "stop" } :
+    { choices: [{ message, index: 0, finish_reason: "stop" }] };
+  return JSON.stringify({ model: endpointModel, ...body, ...fields });
+}
+
+async function cacheRun(t: TestContext, api: CacheAPI, count: number, respond: Respond) {
+  const mock = await serve(t, respond);
+  const run = await check(mock.config("--levels", "1", "--api", api, "--requests", String(count)),
+    undefined, normalPressure);
+  const summary = await parseSummary(run.summary);
+  const [rows] = await readDetails(receiptFile(run.details), summary);
+  assert.equal(mock.calls(), count + 1);
+  assert.equal(summary.warmup.correct, true);
+  assert.equal(rows.length, count);
+  assert.doesNotMatch(JSON.stringify(run), /private-identifier|prompt_eval_cached_count|cached_tokens/);
+  return { warmup: summary.warmup, rows };
+}
+
+test("v3.30.0-dev.1 native buffered counters survive the receipt and detail readers", async t => {
+  const { warmup, rows } = await cacheRun(t, "ollama", 1, (res, amount, i) => {
+    res.setHeader("content-type", "application/json");
+    res.end(fullAnswer("ollama", amount, { ...nativeUsage(32, i ? 28 : 4), eval_count: 6 }));
+  });
+  assert.equal(warmup.cachedTokens, 4);
+  assert.equal(rows[0].cachedTokens, 28);
+  assert.equal(rows[0].promptTokens, 32);
+  assert.equal(rows[0].firstVisibleMs, null);
+  assert.equal(rows[0].correct, true);
+});
+
+test("v3.30.0-dev.2 native NDJSON counts the terminal frame without making it the first text", async t => {
+  const { warmup, rows } = await cacheRun(t, "ollama", 1, (res, amount) => {
+    res.setHeader("content-type", "application/x-ndjson");
+    res.write(JSON.stringify({ model: endpointModel, message: { content: JSON.stringify({ amount }) }, done: false }) + "\n");
+    setTimeout(() => res.end(JSON.stringify({ done: true, ...nativeUsage(50, 17) })), 25);
+  });
+  assert.equal(warmup.cachedTokens, 17);
+  assert.equal(rows[0].cachedTokens, 17);
+  assert.equal(rows[0].correct, true);
+  assert.ok(rows[0].firstVisibleMs != null && rows[0].firstVisibleMs < rows[0].endedMs!);
+});
+
+test("v3.30.0-dev.3 Chat Completions counts cache reads separately from cache writes", async t => {
+  const { warmup, rows } = await cacheRun(t, "openai", 2, (res, amount, i) => {
+    const details = { cached_tokens: i === 2 ? undefined : 5, cache_write_tokens: 23 };
+    res.end(fullAnswer("openai", amount, { usage: { prompt_tokens: 32, prompt_tokens_details: details } }));
+  });
+  assert.equal(warmup.cachedTokens, 5);
+  assert.deepEqual(rows.map(r => r.cachedTokens), [5, null]);
+  assert.ok(rows.every(r => r.correct && r.firstVisibleMs === null));
+});
+
+test("v3.30.0-dev.4 SSE usage after stop is accepted only on a completed response", async t => {
+  const { warmup, rows } = await cacheRun(t, "openai", 2, (res, amount, i) => {
+    res.setHeader("content-type", "text/event-stream");
+    res.write("data: " + JSON.stringify({ model: endpointModel, usage: null,
+      choices: [{ delta: { content: JSON.stringify({ amount }) }, finish_reason: "stop" }] }) + "\n\n");
+    res.write("data: " + JSON.stringify({ choices: [], ...chatUsage(64, 12) }) + "\n\n");
+    res.end(i === 2 ? "" : "data: [DONE]\n\n");
+  });
+  assert.equal(warmup.cachedTokens, 12);
+  assert.deepEqual(rows.map(r => [r.status, r.cachedTokens]), [["success", 12], ["incomplete", null]]);
+  assert.ok(rows[0].correct && rows[0].firstVisibleMs != null);
+});
+
+test("v3.30.0-dev.5 neither protocol borrows cache metadata from a different dialect", async t => {
+  for (const api of ["ollama", "openai"] as const) {
+    const { warmup, rows } = await cacheRun(t, api, 1, (res, amount, i) => {
+      const fields = api === "ollama" ? { ...nativeUsage(16, i ? undefined : 8), ...chatUsage(16, 4) } :
+        { ...chatUsage(16, i ? undefined : 8), ...nativeUsage(16, 4) };
+      res.end(fullAnswer(api, amount, fields));
+    });
+    assert.equal(warmup.cachedTokens, 8);
+    assert.equal(rows[0].cachedTokens, null);
+    assert.equal(rows[0].promptTokens, 16);
+  }
+});
+
+test("v3.31.0-dev.1 missing or null cache differs from an explicit zero, even after warmup", async t => {
+  for (const api of ["ollama", "openai"] as const) {
+    const fields = api === "ollama" ? nativeUsage : chatUsage;
+    const { warmup, rows } = await cacheRun(t, api, 3, (res, amount, i) => {
+      res.end(fullAnswer(api, amount, fields(16, [0, undefined, null, 0][i])));
+    });
+    assert.equal(warmup.cachedTokens, 0);
+    assert.deepEqual(rows.map(r => r.cachedTokens), [null, null, 0]);
+  }
+});
+
+test("v3.31.0-dev.2 malformed counts cannot change the answer or be coerced to hits or misses", async t => {
+  const invalid = [-1, 1.5, "0", true, [], {}, Number.MAX_SAFE_INTEGER + 1];
+  for (const api of ["ollama", "openai"] as const) {
+    const fields = api === "ollama" ? nativeUsage : chatUsage;
+    const { warmup, rows } = await cacheRun(t, api, invalid.length * 2, (res, amount, i) => {
+      const counters = i <= invalid.length ? fields(32, invalid[Math.max(i - 1, 0)]) :
+        fields(invalid[i - invalid.length - 1], 0);
+      res.end(fullAnswer(api, amount, counters));
+    });
+    assert.equal(warmup.cachedTokens, null);
+    assert.ok(rows.every(r => r.correct && r.cachedTokens === null));
+  }
+});
+
+test("v3.31.0-dev.3 a cache observation needs a denominator and cannot exceed it", async t => {
+  for (const api of ["ollama", "openai"] as const) {
+    const fields = api === "ollama" ? nativeUsage : chatUsage;
+    const { warmup, rows } = await cacheRun(t, api, 5, (res, amount, i) => {
+      res.end(fullAnswer(api, amount, fields([1, undefined, undefined, 9, 9, 0][i], [2, 0, 5, 10, 9, 0][i])));
+    });
+    assert.equal(warmup.cachedTokens, null);
+    assert.deepEqual(rows.map(r => r.cachedTokens), [null, null, null, 9, 0]);
+  }
+});
+
+test("v3.31.0-dev.4 split or repeated counters agree across frames, conflicting frames stay unknown", async t => {
+  for (const api of ["ollama", "openai"] as const) {
+    const fields = api === "ollama" ? nativeUsage : chatUsage;
+    const { rows } = await cacheRun(t, api, 6, (res, amount, i) => {
+      const chat = api === "openai";
+      const text = { content: JSON.stringify({ amount }) };
+      const first = { model: endpointModel, ...(chat ? { choices: [{ delta: text }] } : { message: text }),
+        ...fields(i === 3 ? 33 : i === 5 ? undefined : 32, [4, 4, 5, 4, -1, 4, undefined][i]) };
+      const last = { ...(chat ? { choices: [{ delta: {}, finish_reason: "stop" }] } : { done: true }),
+        ...fields(i === 6 ? undefined : 32, i === 5 ? undefined : 4) };
+      res.setHeader("content-type", chat ? "text/event-stream" : "application/x-ndjson");
+      const frame = (value: object) => (chat ? "data: " : "") + JSON.stringify(value) + (chat ? "\n\n" : "\n");
+      res.end(frame(first) + frame(last) + (chat ? "data: [DONE]\n\n" : ""));
+    });
+    assert.ok(rows.every(r => r.correct));
+    assert.deepEqual(rows.map(r => r.cachedTokens), [4, null, null, null, 4, 4]);
+  }
+});
+
+test("v3.31.0-dev.5 repeated escaped keys and rounded numbers cannot manufacture cache evidence", async t => {
+  for (const api of ["ollama", "openai"] as const) {
+    const fields = api === "ollama" ? nativeUsage : chatUsage;
+    const key = api === "ollama" ? "prompt_eval_cached_count" : "cached_tokens";
+    const { rows } = await cacheRun(t, api, 4, (res, amount, i) => {
+      const base = fullAnswer(api, amount, { ...fields(16, 4), ignored: JSON.stringify({ [key]: 10 }) });
+      const pair = JSON.stringify(key) + ":4";
+      const escaped = JSON.stringify(key).replace("c", "\\u0063");
+      res.end(base.replace(pair, [pair, escaped + ":0," + pair, '"' + key + '":1e-999',
+        '"' + key + '":4.0000000000000000001', pair][i]));
+    });
+    assert.ok(rows.every(r => r.correct));
+    assert.deepEqual(rows.map(r => r.cachedTokens), [null, null, null, 4]);
+  }
+});
+
 function sandbox(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "llm-lab-check-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -569,7 +727,7 @@ test("only a passing window with known safe pressure can admit a higher load", a
 
 test("mixed failures and price controls match the exact public amount, never another model, language or configuration",async t=>{
  const normal=()=>({sensor:"darwin-vm",level:"normal"});
- const {inspectInterference,diagnosticCommand}=await import("../features/benchmark/device-interference");
+ const {inspectInterference,diagnosticCommand,unfinishedControl}=await import("../features/benchmark/device-interference");
  const service=await serve(t,(res,amount,index)=>reply(res,[2,9].includes(index)?210:amount),path=>path==="/api/version"?{version:"0.31.1"}:{
    models:[{name:endpointModel,digest:"a".repeat(64), details:{quantization_level:"Q4_K_M"}}],
  });
@@ -583,6 +741,14 @@ test("mixed failures and price controls match the exact public amount, never ano
  assert.match(diagnosticCommand(mixed.recipe)!,/--workload control --levels 1 --requests 8/);
  const paired=await check(service.config(...verified,"--workload","control","--levels","1","--requests","8"),undefined,normal);
  const control=await parseSummary(paired.summary);
+ assert.equal(unfinishedControl(control),null);
+ const partial=structuredClone(control);
+ partial.stopped="memory-pressure";
+ Object.assign(partial.stages[0],{incomplete:true,dispatched:2,succeeded:1,cancelled:1,correctTimely:1,correct:1,unsent:6});
+ assert.deepEqual(unfinishedControl(partial),{planned:8,completed:1,unfinished:1,unsent:6,passed:1});
+ assert.deepEqual(inspectInterference(mixed,partial)?.matched,[]);
+ partial.stages=[];
+ assert.deepEqual(unfinishedControl(partial),{planned:8,completed:0,unfinished:0,unsent:8,passed:0});
  const view=inspectInterference(mixed,control)!;
  assert.equal(view.matched.length,1);
  assert.equal(view.matched[0].amount,117);

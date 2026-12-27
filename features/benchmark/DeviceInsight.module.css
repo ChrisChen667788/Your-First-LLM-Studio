@@ -1,0 +1,112 @@
+.box {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.box > * {
+  min-width: 0;
+}
+.box > label {
+  align-self: end;
+}
+.box > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.box select,
+.box input:not([type="checkbox"]) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 5px;
+  padding: 7px 9px;
+  min-height: 36px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  font: inherit;
+}
+.pane label input[type="checkbox"] {
+  margin-inline-end: 7px;
+  vertical-align: -0.15em;
+}
+.box dt {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.box dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+}
+.group {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-block-start: 14px;
+}
+.flex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.flex > * {
+  min-width: 0;
+}
+.pane > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pane[open] > summary {
+  margin-block-end: 10px;
+}
+.pane label {
+  display: block;
+  font-size: 13px;
+}
+.pane label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+  cursor: pointer;
+}
+.pane .row + .row {
+  margin-block-start: 2px;
+}
+.pane div[hidden] {
+  display: none;
+}
+.pane p,
+.pane li {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.pane textarea {
+  width: 100%;
+  display: block;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--select-line);
+  font-size: 13px;
+  padding: 10px;
+  border-radius: var(--radius-small);
+}
+.row {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 9px;
+}
+.row strong {
+  color: var(--ink);
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .box input:not([type="checkbox"]),
+  .box select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

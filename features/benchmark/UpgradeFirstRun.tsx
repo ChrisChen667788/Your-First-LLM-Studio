@@ -4,9 +4,8 @@ import type { AppLocale } from "@/lib/i18n";
 import { StudioIcon } from "@/components/layout/StudioIcon";
 import React, { useEffect, useState } from "react";
 import examples from "./offline-pairs.json";
-import type { readDesktopFirstRunReadiness } from "@/features/desktop/first-run-readiness";
+import { starterReadiness, withinExampleDeadline, type StarterDiagnostics } from "./starter-readiness";
 
-type Diagnostics = ReturnType<typeof readDesktopFirstRunReadiness> & { gateway: string; preview?: { version: string; buildId: string } };
 export function UpgradeFirstRun({ locale, onReplay, showExample, refreshKey, isEnglish = false, localCount }: {
   locale?: AppLocale;
   refreshKey?: number;
@@ -22,27 +21,28 @@ export function UpgradeFirstRun({ locale, onReplay, showExample, refreshKey, isE
   // Wait for the catalog to settle before treating the default as an explicit user choice.
   const [selection, setExample] = useState<number | null>();
   const example = selection === undefined ? (showExample || localCount === 0 ? 0 : null) : selection;
-  const [host, setHost] = useState<Diagnostics | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const probeId = [refreshKey, retry].join("/");
+  const [response, setResponse] = useState<{ id:string; value:StarterDiagnostics | null }>();
+  const host = response?.id === probeId ? response.value : undefined;
+  const failed = host === null;
   useEffect(() => {
     const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setResponse({ id:probeId, value:null });
+    }, 6_000);
     fetch("/api/desktop/readiness", { cache: "no-store", signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error();
-        return r.json();
-      })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        if (!result?.host || !Array.isArray(result.checks)) throw new Error();
-        setHost(result);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) { setHost(null); setFailed(true); }
-      });
-    return () => controller.abort();
-  }, [refreshKey]);
+      .then(r => r.ok ? r.json() : null)
+      .then(starterReadiness)
+      .catch(() => null)
+      .then(value => { if (!controller.signal.aborted) setResponse({ id:probeId, value }); })
+      .finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [probeId]);
+  const [deadline, setDeadline] = useState("");
   const current = example === null ? null : examples.cases[example];
+  const punctual = current && deadline ? withinExampleDeadline(deadline, current.answers.map(row => row.ms)) : null;
   const elapsedChange = current ? current.answers[1].ms - current.answers[0].ms : 0;
   const longestTime = current ? Math.max(...current.answers.map(answer => answer.ms), 1) : 1;
   const check = (id: string) => host?.checks.find((c) => c.id === id)?.status;
@@ -81,6 +81,9 @@ export function UpgradeFirstRun({ locale, onReplay, showExample, refreshKey, isE
               <span>{host ? [host.host.platform === "darwin" ? "macOS" : host.host.platform,host.host.architecture,
                 Math.round(host.host.memoryBytes / 2 ** 30) + " GiB", "Node " + host.host.nodeVersion].join(" · ")
                 : failed ? ui("无法读取设备信息，可继续查看示例。", "Device details unavailable. Offline examples still work.", "無法讀取裝置資訊，可繼續檢視示例。", "기기 정보를 읽을 수 없습니다. 예시는 계속 볼 수 있습니다.", "デバイス情報を取得できません。例は引き続き確認できます。") : ui("正在检查本机环境…", "Checking this device…", "正在檢查本機環境…", "기기 확인 중…", "デバイスを確認中…")}</span>
+              <button type="button" className="analysis-action" disabled={host === undefined} onClick={() => setRetry(retry + 1)}>
+                {ui("重查设备", "Refresh device details", "重查裝置", "기기 정보 갱신", "デバイスを再確認")}
+              </button>
               {host?.gateway === "reachable" && <span className="text-emerald-200">{ui("MLX 网关已连接", "MLX gateway connected", "MLX 網關已連線", "MLX 게이트웨이 연결됨", "MLX ゲートウェイに接続済み")}</span>}
               {host?.gateway === "offline" && check("apple-silicon") === "pass" && <span>{ui("MLX 未连接。使用 Ollama 或 LM Studio 无需启动 MLX。", "MLX is offline. Ollama and LM Studio can run independently.", "MLX 未連線。使用 Ollama 或 LM Studio 無需啓動 MLX。", "MLX가 연결되지 않았습니다. Ollama와 LM Studio는 MLX 없이 사용할 수 있습니다.", "MLX は未接続です。Ollama と LM Studio は MLX なしでも使えます。")}</span>}
               {host?.gateway === "unchecked" && <span>{ui("未能确认 MLX 网关状态。", "MLX gateway status unknown.", "未能確認 MLX 網關狀態。", "MLX 상태를 확인하지 못했습니다.", "MLX の状態を確認できません。")}</span>}
@@ -98,6 +101,16 @@ export function UpgradeFirstRun({ locale, onReplay, showExample, refreshKey, isE
           </details>
         </div>
         <div className="up-actions">
+          <a className="analysis-action" href="#starter-pack" onClick={e => {
+            // Repeated activation of an unchanged fragment emits no hashchange.
+            if (location.hash !== "#starter-pack" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const panel = document.querySelector<HTMLDetailsElement>("#starter-pack");
+            if (!panel) return;
+            e.preventDefault();
+            panel.open = true;
+            panel.querySelector("summary")?.focus({preventScroll:true});
+            panel.scrollIntoView({block:"start",behavior:"instant"});
+          }}>{ui("试用示例题包", "Try starter tasks", "試用範例題組", "예제 문제 사용", "サンプル課題を試す")}</a>
           <button type="button" aria-expanded={!!current} className="up-secondary"
             onClick={() => setExample(example === null ? 0 : null)}>
             <StudioIcon name={current ? "down" : "play"} size={15}/>{current ? ui("收起离线示例", "Hide example", "收起離線示例", "오프라인 예시 접기", "オフライン例を閉じる") : ui("看离线示例", "View offline example", "看離線示例", "오프라인 예시 보기", "オフライン例を見る")}
@@ -149,6 +162,22 @@ export function UpgradeFirstRun({ locale, onReplay, showExample, refreshKey, isE
               ))}
             </div>
           </div>
+          <details className="up-provenance">
+            <summary>{ui("用历史耗时试算等待上限", "Try a time limit on the recorded answers", "用歷史耗時試算等待上限", "저장된 응답 시간으로 제한 시험", "記録済みの所要時間で上限を試す")}</summary>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label>{ui("整题限时", "Time per task", "整題限時", "문제당 제한", "1問の上限")} (ms){" "}
+                <input inputMode="numeric" className="w-24 max-w-full rounded-lg border border-[var(--control)] p-2" value={deadline} maxLength={7} onChange={e => setDeadline(e.target.value)}/>
+              </label>
+              <button type="button" className="analysis-action" onClick={() => setDeadline(String(current.answers[0].ms))}>
+                {ui("按当前模型耗时", "Use baseline time", "按目前模型耗時", "기준 모델 시간 사용", "基準モデルの時間を使用")}
+              </button>
+              <span role="status" className="up-note">{punctual ? punctual.map((ok,i) =>
+                (i ? ui("候选", "Candidate", "候選", "후보", "候補") : ui("当前", "Baseline", "目前", "기준", "現在")) +
+                " " + (ok ? ui("按时","on time","準時","시간 내","時間内") : ui("超时","late","逾時","시간 초과","超過"))).join(" · ")
+                : deadline ? ui("请输入正整数。","Enter a positive integer.","請輸入正整數。","양의 정수를 입력하세요.","正の整数を入力してください。") :
+                  ui("只比较耗时，不调用模型。","Timing only. No model calls.","只比較耗時，不呼叫模型。","시간만 비교합니다. 모델을 호출하지 않습니다.","時間のみ比較します。モデルは呼び出しません。")}</span>
+            </div>
+          </details>
           <div className="up-insight" aria-live="polite">
             <strong>{example === 0 ? ui(current.explanation,
               "The meeting moved to Thursday at 10 am. Only the candidate used the new time.",

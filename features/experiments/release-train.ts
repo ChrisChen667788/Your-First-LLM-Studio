@@ -18,9 +18,9 @@ import { COMPAT_SAFETY_PLANS } from "./compat-safety-catalog";
 import { REQUEST_BOUNDARY_PLANS } from "./request-boundary-catalog";
 import { POST_BOUNDARY_PLANS } from "./post-boundary-catalog";
 
-export const RELEASE_TRAIN_ACTIVE_VERSION = "v1.5.1" as const;
+export const RELEASE_TRAIN_ACTIVE_VERSION = "v5.14.0-dev.5" as const;
 export const RELEASE_TRAIN_DEVELOPMENT_VERSION =
-  "v1.7.0-v6.6.19 source" as const;
+  RELEASE_TRAIN_ACTIVE_VERSION;
 
 export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
   {
@@ -2983,7 +2983,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
     targetWindow: "Local source validation; independent acceptance pending",
     objective: plan.acceptance, scope: [plan.implementation],
-    acceptance: [plan.acceptance, "Public version v1.5.1 stays active; distribution HOLD and production BLOCKED remain unchanged."],
+    acceptance: [plan.acceptance, "Historical development record. See release-state.json for the current source and distribution status."],
     evidence: ["docs/v6.6.10-v6.6.14-request-boundary-plan-2026-11-21.md", "docs/release-evidence/v6.6.10-v6.6.14-request-boundary-2026-11-21.md"],
     nextSlice: plan.externalGate,
   })),
@@ -2991,7 +2991,7 @@ export const RELEASE_TRAIN_MILESTONES: ReleaseTrainMilestone[] = [
     version: plan.version, label: plan.label, status: "evidence-needed", track: plan.track,
     targetWindow: "Local source validation; independent acceptance pending",
     objective: plan.acceptance, scope: [plan.implementation, plan.acceptance],
-    acceptance: [plan.acceptance, "Public version v1.5.1 stays active; distribution HOLD and production BLOCKED remain unchanged."],
+    acceptance: [plan.acceptance, "Historical development record. See release-state.json for the current source and distribution status."],
     evidence: ["docs/v6.6.15-v6.6.19-post-review-plan-2026-11-21.md", "docs/release-evidence/v6.6.15-v6.6.19-post-review-2026-11-21.md"],
     nextSlice: plan.externalGate,
   })),

@@ -1,3 +1,4 @@
+import { validateFilters, type HistoryCriteria, type HistoryPhase } from "./history-filters";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -33,6 +34,9 @@ type Summary = {
   id: string; label: string; createdAt: string;
   // Only requested by the local history picker. Keep the original API compact.
   state?: Exclude<HistoryStatus, "all">;
+  phase?: Exclude<HistoryPhase, "any"> | null;
+  planned?: number;
+  parent?: string | null;
   project?: string | null;
   lineage?: string | null;
   baseline?: string | null;
@@ -41,8 +45,9 @@ type Summary = {
 export type RecentComparison = Summary & {
   project: string; lineage: string; runId: string; baseline: string; candidate: string;
 };
-export type HistoryPage = { interrupted?: Summary[]; recent?: RecentComparison[]; sessions: Summary[]; nextCursor: string | null };
-type Options = { model?: string; state?: string; recent?: boolean; limit?: number; cursor?: string; projectId?: string; seriesOf?: string; query?: string };
+export type HistoryTotals = { matches: number; projects: number; planned: number; reusable: number; pending: number; drafts: number };
+export type HistoryPage = { stats?: HistoryTotals; interrupted?: Summary[]; recent?: RecentComparison[]; sessions: Summary[]; nextCursor: string | null };
+type Options = HistoryCriteria & { model?: string; state?: string; recent?: boolean; limit?: number; cursor?: string; projectId?: string; seriesOf?: string; query?: string };
 
 // Fold user-facing text only. Project and lineage ownership must remain exact.
 const searchable = (text: string | null) => text?.normalize("NFKC").toLowerCase() ?? null;
@@ -91,6 +96,17 @@ const reusable = `${completed} AND s.parent IS NULL AND s.project > '' AND c.lin
   AND c.baseline > '' AND c.candidate > '' AND json_extract(s.jobs,'$.evaluation.runId') > ''`;
 const cardStatus = `CASE WHEN c.pending=1 THEN 'pending' WHEN ${reusable} THEN 'reuse'
   WHEN ${completed} THEN 'done' ELSE 'draft' END`;
+
+// This is the last recorded state, not a process liveness check. Never
+// return raw job messages or IDs in the picker.
+const phaseSql = `CASE
+  WHEN s.active=1 THEN 'running'
+  WHEN coalesce(json_extract(s.jobs,'$.evaluation.retryable'),json_extract(s.jobs,'$.pilot.retryable')) THEN 'retry'
+  WHEN coalesce(json_extract(s.jobs,'$.evaluation.status'),json_extract(s.jobs,'$.pilot.status')) IN ('stopped','failed')
+    THEN coalesce(json_extract(s.jobs,'$.evaluation.status'),json_extract(s.jobs,'$.pilot.status'))
+  WHEN json_extract(s.jobs,'$.evaluation.status') IS NOT NULL THEN NULL
+  WHEN json_extract(s.jobs,'$.pilot.status')='completed' THEN 'pilot'
+  ELSE 'unstarted' END`;
 
 // Do not add a local directory, endpoint, query string or credentials to the
 // picker. Only the leaf of an absolute model path is useful for identification.
@@ -209,14 +225,28 @@ export class History {
     return recent;
   }
 
-  page({limit = 5, cursor, projectId, query, recent, state, model, seriesOf}: Options): HistoryPage {
+  page({limit = 5, cursor, projectId, query, recent, state, model, seriesOf, ...filters}: Options): HistoryPage {
+    validateFilters(filters);
+    const { order, role, kind, phase, startDay, endDay, pins, low, high, metadata, stats } = filters;
+    const advanced = !!(order || role || kind || phase || startDay || endDay || pins || low || high);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("每页可读取 1 至 50 条。");
     if (state !== undefined && !["all", "draft", "pending", "done", "reuse"].includes(state))
       throw new Error("请核对评测状态。");
-    const detailed = state !== undefined || !!model || seriesOf !== undefined;
-    const from = detailed ? "summaries s JOIN cards c ON c.id=s.id" : "summaries s";
+    const detailed = advanced || stats || metadata || state !== undefined || !!model || seriesOf !== undefined;
+    const from = (detailed ? "summaries s JOIN cards c ON c.id=s.id" : "summaries s") +
+      (pins ? " JOIN json_each(?) pinned ON s.id=pinned.value" : "");
     const clauses = ["1=1"];
-    const args: Arg[] = [];
+    const args: Arg[] = pins ? [JSON.stringify(pins)] : [];
+    if (kind === "primary") clauses.push("s.parent IS NULL");
+    if (kind === "supplement") clauses.push("s.parent IS NOT NULL");
+    if (phase && phase !== "any") {
+      clauses.push(phaseSql + "=?");
+      args.push(phase);
+    }
+    if (startDay) { clauses.push("date(s.createdAt)>=?"); args.push(startDay); }
+    if (endDay) { clauses.push("date(s.createdAt)<=?"); args.push(endDay); }
+    if (low) { clauses.push("s.total>=?"); args.push(Number(low)); }
+    if (high) { clauses.push("s.total<=?"); args.push(Number(high)); }
     if (seriesOf !== undefined) {
       // Use the summary index only. A series nickname by itself is not an
       // owner, and two legacy rows with no lineage must never match each other.
@@ -231,7 +261,7 @@ export class History {
       clauses.push("s.project=?");
       args.push(projectId);
     }
-    if (query || model) this.db.function("picker_text", { deterministic: true, directOnly: true }, searchable);
+    if (query || model || order === "label") this.db.function("picker_text", { deterministic: true, directOnly: true }, searchable);
     if (query) {
       if (query.length > 200) throw new Error("搜索内容过长。");
       clauses.push("instr(picker_text(s.label),?)>0");
@@ -248,20 +278,43 @@ export class History {
       this.db.function("picker_model", { deterministic: true, directOnly: true }, value =>
         searchable(displayModel(value)));
       const needle = searchable(model);
-      clauses.push("(instr(picker_model(c.baseline),?)>0 OR instr(picker_model(c.candidate),?)>0 OR instr(picker_text(c.lineage),?)>0)");
-      args.push(needle, needle, needle);
+      const choices = [
+        ["baseline", "picker_model(c.baseline)"],
+        ["candidate", "picker_model(c.candidate)"],
+        ["lineage", "picker_text(c.lineage)"],
+      ].filter(([key]) => !role || role === "any" || role === key);
+      clauses.push("(" + choices.map(([,text]) => "instr(" + text + ",?)>0").join(" OR ") + ")");
+      args.push(...choices.map(() => needle));
     }
-    // Anchor the next page to the original record, not a mutable offset.
+    // Aggregates are opt-in. Do not scan every row when opening the workspace.
+    // Count from the full scope, before applying the cursor.
+    const totals = stats ? this.db.prepare(`SELECT count(*) AS matches, count(DISTINCT s.project) AS projects,
+      coalesce(sum(s.total),0) AS planned, count(*) FILTER (WHERE ${reusable}) AS reusable,
+      count(*) FILTER (WHERE c.pending=1) AS pending, count(*) FILTER (WHERE ${cardStatus}='draft') AS drafts
+      FROM ${from} WHERE ` + clauses.join(" AND ")).get(...args) as HistoryTotals : undefined;
+    // Stable keyset pagination. Both parts of the sort key are immutable.
+    const key = order === "largest" || order === "fewest" ? "s.total" :
+      order === "label" ? "picker_text(s.label)" : order === "pinned" ? "pinned.key" : null;
+    const ascending = order !== undefined && !["largest", "newest"].includes(order);
+    const op = ascending ? ">" : "<";
+    const direction = ascending ? " ASC" : " DESC";
     if (cursor !== undefined) {
-      const anchor = this.db.prepare(`SELECT s.seq FROM ${from} WHERE s.id=? AND ` + clauses.join(" AND "))
-        .get(cursor, ...args);
+      const anchor = this.db.prepare(`SELECT s.seq${key ? ", " + key + " AS rankValue" : ""} FROM ${from} WHERE ` +
+        clauses.join(" AND ") + " AND s.id=?").get(...args, cursor);
       if (!anchor) throw new Error("历史位置已失效，请重新读取第一页。");
-      clauses.push("s.seq<?");
-      args.push(Number(anchor.seq));
+      if (key) {
+        clauses.push(`(${key}, s.seq)${op}(?,?)`);
+        args.push(anchor.rankValue as Arg, Number(anchor.seq));
+      } else {
+        clauses.push("s.seq" + op + "?");
+        args.push(Number(anchor.seq));
+      }
     }
     const extra = detailed ? `,s.project,c.lineage,c.baseline,c.candidate,${cardStatus} AS state` : "";
-    const sessions = this.db.prepare(`SELECT s.id,s.createdAt,s.label${extra} FROM ${from} WHERE ` +
-      clauses.join(" AND ") + " ORDER BY s.seq DESC LIMIT ?").all(...args, limit + 1) as Summary[];
+    const meta = metadata ? `,s.total AS planned, s.parent, ${phaseSql} AS phase` : "";
+    const sorting = (key ? key + direction + ", " : "") + "s.seq" + direction;
+    const sessions = this.db.prepare(`SELECT s.id,s.createdAt,s.label${extra}${meta} FROM ${from} WHERE ` +
+      clauses.join(" AND ") + " ORDER BY " + sorting + " LIMIT ?").all(...args, limit + 1) as Summary[];
     const more = sessions.length > limit;
     if (more) sessions.pop();
     if (detailed) for (const row of sessions) {
@@ -269,7 +322,8 @@ export class History {
       row.candidate = displayModel(row.candidate);
     }
     const page: HistoryPage = { sessions, nextCursor: more ? sessions[limit - 1].id : null };
-    if (recent && !cursor && !projectId && !seriesOf && !query && !model && (!state || state === "all")) {
+    if (totals) page.stats = totals;
+    if (!advanced && recent && !cursor && !projectId && !seriesOf && !query && !model && (!state || state === "all")) {
       page.recent = this.recent();
       const unfinished = this.db.prepare(`SELECT s.id,s.label,s.createdAt FROM cards c JOIN summaries s
         ON s.id=c.id WHERE c.pending=1 ORDER BY s.seq DESC LIMIT 3`).all() as Summary[];

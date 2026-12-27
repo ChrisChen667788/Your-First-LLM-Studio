@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -9,10 +10,10 @@ test("five provider response milestones are contiguous source controls, not publ
   assert.equal(RELEASE_TRAIN_MILESTONES.length, 420);
   assert.equal(new Set(RELEASE_TRAIN_MILESTONES.map(entry => entry.version)).size, 420);
   assert.equal(RELEASE_TRAIN_MILESTONES.at(-1)?.version, "v6.6.19");
-  assert.equal(RELEASE_TRAIN_ACTIVE_VERSION, "v1.5.1");
-  assert.equal(readFileSync("VERSION", "utf8").trim(), "1.5.1");
-  assert.equal(JSON.parse(readFileSync("package.json", "utf8")).version, "1.5.1");
-  assert.equal(RELEASE_TRAIN_DEVELOPMENT_VERSION, "v1.7.0-v6.6.19 source");
+  assert.equal(RELEASE_TRAIN_ACTIVE_VERSION, releaseState.activeMilestone);
+  assert.equal(readFileSync("VERSION", "utf8").trim(), releaseState.sourceVersion);
+  assert.equal(JSON.parse(readFileSync("package.json", "utf8")).version, releaseState.sourceVersion);
+  assert.equal(RELEASE_TRAIN_DEVELOPMENT_VERSION, releaseState.activeMilestone);
   for (const plan of PROVIDER_RESPONSE_LIFECYCLE_PLANS) {
     const milestone = RELEASE_TRAIN_MILESTONES.find(entry => entry.version === plan.version)!;
     assert.equal(milestone.status, "evidence-needed");

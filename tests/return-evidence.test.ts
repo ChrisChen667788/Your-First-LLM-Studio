@@ -214,7 +214,7 @@ test("linked exports keep assisted, self-reported and unknown initiative distinc
       mixed.totals.self,
       mixed.unknownOrigin,
     ],
-    [7, 1, 5, 3, 1, 2, 1],
+    [7, 1, 4, 3, 1, 2, 1],
   );
   const later = await returnSummary([unspecified, proof.first, makeFollowUp(proof.first, "reminded")]);
   assert.deepEqual([later.unknownOrigin, later.totals.reminded, later.linked], [0, 1, 1]);

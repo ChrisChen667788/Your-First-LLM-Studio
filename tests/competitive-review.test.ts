@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -291,9 +292,9 @@ test("research does not number releases or change the public version", async () 
   assert.equal(train.RELEASE_TRAIN_MILESTONES.length, 420);
   assert.equal(new Set(train.RELEASE_TRAIN_MILESTONES.map(entry => entry.version)).size, 420);
   assert.equal(train.RELEASE_TRAIN_MILESTONES.at(-1)?.version, "v6.6.19");
-  assert.equal(train.RELEASE_TRAIN_ACTIVE_VERSION, "v1.5.1");
-  assert.equal(train.RELEASE_TRAIN_DEVELOPMENT_VERSION, "v1.7.0-v6.6.19 source");
-  assert.equal(readFileSync("VERSION", "utf8").trim(), "1.5.1");
+  assert.equal(train.RELEASE_TRAIN_ACTIVE_VERSION, releaseState.activeMilestone);
+  assert.equal(train.RELEASE_TRAIN_DEVELOPMENT_VERSION, releaseState.activeMilestone);
+  assert.equal(readFileSync("VERSION", "utf8").trim(), releaseState.sourceVersion);
   assert.match(train.RELEASE_TRAIN_MILESTONES.find(entry => entry.version === "v3.8.8")!.nextSlice!, /failed replacement leaves the prior model usable/);
 });
 

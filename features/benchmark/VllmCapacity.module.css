@@ -1,0 +1,164 @@
+.panel {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+.panel > *,
+.panel details,
+.panel details > *,
+.panel label,
+.panel div {
+  min-width: 0;
+}
+.panel details {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.panel summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.panel :is(h3, strong) {
+  color: var(--ink);
+  font-weight: 600;
+}
+.panel > p,
+.panel details p {
+  line-height: 1.65;
+}
+.panel [role="alert"] {
+  color: var(--bad);
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.controls > label {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.controls label:has(input[type="file"]):focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.panel label:has(input[type="file"]) {
+  cursor: pointer;
+  position: relative;
+}
+.panel button[aria-pressed="true"] {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--tint);
+}
+.sheet {
+  margin-block: 10px;
+  max-width: 100%;
+  overflow: auto;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--line);
+}
+.sheet table {
+  min-width: 100%;
+  font-size: 13px;
+  text-align: end;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.sheet :is(td, th) {
+  padding: 9px 12px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.sheet th {
+  font-weight: 550;
+  color: var(--ink);
+  background: var(--rail);
+}
+.sheet td {
+  background: var(--paper);
+}
+.sheet tr + tr td {
+  border-block-start: 1px solid var(--line);
+}
+.sheet tr:hover td {
+  background: var(--tint);
+}
+.sheet tr > :first-child {
+  position: sticky;
+  left: 0;
+  text-align: start;
+  white-space: normal;
+  min-width: 65px;
+  max-width: min(148px, 36cqi);
+  box-shadow: 1px 0 var(--line);
+}
+.summary {
+  padding: 0 12px 8px;
+  border-radius: var(--radius-small);
+  background: var(--rail);
+}
+.panel textarea {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--rail);
+  color: var(--ink);
+  border-radius: var(--radius-small);
+  font-size: 13px;
+}
+.track {
+  height: 7px;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--rail);
+  margin-block: 6px 12px;
+}
+.track i:nth-child(1) {
+  background: var(--good);
+}
+.track i:nth-child(2) {
+  background: var(--warning);
+}
+.track i:nth-child(3) {
+  background: var(--bad);
+}
+.track i:nth-child(4) {
+  background: var(--line);
+}
+@container (max-width: 560px) {
+  .panel label:has(input[type="file"]),
+  .panel select,
+  .panel button,
+  .panel input:not([type="checkbox"]) {
+    min-height: 44px;
+  }
+  .panel input,
+  .panel select {
+    font-size: 16px;
+  }
+  .sheet :is(td, th) {
+    padding: 8px;
+  }
+}
+
+.panel :is(details, .summary) p {
+  margin-block-end: 8px;
+}
+@container (min-width: 540px) {
+  .panel [data-source] > dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 892px) {
+  .panel [data-source] > dl {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}

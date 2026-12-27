@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { AppLocale } from "@/lib/i18n";
 import { interfaceText } from "@/components/layout/workspace-routes";
 import type { UpgradeSession } from "./upgrade-session";
-import type { CandidateTransition, RetestHistory } from "./retest-history";
+import type { CandidateTransition, RetestHistory, ChangedField } from "./retest-history";
 import { transitionOf, type RetestTask } from "./retest-coverage";
 
 export const transitions = [
@@ -30,17 +30,22 @@ export function transitionLabels(locale: AppLocale) {
   };
 }
 
+const settingKeys: ChangedField[] = ["contextWindow", "maxTokens", "thinkingMode", "changeKind"];
 function bindEntries(data: RetestHistory, session: UpgradeSession, logId: string, items: RetestTask[]) {
   if (data.manifest !== session.plan.manifestDigest || data.logId !== logId ||
       !Array.isArray(data.entries) || data.entries.length !== session.plan.selected.length ||
       !Number.isInteger(data.previousRuns) || data.previousRuns < 1 || data.previousRuns > 10 ||
       data.currentRuns !== session.plan.rounds) return null;
+  const fields = data.settingsChanged ?? [];
+  if (!Array.isArray(fields) || fields.length>4 || fields.some(key=>!settingKeys.includes(key)) ||
+      new Set(fields).size !== fields.length ||
+      fields.length && data.entries.some(row=>row && "previous" in row)) return null;
   const positions = new Map(session.plan.selected.map((item, i) => [item.caseId, i]));
   const byCase = new Map<string, CandidateTransition>();
   const counts = new Map<TransitionFilter, number>();
   for (const item of items) {
     const row = data.entries[positions.get(item.caseId) ?? -1];
-    if (!row || !transitions.includes(row.state)) return null;
+    if (!row || !transitions.includes(row.state) || (item.state==="human" && row.state!=="manual")) return null;
     const scored = ["relapsed", "recovered", "still-pass", "still-wrong", "variable"].includes(row.state);
     if (scored && (!("previous" in row) || !Number.isInteger(row.previous) ||
         row.previous < 0 || row.previous > data.previousRuns || row.current !== item.passed ||
@@ -50,7 +55,8 @@ function bindEntries(data: RetestHistory, session: UpgradeSession, logId: string
     byCase.set(item.caseId, row);
     counts.set(row.state, (counts.get(row.state) ?? 0) + 1);
   }
-  return { byCase, counts, previousRuns: data.previousRuns };
+  return { byCase, counts, previousRuns: data.previousRuns, fields,
+    id:session.id, logId, manifest:data.manifest };
 }
 
 type ReadState = "idle" | "reading" | "stale" | "failed";
@@ -62,7 +68,10 @@ export function useRetestHistory(session: UpgradeSession | undefined, logId: str
   const available = !!(session?.plan.input.reuseOf && session.plan.manifestDigest &&
     job?.status === "completed" && !job.retryable && logId && items.some(row => row.state !== "human"));
 
-  useEffect(() => () => controller.current?.abort(), [session?.id, logId]);
+  const active = !!(view && view.id===session?.id && view.logId===logId &&
+    view.manifest===session?.plan.manifestDigest && items.length===view.byCase.size &&
+    items.every(item=>view.byCase.has(item.caseId)));
+  useEffect(() => () => controller.current?.abort(), [session?.id, session?.plan.manifestDigest, logId]);
   function reset() {
     controller.current?.abort();
     controller.current = null;
@@ -75,6 +84,11 @@ export function useRetestHistory(session: UpgradeSession | undefined, logId: str
     controller.current?.abort();
     controller.current = ctrl;
     setState("reading");
+    const timer = window.setTimeout(() => {
+      if (controller.current !== ctrl || ctrl.signal.aborted) return;
+      ctrl.abort();
+      setState("failed");
+    },15000);
     try {
       const url = new URLSearchParams({ view: "retest", id: session.id });
       const res = await fetch("/api/benchmarks/upgrade?" + url, { cache: "no-store", signal: ctrl.signal });
@@ -90,10 +104,11 @@ export function useRetestHistory(session: UpgradeSession | undefined, logId: str
     } catch {
       if (!ctrl.signal.aborted) setState("failed");
     } finally {
+      window.clearTimeout(timer);
       if (controller.current === ctrl) controller.current = null;
     }
   }
-  return { available, state, view: available ? view : null, reset, read };
+  return { available, state, view: available && active ? view : null, reset, read };
 }
 
 export function RetestHistoryControl({ history, locale, filter, update }: {
@@ -104,6 +119,12 @@ export function RetestHistoryControl({ history, locale, filter, update }: {
   if (!available) return null;
   const t = interfaceText(locale);
   const labels = transitionLabels(locale);
+  const fields:Record<ChangedField,string> = {
+    contextWindow:t("上下文窗口","Context window","上下文窗口","컨텍스트 창","コンテキスト長"),
+    maxTokens:t("输出上限","Output limit","輸出上限","출력 제한","出力上限"),
+    thinkingMode:t("思考模式","Thinking mode","思考模式","사고 모드","思考モード"),
+    changeKind:t("更换类型","Change type","更換類型","변경 유형","変更対象"),
+  };
   const error = state === "failed" || state === "stale";
   return <div className="retest-prior">
     <div className="retest-toolbar">
@@ -129,6 +150,11 @@ export function RetestHistoryControl({ history, locale, filter, update }: {
     {error && <p role="alert" className="analysis-note">{state === "stale"
       ? t("记录已变化或原答缺失。请重新打开报告。", "A run changed or answers are missing. Reopen the report.", "記錄已變更或原答缺失。請重新開啟報告。", "기록이 변경되었거나 답변이 없습니다. 보고서를 다시 여세요.", "記録が変わったか元の回答がありません。レポートを開き直してください。")
       : t("暂时无法读取上次记录，请检查本地服务。", "Could not load the previous run. Check the local service.", "暫時無法讀取上次記錄，請檢查本機服務。", "이전 기록을 불러오지 못했습니다. 로컬 서비스를 확인하세요.", "前回の記録を読み込めません。ローカルサービスを確認してください。")}
+    </p>}
+    {view && !!view.fields.length && <p className="analysis-note">
+      {labels.conditions} · {view.fields.map(key=>fields[key]).join(" / ")}. {t(
+        "用相同设置复测后再判断。","Retest with matching settings before deciding.",
+        "使用相同設定複測後再判斷。","같은 설정으로 다시 평가한 후 판단하세요.","同じ設定で再評価してから判断してください。")}
     </p>}
     {view && <p role="status" className="analysis-note">{t(
       "每题首行是本次两款模型的结果。下方对照上次与本次候选的通过轮数，不计入新题成绩。",

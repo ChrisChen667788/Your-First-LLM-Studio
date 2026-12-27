@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -37,6 +38,6 @@ test("competitive and evidence operations trains remain source-complete and evid
   assert.equal(RELEASE_TRAIN_MILESTONES.length, 420);
   assert.equal(
     RELEASE_TRAIN_DEVELOPMENT_VERSION,
-    "v1.7.0-v6.6.19 source",
+    releaseState.activeMilestone,
   );
 });

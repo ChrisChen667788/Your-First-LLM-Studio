@@ -277,8 +277,11 @@ test("strict completions require fresh paired coverage of every old failure, e.g
   const five = await returnSummary([...four, await proof({}, null)]);
   assert.equal(five.unknownOrigin, 1);
   assert.equal(reuseDecision(five, false).strictRate, undefined);
-  assert.equal(reuseDecision(five, true).strictRate, 2 / 5);
-  assert.equal(reuseDecision(five, true).rate, 3 / 5);
+  assert.equal(reuseDecision(five, true).strictRate, undefined);
+  assert.equal(reuseDecision(five, true).rate, null);
+  const answered = await returnSummary([...four, await proof({}, "reminded")]);
+  assert.equal(reuseDecision(answered, true).strictRate, 2 / 5);
+  assert.equal(reuseDecision(answered, true).rate, 3 / 5);
   const manual = withFeedback(makeFollowUp(receipt(), "declined"), "interrupted");
   assert.equal((await returnSummary([manual])).reasons.interrupted, 1);
 });

@@ -1,0 +1,124 @@
+.trail {
+  margin-block: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.trail summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+}
+.trail[open] > summary {
+  margin-bottom: 10px;
+}
+.trail p {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.trail :is(button, summary, a, select, input) {
+  scroll-margin-block: 100px 40px;
+}
+.trail :is(button, summary, a, select, input):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.trail a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--blue);
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+.kpis div {
+  background: var(--rail);
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+}
+.kpis dt {
+  font-size: 12px;
+}
+.kpis dd {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+.task {
+  border-top: 1px solid var(--line);
+  padding: 10px 2px;
+}
+.heading {
+  display: flex;
+  gap: 6px 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.heading strong {
+  color: var(--ink);
+}
+.sequence {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 9px 0;
+  font-size: 12px;
+}
+.sequence li {
+  padding: 7px 9px;
+  background: var(--rail);
+  border-radius: var(--radius-small);
+  color: var(--body);
+}
+.sequence b {
+  display: block;
+  margin-top: 4px;
+}
+.sequence [data-state="fail"] {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+.sequence [data-state="mixed"] {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.sequence [data-state="pass"] {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.trail .hint {
+  font-size: 12px;
+  margin-block: 6px;
+}
+.trail input[type="checkbox"] {
+  accent-color: var(--blue);
+}
+.trail button:disabled {
+  cursor: default;
+}
+.trail .more {
+  padding: 10px 0;
+  border-block-start: 1px solid var(--line);
+  margin-top: 10px;
+}
+.trail pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+@container (max-width: 410px) {
+  .trail :is(button, select, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+  .sequence {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

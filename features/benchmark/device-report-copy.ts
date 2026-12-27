@@ -151,6 +151,10 @@ const copy = {
   "原答与判分不一致，请复核": ["Answer and score disagree. Review required", "原答與判分不一致，請復核", "원문과 채점 불일치 · 검토 필요", "回答と採点が不一致 · 要確認"],
   "金额错误": ["Incorrect amount", "金額錯誤", "금액 오류", "金額が誤り"],
 
+  "目标并发 {0}": ["Target concurrency {0}", "目標並行數 {0}", "목표 동시 요청 {0}개", "目標同時実行数 {0}"],
+  "目标每秒 {0} 次": ["Target {0} req/s", "目標每秒 {0} 次", "목표 초당 {0}건", "目標 毎秒 {0} 件"],
+  "预热在 {0} 秒时超时。正式请求尚未开始。请先检查模型是否已加载，再决定是否延长超时。": ["Warm-up timed out after {0} s. No measured requests started. Check that the model loaded before increasing the timeout.", "預熱在 {0} 秒時逾時。正式請求尚未開始。請先確認模型已載入，再決定是否延長逾時。", "예열이 {0}초 후 시간 초과되었습니다. 측정 요청은 시작되지 않았습니다. 제한을 늘리기 전에 모델 로드 상태를 확인하세요.", "ウォームアップが {0} 秒でタイムアウトしました。計測は未開始です。制限を延ばす前にモデルの読み込みを確認してください。"],
+  "· 计划数含未开始的窗口，超时和未派发只计已开窗口。中止窗口不计算吞吐量。": ["· Planned includes unopened windows. Timeouts and unsent requests cover started windows only. Interrupted windows have no throughput estimate.", "· 計畫數含未開始的視窗，逾時和未送出只計已開視窗。中止視窗不計算吞吐量。", "· 계획에는 미시작 구간도 포함됩니다. 시간 초과와 미전송은 시작된 구간만 집계하며 중단된 구간은 처리량을 산출하지 않습니다.", "· 予定数には未開始の区間も含みます。タイムアウトと未送信は開始済みの区間のみ集計し、中断した区間の処理量は算出しません。"],
   "{0} 个在途": ["{0} in flight", "{0} 個在途", "동시 요청 {0}개", "同時 {0} 件"],
   "{0} 次/秒": ["{0} req/s", "{0} 次/秒", "초당 {0}건", "毎秒 {0} 件"],
   "压力读数缺失或出现内存警告，未升档": ["No increase due to missing readings or memory warnings", "壓力讀數缺失或出現記憶體警告，未升檔", "측정값 누락 또는 메모리 경고로 부하 유지", "計測不足またはメモリ警告のため負荷を据え置き"],
@@ -342,6 +346,7 @@ const copy = {
   "长收据有未按时答对的题目。请在同一台设备将 MODEL_ID 换成原模型，确认本机执行后添加": ["Some long receipts missed the deadline or were incorrect. On the same device replace MODEL_ID with the original model. After confirming local execution, add", "長收據有未按時答對的題目。請在同一台設備將 MODEL_ID 換成原模型，確認本機執行後添加", "일부 긴 영수증이 늦거나 오답입니다. 같은 기기에서 MODEL_ID를 기존 모델로 바꾸고 로컬 실행 확인 후 다음 옵션을 추가하세요", "一部の長いレシートが遅延または不正解です。同じ端末で MODEL_ID を元のモデルに変更し、ローカル実行を確認したら追加してください"],
   "，再导入 control.json 作为第二份对照。": [". Import control.json as the second summary.", "，再匯入 control.json 作為第二份對照。", ". control.json을 두 번째 요약으로 가져오세요.", "。次に control.json を比較用の概要として読み込んでください。"],
   "每笔实付金额各测四次，交替使用货架编号与作废标价。最多覆盖 30 笔，跳过与作废标价冲突的金额。": ["Each payment is tested four times with alternating shelf IDs and voided prices. Up to 30 payments are tested, excluding amounts matching voided prices.", "每筆實付金額各測四次，交替使用貨架編號與作廢標價。最多覆蓋 30 筆，跳過與作廢標價衝突的金額。", "결제액마다 진열대 번호와 취소 가격을 번갈아 4회 테스트합니다. 취소 가격과 같은 금액을 제외하고 최대 30건입니다.", "各支払額は棚番号と取消価格を交互に 4 回テストします。取消価格と重なる金額を除き、最大 30 件です。"],
+  "对照未完成，暂不计算通过率。": ["Incomplete control run. Pass rate unavailable.", "對照未完成，暫不計算通過率。", "대조 실행이 완료되지 않아 통과율을 계산할 수 없습니다.", "対照試験が未完了のため、合格率は表示できません。"],
   "对照按时答对": ["Controls correct on time", "對照按時答對", "대조군 기한 내 정답", "時間内に正解した対照"],
   "· 每分钟有效任务": ["· Tasks/min", "· 每分鐘有效任務", "· 분당 유효 건수", "· 毎分の有効件数"],
   "· 两份摘要的题型不同，仅用于复核同金额错题。不能据此比较设备性能或确定单一原因。": ["· Different workloads. Review errors on matching amounts only. These runs cannot isolate a cause or compare device performance.", "· 兩份摘要的題型不同，僅用於復核同金額錯題。不能據此比較設備性能或確定單一原因。", "· 문제 유형이 달라 같은 금액의 오답만 검토합니다. 원인을 단정하거나 기기 성능을 비교할 수 없습니다.", "· 課題が異なるため同額の誤答確認専用です。原因の特定やデバイス性能の比較には使えません。"],

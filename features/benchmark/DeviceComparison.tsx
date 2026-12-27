@@ -4,10 +4,13 @@ import { useDeviceReportText } from "./device-report-copy";
 
 import { StudioIcon } from "@/components/layout/StudioIcon";
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { DeviceWindowCompare, RecipeDifferences } from "./DeviceWindowCompare";
 import { CommonLevel } from "./DeviceGoalPanel";
 import { compareDevices, deviceOrigins, loadSummary, type DeviceOrigin } from "./device-comparison";
 import type { Receipt } from "./device-receipt";
+
+const DeviceRecoveryPair = dynamic(() => import("./DeviceRecoveryPair").then(m => m.DeviceRecoveryPair), { ssr: false });
 
 const hint = "text-sm leading-6 text-slate-600";
 const compact = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
@@ -130,6 +133,7 @@ export function DeviceComparison({
           ))}
         </ul>
       )}
+      {!view.protocol && <DeviceRecoveryPair first={first} second={second} />}
       {view.blocked.length > 0 && <RecipeDifferences first={first} second={second} />}
       {view.protocol && (
         <p className={hint}>{t("本次只检查摘要格式、配方和计数。模拟数据不能验证设备表现或选定档位。")}</p>

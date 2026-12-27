@@ -1,0 +1,129 @@
+.comparison:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.pane > summary {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.group,
+.row {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.group {
+  margin-block-start: 14px;
+}
+.pane :is(input[type="search"], select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--select-line);
+  padding: 7px 10px;
+  min-height: 38px;
+  font: inherit;
+  border-radius: var(--radius-small);
+}
+.fields {
+  display: grid;
+  gap: 8px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+.fields > * {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.action {
+  cursor: pointer;
+  position: relative;
+}
+.action:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.action:hover {
+  background: var(--tint);
+}
+.wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.wrap > * {
+  min-width: 0;
+}
+.row {
+  padding-block: 10px;
+  gap: 6px;
+  border-block-start: 1px solid var(--line);
+}
+.row summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 500;
+}
+.row bdi {
+  word-break: break-all;
+}
+.pane .details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 10px;
+  row-gap: 3px;
+  padding: 10px;
+  border-radius: var(--radius-small);
+  background: var(--rail);
+}
+.details > * {
+  min-width: 0;
+}
+.details dt {
+  grid-column: 1/-1;
+  font-weight: 600;
+  color: var(--ink);
+}
+.details dd {
+  margin: 0 0 6px;
+}
+.pane pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 10px;
+}
+.pane button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pane label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+.pane input[type="checkbox"] {
+  flex: none;
+}
+.pane strong {
+  color: var(--ink);
+}
+@container (width < 430px) {
+  .pane .details {
+    grid-template-columns: 1fr;
+  }
+  .pane :is(select, input[type="search"]) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .action {
+    min-height: 44px;
+  }
+}

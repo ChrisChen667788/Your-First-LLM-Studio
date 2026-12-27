@@ -5,6 +5,7 @@ import { ModelFileChecks } from "./ModelFileChecks";
 import { ModelEvaluationTargets } from "./ModelEvaluationTargets";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { StudioIcon } from "@/components/layout/StudioIcon";
 import { DeferredSection } from "@/components/layout/DeferredSection";
 import { StudioIdentityBand, StudioSurface } from "@/components/layout/StudioPageShell";
@@ -15,6 +16,8 @@ import { ModelHubLifecycleEvidencePanel } from "@/features/models/ModelHubLifecy
 import { RuntimeRecoveryPerformanceEvidencePanel } from "@/features/models/RuntimeRecoveryPerformanceEvidencePanel";
 import { RuntimeFabricEvidencePanel } from "@/features/models/RuntimeFabricEvidencePanel";
 import { ModelSupplyChainOperationsPanel } from "@/features/models/ModelSupplyChainOperationsPanel";
+
+const CatalogView = dynamic(() => import("./CatalogView").then(m => m.CatalogView));
 
 type ModelView = "library" | "discover" | "runtime";
 
@@ -85,6 +88,7 @@ export function ModelsStudioShell() {
       <div hidden={view !== "library"}>
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <ModelEvaluationTargets isEnglish={isEnglish} />
+          {view === "library" && <CatalogView />}
           <ModelFileChecks english={isEnglish} />
         </div>
       </div>

@@ -20,22 +20,22 @@ export function windowColumns(t: T) {
     },
     first: {
       title: t("首字 P50", "First text P50", "首字 P50", "첫 글자 P50", "初回表示 P50"),
-      read: (s) => (s.firstVisibleCount === s.succeeded ? s.firstVisibleP50Ms : null),
+      read: (s) => (!s.incomplete && s.firstVisibleCount === s.succeeded ? s.firstVisibleP50Ms : null),
       unit: "ms",
     },
     elapsed: {
       title: t("总耗时 P50", "Total P50", "總耗時 P50", "전체 P50", "合計 P50"),
-      read: (s) => s.p50Ms,
+      read: (s) => s.incomplete ? null : s.p50Ms,
       unit: "ms",
     },
     goodput: {
       title: t("按时且正确", "On time & correct", "準時且正確", "시간 내 정답", "期限内の正解"),
-      read: (s) => s.businessGoodputPerMin,
+      read: (s) => s.incomplete ? null : s.businessGoodputPerMin,
       unit: "/min",
     },
     timely: {
       title: t("按时", "On time", "準時", "시간 내 완료", "期限内"),
-      read: (s) => s.serviceGoodputRps,
+      read: (s) => s.incomplete ? null : s.serviceGoodputRps,
       unit: "/s",
     },
     wrong: {
@@ -72,17 +72,17 @@ export function windowColumns(t: T) {
     queued: { title: t("入队", "Queued", "排隊", "대기", "キュー数"), read: (s) => s.queued },
     queue: {
       title: t("排队 P50", "Queue P50", "排隊 P50", "대기 P50", "待ち P50"),
-      read: (s) => s.queueP50Ms,
+      read: (s) => s.incomplete ? null : s.queueP50Ms,
       unit: "ms",
     },
-    drain: { title: t("排空", "Drain", "清空", "소진", "排出"), read: (s) => s.drainMs, unit: "ms" },
+    drain: { title: t("排空", "Drain", "清空", "소진", "排出"), read: (s) => s.incomplete ? null : s.drainMs, unit: "ms" },
     firstDelta: {
       title: t("首增量 P50", "First delta P50", "首增量 P50", "첫 증분 P50", "初回差分 P50"),
-      read: (s) => s.firstDeltaP50Ms,
+      read: (s) => s.incomplete ? null : s.firstDeltaP50Ms,
       unit: "ms",
     },
-    p95: { title: "P95", read: (s) => s.p95Ms, unit: "ms" },
-    p99: { title: "P99", read: (s) => s.p99Ms, unit: "ms" },
+    p95: { title: "P95", read: (s) => s.incomplete ? null : s.p95Ms, unit: "ms" },
+    p99: { title: "P99", read: (s) => s.incomplete ? null : s.p99Ms, unit: "ms" },
   } satisfies Record<string, Metric>;
 }
 

@@ -1,0 +1,118 @@
+.panel {
+  scroll-margin-block: 98px 36px;
+}
+.stack,
+.lane,
+.grid {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.stack {
+  margin-block-start: 14px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr));
+}
+.lane,
+.recommend {
+  background: var(--rail);
+  padding: 12px;
+  border-radius: var(--radius-inset);
+}
+.lane {
+  gap: 8px;
+  grid-template-rows: auto 1fr auto;
+}
+.panel label:not(.guard) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--body);
+}
+.panel :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  padding: 5px 9px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.panel textarea,
+.panel pre {
+  font-family: ui-monospace, monospace;
+  tab-size: 7;
+}
+.panel textarea {
+  resize: vertical;
+  scroll-margin-block: 96px 44px;
+}
+.panel textarea:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.panel [aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.panel [role="alert"] {
+  color: var(--bad);
+}
+.panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.panel details,
+.record {
+  padding-block: 8px 0;
+  border-block-start: 1px solid var(--line);
+}
+.record {
+  padding-block-end: 8px;
+}
+.panel summary {
+  cursor: pointer;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.panel a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.flex,
+.guard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.guard {
+  flex-wrap: nowrap;
+  min-height: 36px;
+  cursor: pointer;
+}
+.guard input {
+  flex: none;
+}
+.panel button:disabled {
+  color: var(--quiet);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.panel strong,
+.panel b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.panel .recommend .flex {
+  margin-block-start: 8px;
+}
+@container (max-width:460px) {
+  .panel :is(input:not([type="checkbox"]), select, .guard) {
+    min-height: 44px;
+  }
+}

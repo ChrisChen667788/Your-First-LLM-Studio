@@ -1,3 +1,4 @@
+import { isStarterPrompt } from "./starter-packs";
 import type { BenchmarkPersonalCase } from "@/lib/agent/types";
 import examplesFromReplay from "./offline-pairs.json";
 import { materialKey } from "./upgrade-planner";
@@ -47,6 +48,7 @@ const examplePrompts = new Set(
 export function isPrivateReturnTask(row: Task) {
   return (
     !row.choiceRule &&
+    !isStarterPrompt(row.prompt) &&
     !!row.sourceGroupId &&
     row.sourceGroupId !== "legacy:unassigned" &&
     !exampleSources.has(row.sourceGroupId) &&

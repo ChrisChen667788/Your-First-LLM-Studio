@@ -112,9 +112,9 @@ curl -fsS http://127.0.0.1:3011/v1/models
 
 **What counts as working**　Run the doctor before starting Studio. It counts distinct IDs in one selected catalog. You can choose a second configuration from another service. Run a harmless task, check visible output, served model, finish reason, wait time and required fields. Then test fresh work. A successful discovery check covers none of those quality checks.
 
-**大模型与 MoE**　20B–35B 或不同量化可通过满足条件的后端尝试。权重驻留、上下文缓存和并发都占内存，不能只按每次激活的参数量估算。缺少实际量化、版本或窗口时保留未知，避免单变量归因。先试短题、单请求，再用长题观察内存压力和按时答对数。网页设备检查默认不允许直接开测。启动前在环境中设置 `FIRST_LLM_DEVICE_CHECK=1`，使用本机 `127.0.0.1` 同源页面并确认内存压力正常。网页配方固定为 Ollama `qwen3.5:0.8b`，单并发 4 次。更换目标或逐档测试请看 [CLI 参数](../scripts/local-device-check.mjs)。
+**大模型与 MoE**　20B–35B 或不同量化可通过满足条件的后端尝试。权重驻留、上下文缓存和并发都占内存，不能只按每次激活的参数量估算。缺少实际量化、版本或窗口时保留未知，避免单变量归因。先试短题、单请求，再用长题观察内存压力和按时答对数。网页设备检查默认不允许直接开测。启动前在环境中设置 `FIRST_LLM_DEVICE_CHECK=1`，使用本机 `127.0.0.1` 同源页面并确认内存压力正常。[网页试跑](./trial-profile.md)从本机 Ollama 目录中选模型，预热后串行测 4 次。其他后端或逐档测试请看 [CLI 参数](../scripts/local-device-check.mjs)。
 
-**Larger models and MoE**　Try a compatible server with short, single requests first. Consider resident weights, KV cache and concurrency alongside active parameters. Missing revision, quantization or context metadata limits attribution. The opt-in device check requires `FIRST_LLM_DEVICE_CHECK=1`, a same-origin page on `127.0.0.1` and normal memory pressure. It runs four serial requests on Ollama `qwen3.5:0.8b`. Use the CLI for other targets and controlled load steps. Independent hardware validation is still open.
+**Larger models and MoE**　Try a compatible server with short, single requests first. Consider resident weights, KV cache and concurrency alongside active parameters. Missing revision, quantization or context metadata limits attribution. The opt-in device check requires `FIRST_LLM_DEVICE_CHECK=1`, a same-origin page on `127.0.0.1` and normal memory pressure. [Choose a local Ollama model](./trial-profile.md) for one warmup and four serial requests. Use the CLI for other backends and controlled load steps. Independent hardware validation is still open.
 
 ### 本机实测 / Local checks
 

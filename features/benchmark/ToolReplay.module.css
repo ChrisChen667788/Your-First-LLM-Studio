@@ -1,0 +1,110 @@
+.panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.panel summary {
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.side {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+}
+.side > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.panel.grid {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+.entry > label {
+  display: block;
+  margin-block-start: 8px;
+}
+.side > strong {
+  justify-self: start;
+  line-height: 1.5;
+  padding: 3px 8px;
+  border-radius: var(--radius-small);
+  font-size: 12px;
+}
+.side > strong[data-ok="true"] {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.side > strong[data-ok="false"] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.panel textarea {
+  resize: vertical;
+  min-height: 70px;
+  line-height: 1.5;
+  tab-size: 2;
+  font-family: ui-monospace, monospace;
+}
+.side pre,
+.panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px;
+  background: var(--rail);
+  border-radius: var(--radius-small);
+  margin-block: 6px;
+}
+.panel li {
+  margin-top: 5px;
+}
+.panel .result {
+  background: var(--rail);
+  color: var(--ink);
+  padding: 10px 14px;
+  font-weight: 600;
+  border-radius: var(--radius-small);
+}
+.panel .result[data-tone="good"] {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.panel .result[data-tone="bad"] {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+.panel .entry {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+@container (max-width: 670px) {
+  .sides {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    padding: 10px;
+  }
+  .panel :is(input:not([type="checkbox"]), button) {
+    min-height: 44px;
+  }
+}

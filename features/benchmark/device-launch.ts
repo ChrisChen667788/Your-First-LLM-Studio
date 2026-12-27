@@ -1,3 +1,15 @@
+import { checkTrialTarget, localTrialCatalog, readLocalTrial, type TrialTarget } from "./trial-catalog";
+import {
+  choiceLifetime,
+  isTrialID,
+  isTrialProfile,
+  isTrialLanguage,
+  ticketLifetime,
+  trialMatches,
+  trialProfiles,
+  type TrialProfile,
+} from "./trial-profile";
+import type { DeviceLanguage } from "./device-tasks";
 import { randomUUID } from "node:crypto";
 import { assertTrustedOperatorRequest } from "@/features/security/operator-auth";
 import { check, options, readPressure } from "@/scripts/local-device-check.mjs";
@@ -36,90 +48,147 @@ function isLocal(request: Request) {
   }
 }
 
-// Fixed, opt-in local smoke test. No submitted URL, argv, filesystem path,
-// user question or model name can cross this boundary.
-export function deviceLauncher(run = check, pressure = readPressure) {
-  const tickets = new Map<string, number>();
-  let active: { id: string; stop: AbortController } | undefined;
-  return async (request: Request) => {
-    if (!isLocal(request)) return reply({ enabled: false }, 403);
-    // A Next.js POST may wrap an empty incoming message in a stream.
-    // No request content is ever consumed as configuration.
-    if (request.body) {
-      const reader = request.body.getReader();
-      try {
-        const chunk = await reader.read();
-        if (!chunk.done || request.signal.aborted) return reply({ enabled: false }, 403);
-      } catch {
-        return reply({ enabled: false }, 403);
-      } finally {
-        reader.releaseLock();
-      }
-    }
-    const action = request.headers.get("x-device-action");
-    const id = request.headers.get("x-device-ticket");
-    if (action === "available" && !id) return reply({ enabled: true });
-    if (action === "prepare" && !id) {
-      const now = Date.now();
-      for (const [token, expires] of tickets) if (expires <= now) tickets.delete(token);
-      if (active || tickets.size >= 8) return reply({ busy: true }, 409);
-      const ticket = randomUUID();
-      tickets.set(ticket, now + 15000);
-      return reply({ ticket });
-    }
-    if (!id) return reply({}, 400);
-    if (action === "stop") {
-      tickets.delete(id);
-      if (active?.id === id) active.stop.abort();
-      return reply({ requested: true });
-    }
-    if (action !== "start" || request.headers.get("x-device-confirm") !== "local-ollama")
-      return reply({}, 400);
-    const expires = tickets.get(id);
-    tickets.delete(id);
-    if (!expires || expires <= Date.now() || active || request.signal.aborted)
-      return reply({ busy: true }, 409);
-    const reading = pressure();
-    if (reading?.level !== "normal") return reply({ pressure: true }, 412);
+// Next.js may wrap an empty POST in a stream. Accept only an actual empty
+// stream, never user-supplied configuration, paths, URLs or test data.
+export async function allowDeviceRequest(request: Request) {
+  if (!isLocal(request) || request.signal.aborted || request.bodyUsed || request.body?.locked) return false;
+  if (!request.body) return true;
+  const reader = request.body.getReader();
+  try {
+    return !!(await reader.read()).done && !request.signal.aborted;
+  } catch {
+    return false;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
-    const stop = new AbortController();
-    active = { id, stop };
+// The only values the browser can choose are short-lived server-issued IDs,
+// a language of public prompts and one of two bounded timeout profiles.
+type Choice = { target: TrialTarget; expires: number };
+type Lease = Choice & { language: DeviceLanguage; profile: TrialProfile };
+export function deviceLauncher(run = check, pressure = readPressure, read = readLocalTrial, clock = Date.now) {
+  const choices = new Map<string, Choice>(),
+    tickets = new Map<string, Lease>();
+  let active: { id: string; stop: AbortController } | undefined;
+  const expire = () => {
+    for (const entries of [choices, tickets])
+      for (const [key, entry] of entries) {
+        if (entry.expires <= clock()) entries.delete(key);
+      }
+  };
+  return async (request: Request) => {
+    if (!(await allowDeviceRequest(request))) return reply({ enabled: false }, 403);
+    const h = request.headers;
+    const action = h.get("x-device-action"),
+      id = h.get("x-device-ticket");
+    if (action === "available" && !id) return reply({ enabled: true, protocol: 2 });
+    if (h.get("x-device-protocol") !== "2") return reply({ reason: "upgrade" }, 409);
+    expire();
     try {
-      const cfg = options([
-        "--model",
-        "qwen3.5:0.8b",
-        "--verify-artifact",
-        "--local-execution",
-        "--workload",
-        "mixed",
-        "--pressure-limit",
-        "warning",
-        "--levels",
-        "1",
-        "--requests",
-        "4",
-        "--windows",
-        "1",
-        "--max-seconds",
-        "60",
-        "--timeout-ms",
-        "15000",
-        "--deadline-ms",
-        "5000",
-      ]);
-      if (!cfg) return reply({}, 503);
-      const result = await run(
-        { ...cfg, requireLocalGuard: true },
-        AbortSignal.any([request.signal, stop.signal]),
-        pressure,
-      );
-      return reply(result.summary);
+      if (action === "catalog" && !id) {
+        if (active) return reply({ reason: "busy" }, 409);
+        const { targets, excluded } = await localTrialCatalog(request.signal, read);
+        if (request.signal.aborted) return reply({ reason: "cancelled" }, 409);
+        if (active) return reply({ reason: "busy" }, 409);
+        if (choices.size + targets.length > 4096) return reply({ reason: "busy" }, 429);
+        const expires = clock() + choiceLifetime;
+        const options = targets.map((target) => {
+          const key = randomUUID();
+          choices.set(key, { target, expires });
+          return { id: key, label: target.name, bytes: target.bytes, quantization: target.quantization };
+        });
+        return reply({ options, excluded, ttlMs: choiceLifetime });
+      }
+      if (action === "prepare" && !id) {
+        const choice = h.get("x-device-choice"),
+          language = h.get("x-device-language"),
+          profile = h.get("x-device-profile");
+        if (!isTrialID(choice) || !isTrialLanguage(language) || !isTrialProfile(profile))
+          return reply({ reason: "invalid" }, 400);
+        if (active || tickets.size >= 8) return reply({ reason: "busy" }, 409);
+        const entry = choices.get(choice);
+        if (!entry) return reply({ reason: "expired" }, 409);
+        const status = await checkTrialTarget(entry.target, request.signal, read);
+        if (status !== "ready") {
+          choices.delete(choice);
+          return reply({ reason: status }, 422);
+        }
+        if (entry.expires <= clock() || request.signal.aborted || !choices.delete(choice))
+          return reply({ reason: "expired" }, 409);
+        if (active || tickets.size >= 8) return reply({ reason: "busy" }, 409);
+        const ticket = randomUUID();
+        tickets.set(ticket, { target: entry.target, expires: clock() + ticketLifetime, language, profile });
+        return reply({ ticket, ttlMs: ticketLifetime, version: entry.target.version });
+      }
+      if (!isTrialID(id)) return reply({ reason: "invalid" }, 400);
+      if (action === "stop") {
+        tickets.delete(id);
+        if (active?.id === id) active.stop.abort();
+        return reply({ requested: true });
+      }
+      if (action !== "start" || h.get("x-device-confirm") !== "local-ollama")
+        return reply({ reason: "invalid" }, 400);
+      const lease = tickets.get(id);
+      tickets.delete(id);
+      if (!lease || request.signal.aborted) return reply({ reason: "expired" }, 409);
+      if (active) return reply({ reason: "busy" }, 409);
+      if (pressure()?.level !== "normal") return reply({ reason: "pressure" }, 412);
+      const stop = new AbortController();
+      active = { id, stop };
+      try {
+        const signal = AbortSignal.any([request.signal, stop.signal]);
+        const { target, language, profile } = lease;
+        const state = await checkTrialTarget(target, signal, read).catch((error: unknown) => {
+          if (signal.aborted) return "cancelled";
+          throw error;
+        });
+        if (signal.aborted) return reply({ reason: "cancelled" }, 409);
+        if (state !== "ready") return reply({ reason: state }, 422);
+        if (pressure()?.level !== "normal") return reply({ reason: "pressure" }, 412);
+        const { maxSeconds, timeoutMs } = trialProfiles[profile];
+        const cfg = options([
+          "--model",
+          target.name,
+          "--verify-artifact",
+          "--local-execution",
+          "--workload",
+          "mixed",
+          "--language",
+          language,
+          "--pressure-limit",
+          "warning",
+          "--levels",
+          "1",
+          "--requests",
+          "4",
+          "--windows",
+          "1",
+          "--max-seconds",
+          String(maxSeconds),
+          "--timeout-ms",
+          String(timeoutMs),
+          "--deadline-ms",
+          "5000",
+        ]);
+        if (!cfg) throw Error("recipe");
+        const { digest, version, quantization } = target;
+        const result = await run(
+          { ...cfg, requireLocalGuard: true, expectedArtifact: { digest, version, quantization } },
+          signal,
+          pressure,
+        );
+        // Only the server retains the selected digest. Validate even on
+        // return so a stale or conflicting postflight cannot look verified.
+        if (!(await trialMatches(result.summary, target.name, language, profile, target)))
+          return reply({ reason: "invalid" }, 422);
+        return reply(result.summary);
+      } finally {
+        active = undefined;
+      }
     } catch {
-      return reply({}, 503);
-    } finally {
-      active = undefined;
+      return reply({ reason: request.signal.aborted ? "cancelled" : "unavailable" }, 503);
     }
   };
 }
-
 export const runLocalDeviceCheck = deviceLauncher();

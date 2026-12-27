@@ -1,3 +1,4 @@
+import releaseState from "../release-state.json";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -246,7 +247,7 @@ test("owner receipt lifecycle persists a fail-closed event chain", async (t) => 
       ],
     );
     assert.equal(RELEASE_TRAIN_MILESTONES.length, 420);
-    assert.equal(RELEASE_TRAIN_DEVELOPMENT_VERSION, "v1.7.0-v6.6.19 source");
+    assert.equal(RELEASE_TRAIN_DEVELOPMENT_VERSION, releaseState.activeMilestone);
     assert.ok(milestones.every((entry) => entry.status === "evidence-needed"));
   });
 });

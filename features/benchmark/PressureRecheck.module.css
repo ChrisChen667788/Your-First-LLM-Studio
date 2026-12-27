@@ -1,0 +1,82 @@
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: 100%;
+}
+.body summary,
+.body label {
+  cursor: pointer;
+}
+.body p {
+  margin: 0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 9px;
+}
+.metrics > div {
+  padding: 11px 13px;
+  border-radius: var(--radius-small);
+  background: var(--rail);
+}
+.metrics dt {
+  font-size: 12px;
+}
+.metrics dd {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.readings {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: 6px;
+}
+.sample {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}
+.attempt {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--rail);
+  border-radius: var(--radius-small);
+  grid-template-columns: minmax(0, 1fr);
+}
+.attempt code {
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius-small);
+  user-select: all;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.body :is(button, select) {
+  cursor: pointer;
+}
+.body button:disabled {
+  cursor: default;
+}
+.body input[type="checkbox"] {
+  min-width: 16px;
+  min-height: 16px;
+  accent-color: var(--blue);
+}
+.body label:has(input[type="checkbox"]) {
+  align-items: center;
+  min-height: 36px;
+}
+.body .actions {
+  margin-block: 0;
+}

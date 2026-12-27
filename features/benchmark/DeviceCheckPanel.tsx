@@ -1,12 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { runCoverage } from "./device-insights";
 import { useDeviceReportText } from "./device-report-copy";
 
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import { StudioIcon } from "@/components/layout/StudioIcon";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deviceLanguages, workloadOf, type DeviceLanguage } from "./device-tasks";
 import { DeviceInterference } from "./DeviceInterference";
+import { blocksQuickRetry } from "./pressure-recheck";
 import { DeviceLaunch } from "./DeviceLaunch";
 import { DeviceWindowGrid } from "./DeviceWindowGrid";
 import { DeviceTimeline } from "./DeviceTimeline";
@@ -15,6 +18,33 @@ import type { DeviceOrigin } from "./device-comparison";
 import { GoalSetup, RunGoals, goalArgs } from "./DeviceGoalPanel";
 import { parseDeviceReceipt, portableRecipe, stageFailures, type Receipt, type Stage } from "./device-receipt";
 export { parseDeviceReceipt, comparisonBlockers } from "./device-receipt";
+
+const ReceiptMigration = dynamic(() => import("./ReceiptMigration").then(m => m.ReceiptMigration));
+const PressureRecheck = dynamic(() => import("./PressureRecheck").then(m => m.PressureRecheck));
+const VllmCapacity = dynamic(() => import("./VllmCapacity").then(m => m.VllmCapacity));
+
+function ServeDisclosure() {
+  const ui = useInterfaceText();
+  const [visited, setVisited] = useState(false);
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // Safari may dispatch the first native toggle before React hydrates.
+    const reveal = () => {
+      if (!disclosure.current) return;
+      if (window.location.hash === "#vllm") disclosure.current.open = true;
+      if (disclosure.current.open) setVisited(true);
+    };
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, []);
+  return <details ref={disclosure} className="analysis-pane" data-load="vllm" id="vllm" onToggle={e => { if (e.currentTarget.open) setVisited(true); }}>
+    <summary className="cursor-pointer font-semibold">{ui("导入 vLLM 压测结果，复核排队和延迟", "Import vLLM results and review queueing and latency", "匯入 vLLM 壓測結果，複核排隊與延遲", "vLLM 결과 가져오기 및 대기와 지연 확인", "vLLM の結果を読み込み、待機と遅延を確認")}</summary>
+    {visited && <VllmCapacity />}
+  </details>;
+}
+
+const DeviceInsights = dynamic(() => import("./DeviceInsights").then(m => m.DeviceInsights));
 
 const feedback = "https://github.com/ChrisChen667788/Your-First-LLM-Studio/issues/new?template=device-feedback.yml";
 const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
@@ -47,6 +77,7 @@ function ms(n: number | null) {
   return n === null ? "—" : Math.round(n).toLocaleString("zh-CN") + " ms";
 }
 function range(rows: Stage[], key: "firstVisibleP50Ms" | "p50Ms") {
+  if (rows.some(s => s.incomplete)) return "—";
   const values = rows.map(s => s[key]);
   if (!values.every(num) || (key === "firstVisibleP50Ms" && rows.some(s => s.firstVisibleCount !== s.succeeded))) return "—";
   const low = Math.round(Math.min(...values));
@@ -59,7 +90,7 @@ const hint = "text-sm leading-6 text-slate-600";
 
 const ModelMetrics = ["bars","check","test","clock"] as const;
 
-function Results({ report, protocol }: { report: Receipt; protocol: boolean }) {
+function Results({ report, protocol, second, pairKey }: { report: Receipt; protocol: boolean; second?: Receipt; pairKey: number }) {
   const { locale, t, message } = useDeviceReportText();
   const label = (s: Stage) => s.mode === "closed" ? t("{0} 个在途", s.level) : t("{0} 次/秒", s.rate);
   const { controller, recipe, stages, stopped } = report;
@@ -70,14 +101,16 @@ function Results({ report, protocol }: { report: Receipt; protocol: boolean }) {
     grouped.get(key)!.push(s);
   }
   const groups = Array.from(grouped.values());
-  const max = Math.max(1, ...groups.map(g => goodput(g) ?? 0));
+  const max = Math.max(1, ...groups.map(g => g.length === recipe.windows ? goodput(g) ?? 0 : 0));
   const os = ({ darwin: "macOS", win32: "Windows", linux: "Linux" } as Record<string, string>)[controller.platform] ?? controller.platform;
   const local = report.execution.source === "user-declared-local";
   const remote = report.execution.source === "user-declared-remote";
   const last = stages.at(-1);
   const cause = last?.failure;
   const paused = cause?.httpStatus === 429 || cause?.httpStatus === 503;
-  const stop = stopped && ({ "unsafe-escalation": t("压力读数缺失或出现内存警告，未升档"),
+  const stop = stopped === "warmup-failed" && report.warmup.status === "timeout"
+    ? t("预热在 {0} 秒时超时。正式请求尚未开始。请先检查模型是否已加载，再决定是否延长超时。", recipe.timeoutMs / 1000)
+    : stopped && ({ "unsafe-escalation": t("压力读数缺失或出现内存警告，未升档"),
     "pressure-unavailable": t("内存压力读数中断，已停止派发"),
     "window-below-target": recipe.goals ? t("当前窗口未满足升档目标，未再加压") : t("未设目标，只有全部按时答对才会继续升档"),
     "memory-pressure": t("控制机内存压力超限，已停止新请求"), "artifact-mismatch": t("本机模型摘要、量化或引擎版本不符或缺失，未发起推理"), budget: t("时间预算用尽"), cancelled: t("手动停止"), "stage-failed": t("窗口异常"), "warmup-failed": t("预热失败") } as Record<string, string>)[stopped];
@@ -92,22 +125,24 @@ function Results({ report, protocol }: { report: Receipt; protocol: boolean }) {
       <p className="device-os">{os} {controller.arch}　·　Node {controller.node}　·　{recipe.api === "ollama" ? "Ollama" : t("OpenAI 兼容接口")}　·　{new Date(report.startedAt).toLocaleString(locale, { hour12: false })}</p>
       <dl className="device-metrics">
         {[
-          [t("计划请求"), total(stages, "planned")], [t("成功完成"), total(stages, "succeeded")],
+          [t("计划请求"), runCoverage(report).timed], [t("成功完成"), total(stages, "succeeded")],
           [t("按时且正确"), total(stages, "correctTimely")], [t("超时 / 未派发"), total(stages, "timeouts") + " / " + total(stages, "unsent")],
         ].map(([key, value], index) => <div key={key}>
           <dt><StudioIcon name={ModelMetrics[index]} size={15}/>{key}</dt>
           <dd>{value}</dd>
         </div>)}
       </dl>
-      {stop && <p className="mt-4 text-amber-200">{stop} {t("· 仅统计已开始的窗口，中断的窗口不折算吞吐量。")}</p>}
+      {stop && <p className="mt-4 text-amber-200">{stop} {t("· 计划数含未开始的窗口，超时和未派发只计已开窗口。中止窗口不计算吞吐量。")}</p>}
       {last && cause && <p className="mt-2 text-amber-200">
         {label(last)} · {t("第 {0} 窗第 {1} 题", last.window, cause.index + 1)} · {message(stageFailures[cause.status])}
         {cause.httpStatus && ` (HTTP ${cause.httpStatus})`} · {t("已停止派发，未派发 {0} 项。", last.unsent)}{" "}
         {paused ? t("请先确认服务已恢复，再用单请求复测。") : t("请先核对模型和服务状态，再用原配方重测。")}
       </p>}
     </section>
+    {!protocol && stopped && <PressureRecheck report={report} />}
+    {!protocol && <DeviceInsights key={"DeviceInsights-" + report.runId} report={report} second={second} pairKey={pairKey} />}
     {!protocol && <RunGoals report={report} />}
-    {!protocol && <DeviceTimeline key={report.runId} report={report} />}
+    {!protocol && <DeviceTimeline key={"DeviceTimeline-" + report.runId} report={report} />}
     {stages.length > 0 && <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="device-goal-title text-lg font-semibold"><StudioIcon name="bars" size={18}/>{t("负载表现")}</h2>
@@ -123,11 +158,12 @@ function Results({ report, protocol }: { report: Receipt; protocol: boolean }) {
             <th className="w-[30%] px-3 font-medium">{t("有效吞吐 · 项/分钟")}</th>
           </tr></thead>
           <tbody>{groups.map(rows => {
-            const s = rows[0], value = goodput(rows);
+            const s = rows[0], whole = rows.length === recipe.windows && rows.every(row => !row.incomplete);
+            const value = whole ? goodput(rows) : null;
             return <tr className="border-b border-slate-100" key={label(s)}>
               <th scope="row" className="p-3 text-left font-semibold">{label(s)}{s.mode === "rate" && <span className="ml-2 text-xs font-normal text-slate-500">{t("定时")}</span>}</th>
-              <td className="px-2">{rows.length}</td><td className="px-2">{total(rows, "correctTimely")} / {total(rows, "planned")}</td>
-              <td className="px-2">{range(rows, "firstVisibleP50Ms")}</td><td className="px-2">{range(rows, "p50Ms")}</td>
+              <td className="px-2">{rows.filter(row => !row.incomplete).length} / {recipe.windows}</td><td className="px-2">{whole ? total(rows, "correctTimely") + " / " + total(rows, "planned") : "—"}</td>
+              <td className="px-2">{whole ? range(rows, "firstVisibleP50Ms") : "—"}</td><td className="px-2">{whole ? range(rows, "p50Ms") : "—"}</td>
               <td className="p-3"><div className="flex items-center gap-3">
                 <div className="h-2 flex-1 rounded-full bg-slate-100" aria-hidden="true"><div style={{ width: ((value ?? 0) / max * 100) + "%" }} className={"h-full rounded-full " + (s.mode === "closed" ? "bg-teal-600" : "bg-sky-500")} /></div>
                 <span className="w-14 font-semibold">{value?.toFixed(1) ?? "—"}</span>
@@ -137,7 +173,7 @@ function Results({ report, protocol }: { report: Receipt; protocol: boolean }) {
         </table>
       </div>
       <p className="mt-4 text-xs leading-5 text-slate-500">{t("区间为各窗口中位数的最小值至最大值，首字以客户端观测为准。按各档总时长含排空折算，定时档受投递速率限制。在途数不代表并行解码数或用户容量。")}</p>
-      <DeviceWindowGrid key={report.runId} stages={stages} />
+      <DeviceWindowGrid key={"DeviceWindowGrid-" + report.runId} stages={stages} />
     </section>}
     <p className="break-words px-1 text-xs leading-5 text-slate-500">
       {t("配方")} {recipe.id} · {report.recipeSha256.slice(0, 12)}　{t("/ 模型名摘要")} {report.modelHash.slice(0, 12)}　{t("/ 运行")} {report.runId.slice(0, 8)} · {" "}
@@ -151,6 +187,7 @@ function Results({ report, protocol }: { report: Receipt; protocol: boolean }) {
 export function DeviceCheckPanel() {
   const ui = useInterfaceText();
   const { locale } = useLocale();
+  const [trialBusy, setTrialBusy] = useState(false);
   const [language, setLanguage] = useState<DeviceLanguage>("zh");
   const [report, setReport] = useState<Receipt>();
   const [origin, setOrigin] = useState<DeviceOrigin>("unspecified");
@@ -161,6 +198,7 @@ export function DeviceCheckPanel() {
   const [copied, setCopied] = useState("");
   const loadId = useRef(0);
   const cmd = command(report?.recipe, language);
+  const withheld = report && blocksQuickRetry(report);
   const mixed = report && workloadOf(report.recipe.id)==="mixed" ? report :
     second && workloadOf(second.recipe.id)==="mixed" ? second : undefined;
   const control = report && workloadOf(report.recipe.id)==="control" ? report :
@@ -203,10 +241,10 @@ export function DeviceCheckPanel() {
           if (file) void read(file, true);
         }} />
       </label>}
-      <label className="device-import primary">
+      <label className="device-import primary" aria-disabled={trialBusy}>
         <StudioIcon name="restore" size={17}/>
         {report ? ui("更换摘要", "Replace summary", "更換摘要", "요약 교체", "概要を差し替え") : ui("导入自测摘要", "Import test summary", "匯入自測摘要", "테스트 요약 가져오기", "テストの概要を読み込む")}
-        <input type="file" className="sr-only" accept=".json,application/json" onChange={event => {
+        <input disabled={trialBusy} type="file" className="sr-only" accept=".json,application/json" onChange={event => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (file) void read(file);
@@ -214,6 +252,7 @@ export function DeviceCheckPanel() {
       </label>
       </div>
     </header>
+    <ServeDisclosure />
     {reading && <p role="status" className={hint}>{ui("正在本机校验摘要…", "Checking the summary on this device…", "正在本機驗證摘要…", "기기에서 요약 확인 중…", "デバイスで概要を検証中…")}</p>}
     {error && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">{ui("无法校验结果。", "Could not verify the results. ", "無法驗證結果。", "결과를 확인할 수 없습니다.", "結果を確認できません。")}{report && ui("当前结果已保留。", "Your previous results are still here. ", "當前結果已保留。", "기존 결과는 유지됩니다.", "現在の結果は保持されます。")}{ui("请在本机或 HTTPS 页面导入原始摘要，检查是否误选了配方或逐题明细。", "Use a local or HTTPS page and choose the original summary JSON. Recipe and per-task files cannot be imported here.", "請在本機或 HTTPS 頁面匯入原始摘要，檢查是否誤選了配方或逐題明細。", "로컬 또는 HTTPS 페이지에서 원본 요약을 가져오세요. 설정이나 문제별 기록을 선택하지 않았는지 확인하세요.", "ローカルまたは HTTPS ページで元の概要を読み込んでください。設定や設問別の記録を選んでいないか確認してください。")}</p>}
     {!report && <fieldset className="device-language">
@@ -222,14 +261,14 @@ export function DeviceCheckPanel() {
         <span className="text-sm font-semibold">{ui("收据语言", "Receipt language", "收據語言", "영수증 언어", "レシートの言語")}</span>
         {(Object.keys(deviceLanguages) as DeviceLanguage[]).map(code =>
           <label key={code} className="flex cursor-pointer items-center gap-1.5 py-1 text-sm">
-            <input type="radio" className="accent-teal-700" name="workload-language" checked={language===code}
+            <input type="radio" className="accent-teal-700" name="workload-language" disabled={trialBusy} checked={language===code}
               onChange={() => { setLanguage(code); setCopied(""); }} />
             <span lang={code}>{deviceLanguages[code]}</span>
           </label>)}
       </div>
-      <p>{ui("语言决定下方三种测试的输入。跨设备对照请使用同一种语言。", "This sets the input for the three command-line tests. Use the same language on both devices.", "語言決定下方三種測試的輸入。跨裝置對照請使用同一種語言。", "세 테스트에 입력할 언어입니다. 기기 간 비교에는 같은 언어를 사용하세요.", "以下の3つのテストで使用する入力言語です。デバイス間で比較する場合は同じ言語を選択してください。")}</p>
+      <p>{ui("语言决定下方收据题的输入。跨设备对照请使用同一种语言。", "This sets the language of the receipt tasks below. Use the same language on both devices.", "語言決定下方收據題的輸入。跨裝置對照請使用同一種語言。", "아래 영수증 문제에 사용할 언어입니다. 기기 간 비교에는 같은 언어를 사용하세요.", "以下のレシート問題で使用する言語です。デバイス間で比較する場合は同じ言語を選択してください。")}</p>
     </fieldset>}
-    {!report && <DeviceLaunch loaded={data=>{loadId.current++; setReading(false); setOrigin("unspecified"); setReport(data); setError(false);setCopied("");}} />}
+    {!report && <DeviceLaunch key={language} lock={setTrialBusy} reading={reading} language={language} loaded={data=>{loadId.current++; setReading(false); setOrigin("unspecified"); setReport(data); setError(false);setCopied("");}} />}
     {!report && <div className="device-goals"><GoalSetup language={language} /></div>}
     {!report && <details className={card}>
       <summary className="cursor-pointer font-medium">{ui("专项测试 · 作废金额干扰", "Targeted test · Voided receipts", "專項測試 · 作廢金額干擾", "추가 테스트 · 취소 금액의 영향", "個別テスト · 取消金額の影響")}</summary>
@@ -239,14 +278,15 @@ export function DeviceCheckPanel() {
     {report && second && <div className="device-section-links">
       <a href="#device-run-a"><StudioIcon name="bars" size={16}/>{ui("运行 A 详情", "Run A details", "執行 A 詳情", "실행 A 세부 정보", "実行 A の詳細")}</a>
       <button type="button" className="text-sm font-medium text-teal-800 underline underline-offset-4" onClick={() => {
-        loadId.current++; setReading(false); setReport(second); setSecond(report); setCopied(""); setError(false);
+        loadId.current++; setRevision({primary:loadId.current, pair:loadId.current}); setReading(false); setReport(second); setSecond(report); setCopied(""); setError(false);
       }}><StudioIcon name="refresh" size={15}/>{ui("交换 A / B", "Swap A / B", "交換 A / B", "A / B 교환", "A / B を入れ替え")}</button>
       <button className="text-sm text-teal-800 underline underline-offset-4" onClick={() => { loadId.current++; setReading(false); setSecond(undefined); setOrigin("unspecified"); setError(false); }}><StudioIcon name="close" size={15}/>{ui("移除对照", "Remove comparison", "移除對照", "비교 대상 제거", "比較対象を削除")}</button>
     </div>}
     {mixed && <DeviceInterference key={mixed.runId+(control?.runId??"")} mixed={mixed} control={control} />}
-    {report && second && !(mixed && control) && <DeviceComparison key={revision.pair} first={report} second={second} origin={origin} setOrigin={setOrigin} />}
+    {report && second && !(mixed && control) && <DeviceComparison key={"DeviceComparison-" + revision.pair} first={report} second={second} origin={origin} setOrigin={setOrigin} />}
     {report && second && <h2 id="device-run-a" tabIndex={-1} className="text-lg font-semibold">{ui("运行 A 详情", "Run A details", "執行 A 詳情", "실행 A 세부 정보", "実行 A の詳細")}</h2>}
-    {report && <Results key={revision.primary} report={report} protocol={origin === "protocol"} />}
+    {report && <Results key={"Results-" + revision.primary} report={report} protocol={origin === "protocol"} second={second} pairKey={revision.pair} />}
+    {report && <ReceiptMigration key={"ReceiptMigration-" + revision.primary} report={report} />}
     <section className={card} id="device-quick" tabIndex={-1}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{report ? ui("复用本次配方", "Repeat this test", "復用本次配方", "같은 설정으로 반복", "同じ設定で再実行") : ui("快速测试 · 最多 12 次请求", "Quick test · Up to 12 requests", "快速測試 · 最多 12 次請求", "빠른 테스트 · 최대 12회 요청", "クイックテスト · 最大12リクエスト")}</h2>
@@ -270,11 +310,18 @@ export function DeviceCheckPanel() {
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
           }}>{ui("下载公开配方", "Download public recipe", "下載公開配方", "공개 설정 다운로드", "公開設定をダウンロード")}</button>}
-        <button type="button" className="text-sm font-medium text-teal-800 underline underline-offset-4" onClick={async () => {
+        {!withheld && <button type="button" className="text-sm font-medium text-teal-800 underline underline-offset-4" onClick={async () => {
           try { await navigator.clipboard.writeText(cmd); setCopied("done"); }
           catch { setCopied("manual"); }
-        }}><span role="status">{copied === "done" ? ui("已复制", "Copied", "已複製", "복사됨", "コピーしました") : copied === "manual" ? ui("请手动复制", "Copy manually", "請手動複製", "직접 복사하세요", "手動でコピー") : ui("复制命令", "Copy command", "複製命令", "명령어 복사", "コマンドをコピー")}</span></button>
+        }}><span role="status">{copied === "done" ? ui("已复制", "Copied", "已複製", "복사됨", "コピーしました") : copied === "manual" ? ui("请手动复制", "Copy manually", "請手動複製", "직접 복사하세요", "手動でコピー") : ui("复制命令", "Copy command", "複製命令", "명령어 복사", "コマンドをコピー")}</span></button>}
       </div>
+      {withheld ? <p className={"mt-2 " + hint}>{ui(
+        "已隐藏直接重试命令。请先核对中止原因，必要时在目标设备检查内存与模型版本。",
+        "Direct retry commands are hidden. Check the interruption, memory and model version on the target device.",
+        "已隱藏直接重試指令。請先核對中斷原因，並在目標裝置確認記憶體與模型版本。",
+        "바로 재시도하는 명령은 숨겼습니다. 대상 기기에서 중단 사유, 메모리 및 모델 버전을 확인하세요.",
+        "再試行コマンドは非表示です。対象端末で中断理由、メモリ、モデルのバージョンを確認してください。"
+      )}</p> : <>
       <p className={"mt-2 " + hint}>{ui("在目标设备安装 Node 22，启动本地推理服务，进入项目根目录。", "Install Node 22 on the test device, start the local inference server and open the project folder. ", "在目標裝置安裝 Node 22，啓動本地推理服務，進入項目根目錄。", "테스트 기기에 Node 22를 설치하고 로컬 추론 서버를 시작한 후 프로젝트 폴더를 여세요. ", "対象デバイスに Node 22 をインストールし、ローカル推論サービスを起動してプロジェクトのルートを開きます。")}{report ? ui("为保护隐私，摘要不含明文模型名。请将 MODEL_ID 和端口替换为实际值，确认量化和引擎版本一致。", "The summary omits the model name. Replace MODEL_ID and the port, then check that quantization and engine versions match. ", "為保護隱私，摘要不含明文模型名。請將 MODEL_ID 和端口替換為實際值，確認量化和引擎版本一致。", "요약에는 모델 이름이 없습니다. MODEL_ID와 포트를 바꾸고 양자화와 엔진 버전이 일치하는지 확인하세요. ", "プライバシーのため概要にモデル名は含まれません。MODEL_ID とポートを置き換え、量子化とエンジンのバージョンが一致するか確認します。") : ui("将示例模型和端口换成实际值。", "Replace the example model and port with your own. ", "將示例模型和端口換成實際值。", "예시 모델과 포트를 실제 값으로 바꾸세요. ", "モデルとポートを実際の値に置き換えます。")}{ui("确保输出文件不存在。仅在确认模型运行于本机时添加 ", "Choose a new output filename. Only if you have confirmed local inference, add ", "確保輸出檔案不存在。僅在確認模型執行於本機時添加 ", "새 출력 파일 이름을 사용하세요. 로컬 추론이 확인된 경우에만 다음 옵션을 추가하세요. ", "新規出力ファイル名を指定し、ローカル推論を確認できた場合のみ次のオプションを追加してください。")}<code>--local-execution</code>{ui("。", ".", "。", ".", "。")}</p>
       <pre className="mt-3 whitespace-pre-wrap break-all rounded-xl bg-slate-100 p-4 text-sm text-slate-800"><code>{cmd}</code></pre>
       {report && report.stopped !== "artifact-mismatch" && <details className="mt-3 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-950">
@@ -283,6 +330,7 @@ export function DeviceCheckPanel() {
         <TransferCommand key={report.runId} data={report} />
         <p className="mt-2 leading-6">{ui("仅在上一轮已经结束后启动复测。每次从预热和第 1 窗重新开始，原结果保留。完成后选择「导入第二份对照」，打开 repeat.json。", "Wait for the current run to finish. Each repeat starts with a warmup and the first window. Previous results are kept. Select Import second summary and open repeat.json.", "僅在上一輪已經結束後啓動復測。每次從預熱和第 1 窗重新開始，原結果保留。完成後選擇「匯入第二份對照」，打開 repeat.json。", "이전 실행이 끝난 후 재실행하세요. 예열과 첫 구간부터 다시 시작하며 이전 결과는 보존됩니다. 완료 후 비교할 요약 가져오기에서 repeat.json을 여세요.", "前の実行が終わってから再テストしてください。毎回ウォームアップと最初の区間から開始し、以前の結果は残ります。完了後に「比較用の概要を読み込む」で repeat.json を開きます。")}</p>
       </details>}
+      </>}
       <p className={"mt-2 " + hint}>{ui("如需对照两份摘要，请在两端均确认本机执行。Ollama 的 ", "Confirm local inference on both devices before comparing summaries. For Ollama, ", "如需對照兩份摘要，請在兩端均確認本機執行。Ollama 的 ", "요약을 비교할 때 두 기기 모두 로컬 추론인지 확인하세요. Ollama에서 ", "概要を比較する場合は双方でローカル実行を確認してください。Ollama の ")}<code>--verify-artifact</code>{ui(" 会在测试前后读取本机模型目录和版本，只保留所选模型的摘要、量化和引擎版本。旧摘要和其他接口仍可单独查看。", " checks the local catalog and version before and after the test. Only the model digest, quantization and engine version are kept. Older summaries and other APIs can still be reviewed individually.", " 會在測試前後讀取本機模型目錄和版本，只保留所選模型的摘要、量化和引擎版本。舊摘要和其他接口仍可單獨檢視。", " 옵션은 테스트 전후에 목록과 버전을 확인하며 모델 해시, 양자화와 엔진 버전만 보관합니다. 이전 요약과 다른 API 결과는 개별 검토할 수 있습니다.", " はテスト前後にモデル一覧とバージョンを読み取り、対象のハッシュ、量子化、エンジン版のみを保持します。古い概要や別の API も個別に確認できます。")}</p>
       {!report && <p className={"mt-2 " + hint}>{ui("导入第一份摘要后，选择「导入第二份对照」。请在两端核对模型并确认本机执行。", "Once you import the first summary, select Import second summary. Verify the model and local execution on both devices.", "匯入第一份摘要後，選擇「匯入第二份對照」。請在兩端核對模型並確認本機執行。", "첫 요약을 가져온 후 비교할 요약 가져오기를 선택하세요. 두 기기의 모델과 로컬 실행 여부를 확인하세요.", "1件目の読み込み後に「比較用の概要を読み込む」を選択してください。双方でモデルとローカル実行を確認します。")}</p>}
       <p className={"mt-3 " + hint}>{ui("页面只在浏览器内读取文件，不会上传。反馈前请检查设备信息和模型名摘要，隐藏个人资料、目录、凭据与原答。 ", "Files stay in your browser. Before sharing feedback, check device details and model fingerprints. Remove personal information, paths, credentials and original answers.", "頁面只在瀏覽器內讀取檔案，不會上傳。反饋前請檢查裝置資訊和模型名摘要，隱藏個人資料、目錄、憑據與原答。 ", "파일은 브라우저에서만 읽습니다. 의견을 보내기 전에 기기 정보와 모델 식별자를 확인하고 개인 정보, 경로, 인증 정보와 원본 답변을 제거하세요.", "ファイルはブラウザ内でのみ読み取り、送信しません。共有前にデバイス情報とモデル識別子を確認し、個人情報、パス、認証情報、元の回答を削除してください。")}</p>

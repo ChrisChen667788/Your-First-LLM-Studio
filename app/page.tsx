@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLocale } from "@/components/layout/LocaleProvider";
 import { StudioIcon, type StudioIconName } from "@/components/layout/StudioIcon";
 import { interfaceText } from "@/components/layout/workspace-routes";
 import { ModelLayers } from "@/components/layout/ModelLayers";
 import examples from "@/features/benchmark/offline-pairs.json";
 
-type Recent = { id: string; label: string; createdAt: string };
+import { RecentList, useRecentEvaluations } from "@/features/benchmark/HomeEvaluations";
+import { OfflineBudget } from "@/features/benchmark/OfflineBudget";
+
 const names: Record<string, string> = {
   "local-qwen35-0.8b-4bit": "Qwen3.5 0.8B",
   "local-qwen35-4b-4bit": "Qwen3.5 4B",
@@ -124,6 +126,7 @@ function OfflineResult() {
           </span>
         </div>
       </div>
+      <OfflineBudget index={index} />
       <footer>
         <span>
           <StudioIcon name="monitor" size={14} />
@@ -147,115 +150,11 @@ function OfflineResult() {
   );
 }
 
-function useRecentEvaluations() {
-  const [recent, setRecent] = useState<Recent[] | "failed" | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/benchmarks/upgrade", { cache: "no-store", signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw Error();
-        const { sessions } = await res.json();
-        if (
-          !Array.isArray(sessions) ||
-          !sessions.every(
-            (item) =>
-              item &&
-              typeof item.id === "string" &&
-              typeof item.label === "string" &&
-              Number.isFinite(Date.parse(item.createdAt)),
-          )
-        )
-          throw Error();
-        if (!controller.signal.aborted) setRecent(sessions.slice(0, 5));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setRecent("failed");
-      });
-    return () => controller.abort();
-  }, [attempt]);
-  return {
-    recent,
-    retry: () => {
-      setRecent(null);
-      setAttempt((n) => n + 1);
-    },
-  };
-}
-
-function RecentList({ recent, retry }: ReturnType<typeof useRecentEvaluations>) {
-  const { locale } = useLocale();
-  const t = interfaceText(locale);
-  return (
-    <section className="overview-panel overview-recent">
-      <header>
-        <div className="row-label">
-          <StudioIcon name="history" />
-          <h2>{t("最近的换模评测", "Recent evaluations", "最近的換模評測", "최근 평가", "最近の評価")}</h2>
-        </div>
-        <Link href="/benchmarks/upgrade">
-          {t("所有评测", "All evaluations", "所有評測", "모든 평가", "すべての評価")}
-          <StudioIcon name="right" size={15} />
-        </Link>
-      </header>
-      {recent === null ? (
-        <p role="status">{t("正在读取记录…", "Loading…", "載入中…", "불러오는 중…", "読み込み中…")}</p>
-      ) : recent === "failed" ? (
-        <p role="alert">
-          {t(
-            "无法读取评测记录。",
-            "Could not load evaluations.",
-            "無法載入評測記錄。",
-            "기록을 불러올 수 없습니다.",
-            "記録を取得できません。",
-          )}{" "}
-          <button onClick={retry}>{t("重试", "Retry", "重試", "다시 시도", "再試行")}</button>
-        </p>
-      ) : recent.length ? (
-        <ul>
-          {recent.map((s) => (
-            <li key={s.id}>
-              <Link href={"/benchmarks/upgrade?id=" + encodeURIComponent(s.id)}>
-                <StudioIcon name="test" />
-                <span>{s.label}</span>
-                <time dateTime={s.createdAt}>
-                  {new Date(s.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
-                </time>
-                <StudioIcon name="right" size={15} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>
-          {t(
-            "还没有评测记录。保存方案后，可以从这里继续。",
-            "No evaluations yet. Saved plans will appear here.",
-            "尚無評測記錄。可從這裡繼續已儲存的方案。",
-            "저장된 평가 계획이 여기에 표시됩니다.",
-            "保存した評価プランがここに表示されます。",
-          )}
-          <Link className="inline-flex items-center gap-1" href="/benchmarks/upgrade?example=1">
-            {t(
-              "试用离线示例",
-              "Try an offline example",
-              "試用離線範例",
-              "오프라인 예시 열기",
-              "オフラインの例を試す",
-            )}{" "}
-            <StudioIcon name="arrow" size={15}/>
-          </Link>
-        </p>
-      )}
-    </section>
-  );
-}
-
 export default function Home() {
   const { locale } = useLocale();
   const t = interfaceText(locale);
   const history = useRecentEvaluations();
-  const returning = Array.isArray(history.recent) && history.recent.length > 0;
+  const { returning } = history;
   const entries: [string, StudioIconName, string, string][] = [
     [
       "/compare",
