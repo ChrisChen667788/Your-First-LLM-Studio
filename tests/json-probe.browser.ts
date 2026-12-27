@@ -24,13 +24,13 @@ test("7.19 · constrained output preview, review and reset in five locales",asyn
     const command=root.locator("code").first();
     assert.doesNotMatch(await command.innerText(),/--run/);
     await root.locator("input[type=checkbox]").press("Space");
-    assert.match(await command.innerText(),/--run > total-pairs.json/);
+    assert.match(await command.innerText(),/--run --out total-pairs-[a-f0-9]{24}\.json/);
     await root.locator("select").first().selectOption("lm-studio");
     assert.doesNotMatch(await command.innerText(),/--run/);
     await root.locator("select").nth(1).selectOption("4");
     assert.match(await command.innerText(),/lm-studio .* --rounds 4/);
     await settings.press("Enter");
-    const input=root.locator('input[type=file]');
+    const input=root.locator('[data-probe-slot="A"]');
     const upload=(text:string)=>input.setInputFiles({name:"private-name.json",mimeType:"application/json",buffer:Buffer.from(text)});
     await upload(JSON.stringify(probeFixture()));
     const result=root.locator("[data-probe-results]");
@@ -45,7 +45,7 @@ test("7.19 · constrained output preview, review and reset in five locales",asyn
     await upload("{}");
     await root.getByRole("alert").waitFor();
     assert.equal(await result.count(),0);
-    await root.locator("button").press("Enter");
+    await root.locator("[data-probe-reset]").press("Enter");
     assert.ok(await input.evaluate(n=>document.activeElement===n));
     const partial=probeFixture();
     partial.rows=[];partial.stopped="identity";

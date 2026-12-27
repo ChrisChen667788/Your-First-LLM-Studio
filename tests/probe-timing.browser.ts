@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chromium, webkit } from "playwright";
+import { probeFixture } from "./fixtures/json-probe";
+import { checkAnalysisPanel } from "./fixtures/analysis-panel";
+
+const base=process.env.BENCHMARK_BROWSER_BASE_URL??"http://127.0.0.1:3011";
+const file=(report:unknown)=>({
+  name:"local-private-pair.json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(report)),
+});
+
+test("7.24–7.25 · time paired answers and prepare local-only retests with keyboard controls",async t=>{
+  const browser=await (process.env.CONTINUITY_WEBKIT==="1"?webkit:chromium).launch();
+  t.after(()=>browser.close());
+  for(const [locale,width] of [["zh-CN",1280],["en",320],["zh-TW",540],["ko",720],["ja",620]] as const) {
+    const page=await browser.newPage({locale,viewport:{width,height:1500},reducedMotion:"reduce",colorScheme:width<600?"dark":"light"});
+    const errors:string[]=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    page.setDefaultTimeout(15000);
+    await page.goto(base+"/benchmarks/device-check");
+    await page.waitForFunction(l=>document.documentElement.lang===l,locale);
+    const root=page.locator('[data-load="local-capacity"]');
+    await root.locator(":scope > summary").press("Enter");
+    const probe=root.locator("[data-json-probe]");
+    await probe.locator(":scope > summary").press("Enter");
+    const a=probeFixture(),b=probeFixture();
+    for(const row of b.rows) row.ms+=10;
+    await probe.locator('[data-probe-slot="A"]').setInputFiles(file(a));
+    await probe.locator("[data-probe-timing]").waitFor();
+    await probe.locator('[data-probe-slot="B"]').setInputFiles(file(b));
+    const panel=probe.locator('[data-probe-timing][data-timing-dual="true"]');
+    await panel.locator(":scope > summary").press("Enter");
+    assert.match(await panel.locator("[data-timing-first]").innerText(),/450 ms/);
+    assert.match(await panel.locator('[data-timing-arm="prompt"]').innerText(),/2 \/ 4/);
+    const preview=panel.locator("[data-timing-preview]");
+    await preview.locator("summary").press("Enter");
+    assert.match(await preview.innerText(),/4 \/ 8 .*3 \/ 7/);
+    assert.match(await panel.locator("[data-timing-limits]").innerText(),/P95.*P99/);
+    const select=panel.locator("[data-timing-source]");
+    await select.selectOption("B");
+    assert.match(await panel.locator("[data-timing-first]").innerText(),/460 ms/);
+    await select.selectOption("schema");
+    const lead=panel.locator('[data-timing-position="lead"]');
+    assert.match(await lead.innerText(),/2 \/ 4/);
+    assert.match(await lead.innerText(),/\+10 ms/);
+    const slots=panel.locator("[data-timing-slots]");
+    await slots.locator("summary").press("Enter");
+    assert.equal(await slots.locator("li").count(),8);
+    await slots.locator("summary").press("Enter");
+    await select.selectOption("A");
+    const outbound:string[]=[];
+    page.on("request",request=>{
+      const url=new URL(request.url());
+      if(["11434","11499"].includes(url.port) || url.pathname.endsWith("/chat/completions")) outbound.push(url.pathname);
+    });
+    const budget=panel.locator("[data-probe-budget]");
+    const command=budget.locator("[data-budget-command]");
+    const field=(name:string)=>budget.locator('[data-budget-field="'+name+'"]');
+    const toggle=budget.locator("[data-budget-run]");
+    await budget.locator(":scope > summary").press("Enter");
+    const original=await command.innerText();
+    assert.match(original,/ollama "MODEL_ID" --rounds 2 --timeout-ms 45000 --budget-ms 180000$/);
+    assert.doesNotMatch(original,/--run|--out|>/);
+    assert.match(await budget.locator('[data-budget-rounds="2"]').innerText(),/1536/);
+    assert.match(await budget.locator('[data-budget-rounds="4"]').innerText(),/3072/);
+    await field("rounds").selectOption("4");
+    await budget.locator("[data-budget-changed]").waitFor();
+    await field("port").fill("11499");
+    await toggle.press("Space");
+    const initial=await command.innerText();
+    assert.match(initial,/11499 --rounds 4 .* --run --out total-pairs-[a-z0-9-]{1,70}\.json$/);
+    await budget.locator("[data-budget-new]").press("Enter");
+    assert.notEqual(await command.innerText(),initial);
+    await field("timeoutMs").fill("99");
+    await budget.getByRole("alert").waitFor();
+    assert.equal(await command.count(),0);
+    assert.equal(await field("timeoutMs").getAttribute("aria-invalid"),"true");
+    await field("timeoutMs").fill("1200");
+    assert.equal(await toggle.isChecked(),false);
+    assert.doesNotMatch(await command.innerText(),/--run|--out/);
+    await budget.locator("[data-budget-reset]").press("Enter");
+    assert.equal(await command.innerText(),original);
+    await checkAnalysisPanel(panel,"paired-timing-"+locale);
+    await toggle.press("Space");
+    await budget.locator(":scope > summary").press("Enter");
+    await command.waitFor({state:"detached"});
+    await budget.locator(":scope > summary").press("Enter");
+    assert.equal(await command.innerText(),original);
+    assert.deepEqual(outbound,[]);
+    assert.doesNotMatch(await panel.innerText(),/local-private-pair/);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+});

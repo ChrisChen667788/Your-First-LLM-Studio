@@ -1,0 +1,44 @@
+.panel {
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.panel details[open] > summary, .panel[open] > summary { margin-bottom: 8px; }
+.flow, .grid, .card, section.section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.section { border-block-start: 1px solid var(--line); padding-block: 10px 4px; }
+.grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+.card {
+  background: var(--paper);
+  color: var(--body);
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  gap: 4px;
+  font-size: 13px;
+}
+.trace {
+  max-height: 13rem;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding-inline: 6px;
+}
+.trace:focus-visible { outline-offset: -2px; }
+.trace li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-block: 8px;
+}
+.trace li + li { border-block-start: 1px solid var(--line); }
+.panel button { white-space: normal; }
+@media (pointer: coarse), (max-width: 540px) {
+  .panel button { min-height: 44px; }
+}

@@ -1,0 +1,53 @@
+.root {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.root p { margin-block: 10px; }
+.root .import { display: inline-flex; cursor: pointer; }
+.root .import:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.root button:disabled { color: var(--ink); opacity: 0.65; }
+.root .note { padding-inline-start: 10px; border-inline-start: 3px solid var(--select-line); }
+.preview {
+  background: var(--paper);
+  border: 1px solid var(--select-line);
+  border-radius: var(--radius-small);
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+}
+.preview > * { min-width: 0; }
+.preview dl, .preview dd, .preview p { margin: 0; }
+.preview dl > div { display: flex; gap: 3px 12px; flex-wrap: wrap; }
+.preview dt { font-weight: 600; }
+.changes { display: grid; gap: 5px; }
+.rows { border-block-end: 1px solid var(--line); }
+.line, .choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.line {
+  justify-content: space-between;
+  border-block-start: 1px solid var(--line);
+  padding-block: 7px;
+}
+.line > * { min-width: 0; }
+.line .choices label {
+  display: inline-flex;
+  cursor: pointer;
+  min-height: 34px;
+  gap: 7px;
+  align-items: center;
+}
+.choices input { margin: 0; }
+@media (max-width: 540px), (pointer: coarse) {
+  .line .choices label, .root .import { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .root .import:focus-within { outline-color: Highlight; }
+}

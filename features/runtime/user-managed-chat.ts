@@ -1,4 +1,6 @@
 import { privateLoopback } from "@/features/runtime/private-loopback";
+import { extractionFormat, extractionPrompt, extractionTasks } from "@/features/benchmark/extraction-contract";
+import { BENCHMARK_DEFAULT_SYSTEM_PROMPT } from "@/features/benchmark/contracts";
 import type { BenchmarkRuntimeEvidence, ResolvedTarget } from "@/lib/agent/types";
 import { ProviderResponseError, requestProviderText } from "@/lib/agent/provider-response";
 import { isInferenceOutOfMemory } from "@/lib/agent/metrics";
@@ -21,11 +23,16 @@ export async function runUserManagedChat(input: {
   privateRun?: boolean;
   probeTransport?: typeof privateLoopback;
   syntheticTotalSchema?: boolean;
+  syntheticReceiptSchema?: boolean;
   onReasoningSignal?: () => void;
 }) {
   if (input.target.runtimeOwnership !== "user-managed") throw new Error("Expected a user-managed evaluation target.");
   const baseUrl = normalizeUserManagedBase(input.target.resolvedBaseUrl);
-  if (input.syntheticTotalSchema && (input.privateRun || !input.beforeProbe || !input.probeTransport ||
+  if (input.syntheticReceiptSchema && (input.syntheticTotalSchema || input.messages.length!==2 ||
+      input.messages[0].role!=="system" || input.messages[0].content!==BENCHMARK_DEFAULT_SYSTEM_PROMPT ||
+      input.messages[1].role!=="user" || !extractionTasks.some((_,i)=>input.messages[1].content===extractionPrompt(i+1))))
+    throw new Error("Expected a public receipt task.");
+  if ((input.syntheticTotalSchema || input.syntheticReceiptSchema) && (input.privateRun || !input.beforeProbe || !input.probeTransport ||
     !input.standardBenchmark || new URL(baseUrl).hostname !== "127.0.0.1"))
     throw new Error("Structured probe requires a local measurement transport.");
   const startedAt = Date.now();
@@ -55,6 +62,7 @@ export async function runUserManagedChat(input: {
           type: "object", properties: { total: { type: "integer" } }, required: ["total"], additionalProperties: false,
         } },
       } }),
+      ...(input.syntheticReceiptSchema && { response_format: extractionFormat }),
       stream: true, stream_options: { include_usage: true },
     }),
   }, {

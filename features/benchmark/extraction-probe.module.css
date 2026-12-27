@@ -1,0 +1,9 @@
+.root { min-width: 0; overflow-wrap: anywhere; }
+.root code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.root button { min-width: 0; max-width: 100%; white-space: normal; align-self: end; }
+.root select, .root button { min-height: 38px; }
+.root label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; padding: 8px 0; font-weight: 600; }
+@media (pointer: coarse), (max-width: 540px) {
+  .root select, .root button { min-height: 44px; }
+}

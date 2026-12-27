@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { useShapeLabels } from "./ResponseTraceDetails";
-import { ImportReading } from "./LoadServiceCheck";
-import { parseProbe, probeByteLimit, summarizeProbe, type ProbeReport, type ProbeRow } from "./json-probe";
+import { ProbeWorkspace } from "./ProbeWorkspace";
+import { freshProbeFile } from "./probe-timing";
+import { summarizeProbe, type ProbeReport, type ProbeRow } from "./json-probe";
 import { loadSums, services, type LoadOutcome, type LoadService } from "./local-load";
 import pane from "./DeviceInsight.module.css";
 import css from "./ResponseTrace.module.css";
@@ -71,7 +72,7 @@ export function JsonProbe({labels}:Labels) {
   const t=useInterfaceText();
   const [service,setService]=useState<LoadService>("ollama");
   const [rounds,setRounds]=useState(2);
-  const [run,setRun]=useState(false);
+  const [out,setOut]=useState<string|null>(null);
   return <details className={pane.row+" "+css.root} data-json-probe="">
     <summary>{t("同题对照 · JSON 输出约束","Same tasks · JSON schema comparison","同題對照 · JSON 輸出約束","동일 문항 · JSON 스키마 비교","同じ設問で JSON 制約を比較")}</summary>
     <p>{t("固定四道加法题。同一模型分别用普通提示和 JSON Schema 回答，逐题交换先后。","Four fixed sums on one model. Alternate the order of prompt-only and JSON Schema requests.","固定四道加法題。同一模型分別用普通提示與 JSON Schema 回答，逐題交換先後。","같은 모델에서 덧셈 네 문제의 일반 요청과 JSON 스키마 요청 순서를 바꿉니다.","同じモデルで加算4問を使い、指示のみと JSON Schema の順序を交替します。")}</p>
@@ -79,24 +80,22 @@ export function JsonProbe({labels}:Labels) {
       <summary>{t("生成本机测试命令","Prepare a local test","產生本機測試指令","로컬 테스트 명령 만들기","ローカル検証コマンドを作成")}</summary>
     <div className={pane.box}>
       <label>{t("服务协议","Protocol","服務協定","서비스 프로토콜","サービスの種類")}
-        <select value={service} onChange={e=>{setService(e.target.value as LoadService);setRun(false);}}>
+        <select value={service} onChange={e=>{setService(e.target.value as LoadService);setOut(null);}}>
           {services.map(s=><option key={s} value={s}>{runtimes[s]}</option>)}
         </select>
       </label>
       <label>{t("轮次","Rounds","輪次","회차","ラウンド")}
-        <select value={rounds} onChange={e=>{setRounds(Number(e.target.value));setRun(false);}}>
+        <select value={rounds} onChange={e=>{setRounds(Number(e.target.value));setOut(null);}}>
           {[2,4].map(n=><option key={n} value={n}>{n} · {8*n} {t("次请求","requests","次請求","요청","件")}</option>)}
         </select>
       </label>
     </div>
     <p>{t("在项目根目录替换 MODEL_ID 后执行。默认只预览，生成命令不会连接模型。","Replace MODEL_ID at the project root. Preview by default. This page never contacts the model.","在專案根目錄替換 MODEL_ID 後執行。預設只預覽，產生命令不會連線模型。","프로젝트 루트에서 MODEL_ID를 바꾸세요. 기본은 미리보기이며 페이지는 모델에 연결하지 않습니다.","プロジェクト直下で MODEL_ID を置換します。既定はプレビューで、この画面はモデルに接続しません。")}</p>
-    <label className={pane.flex}><input type="checkbox" checked={run} onChange={e=>setRun(e.target.checked)}/>
+    <label className={pane.flex}><input type="checkbox" checked={!!out} onChange={e=>setOut(e.target.checked?freshProbeFile():null)}/>
       {t("显示实测命令 · 最长 3 分钟","Show run command · 3 min budget","顯示實測指令 · 最長 3 分鐘","실행 명령 표시 · 3분 제한","実測コマンドを表示 · 上限3分")}
     </label>
-    <code className={controls.command}>{'node --import tsx scripts/compare-json-output.ts '+service+' "MODEL_ID" --rounds '+rounds+' --timeout-ms 45000 --budget-ms 180000'+(run?' --run > total-pairs.json':'')}</code>
+    <code className={controls.command}>{'node --import tsx scripts/compare-json-output.ts '+service+' "MODEL_ID" --rounds '+rounds+' --timeout-ms 45000 --budget-ms 180000'+(out?' --run --out '+out:'')}</code>
     </details>
-    <ImportReading maxBytes={probeByteLimit} label={t("导入对照报告","Load comparison","匯入對照報告","비교 보고서 열기","比較レポートを読込")} parse={async text=>parseProbe(text)}>
-      {data=><Comparison report={data} labels={labels}/>}
-    </ImportReading>
+    <ProbeWorkspace labels={labels} render={data=><Comparison report={data} labels={labels}/>}/>
   </details>;
 }

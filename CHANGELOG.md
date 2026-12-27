@@ -5,13 +5,18 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `7.19.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `7.29.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [7.29.0-dev.5](./docs/continuation-1050.md) · 跨报告复查与多字段抽取 / Repeated runs and structured extraction
+
+- 两次复测可按题、轮次和请求方式对照。区分持续失败、新增失败、恢复与未答完，按实际配对数量解释约束效果，生成可带到下次的复查清单。
+- Compare response times and rerun budgets. Check JSON structure and business values separately on four synthetic receipts. Field order is diagnostic by default.
 
 ### [7.19.0-dev.5](./docs/continuation-1000.md) · 解释换模结果与响应失败 / Review decisions and response failures
 

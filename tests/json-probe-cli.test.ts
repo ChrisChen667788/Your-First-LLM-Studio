@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { parseProbe, summarizeProbe } from "../features/benchmark/json-probe";
 import { outputLimit } from "../features/benchmark/load-observations";
@@ -26,6 +29,8 @@ type RequestBody={
 type Exit={code:number|string;stdout:string;stderr:string};
 
 async function fixture(t:TestContext) {
+  const cwd=mkdtempSync(join(tmpdir(),"studio-totals-"));
+  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
   const calls:RequestBody[]=[];
   const paths:string[]=[];
   let sensitiveHeaders=0,active=0,peak=0,sinkCalls=0;
@@ -91,14 +96,14 @@ async function fixture(t:TestContext) {
   const port=String((server.address() as AddressInfo).port);
   async function run(mode:Scenario,...options:string[]) {
     scenario=mode; calls.length=0;paths.length=0;peak=0;
-    const result=await new Promise<Exit>(resolve=>{
+    const result=await new Promise<Exit>(done=>{
       const child=execFile(process.execPath,[
-        "--import","tsx","scripts/compare-json-output.ts","vllm",model,port,...options,
+        "--import",require.resolve("tsx"),resolve("scripts/compare-json-output.ts"),"vllm",model,port,...options,
       ],{
-        timeout:60000,killSignal:"SIGKILL",
-        env:{...process.env,HTTP_PROXY:proxy,http_proxy:proxy,ALL_PROXY:proxy,NO_PROXY:"",no_proxy:"",
+        cwd,timeout:60000,killSignal:"SIGKILL",
+        env:{...process.env,TSX_TSCONFIG_PATH:resolve("tsconfig.json"),HTTP_PROXY:proxy,http_proxy:proxy,ALL_PROXY:proxy,NO_PROXY:"",no_proxy:"",
           NODE_USE_ENV_PROXY:"1",OPENAI_API_KEY:"fixture-not-a-credential"},
-      },(error,stdout,stderr)=>resolve({code:error?.code ?? (error ? "killed" : 0),stdout,stderr}));
+      },(error,stdout,stderr)=>done({code:error?.code ?? (error ? "killed" : 0),stdout,stderr}));
       interrupt=()=>{child.kill("SIGINT");};
     });
     assert.equal(sensitiveHeaders,0);
@@ -107,7 +112,7 @@ async function fixture(t:TestContext) {
       /private-|fixture-not-a-credential|127\.0\.0\.1|Return only|no_think|a{64}|b{64}|Q[48]_0|response_format|"total"|\x60\x60\x60/i);
     return result;
   }
-  return {calls,paths,run,peak:()=>peak};
+  return {calls,paths,run,cwd,peak:()=>peak};
 }
 
 test("7.16 preview and invalid options never discover a service or dispatch requests",async t=>{
@@ -129,6 +134,63 @@ test("7.16 preview and invalid options never discover a service or dispatch requ
     assert.equal(bad.stdout,"");
     assert.match(bad.stderr,/compare-json-output/);
     assert.deepEqual(paths,[]);
+  }
+});
+
+test("7.25 exclusive reports reject invalid destinations before catalog lookup or file creation",async t=>{
+  const {run,paths,cwd}=await fixture(t);
+  for (const args of [
+    ["--out","total-pairs-preview.json"],["--run","--out"],
+    ["--run","--out","total-pairs-a.json","--out","total-pairs-b.json"],
+    ...["extraction-held.json","../total-pairs-a.json","total-pairs-.json","total-pairs-a.json.bak",
+      "total-pairs-"+"x".repeat(71)+".json"].map(name=>["--run","--out",name]),
+  ]) {
+    const exit=await run("ok",...args);
+    assert.equal(exit.code,2,args.join(" "));
+    assert.match(exit.stderr,/compare-json-output/);
+    assert.equal(exit.stdout,"");
+    assert.deepEqual(paths,[]);
+    assert.deepEqual(readdirSync(cwd),[]);
+  }
+});
+
+test("7.25 existing output or symlink aborts before any HTTP request and preserves the original",async t=>{
+  const {run,paths,cwd}=await fixture(t);
+  const held="total-pairs-held.json", link="total-pairs-alias.json";
+  writeFileSync(join(cwd,held),"untouched");
+  const names=[held];
+  if(process.platform!=="win32") {
+    symlinkSync(held,join(cwd,link));
+    names.push(link);
+  }
+  for(const name of names) {
+    const exit=await run("ok","--run","--out",name);
+    assert.equal(exit.code,2,exit.stderr);
+    assert.equal(exit.stdout,"");
+    assert.match(exit.stderr,/No requests sent/);
+    assert.deepEqual(paths,[]);
+    assert.equal(readFileSync(join(cwd,held),"utf8"),"untouched");
+  }
+});
+
+test("7.25 explicit output validates complete and interrupted reports without copying them to stdout",async t=>{
+  const {run,paths,cwd}=await fixture(t);
+  for (const scenario of ["ok","rejected"] as const) {
+    const name="total-pairs-"+scenario+".json", path=join(cwd,name);
+    const exit=await run(scenario,"--out",name,"--rounds","1","--run");
+    assert.equal(exit.code,scenario==="ok"?0:1,exit.stderr);
+    assert.equal(exit.stdout,"");
+    const text=readFileSync(path,"utf8");
+    const parsed=parseProbe(text);
+    assert.equal(parsed.stopped,scenario==="ok"?null:"rejected");
+    assert.equal(parsed.service,"vllm");
+    assert.equal(parsed.rows.length,scenario==="ok"?8:2);
+    assert.doesNotMatch(text,/private-|127\.0\.0\.1|Return only|no_think|a{64}|Q[48]_0|response_format|"total"/i);
+    if(process.platform!=="win32") assert.equal(statSync(path).mode&0o077,0);
+    const retry=await run("ok","--run","--out",name);
+    assert.equal(retry.code,2);
+    assert.deepEqual(paths,[]);
+    assert.equal(readFileSync(path,"utf8"),text);
   }
 });
 

@@ -7,7 +7,7 @@
 
 ```sh
 node --import tsx scripts/compare-json-output.ts ollama "MODEL_ID" --rounds 2 --timeout-ms 45000 --budget-ms 180000
-node --import tsx scripts/compare-json-output.ts ollama "MODEL_ID" --rounds 2 --timeout-ms 45000 --budget-ms 180000 --run > total-pairs.json
+node --import tsx scripts/compare-json-output.ts ollama "MODEL_ID" --rounds 2 --timeout-ms 45000 --budget-ms 180000 --run --out total-pairs-example.json
 ```
 
 可换用 `lm-studio`、`vllm` 兼容端点，或在模型标识后给出本机端口。CLI 仅连 127.0.0.1。仅用 7+4、6+8、9+8、8+4，依次期望 11、14、17、12。每次回答必须是只有整数 total 字段的 JSON 对象。两种请求只改变 `response_format`，长度均限制为 96 个输出 token。每道题第一组和下一组交换先后，单路串行，不另预热。低频的首次成本仍包含在原始时间中。

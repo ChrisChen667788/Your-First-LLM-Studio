@@ -5,6 +5,7 @@ import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider"
 import { batchMetrics, failedLoad, loadDifferences, sameObservations, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
 import { LoadRecoveryPanel } from "./LoadRecoveryPanel";
 import { conflictingModes } from "./load-observations";
+import { ExtractionProbe } from "./ExtractionProbe";
 import { JsonProbe } from "./JsonProbe";
 import { LoadServiceCheck, LoadEnvironment } from "./LoadServiceCheck";
 import { LoadFieldCheck } from "./LoadFieldCheck";
@@ -241,6 +242,7 @@ export function LocalLoadPanel() {
     <PlanPreview />
     <LoadServiceCheck />
     <JsonProbe labels={labels} />
+    <ExtractionProbe />
     <LoadPlanHandoff />
     <div className={styles.flex}>
       {[0,1].slice(0,reports.length ? 2 : 1).map(i=>{
