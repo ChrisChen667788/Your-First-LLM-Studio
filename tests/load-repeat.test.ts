@@ -58,6 +58,8 @@ test("6.16 · compare median paired differences only across correct pairs with m
   b.width=3;
   const mixed=loadRepeats(b,2,350);
   assert.equal(mixed.differentWidth,2);
+  assert.equal(mixed.earlier,0);
+  assert.equal(mixed.pairs[2].kind,"unequal");
   assert.deepEqual(mixed.end,{n:1,median:200});
   assert.deepEqual(mixed.visible,{n:0,median:null});
   assert.equal(mixed.fixed,1);

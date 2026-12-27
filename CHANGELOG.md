@@ -5,13 +5,18 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `6.24.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `6.25.0-dev.5`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [6.25.0-dev.5](./docs/next-load-recovery.md) · 停测恢复 / Interrupted runs
+
+- 预热超时不再被之前的答错遮住。中断后可预览整档重跑。不同批量不计入时限改善，LoRA 两次复查可识别仅一次丢失合规以及固定检查题漂移。
+- Find the failed warm-up or interrupted level and preview a fresh run. Deadline changes exclude unequal group sizes. LoRA review flags one-off compliance losses and changed control outputs.
 
 ### [6.24.0-dev.5](./docs/continuation-850.md) · 同题复跑 / Repeated tasks
 

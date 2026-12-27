@@ -16,6 +16,7 @@ export function loadRepeats(batch: LoadBatch, rounds: number, deadline: number) 
     const a = first.outcome === "correct", b = later.outcome === "correct";
     const kind: RepeatKind = a !== b ? (b ? "fixed" : "lost")
       : !a ? "wrong"
+      : waveSize(index) !== waveSize(slot) ? "unequal"
       : first.ms > deadline && later.ms <= deadline ? "earlier"
       : first.ms <= deadline && later.ms > deadline ? "later" : "steady";
     const timed = a && b && waveSize(index) === waveSize(slot);
@@ -42,7 +43,7 @@ export function loadRepeats(batch: LoadBatch, rounds: number, deadline: number) 
   };
 }
 
-export type RepeatKind = "fixed" | "lost" | "earlier" | "later" | "wrong" | "steady" | "missing" | "failure";
+export type RepeatKind = "unequal" | "fixed" | "lost" | "earlier" | "later" | "wrong" | "steady" | "missing" | "failure";
 export function lateCorrect(row: LoadRow, deadline: number) {
   return row.outcome === "correct" && row.ms > deadline;
 }

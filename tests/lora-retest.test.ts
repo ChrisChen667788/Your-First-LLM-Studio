@@ -346,6 +346,29 @@ test("6.19 mismatched provenance, task material or sentinel state blocks all agg
   }
 });
 
+test("6.19 reject normalized invalid dates without rejecting valid leap days or fractional timestamps",()=>{
+  const {first,second,compare}=replayPair();
+  for (const value of ["2026-02-31T12:00:00Z", "2026-02-29T06:00:00-05:00", "2026-04-31T12:00:00Z",
+    "2024-02-29T24:00:00Z", "2024-02-29T12:00Z", "2024-02-29T12:00:00"]) {
+    second.runAt=value;
+    assert.deepEqual(compare().issues,["legacy"],value);
+    assert.equal(compare().summary,null);
+  }
+  second.runAt="2024-02-29T12:00:00.123456+08:00";
+  assert.ok(compare().summary);
+  first.runAt="2024-02-29T04:00:00.123456Z";
+  assert.deepEqual(compare().issues,["duplicate"]);
+});
+
+test("6.20 restoring the sentinel within each run does not excuse drift between runs",()=>{
+  const {first,second,compare}=replayPair();
+  second.sentinel.before.text=second.sentinel.after.text="乌鸦";
+  assert.ok(inspectLoraRetest(first).restored && inspectLoraRetest(second).restored);
+  assert.deepEqual(compare(),{issues:["sentinel"],summary:null,trace:[]});
+  second.sentinel.after.text=first.sentinel.after.text;
+  assert.deepEqual(compare().issues,["restoration"]);
+});
+
 test("6.20 pairing ignores ordering and excludes whole translated families as soon as either run reports contamination",()=>{
   const {first,second,compare}=replayPair();
   for(const d of [first,second]) d.cases[1].originalSourceGroupId=" GROUP-０ ";
@@ -410,7 +433,27 @@ test("6.21 a malformed answer blocks a one-time value claim even when the other 
   second.rows[0].candidate!.text="broken";
   const check=compare();
   assert.equal(check.summary?.counts.complianceLost,1);
+  assert.equal(check.summary?.counts.complianceLostOnce,0);
   assert.equal(check.summary?.counts.unknown,2);
   assert.equal(check.summary?.counts.gainOnce,0);
   assert.equal(check.summary?.counts.lossBoth,0);
+});
+
+test("6.21 disambiguate a single compliance regression, repeated losses and wrong values",()=>{
+  const {first,second,compare}=replayPair();
+  second.rows[0].candidate!.text='{"refund":110,"extra":false}';
+  first.rows[1].candidate!.text="broken";
+  first.rows[2].candidate!.text=second.rows[2].candidate!.text="broken";
+  second.rows[3].candidate!.text='{"refund":10}';
+  second.rows.reverse();
+  const {summary,trace}=compare();
+  assert.ok(summary);
+  assert.equal(summary.schema,"studio.lora-two-run-counts.v1");
+  assert.equal(summary.counts.complianceLostOnce,2);
+  assert.equal(summary.counts.complianceLost,1);
+  assert.equal(summary.counts.lossOnce,1);
+  assert.deepEqual(trace.filter(r=>r.flags.includes("complianceLostOnce")).map(r=>r.first),[0,1]);
+  assert.ok(trace[1].flags.includes("unknown"));
+  assert.ok(!trace[0].flags.includes("unknown"));
+  assert.doesNotMatch(JSON.stringify(summary),/refund|extra|broken/);
 });

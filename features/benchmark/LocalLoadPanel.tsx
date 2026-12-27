@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
-import { batchMetrics, loadDifferences, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
+import { batchMetrics, failedLoad, loadDifferences, localLoadSchema, replayDeadline, type LocalLoad, type LoadOutcome } from "./local-load";
+import { LoadRecoveryPanel } from "./LoadRecoveryPanel";
 import { LoadRepeatPanel } from "./LoadRepeatPanel";
 import { maxLoadBytes, parseLocalLoad } from "./local-load-import";
 import styles from "./DeviceInsight.module.css";
@@ -89,7 +90,7 @@ function Inspection({ report, deadline }: { report: LocalLoad; deadline: number 
     failed:t("请求失败，已停止","Stopped on failure","請求失敗，已停止","실패 후 중지","要求失敗で停止"),
     budget:labels.budget, cancelled:labels.cancelled,
   };
-  const issue = report.warmup.find(row => row.outcome !== "correct");
+  const issue = report.warmup.find(failedLoad) ?? report.warmup.find(row => row.outcome !== "correct");
   const rate = (n: number|null) => n === null ? noValue : n.toLocaleString(locale,{maximumFractionDigits:2});
   const late = batch && deadline !== null ? replayDeadline(batch,deadline) : [];
   const visible = batch?.rows.filter(r => filter === "all" || (filter === "late" ? late.includes(r.index)
@@ -102,6 +103,7 @@ function Inspection({ report, deadline }: { report: LocalLoad; deadline: number 
     <p>{report.plan.workload === "json" ? "JSON" : t("纯数字","Numbers","純數字","숫자","数値")} · {t("预热","Warm-up","預熱","예열","予備実行")} {report.warmup.length}/{report.plan.warmups}
       {issue && " · " + labels[issue.outcome]} · {t("原时限","Original deadline","原時限","원래 제한 시간","元の制限時間")} {legacy ? noValue : report.plan.deadlineMs + " ms"}</p>
     {legacy && <p>{t("v1 缺少来源与时限，不参与差值计算。","v1 lacks provenance and deadline. No deltas.","v1 缺少來源與時限，不計算差值。","v1에는 출처와 제한 시간이 없어 차이를 계산하지 않습니다.","v1 は出所と期限がないため差分を計算しません。")}</p>}
+    <LoadRecoveryPanel report={report} labels={labels}/>
     {!!notStarted.length && <p>{t("未启动档位","Unstarted levels","未開始的層級","미시작 단계","未開始の段階")} · {notStarted.join(", ")}</p>}
     {batch && metrics && <>
       <div className={styles.box}>

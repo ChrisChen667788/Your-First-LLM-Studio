@@ -130,8 +130,11 @@ async function measure() {
           if (group.some(failedLoad)) break;
         }
         if (rows.length) batches.push({width, wallMs:elapsed(), rows});
-        if (observe && loadedContext !== null && (stopped() || await observe() !== loadedContext)) loadedContext = null;
-        if (rows.some(failedLoad) || stopped()) break outer;
+        if (rows.some(failedLoad) || stopped()) {
+          if (observe) loadedContext = null;
+          break outer;
+        }
+        if (observe && loadedContext !== null && await observe() !== loadedContext) loadedContext = null;
       }
     }
     const complete = batches.length === plan.widths.length && batches.every(b => b.rows.length === plan.rounds*4 && !b.rows.some(failedLoad));

@@ -1,12 +1,13 @@
+import { z } from "zod";
 import type { LoraReceipt, LoraRetest } from "./lora-retest";
 import { loraSignals } from "./lora-signals";
 
 export const pairFlags = [
   "missing", "overlap", "rollback", "baseChanged", "answerChanged", "gainBoth",
-  "gainOnce", "lossBoth", "lossOnce", "complianceBoth", "complianceOnce", "complianceLost", "unknown",
+  "gainOnce", "lossBoth", "lossOnce", "complianceBoth", "complianceOnce", "complianceLost", "complianceLostOnce", "unknown",
 ] as const;
 export type PairFlag = typeof pairFlags[number];
-export type PairBlocker = "legacy" | "duplicate" | "base" | "adapter" | "training" | "runtime" | "tasks" | "sampling" | "restoration";
+export type PairBlocker = "legacy" | "duplicate" | "base" | "adapter" | "training" | "runtime" | "tasks" | "sampling" | "restoration" | "sentinel";
 
 const sides = ["baseline","candidate","rollback"] as const;
 type Planned = LoraRetest["planned"][number];
@@ -19,11 +20,14 @@ function reference(task:LoraReceipt["cases"][number]) {
   ]);
 }
 
+// Validate the calendar before parsing the instant. Date.parse can silently
+// turn February 31 into March 3. Receipts include seconds and a time zone.
+const receiptTime = z.iso.datetime({offset:true}).regex(/T\d\d:\d\d:\d\d/);
 function comparableMetadata(report:LoraRetest) {
   const d=report.data;
   return report.roundTrip && report.detailed && d.restoration && d.runnerSha256 && d.promptSetSha256 &&
     d.bits && d.mounted && d.audit.train && d.restoration.trainSeed != null &&
-    d.runAt && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(d.runAt) && Number.isFinite(Date.parse(d.runAt));
+    d.runAt && receiptTime.safeParse(d.runAt).success && Number.isFinite(Date.parse(d.runAt));
 }
 
 // Two distinct timestamps alone are insufficient. A copy may be renamed,
@@ -74,6 +78,7 @@ function blockers(first:LoraRetest,second:LoraRetest,aligned:Array<[Planned,Plan
   if (a.temperature!==b.temperature || a.limit!==b.limit || a.seeds.some(s=>!b.seeds.includes(s)))
     issues.push("sampling");
   if (!restoredWeights(a) || !restoredWeights(b)) issues.push("restoration");
+  else if (a.sentinel.before.text!==b.sentinel.before.text) issues.push("sentinel");
   if (Date.parse(a.runAt!)===Date.parse(b.runAt!) || (!issues.length && repeatedTimings(aligned))) issues.push("duplicate");
   return issues;
 }
@@ -123,6 +128,7 @@ export function compareLoraRuns(first:LoraRetest, second:LoraRetest) {
       if (a.rescued.has(i) && b.rescued.has(j)) flags.push("complianceBoth");
       else if (a.rescued.has(i) || b.rescued.has(j)) flags.push("complianceOnce");
       if (a.damaged.has(i) && b.damaged.has(j)) flags.push("complianceLost");
+      else if (a.damaged.has(i) || b.damaged.has(j)) flags.push("complianceLostOnce");
     }
     flags.forEach(flag=>counts[flag]++);
     return {first:i, second:j, flags};

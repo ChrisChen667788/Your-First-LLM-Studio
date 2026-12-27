@@ -67,3 +67,16 @@
 }
 .pair + .pair { border-block-start: 1px solid var(--line); }
 .rows:focus-visible { outline-offset: -2px; }
+.sheet .pairGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(140px, 45%)), 1fr));
+}
+.recovery {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding: 12px;
+  margin-block: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}

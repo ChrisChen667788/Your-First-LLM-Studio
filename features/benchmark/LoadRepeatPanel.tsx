@@ -19,6 +19,7 @@ export function LoadRepeatPanel({ batch, rounds, deadline, labels }: Props) {
   const [filter, setFilter] = useState("all");
   const data = loadRepeats(batch, rounds, deadline);
   const kinds: Record<RepeatKind, string> = {
+    unequal: t("两次答对，批量不同", "Correct, unequal group sizes", "兩次答對，批量不同", "둘 다 정답, 묶음 크기 다름", "両方正解、一括要求数が異なる"),
     fixed: t("由错转对", "Corrected", "由錯轉對", "정답으로 변경", "正解に改善"),
     lost: t("由对转错", "Regressed", "由對轉錯", "오답으로 변경", "誤答に悪化"),
     earlier: t("迟到转按时", "Now on time", "逾時轉準時", "기한 내로 개선", "期限内に改善"),
@@ -44,7 +45,7 @@ export function LoadRepeatPanel({ batch, rounds, deadline, labels }: Props) {
         "每次複測對照本組首輪同一題。首輪可能已預熱，耗時變化無法證明快取命中。",
         "이 단계의 첫 회와 비교합니다. 첫 회도 예열된 상태일 수 있습니다. 시간 차이만으로 캐시 적중을 알 수 없습니다.",
         "この段階の初回と比較します。初回も予熱済みの可能性があり、時間差だけではキャッシュの使用を判定できません。")}</p>
-      <dl className={styles.box} data-pair-counts="">
+      <dl className={styles.box+" "+css.pairGrid} data-pair-counts="">
         <div><dt>{t("可判分 / 计划配对","Scored / planned pairs","可評分 / 計畫配對","채점 가능 / 계획 쌍","採点可能 / 計画ペア")}</dt><dd>{data.compared} / {data.pairs.length}</dd></div>
         <div><dt>{kinds.failure} / {kinds.missing}</dt><dd>{data.failure} / {data.missing}</dd></div>
         <div><dt>{kinds.fixed} / {kinds.lost}</dt><dd>{data.fixed} / {data.lost}</dd></div>
@@ -71,7 +72,7 @@ export function LoadRepeatPanel({ batch, rounds, deadline, labels }: Props) {
           </select>
         </label>
       </div>
-      <p role="status">{t("匹配配对","Matching pairs","符合條件的配對","조건에 맞는 쌍","該当ペア")} · {filtered.length}</p>
+      <p role="status">{t("符合条件的配对","Matching pairs","符合條件的配對","조건에 맞는 쌍","該当ペア")} · {filtered.length}</p>
       {!!filtered.length && <ul className={css.rows} tabIndex={0}>{filtered.map(p =>
         <li key={p.index} className={css.pair}>
           <strong>#{p.slot+1} → #{p.index+1} · {kinds[p.kind]}</strong>

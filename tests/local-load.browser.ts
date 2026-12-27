@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { checkAnalysisPanel } from "./fixtures/analysis-panel";
-import { loadFixture, oldLoad, repeatedFixture } from "./fixtures/local-load";
+import { interruptedWarmup, loadFixture, oldLoad, repeatedFixture } from "./fixtures/local-load";
 
 const base = process.env.BENCHMARK_BROWSER_BASE_URL ?? "http://127.0.0.1:3011";
 const upload = (data:unknown) => ({
@@ -80,6 +80,14 @@ test("6.4 · compare two local load reports, inspect failures and replay a deadl
     await repeats.locator("summary").click();
     assert.equal(await repeats.locator("li").count(),4);
     await checkAnalysisPanel(repeats,"local-repeat-"+locale);
+    await left.setInputFiles(upload(interruptedWarmup()));
+    const recovery=first.locator("[data-recovery]");
+    await recovery.waitFor();
+    assert.equal(await recovery.locator("[data-load-totals]").innerText(),"0 / 0 / 8 / 8");
+    assert.match(await recovery.innerText(),/#2/);
+    await recovery.locator("summary").click();
+    assert.match(await recovery.locator("code").innerText(),/MODEL_ID --widths 1 .*--dry-run$/);
+    await checkAnalysisPanel(recovery,"load-recovery-"+locale);
     await left.setInputFiles(upload(oldLoad()));
     await first.getByText(/^v1/).waitFor();
     assert.equal(await outcome.count(),0);

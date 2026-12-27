@@ -59,7 +59,7 @@ export function LoraPairCheck({report,locale}:{report:LoraRetest;locale:string})
   }
   const blockers: Record<PairBlocker,string>={
     duplicate:t("时间戳相同或逐次计时重复，请选择另一轮。","Same timestamp or repeated timings. Choose another run.","時間戳相同或逐次計時重複，請選擇另一輪。","시각이나 개별 시간이 같습니다. 다른 실행을 선택하세요.","実行日時か各計測時間が同じです。別の実行を選んでください。"),
-    legacy:t("两轮都需要含时间、版本、解码和回滚明细的 v2 原始回执。","Both runs need full v2 receipts with time, versions, decoding and rollback.","兩輪都需要含時間、版本、解碼和回滾明細的 v2 原始記錄。","두 실행 모두 시간, 버전, 디코딩 및 복원 내역이 있는 v2 원본이 필요합니다.","両方に日時、版、デコード、復元の詳細を含む v2 原本が必要です。"),
+    legacy:t("两份 v2 原始回执都需包含有效日期、时间和时区，以及版本、解码和回滚明细。","Both v2 receipts need a valid date, time and time zone, plus version, decoding and rollback details.","兩份 v2 原始記錄都須包含有效日期、時間和時區，以及版本、解碼和復原明細。","두 v2 원본 모두 유효한 날짜, 시간, 시간대와 버전, 디코딩, 복원 내역이 필요합니다.","両方の v2 原本に有効な日時とタイムゾーン、版、デコード、復元の詳細が必要です。"),
     base:t("基座权重、修订或量化不同","Different base weights, revision or quantization","基座權重、修訂或量化不同","기본 가중치, 버전 또는 양자화 불일치","ベースの重み、版、量子化が異なります"),
     adapter:t("适配器、检查点或挂载张量数不同","Adapter, checkpoint or mounted tensor count differs","轉接器、檢查點或掛載張量數不同","어댑터, 체크포인트 또는 적용 텐서 수 불일치","アダプター、チェックポイント、適用テンソル数が異なります"),
     training:t("训练材料、种子或选题方式不同","Training data, seed or task selection differs","訓練材料、種子或選題方式不同","학습 자료, 시드 또는 선정 방식 불일치","学習データ、シード、選定方法が異なります"),
@@ -67,6 +67,7 @@ export function LoraPairCheck({report,locale}:{report:LoraRetest;locale:string})
     tasks:t("题单、输入、来源或参考值不同","Task set, inputs, sources or references differ","題組、輸入、來源或參考值不同","문항, 입력, 출처 또는 기준값 불일치","課題、入力、出典、参照値が異なります"),
     sampling:t("种子集合、温度或输出上限不同","Seed set, temperature or token limit differs","種子集合、溫度或輸出上限不同","시드 집합, 온도 또는 출력 한도 불일치","シードの集合、温度、出力上限が異なります"),
     restoration:t("基座、输入摘要或固定检查题未通过回滚核验","Rollback check failed for weights, inputs or sentinel","基座、輸入摘要或固定檢查題未通過復原核驗","기본 가중치, 입력 또는 고정 문항 복원 확인 실패","重み、入力、固定問題の復元を確認できません"),
+    sentinel:t("固定检查题的基座回答在两轮间发生变化，请核对运行环境后复测。","The base model answered the control question differently across runs. Check the runtime and repeat the test.","固定檢查題的基座回答在兩輪間發生變化，請核對執行環境後複測。","두 실행에서 고정 문항에 대한 기본 모델의 답변이 다릅니다. 실행 환경을 확인하고 다시 측정하세요.","固定の確認問題でベースモデルの回答が実行間で異なります。実行環境を確認して再測定してください。"),
   };
   const names: Record<PairFlag,string>={
     missing:t("缺答或解码差异","Missing or mismatched decoding","缺答或解碼差異","누락 또는 디코딩 차이","欠落・デコード差異"),
@@ -81,6 +82,7 @@ export function LoraPairCheck({report,locale}:{report:LoraRetest;locale:string})
     complianceBoth:t("两轮均恢复合规","Compliance recovered twice","兩輪均恢復合規","두 번 모두 규칙 충족으로 복구","両方で要件を回復"),
     complianceOnce:t("仅一轮恢复合规","Compliance recovered once","僅一輪恢復合規","한 번만 규칙 충족으로 복구","一度のみ要件を回復"),
     complianceLost:t("两轮均失去合规","Compliance lost twice","兩輪均失去合規","두 번 모두 규칙 미충족","両方で要件を満たさなくなった"),
+    complianceLostOnce:t("仅一轮失去合规","Compliance lost once","僅一輪失去合規","한 번만 규칙 미충족","一度だけ要件を満たさなくなった"),
     unknown:t("值不可比","Values unavailable","值不可比","값 비교 불가","値を比較不可"),
   };
   const title=t("核对另一次 LoRA 运行","Cross-check another LoRA run","核對另一次 LoRA 執行","다른 LoRA 실행 대조","別の LoRA 実行と照合");

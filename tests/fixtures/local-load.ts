@@ -41,3 +41,13 @@ export function repeatedFixture() {
   }
   return loadReportPayload(report);
 }
+
+export function interruptedWarmup() {
+  const report = loadFixture();
+  report.plan.warmups = 2;
+  report.status = "failed";
+  report.warmup[0].outcome = "value";
+  report.warmup.push({index:-2, startMs:6800, ms:300000, firstMs:null, visibleMs:null, tokens:null, outcome:"timeout"});
+  report.batches = [];
+  return report;
+}
