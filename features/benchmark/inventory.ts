@@ -20,13 +20,14 @@ export const sides=["A","B"] as const;
 export type StockSide=typeof sides[number];
 export const stockReasons=["identity","timeout","budget","cancelled","service","protocol","limit"] as const;
 export type StockStop=typeof stockReasons[number];
-const common={slot:z.number().int().min(1).max(stockTasks.length),ms:z.number().int().min(0).max(3600000)};
+const common={slot:z.number().int().min(1).max(stockTasks.length),ms:z.number().int().min(0).max(3600000),
+  loadNs:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional()};
 const stockRow=z.discriminatedUnion("status",[
   z.strictObject({...common,status:z.literal("complete"),output:z.string().min(1).max(2048)}),
   z.strictObject({...common,status:z.enum(["empty","truncated","filtered","format","incomplete","tool"])}),
 ]);
 const arm=z.strictObject({service:z.enum(services),rows:z.array(stockRow).max(stockTasks.length)});
-const contract=z.strictObject({
+export const contract=z.strictObject({
   schema:z.literal(inventorySchema),order:z.enum(["AB","BA"]),mode:z.enum(["prompt","schema"]),
   timeoutMs:z.number().int().min(100).max(300000),budgetMs:z.number().int().min(1000).max(1800000),
   A:arm,B:arm,stop:z.enum(stockReasons).nullable(),
@@ -45,19 +46,29 @@ export function stockCommand(opt:StockOptions,file:string,run:boolean) {
 
 export function parseStock(raw:string) {
   const plan=contract.parse(parseBoundedJson(raw,inventoryBytes));
+  validateStockNumbers(raw);
+  return validateStockRows(plan,stockTasks.map((_,i)=>i+1));
+}
+
+export function validateStockNumbers(raw:string){
   // JSON.parse rounds some non-integers to integers. Only check envelope
   // numbers here. Decimal/exponent spelling inside answer strings is evidence.
   for(const [token] of raw.matchAll(/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/gu)){
     if(!token.startsWith('"') && !/^\d+$/.test(token))throw Error("Invalid report integer");
   }
+}
+
+export function validateStockRows(plan:StockReport,slots:readonly number[]){
   const [first,second]=plan.order==="AB"?[plan.A,plan.B]:[plan.B,plan.A];
-  const n=stockTasks.length;
-  if(first.rows.length<n && second.rows.length || (second.rows.length===n)!==(plan.stop===null))
+  const n=slots.length;
+  if(!n || first.rows.length>n || second.rows.length>n ||
+    (first.rows.length<n && second.rows.length) || (second.rows.length===n)!==(plan.stop===null))
     throw Error("Inconsistent stop position");
   let spent=0;
   for(const side of sides){
     plan[side].rows.forEach((r,i)=>{
-      if(r.slot!==i+1)throw Error("Skipped position");
+      if(r.slot!==slots[i])throw Error("Skipped position");
+      if(r.loadNs!==undefined && plan[side].service!=="ollama")throw Error("Unrecognized duration source");
       // Account for timer rounding and a delayed event loop on a busy host.
       spent+=r.ms;
       if(r.ms>plan.timeoutMs+1000 || spent>plan.budgetMs+1000)throw Error("Inconsistent duration");

@@ -4,6 +4,7 @@ import {reportsRemote} from "../features/runtime/remote-flags";
 import {EndpointRefreshConflict} from "../features/runtime/user-managed-endpoints";
 import {ProviderResponseError} from "../lib/agent/provider-response";
 import {stockTasks, type StockReport, type StockRow} from "../features/benchmark/inventory";
+import {retrySelection} from "../features/benchmark/inventory-retry";
 import {inspectReply,replyBytes} from "../features/benchmark/reply-inspector";
 import {readLocalDocument} from "../features/benchmark/personal-json-document";
 import {stableGeneration} from "./load-observations";
@@ -16,9 +17,10 @@ export function inventoryArgs(args:string[]) {
   const opts=new Map<string,string>();
   while(flags.length){
     const key=flags.shift()!;
-    if(opts.has(key)||!["--out","--run","--port-a","--port-b","--mode","--order","--budget-ms","--timeout-ms"].includes(key))
+    if(opts.has(key)||!["--out","--run","--port-a","--port-b","--mode","--order","--budget-ms","--timeout-ms",
+      "--retry","--source","--load-timing"].includes(key))
       throw Error();
-    const value=key==="--run"?"true":flags.shift();
+    const value=key==="--run"||key==="--load-timing"?"true":flags.shift();
     if(!value||value.startsWith("--"))throw Error();
     opts.set(key,value);
   }
@@ -33,7 +35,11 @@ export function inventoryArgs(args:string[]) {
   }
   const A=target(serviceA,modelA,"--port-a"),B=target(serviceB,modelB,"--port-b");
   if(A.port===B.port && (A.service!==B.service || A.model===B.model))throw Error();
-  return {A,B,order,mode,out} as const;
+  const retry=opts.has("--retry")||opts.has("--source")
+    ?retrySelection(opts.get("--retry")??"",opts.get("--source")??""):undefined;
+  // Older readers strictly reject unrecognized row fields in stock-pair.v1.
+  const loadTiming=!!retry || opts.has("--load-timing");
+  return {A,B,order,mode,out,retry,loadTiming} as const;
 }
 
 const stockFormat={type:"json_schema",json_schema:{name:"inventory",strict:true,schema:{
@@ -55,7 +61,7 @@ async function body(response:Response) {
 }
 
 // Neither prompts nor output schemas can come from a report or a user file.
-export function inventoryClient({service,model,port}:ReturnType<typeof planLoad>,mode:StockReport["mode"]){
+export function inventoryClient({service,model,port}:ReturnType<typeof planLoad>,mode:StockReport["mode"],loadTiming=false){
   const protocol=service==="vllm"?"compatible":service;
   const base="http://127.0.0.1:"+port+"/v1";
   const transport=loadLoopback(port),stable=stableGeneration(model);
@@ -124,7 +130,11 @@ export function inventoryClient({service,model,port}:ReturnType<typeof planLoad>
     replyQuantization=!!actualQuantization;
     const {selected:r}=inspectReply(text);
     if(!r||r.index!==0)throw new StockProtocol();
-    const item={slot,ms:time()};
+    // Only trust an explicit top-level Ollama duration, in nanoseconds. Some
+    // compatible endpoints omit it. Never use generated text or infer a load.
+    const load=loadTiming && service==="ollama"?top.get("load_duration"):undefined;
+    const ns=load?.kind==="number" && /^\d+$/.test(load.token)?Number(load.token):NaN;
+    const item={slot,ms:time(),...(Number.isSafeInteger(ns)?{loadNs:ns}:{})};
     const marked=(key:string)=>metadata.some(row=>{
       const flag=row?.[key];
       if(flag!=null && typeof flag!=="boolean")throw new StockProtocol();

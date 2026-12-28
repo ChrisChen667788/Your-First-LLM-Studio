@@ -2,7 +2,10 @@ import {useRef,useState} from "react";
 import {useInterfaceText} from "@/components/layout/LocaleProvider";
 import {services,type LoadService} from "./local-load";
 import {freshProbeFile} from "./probe-timing";
-import {openStock,stockCommand,stockSheets,stockTasks,sides,type StockOptions,type StockReport} from "./inventory";
+import {stockCommand,stockSheets,stockTasks,sides,type StockOptions,type StockReport} from "./inventory";
+import {StockDiagnosis} from "./StockDiagnosis";
+import {StockRecovery} from "./StockRecovery";
+import {readRecoverySource} from "./stock-recovery";
 import {StockRepeat} from "./StockRepeat";
 import pane from "./DeviceInsight.module.css";
 import css from "./InventorySetup.module.css";
@@ -25,6 +28,7 @@ function Commands(){
   const t=useInterfaceText();
   const [options,set]=useState(initial);
   const [file,prepare]=useState("");
+  const [timing,record]=useState(false);
   const prompt=t("仅提示","Prompt only","僅提示","프롬프트만","指示のみ");
   function change(diff:Partial<StockOptions>){set({...options,...diff});prepare("");}
   return <>
@@ -51,6 +55,10 @@ function Commands(){
           <option value={60000}>60 s</option><option value={120000}>120 s</option>
         </select></label>
     </div>
+    {(options.A==="ollama"||options.B==="ollama")&&<label className={css.confirm}>
+      <input type="checkbox" data-stock-record-load="" checked={timing} onChange={e=>{record(e.target.checked);prepare("");}}/>
+      {t("记录 Ollama 返回的加载耗时（如有）。新增字段需用新版打开。","Save Ollama load time if reported. Extra fields require a current reader.","記錄 Ollama 回傳的載入耗時（如有）。新增欄位需用新版開啟。","Ollama가 보고한 로드 시간이 있으면 저장합니다. 추가 필드에는 새 버전이 필요합니다.","Ollama が返す読み込み時間があれば記録します。追加項目の表示には新版が必要です。")}
+    </label>}
     <div className={pane.flex}>
       <button type="button" data-stock-prepare="" className="analysis-action" onClick={()=>prepare(freshProbeFile().replace("total-pairs-","inventory-"))}>
         {file?t("更换文件名","New filename","更換檔名","파일 이름 변경","別のファイル名"):t("生成命令","Prepare commands","產生命令","명령 생성","コマンドを作成")}
@@ -63,7 +71,7 @@ function Commands(){
         "將 MODEL_A、MODEL_B 換成各自的模型 ID。第一行只檢查參數，第二行才請求服務。",
         "MODEL_A와 MODEL_B를 로컬 모델 ID로 바꾸세요. 첫 명령은 인수 확인용이며 두 번째부터 서비스를 호출합니다.",
         "MODEL_A と MODEL_B を各モデル ID に置き換えます。1 行目は引数確認のみ、2 行目でサービスを呼び出します。")}</p>
-      {[false,true].map(run=><code dir="ltr" data-stock-command={String(run)} key={String(run)}>{stockCommand(options,file,run)}</code>)}
+      {[false,true].map(run=><code dir="ltr" data-stock-command={String(run)} key={String(run)}>{stockCommand(options,file,run)}{timing&&(options.A==="ollama"||options.B==="ollama")?" --load-timing":""}</code>)}
     </div>}
   </>;
 }
@@ -71,15 +79,17 @@ function Commands(){
 function ImportStock({onLoad,busy}:Props){
   const t=useInterfaceText();
   const ticket=useRef(0);
-  const [report,set]=useState<StockReport>();
+  const [loaded,set]=useState<{report:StockReport;source:string;id:number}>();
+  const report=loaded?.report;
+  const picker=useRef<HTMLInputElement>(null);
   const [stage,mark]=useState<"idle"|"reading"|"error">("idle");
-  function clear(){ticket.current++;set(undefined);mark("idle");}
+  function clear(){ticket.current++;set(undefined);mark("idle");picker.current?.focus();}
   async function read(file:File){
     const current=++ticket.current;
     set(undefined);mark("reading");
     try{
-      const next=await openStock(file);
-      if(current===ticket.current){set(next);mark("idle");}
+      const next=await readRecoverySource(file);
+      if(current===ticket.current){set({...next,id:current});mark("idle");}
     }catch{if(current===ticket.current)mark("error");}
   }
   const sheets=report&&stockSheets(report);
@@ -104,7 +114,7 @@ function ImportStock({onLoad,busy}:Props){
     <div className={pane.flex}>
       <label className={"analysis-action "+css.file}>
         {t("选择库存报告","Open inventory report","選擇庫存報告","재고 보고서 열기","在庫レポートを開く")}
-        <input className="sr-only" type="file" data-stock-file="" accept=".json" onChange={e=>{
+        <input className="sr-only" type="file" ref={picker} data-stock-file="" accept=".json" onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";if(file)void read(file);
         }}/>
       </label>
@@ -117,6 +127,7 @@ function ImportStock({onLoad,busy}:Props){
     {report && sheets && <div data-stock-preview="">
       <p role="status">{report.order==="AB"?"A → B":"B → A"} · {report.mode==="prompt"?t("仅提示","Prompt only","僅提示","프롬프트만","指示のみ"):"JSON Schema"} · {report.timeoutMs/1000} s / {report.budgetMs/1000} s</p>
       {report.stop&&<p role="status">{reasons[report.stop]}</p>}
+      <StockDiagnosis report={report}/>
       <table className={css.grid}>
         <caption>{t("任务号与两份结果","Task and results","任務與結果","작업 및 결과","問題と結果")}</caption>
         <thead><tr><th scope="col">#</th>{sides.map(k=><th scope="col" key={k}>{k} · {names[report[k].service]}</th>)}</tr></thead>
@@ -134,8 +145,9 @@ function ImportStock({onLoad,busy}:Props){
         "대시는 답변 없음을 뜻합니다. 세 입력을 지우고 불러오세요. 요청은 보내지 않습니다.",
         "横線は回答なし。3 欄を消去してから読み込んでください。リクエストは送信しません。")}</p>
       <button className="analysis-action" type="button" data-stock-load="" disabled={!sheets.review||busy} onClick={()=>{
-        if(sheets.review&&!busy){onLoad(sheets.expected,sheets.A,sheets.B);clear();}
+        if(sheets.review&&!busy){clear();onLoad(sheets.expected,sheets.A,sheets.B);}
       }}>{t("填入三栏","Fill all three inputs","填入三欄","세 칸 채우기","3 欄に入力")}</button>
+      {loaded && report.stop!=="identity" && <StockRecovery key={loaded.id} report={report} source={loaded.source}/>}
       {sheets.review && <StockRepeat current={report}/>}
     </div>}
   </div>;

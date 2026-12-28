@@ -1,6 +1,8 @@
 # First LLM Studio · Development roadmap / 开发路线
 
-[下一轮计划 8.20–8.29 · 个人任务双答卷复核 / Compare two local answer sets](./next-reply-review.md)
+[下一批 9.30–9.39 · 同名模型、配置可比性和复测 / Check model identity across runs](./next-stock-identity.md)
+
+[9.20–9.29 · 中断诊断、成对补测与旧错复查 / Recover interrupted inventory runs](./stock-recovery.md)
 
 [8.20–9.19 · 双答卷、关键题和反向复测 / Paired answers, critical cases and repeated runs](./continuation-1350.md)
 

@@ -1,5 +1,7 @@
 # Release archive / 发布存档
 
+[9.20–9.29 · 中断诊断、成对补测与旧错复查 / Recover interrupted inventory runs](../stock-recovery.md)
+
 [8.20–9.19 · 双答卷、关键题和反向复测 / Paired answers, critical cases and repeated runs](../continuation-1350.md)
 
 [7.30–8.19 · 换模复核、离线批查与等待预算 / Rechecking a switch and reviewing batches](../continuation-1200.md)
