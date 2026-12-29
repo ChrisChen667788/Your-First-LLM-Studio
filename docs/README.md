@@ -1,5 +1,7 @@
 # First LLM Studio · Documentation / 文档导航
 
+[无需模型复查一组真实原答与补测结果 / Replay a saved comparison without a model](../examples/stock-replay/README.md) · [界面与演示素材 / Screenshots and demos](./media-kit.md)
+
 [9.20–9.29 · 中断诊断、成对补测与旧错复查 / Recover interrupted inventory runs](./stock-recovery.md)
 
 [8.20–9.19 · 双答卷、关键题和反向复测 / Paired answers, critical cases and repeated runs](./continuation-1350.md)

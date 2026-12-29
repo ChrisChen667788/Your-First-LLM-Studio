@@ -28,6 +28,8 @@ node --import tsx scripts/compare-inventory.ts lm-studio "MODEL_A" ollama "MODEL
 
 ## 本机记录 · 2026-12-28
 
+[下载三份原始报告，按界面截图逐步复查](../examples/stock-replay/README.md#zh)。回放不调用模型。
+
 Apple M1 Max，32 GiB。A 为 LM Studio 的 Qwen3 0.6B MLX 6-bit，B 为 Ollama 的 Qwen3.5 0.8B Q8_0。使用固定六道中文题、JSON Schema、温度 0、单次时限 120 秒、总时限 360 秒。独立完整运行后另开一轮，在 B 侧第 4 题返回后主动中断。第 3 题标为关键题。以下仅计完成并写入的请求。
 
 | 实际步骤 | 本次记录 | 成对可判 | A、B 通过数 | 判定 |

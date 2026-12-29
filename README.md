@@ -1,19 +1,17 @@
 # First LLM Studio
 
-**Will the next local model fix the mistakes you care about?** Compare models, quantizations and LoRA adapters on your own hardware. See what changed, how long it took, and whether the next model fixes the mistakes you saved.
+**Should you switch local models?** Compare two models, quantizations or LoRA adapters on your own tasks. Inspect the exact answer and wait time that changed your decision. Save a failure and test it again when the next model arrives.
 
-[简体中文](./README.zh-CN.md) · [Quick start](#quick-start) · [Answers](#answers) · [Performance](#performance) · [LoRA](#lora) · [Gallery](#gallery) · [Releases](./CHANGELOG.md#downloads)
+[简体中文](./README.zh-CN.md) · [Quick start](#quick-start) · [Replay a run](#replay) · [Answers](#answers) · [Performance](#performance) · [LoRA](#lora) · [Gallery](#gallery) · [Releases](./CHANGELOG.md#downloads)
 
 <a id="简体中文"></a>
-用自己的任务选本地模型，逐题看原答、耗时和旧错复测结果。[中文实测与高清图集](./README.zh-CN.md)
-
 <a id="english"></a>
 
-[![The smaller Qwen3.5 kept Wednesday at 3 pm. The 4B model correctly extracted Thursday at 10 am, taking 149 ms longer.](./docs/assets/model-switch/meeting-en.png)](./features/benchmark/offline-pairs.json)
+[![Both models counted nine pens. One wrote 12 instead of SKU 0032. A paired retry increased comparable tasks from three to five, with one required task still unscorable.](./docs/assets/stock-replay/replay-en.gif)](./examples/stock-replay/README.md)
 
-**An extra 149 ms for the right meeting time.** If the answer goes straight into your calendar, the difference between Wednesday and Thursday matters more than the delay. This saved MLX run used different chat templates as well as different weights. Try your own messages before switching.
+**Would you let this answer update your inventory?** Both replies parse as JSON. Both say nine pens. Only one keeps the right SKU. This animation follows a saved run on an M1 Max. [Inspect both replies and replay the retry](./examples/stock-replay/README.md) without loading a model.
 
-[Original prompt and answers](./features/benchmark/offline-pairs.json) · [Four tasks to try](./examples/model-switch/README.md) · [36-second film](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
+[Source preview `9.29.0-dev.4`](./CHANGELOG.md#downloads) · [36-second demo](#demo) · [Screenshots](#gallery) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
 
 ## Quick start
 
@@ -29,8 +27,37 @@ npm run dev:local
 
 1. **Explore without inference.** After the server starts, open the [offline example](http://127.0.0.1:3011/benchmarks/upgrade?example=1). Read the two saved answers and the reason for the verdict.
 2. **Run your own comparison.** Open [Evaluate an upgrade](http://127.0.0.1:3011/benchmarks/upgrade), connect your local server, and pick two configurations. Use **Import a local JSON pack** for the [meeting tasks](./examples/model-switch/README.md) or paste your own. Check the call count before **Save comparison plan** and **Start evaluation**.
-3. **Come back with a new model.** Keep a failed task. Reopen the series, retest that failure, then check fresh examples. The report can recommend switching, keeping your current setup, or collecting more evidence.
+3. **Come back with a new model.** Keep a failed task enabled. Reopen the same series in the same project and scenario to retest it alongside fresh examples. The report can recommend switching, keeping your current setup, or collecting more evidence.
 
+<a id="replay"></a>
+## Two tasks missing. Why retry three?
+
+In a six-task inventory check, we stopped the second model after task 4. Tasks **5 and 6** had no answer from B. Task **3** had an answer in the wrong format. We added it to the retry and marked it as required for B.
+
+[![Four screens from the app. Open the interrupted run, select the missing tasks, add a format error, and inspect the required task after retry.](./docs/assets/stock-replay/workflow-en.gif)](./examples/stock-replay/README.md)
+
+Both configurations ran the same three tasks again. **Comparable pairs rose from 3/6 to 5/6.** Of those five, A passed zero and B passed two. B still failed the format check on task 3, so the verdict stayed **insufficient evidence**. The original answers remain available.
+
+[Replay with the included files](./examples/stock-replay/README.md) · [Interrupted run](./docs/assets/stock-replay/live-en-stop.png) · [After retry](./docs/assets/stock-replay/live-en-after.png) · [Separate full run](./docs/assets/stock-replay/live-en-full.png)
+
+### What else can I check?
+
+| Question | Start here |
+|---|---|
+| The scores tied. Did the new model break a working case? | [Compare two JSONL outputs](./docs/dual-batch.md) against the same reference. Follow a regression back to its row. |
+| Would one critical failure change my choice? | [Mark a required task](./docs/dual-decision.md) and inspect how the verdict changes when a row is excluded. |
+| Did the model call the right tool with the right arguments? | [Inspect a saved reply](./docs/tool-expectation.md) locally. The check never executes the tool. |
+| Did the model change or did my criteria change? | [Compare two decisions](./docs/decision-return.md) under both sets of rules. |
+
+### Would you wait 149 ms longer for the correct meeting time?
+
+[![The smaller Qwen3.5 kept Wednesday at 3 pm. The 4B model correctly extracted Thursday at 10 am, taking 149 ms longer.](./docs/assets/model-switch/meeting-en.png)](./features/benchmark/offline-pairs.json)
+
+If the answer goes straight into your calendar, the difference between Wednesday and Thursday matters more than the delay. This saved MLX run used different chat templates as well as different weights. Try your own messages before switching.
+
+[Original prompt and answers](./features/benchmark/offline-pairs.json) · [Four tasks to try](./examples/model-switch/README.md)
+
+<a id="demo"></a>
 ### 36-second demo · Debug Python and update a calendar
 
 <p align="center">

@@ -1,14 +1,14 @@
 # First LLM Studio
 
-**换模型前，先让它做一遍你每天的工作。** 在自己的电脑上比较本地模型、量化和 LoRA，看到哪道题改对了、多等了多久。把最不能接受的错误留下，下次换模型时自动复测。
+**新模型值得换吗？拿你每天做的事试一遍。** 在自己的电脑上比较模型、量化和 LoRA，逐题看原答和耗时。保存最在意的错例，下次换模型时先看它有没有改对。
 
-[English](./README.md) · [快速开始](#快速开始) · [逐题对比](#answers) · [设备性能](#performance) · [LoRA](#lora) · [界面图集](#gallery) · [版本与下载](./CHANGELOG.md#downloads)
+[English](./README.md) · [快速开始](#快速开始) · [复查实测](#replay) · [逐题对比](#answers) · [设备性能](#performance) · [LoRA](#lora) · [界面图集](#gallery) · [版本与下载](./CHANGELOG.md#downloads)
 
-[![群聊里周会从周三改到周四。Qwen3.5 0.8B 沿用旧时间，4B 给出正确的周四上午十点，多用 149 毫秒。](./docs/assets/model-switch/meeting-zh-CN.png)](./features/benchmark/offline-pairs.json)
+[![两边都算出 9 支笔，一边却把货号 0032 写成了 12。补测后可比较的题目从 3 道增至 5 道，仍有一道关键题无法判分。](./docs/assets/stock-replay/replay-zh-CN.gif)](./examples/stock-replay/README.md)
 
-**多等 149 毫秒，值得吗？** 如果回答会直接写进日历，周三和周四的差别比速度重要。这是 M1 Max 上一条真实回答的离线回放。两套配置的聊天模板也不同，换成自己的通知再试一组，才能判断要不要换。
+**这份回答，能直接写进库存表吗？** 两份 JSON 都能解析，数量也都对。只有一份保留了正确的货号。上图根据 M1 Max 的实测记录制作。[打开两份原答，复查补测结果](./examples/stock-replay/README.md)，无需下载模型。
 
-[查看原题与原答](./features/benchmark/offline-pairs.json) · [下载四道会议题](./examples/model-switch/README.md) · [观看 36 秒短片](https://raw.githubusercontent.com/ChrisChen667788/Your-First-LLM-Studio/main/docs/assets/product-tour/everyday/first-llm-studio.mp4) · [文档导航](./docs/README.md) · [演示素材](./docs/media-kit.md)
+[源码预览 `9.29.0-dev.4`](./CHANGELOG.md#downloads) · [36 秒短片](#demo) · [高清截图](#gallery) · [文档导航](./docs/README.md) · [演示素材](./docs/media-kit.md)
 
 ## 快速开始
 
@@ -26,6 +26,35 @@ npm run dev:local
 2. 打开[换模评测](http://127.0.0.1:3011/benchmarks/upgrade)，连接本机推理服务，选择当前配置和候选配置。用「从本机导入 JSON 题包」打开[示例题包](./examples/model-switch/README.md)或粘贴自己的任务，核对调用次数后点「保存评测方案」「开始正式评测」。
 3. 收录一条不能再犯的错。下次打开同一系列，先检查它有没有修好，再用新材料核对。报告会按场景解释建议替换、保留当前配置或证据不足的原因。
 
+<a id="replay"></a>
+## 只缺两道题，为什么要补测三道？
+
+一组 6 道库存题，第二个模型答完第 4 题后，我们主动中断了测试。B 的**第 5、6 题**没有答案，**第 3 题**有响应却无法判分。我们把第 3 题也加入补测，并要求 B 必须答对。
+
+[![真实界面回放。先打开中断报告，选中缺答题，再加选格式错误，导入补测结果后核对关键题。](./docs/assets/stock-replay/workflow-zh-CN.gif)](./examples/stock-replay/README.md)
+
+两边各跑这 3 道题，保留初测原答。**可比较的题目从 3/6 增至 5/6**。这 5 道题里，A 答对 0 道，B 答对 2 道。B 的第 3 题再次出现格式错误，换模结论仍是**证据不足**。
+
+[用随库文件回放](./examples/stock-replay/README.md) · [中断实机图](./docs/assets/stock-replay/live-zh-CN-stop.png) · [补测后实机图](./docs/assets/stock-replay/live-zh-CN-after.png) · [独立完整运行](./docs/assets/stock-replay/live-zh-CN-full.png)
+
+### 带着自己的问题来试
+
+| 你想弄清什么 | 可以怎么查 |
+|---|---|
+| 总分没变，原来答对的题有没有变错？ | [导入一份期望和两份 JSONL 答卷](./docs/dual-batch.md)，从新增失败回到原行。 |
+| 一个关键错误能改变决定吗？ | [选中必须答对的题](./docs/dual-decision.md)，试着移除一题，看结论是否变化。 |
+| 模型选对工具、填对参数了吗？ | [打开已保存的回包](./docs/tool-expectation.md)，在本机核对调用计划和参数，全程不执行工具。 |
+| 上次建议换，这次为什么建议留？ | [用两套规则复查两次决定](./docs/decision-return.md)，分清答案变化和评分标准变化。 |
+
+### 周会改期，值得多等 149 毫秒吗？
+
+[![群聊里周会从周三改到周四。Qwen3.5 0.8B 沿用旧时间，4B 给出正确的周四上午十点，多用 149 毫秒。](./docs/assets/model-switch/meeting-zh-CN.png)](./features/benchmark/offline-pairs.json)
+
+如果回答会直接写进日历，周三和周四的差别比速度重要。这是 M1 Max 上一条真实回答的离线回放。两套配置的聊天模板也不同，换成自己的通知再试一组，才能判断要不要换。
+
+[查看原题与原答](./features/benchmark/offline-pairs.json) · [下载四道会议题](./examples/model-switch/README.md)
+
+<a id="demo"></a>
 ### 36 秒演示 · 修复代码和整理日程
 
 <p align="center">

@@ -15,6 +15,7 @@
 
 ### [9.29.0-dev.4](./docs/stock-recovery.md) · 中断后只补测需要的题 / Rerun selected tasks
 
+- [随库实测与中英文回放 / Replay a real run](./examples/stock-replay/README.md) · 查看中断、补测和独立完整运行，无需再推理。Inspect the original records without a model.
 - 先看缺答、格式错误与剩余题号。补测前可调整预算，两侧重跑同一组题，原始文件保留。
 - 逐题复查货号、数量及关键题。可保存不含答案的清单，下次换模时手动载入。旧版初测格式仍是默认选项。
 - Review paired retries against the original, keep failed attempts visible, and reuse a checklist without answers. Load timing is opt-in for initial runs.

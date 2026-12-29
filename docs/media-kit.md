@@ -18,6 +18,9 @@ First LLM Studio 面向个人开发者和小型工作室。用同一批任务比
 
 | Asset | Use it to show | Caption to keep |
 |---|---|---|
+| [Result animation](./assets/stock-replay/replay-en.gif) · [中文结果示意](./assets/stock-replay/replay-zh-CN.gif) | Check values inside valid JSON / 检查格式正确但内容出错的回答 | Illustration based on six public tasks, 2026-12-28. 依据实测制作的示意图。 |
+| [UI sequence](./assets/stock-replay/workflow-en.gif) · [中文界面演示](./assets/stock-replay/workflow-zh-CN.gif) | Recover a run and review a required task / 补测与关键题复查 | Captioned UI captures, 2026-12-29. 画面为本机回放，帧间隔不代表推理耗时。 |
+| [Original screenshots and reports / 原图和报告](../examples/stock-replay/README.md) | Reproduce the decision from the files / 用随库文件核对结论 | M1 Max 32 GiB, two different model configurations. 5/6 是可比较的题数，B 在其中答对 2 道。 |
 | [36 s film](./assets/product-tour/everyday/first-llm-studio.mp4) · [GIF](./assets/product-tour/everyday/first-llm-studio.gif) · [Transcript](./product-film-everyday.md) | Debugging Python and scheduling / 改代码与读通知 | Earlier product film, separate from the runs below. 早期宣传片，题目与下列实测分开。 |
 | [Retest](./assets/model-switch/history-replay-zh-CN-light.png) | Did the same mistake recur? / 旧错有没有修好 | Single-task history replay. 候选前后各一次，均未通过。 |
 | [Repeat runs](./assets/model-switch/repeat-live-en-dark.png) · [中文](./assets/model-switch/repeat-live-zh-CN-light.png) | Consistency and sample size / 稳定性和材料数量 | MLX, one M1 Max, four synthetic Chinese notices, three rounds each. 两款模型各答对 6/12，缺少独立留出题。 |
