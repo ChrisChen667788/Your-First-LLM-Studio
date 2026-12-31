@@ -52,6 +52,7 @@ export type AgentTurn = {
   toolRuns: AgentToolRun[];
   warning?: string;
   connectionCheck?: AgentConnectionCheckResponse;
+  resumeSource?: { turnId: string; step: number };
   replaySource?: {
     turnId: string;
     targetId: string;

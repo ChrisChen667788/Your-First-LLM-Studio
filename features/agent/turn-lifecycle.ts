@@ -246,7 +246,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
 
   async function handleResumeAgent(
     turnIndex: number,
-    _turnId: string,
+    turnId: string,
     turnTargetId: string,
     sourceToolRun: AgentToolRun,
     options?: { approvalContext?: boolean },
@@ -272,6 +272,8 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
       readOnly ? "Summarize the result only. Do not call tools." : "Use more tools if needed. Otherwise finish the task succinctly.",
     ].join("\n");
     const priorTurns = input.turns.slice(0, turnIndex + 1);
+    const source = input.turns[turnIndex];
+    const step = source?.id === turnId ? source.toolRuns.indexOf(sourceToolRun) + 1 : 0;
     const useOriginalTarget = input.replayTargetMode === "original";
     const resumeTargetId = useOriginalTarget
       ? turnTargetId
@@ -302,6 +304,7 @@ export function useAgentTurnLifecycle(input: TurnLifecycleInput) {
           id: `${Date.now()}-resume`,
           targetId: turnTargetId,
           prompt: resumePrompt,
+          ...(step ? { resumeSource: { turnId, step } } : {}),
           displayPrompt: input.locale.startsWith("en")
             ? (readOnly ? "Summarize tool result" : "Continue from tool result")
             : (readOnly ? "总结执行结果" : "从工具结果继续"),

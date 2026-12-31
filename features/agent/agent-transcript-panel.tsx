@@ -1,7 +1,8 @@
 "use client";
 
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
-import type { ComponentProps, RefObject } from "react";
+import { useRef, type ComponentProps, type RefObject } from "react";
+import { TriageLauncher, type TriageHandle } from "./TriageLauncher";
 import type { getDictionary } from "@/lib/i18n";
 import type { AgentTurn } from "./session-model";
 import { AgentTranscriptTurnCard } from "./agent-transcript-turn-card";
@@ -17,6 +18,9 @@ type AgentTranscriptPanelProps = AgentTranscriptTurnCardSharedProps & {
   locale: string;
   dictionary: AgentDictionary;
   turns: AgentTurn[];
+  triageScope?: string;
+  sessionId?: string;
+  originalInput?: string;
   transcriptRef: RefObject<HTMLDivElement>;
   transcriptPinnedToBottom: boolean;
   unseenTranscriptTurns: number;
@@ -30,6 +34,7 @@ export function AgentTranscriptPanel({
   locale,
   dictionary,
   turns,
+  triageScope, sessionId, originalInput,
   transcriptRef,
   transcriptPinnedToBottom,
   unseenTranscriptTurns,
@@ -39,9 +44,12 @@ export function AgentTranscriptPanel({
   onJumpToLatestTranscript,
   ...turnCardProps
 }: AgentTranscriptPanelProps) {
+  const triage = useRef<TriageHandle>(null);
   const ui = useInterfaceText();
   return (
     <>
+      <TriageLauncher key={sessionId} ref={triage} locale={locale} sessionId={sessionId}
+        scope={triageScope} turns={turns} originalInput={originalInput ?? ""} />
       <div
         ref={transcriptRef}
         onScroll={onTranscriptScroll}
@@ -61,6 +69,7 @@ export function AgentTranscriptPanel({
               turnIndex={turnIndex}
               pending={pending}
               {...turnCardProps}
+              onInvestigate={(source, trigger) => triage.current?.open(source, trigger)}
             />
           ))}
 

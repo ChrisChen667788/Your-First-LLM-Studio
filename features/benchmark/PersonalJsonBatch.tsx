@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import {useFocusAfterAction} from "./useFocusAfterAction";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { InventorySetup } from "./InventorySetup";
+import { InventoryEntry } from "./inventory-entry";
+import { SwitchReplay } from "./SwitchReplay";
 import { DualBatchReview } from "./DualBatchReview";
 import { pairDual, type DualSide, type DualInput } from "./dual-batch";
 import { PersonalJsonBatchReview } from "./PersonalJsonBatchReview";
@@ -36,7 +38,11 @@ function problem(e:unknown):BatchProblem { return e instanceof BatchError?e.code
 export function PersonalJsonBatch() {
   const t=useInterfaceText(), words=usePersonalJsonText();
   const [draft,setDraft]=useState<Record<DualSide,Draft>>(empty);
-  const [dual,setDual]=useState(false);
+  const entry=useContext(InventoryEntry);
+  // A fresh deep link starts in paired mode. An in-page jump preserves a
+  // single-sheet draft and its results until the user explicitly fills all three.
+  const [dual,setDual]=useState(entry>0);
+  const [dismissed,dismiss]=useState(0);
   const sides=dual?both:single;
   const title={expected:words.expected,observed:dual?words.observed+" A":words.observed,candidate:words.observed+" B"};
   const [pairs,setPairs]=useState<BatchPair[]|DualInput>();
@@ -88,6 +94,7 @@ export function PersonalJsonBatch() {
     locate("expected");
   }
   function replaceAll(expected:string,A:string,B:string) {
+    setDual(true);
     for(const k of both) ++tickets.current[k];
     resetOutput();
     function checked(text:string):Draft {
@@ -119,6 +126,7 @@ export function PersonalJsonBatch() {
     <label className={layout.show}>
       <input data-dual-toggle="" type="checkbox" checked={dual} onChange={e=>{
         setDual(e.target.checked);
+        if(!e.target.checked)dismiss(entry);
         resetOutput();
         ++tickets.current.candidate;
         update("candidate",{text:""});
@@ -137,7 +145,7 @@ export function PersonalJsonBatch() {
       "兩側各選一份檔案或貼上內容。依 custom_id 配對，不限順序。僅接受下方格式，無法直接匯入 API 批次檔案。",
       "파일을 선택하거나 붙여 넣으세요. 순서와 관계없이 custom_id로 연결합니다. 아래 형식만 지원하며 API 일괄 처리 원본은 지원하지 않습니다.",
       "両側にファイルを選ぶか貼り付けてください。順序を問わず custom_id で照合します。下記形式のみ対応し、API バッチの原本は読み込めません。")}</p>}
-    {dual && <InventorySetup onLoad={replaceAll} busy={pending || sides.some(side=>!!draft[side].text)}/>}
+    {(dual || entry>dismissed) && <InventorySetup entry={entry>dismissed?entry:0} onLoad={replaceAll} busy={pending || sides.some(side=>!!draft[side].text)}/>}
     <div className={css.guide}>
       <code>{example.expected.text.split("\n")[0]}</code>
       <code>{example.observed.text.split("\n")[1]}</code>
@@ -192,7 +200,9 @@ export function PersonalJsonBatch() {
     {dense && <p role="alert">{notices.dense}</p>}
     {pairs && <div ref={result} tabIndex={-1} data-jsonl-results="">
       {Array.isArray(pairs)?<PersonalJsonBatchReview key={revision} pairs={pairs} locate={locate}/>:
-        <DualBatchReview key={revision} pairs={pairs} locate={locate}/>}
+        <><DualBatchReview key={revision} pairs={pairs} locate={locate}/>
+          <SwitchReplay initial={draft.observed.text} expected={draft.expected.text}
+            baseline={draft.candidate.text} notices={notices} locate={locate}/></>}
     </div>}
   </details>;
 }

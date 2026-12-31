@@ -1,0 +1,76 @@
+import { interfaceText } from "@/components/layout/workspace-routes";
+import { normalizeLocale } from "@/lib/i18n";
+export function configText(locale:string){
+  const t=interfaceText(normalizeLocale(locale));
+  return {
+    title:t("两侧运行条件","Run conditions","兩側執行條件","실행 조건","両モデルの実行条件"),
+    levels:{
+      model:t("条件一致，可比较模型","Matched for model comparison","條件一致，可比較模型","조건 일치 · 모델 비교 가능","条件一致 · モデル比較可"),
+      blocked:t("暂停比较，先核对差异","Check the differences before comparing","暫停比較，先核對差異","차이를 먼저 확인하세요","比較前に相違点を確認"),
+      unknown:t("仅看观测结果，条件未核实","Observations only. Conditions unverified.","僅看觀測結果，條件未核實","조건 미확인 · 관측 결과만 표시","条件未確認 · 観測結果のみ"),
+      bundle:t("仅能比较整套配置","Compare complete setups only","僅能比較整套設定","전체 설정만 비교 가능","構成全体のみ比較可"),
+    },
+    samples:{
+      matched:t("条件一致","Matched settings","條件一致","조건 일치","同じ条件"),
+      bundle:t("预算及环境有差异","Different budgets and environments","預算及環境有差異","예산과 환경 차이","予算と環境が異なる"),
+      missing:t("缺少续接证据","Missing state evidence","缺少續接證據","복원 근거 없음","復元記録なし"),
+      foreign:t("混入其他会话的指令","Instructions from another chat","混入其他對話的指令","다른 대화의 지시","別の会話の指示が混入"),
+      trim:t("补回后被截断","Clipped after restoration","補回後被截斷","복원 시 잘림","復元後の切り捨て"),
+      roles:t("角色变成普通资料","Role changed to document","角色變成一般資料","문서로 역할 변경","資料への役割変更"),
+    },
+    labels:{
+      model:t("模型","Model","模型","모델","モデル"),
+      pair:t("输入依据","Input evidence","輸入依據","입력 근거","入力の根拠"),
+      input:t("实收消息","Received messages","實收訊息","수신 메시지","受信メッセージ"),
+      window:t("上下文窗口","Context window","上下文視窗","문맥 창","コンテキスト長"),
+      reserve:t("回答预留","Reply reserve","回答預留","응답 여유","回答の予約枠"),
+      engine:t("引擎","Engine","引擎","엔진","エンジン"),
+      parser:t("解析器","Parser","解析器","파서","パーサー"),
+      hardware:t("设备","Device","裝置","기기","端末"),
+      quantization:t("量化","Quantization","量化","양자화","量子化"),
+      source:t("指令来源会话","Instruction source chat","指令來源對話","지시 출처 대화","指示元の会話"),
+      system:t("实收系统指令","Received system instructions","實收系統指令","수신한 시스템 지시","受信したシステム指示"),
+      role:t("展开后的角色","Rendered roles","展開後的角色","렌더링된 역할","展開後の役割"),
+      tools:t("工具说明摘要值","Tool definition digest","工具說明摘要值","도구 설명 해시","ツール定義のハッシュ"),
+      history:t("历史来源","History source","歷史來源","기록 출처","履歴の出所"),
+      thinking:t("思考档位","Reasoning effort","思考檔位","추론 설정","推論設定"),
+      output:t("输出上限","Output limit","輸出上限","출력 한도","出力上限"),
+      observed:t("渲染记录","Render evidence","算繪紀錄","렌더링 기록","レンダリング記録"),
+      artifact:t("模型制品摘要值","Model digest","模型檔案摘要值","모델 해시","モデルのハッシュ"),
+      template:t("模板及控制符","Template and delimiters","範本及控制符","템플릿과 구분자","テンプレートと区切り"),
+    },
+    options:{
+      on:t("开启","On","開啟","켜기","オン"),off:t("关闭","Off","關閉","끄기","オフ"),
+      low:t("低","Low","低","낮음","低"),medium:t("中","Medium","中","중간","中"),high:t("高","High","高","높음","高"),
+    },
+    roles:{
+      user:t("用户","User","使用者","사용자","ユーザー"),system:t("系统","System","系統","시스템","システム"),
+      assistant:t("助手","Assistant","助理","도우미","アシスタント"),tool:t("工具","Tool","工具","도구","ツール"),
+      document:t("资料","Document","資料","자료","資料"),
+    },
+    origins:{
+      resent:t("完整重送","Full resend","完整重送","전체 재전송","全件再送"),
+      state:t("服务端恢复","Server state","伺服器復原","서버에서 복원","サーバー側の復元"),
+      unknown:t("未核实","Unverified","未核實","미확인","未確認")
+    },
+    unobserved:t("未观测","Unobserved","未觀測","미관측","未観測"),
+    empty:t("无","None","無","없음","なし"),
+    explanation:t("默认 → 显式选择 → 实际采用","Default → selected → effective","預設 → 明確選擇 → 實際採用","기본값 → 선택 → 적용","既定 → 選択 → 実際の設定"),
+    preset:t("预设指令","Preset instructions","預設指令","사전 설정 지시","プリセット指示"),
+    builtin:t("模型自带指令","Built-in instructions","模型內建指令","모델 기본 지시","モデルの既定指示"),
+    records:t("核对配置来源","Inspect configuration evidence","核對設定來源","설정 근거 확인","構成の根拠を確認"),
+    example:t("配置演练","Sample settings","設定演練","설정 예시","設定例"),
+    estimate:t("输入估算，未计入模板差异","Estimated input, excludes template differences","輸入估算，未計入範本差異","템플릿 차이 제외 입력 추정치","入力の概算。テンプレート差分を除外"),
+    clipped:t("被挤出的消息序号","Dropped message positions","被擠出的訊息序號","잘린 메시지 번호","除外されたメッセージ番号"),
+    import:t("导入两侧设置","Import both profiles","匯入兩側設定","양쪽 설정 가져오기","両方の設定を読み込む"),
+    invalid:t("请核对文件格式与来源。已保留现有设置。","Check format and source. Previous settings retained.","請確認格式及來源。已保留原設定。","형식과 출처를 확인하세요. 기존 설정을 유지합니다.","形式と出所を確認してください。元の設定は保持されます。"),
+    form:t("手动预估","Manual estimate","手動預估","직접 추정","手動見積もり"),
+    catalog:t("检查本机模型目录","Check local models","檢查本機模型目錄","로컬 모델 확인","端末のモデルを確認"),
+    warning:t("仅连接本机 Ollama。模型清单检查不发送消息。复测需另行确认。","Local Ollama only. Listing models sends no chat text. Confirm inference separately.","僅連接本機 Ollama。檢查清單不傳送訊息。複測需另行確認。","로컬 Ollama만 사용합니다. 목록 조회에는 메시지를 보내지 않습니다. 추론은 따로 확인하세요.","端末の Ollama のみ。一覧取得時は会話を送りません。推論は別途確認します。"),
+    unavailable:t("未取得可用模型。检查本机模式、Ollama 和 GGUF 模型。","No models available. Check local mode, Ollama and GGUF files.","未取得可用模型。請檢查本機模式、Ollama 和 GGUF 模型。","로컬 모드와 Ollama, GGUF 파일을 확인하세요.","ローカル設定、Ollama、GGUF を確認してください。"),
+    choose:t("选择模型","Choose a model","選擇模型","모델 선택","モデル選択"),
+    local:t("仅支持短文本对话，关闭思考和工具。","Short text chats only. Thinking and tools disabled.","僅支援短文字對話，關閉思考與工具。","짧은 텍스트 대화만 지원합니다. 추론과 도구는 꺼집니다.","短いテキスト会話のみ。思考とツールは無効です。"),
+    hash:t("导入格式与当前输入摘要值","File format and input digests","匯入格式與目前輸入摘要值","형식과 입력 해시","形式と入力のハッシュ"),
+    need:t("按原件填写实际值，未知字段请省略。","Use recorded values. Omit unknown fields.","請按原件填寫實際值，省略未知欄位。","기록된 값만 입력하고 미확인 항목은 생략하세요.","原本にある値のみ記載し、未確認項目は省略します。"),
+  };
+}

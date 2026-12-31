@@ -5,13 +5,146 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.29.0-dev.4`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.279.0-dev.2`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [9.279.0-dev.2](./docs/history-audit-279.md) · 复核成稿与等待时间 / Delivery and latency corrections
+
+仅提供源码预览。跨设备、真人读屏和真实换模复访仍待验收。Source preview only. Independent device, screen reader and returning-user checks remain open.
+
+- 补记后继续选段、撤回及切换任务时，重新核对归属和耗时，保留其他任务的待核标记。Review attribution after editing or undoing a delivery without clearing unrelated drafts.
+- vLLM 失败明细与总计不一致时，保留服务汇总，停用无法核实的成功请求均值。Keep the reported summary and omit unsupported latency estimates when failure counts disagree.
+- 更新文件搜索依赖。Updated file search dependencies.
+
+### [9.279.0-dev.1](./docs/adoption-validation.md) · 从成稿补记实际采用 / Review the work you delivered
+
+- 选择聊天与成稿，按段核对来源、表格和关键值，保留人工改写与未确认部分。Review sources, numbers and edits without assuming that matching text proves adoption.
+- 对照原手记，确认后才补记。可以撤回一笔或整批关联，沿用核实过的复测条件。Compare notes before saving, remove links and reuse confirmed checks.
+
+### [9.269.0-dev.1](./docs/workload-validation.md) · 一周后再看换模值不值 / Review the first week
+
+- 按实际交付核对换回原模型、人工接管与返工的代价，检查只看成功样本会漏掉多少时间。See how switching back, manual takeovers and rework change the time saved across all jobs.
+- 先回放一项局部调整，再决定是否试用。使用记录默认留在当前页面。Replay a limited change before trying it. Entries stay on this page unless you choose to save.
+
+### [9.259.0-dev.1](./docs/crossover-validation.md) · 日常换模决策 / Everyday model choice
+
+- 在故障复测旁加入一周的日常任务，比较保留、全部换用和局部换用。Compare three ways to use models against your weekly work.
+- 单列切换等待、复核成本和不能接受的风险。复查分工时可单独调整使用频次。Separate switching delays, review time and unacceptable risks. Revisit the decision as your workload changes.
+
+### [9.249.0-dev.1](./docs/continuation-validation.md) · 换模型还是补回原话 / Model change or context repair?
+
+- 把一次对话故障转为复测题。分别比较同一份输入下的两个模型，以及同一模型拿到两份历史后的变化。Compare two models on each input and two histories on each model.
+- 分开检查数量、暂停要求和未经核实的成功声明。可只用已有答卷，下次换模再用同一套检查。Check corrections, holds and unsupported success claims. Reuse the design with another candidate.
+
+### [9.239.0-dev.1](./docs/triage-validation.md) · 从中断的地方继续排查 / Reopen an investigation
+
+- 从对话中的某一轮核对改口、压缩遗漏和执行状态。按来源保存待查位置。Revisit a specific turn, check revisions and trace missing context.
+- 核对依据后可起草下一句。草稿隔离编辑，不发送消息或执行工具。Prepare and undo a draft in a separate editor without sending messages or running tools.
+
+### [9.229.0-dev.1](./docs/reconcile-validation.md) · 用手头的文件核对一次操作 / Check one operation from existing files
+
+- 直接打开聊天记录、宿主日志和查询表。分开显示提议、派发和有效记录，缺少依据时保留未知。Check proposals, dispatches and active records separately without rewriting JSON.
+- 原会话可查看受限的审批概览。文件核对页可复用列设置，导出不含正文的演示样例。Review approvals in place, reuse column roles and share a redacted example.
+
+### [9.219.0-dev.1](./docs/lineage-validation.md) · 实际写入了几笔？ / Did a retry write twice?
+
+- 从工具复核页导入脱敏执行回执，分开看模型提议、批准、派发和实际提交。用原操作的查询结果核对撤销和有效笔数。Compare proposals, approvals, dispatches and commits with saved status records.
+- 查看审批后参数变化、代理重试和中断后的执行状态。可保存复核偏好，缺少证据时保留未知。Inspect changed arguments, retries and timeouts offline. Save review preferences without saving the task.
+
+### [9.209.0-dev.1](./docs/handover-validation.md) · 工具结果去了哪里 / Follow a tool result into the next turn
+
+- 打开宿主回传和下一轮请求，定位漏传、误包成普通文字或字段变化。服务收件与实际输入需另有记录。Compare a tool result with the next request. Check server receipt and retained input separately.
+- 换模型时复用检查偏好，对照两侧输入。重复提交前先查原操作状态。手选答卷缺少关联时仅供查看。Reuse checks across candidates. Review repeat proposals without retrying the tool. Unlinked replies stay out of shared counts.
+
+### [9.199.0-dev.1](./docs/recheck-validation.md) · 工具调用卡在哪一步 / Review tool calls from files
+
+- 打开原始响应或多轮消息，定位漏掉的调用、错误参数、宿主报错与缺失的最终答复。只读复核不会再次提交工单。Open saved traces and follow calls, results and final answers without triggering another action.
+- 换模型时核对工具策略，复用同一套业务判据，分开查看并行等待、重试和旧错复发。Compare tool policies and reapply task rules. Check overlapping waits, retries and returning errors.
+- 修复页面尚在加载时按回车可能展开空面板的问题。工具复核与最终答复检查都保留提前展开的状态。Both reply and tool panels respect keyboard input during page load.
+
+### [9.189.0-dev.1](./docs/observations-validation.md) · 关页后继续复核 / Reopen a measurement
+
+- 重新打开响应和计时文件即可恢复首字和结束时间。另存回执还能核对加载状态和配置。Reopen the original files offline. An optional receipt links load states and settings.
+- 冷热启动分别比较。按自己的使用习惯检查结论是否反转，先查旧记录再决定补测。Compare load states separately and see how your usage changes the result before budgeting another run.
+- 排查并行请求、压测预热和重复导出的干扰。修正旧错恢复顺序，冲突轮次留待复查。Inspect contention, warmups and duplicate exports. Recovered answers follow attempt order, with conflicts left for review.
+
+### [9.179.0-dev.1](./docs/capture-validation.md) · 时间花在哪里 / Where the wait goes
+
+- 无需模型即可试用。选择本机 Ollama 后，单次授权实测公开题，对照首次与再次运行。Replay an example offline or authorize one local public probe and compare load states.
+- 批量匹配响应和计时文件，定位正文停顿，恢复时只复用选定时限。Pair logs with timings, inspect stalls and reuse your limits without carrying over permissions.
+- 分开检查服务日志、历史耗时和补测结果，合并前可预览，合并后可撤销。Review service logs and past timings separately from new results. Preview and undo a recheck merge.
+
+### [9.169.0-dev.1](./docs/wait-validation.md) · 答得快，也要答得对 / Time to a usable answer
+
+- 把计时文件与原始响应日志配对。分别查看首字节、首段正文与合格原答的等待时间。Match a client trace to the exact stream and separate first byte, first text and a passing answer.
+- 对比两侧时纳入失败和重试。缺测给出范围，整答复用和前缀缓存分列。Keep failures and retries in view. Show bounds for missing timings and separate response reuse from prefix caching.
+- 可独立清空计时或分享计数，保留已有分数。Discard timings or export counts without changing grades.
+
+### [9.159.0-dev.1](./docs/recovery-validation.md) · 中断后接着测，换模型前再核对 / Resume and compare
+
+- 先找回本地回执，再按原题号导出确认未发的请求。Review late replies before exporting confirmed unsent tasks.
+- 从 LM Studio、Ollama 和 Chat Completions 的单次流式记录中核对可见答案。Inspect one stream at a time and keep partial output out of scoring.
+- 保存上次判分基准，检查关键题和重复运行的分歧，再决定补测哪些题。Compare against a private baseline and select tasks that could change the decision.
+
+### [9.129.0-dev.1](./docs/reuse-validation.md) · 换模型时少整理一次文件 / Reuse your previous matches
+
+- 自动辨认手头材料，定位缺编号的行。只换出错的文件，核对哪些答案受影响。Identify likely formats and replace a single source without reselecting the rest.
+- 换候选时可选用相同输入的题号。旧成绩、身份和授权不随映射迁移。Review unchanged inputs across batches. Scores, model identities and approvals stay separate.
+- 按请求分批，核对输出约束和判分冲突。恢复清单可找回复查位置。Split logs by request, compare output constraints and revisit unresolved checks using a local checklist.
+
+### [9.119.0-dev.1](./docs/intake-validation.md) · 用已有答卷复查旧错 / Review existing answers
+
+- 拖入请求和答卷，按编号核对乱序结果，单独列出缺答、冲突和重复。Pair unordered files by request ID and review gaps, conflicts and duplicates before import.
+- 从聊天片段或 Promptfoo v3 文本结果中选择答案，分别核对输入和个人规则。Inspect conversation inputs or compare selected Promptfoo results with your own rules.
+- 保存本机配对关系，换文件后重新核对。仅分享汇总时排除原文与题号。Recheck local mappings after a file change. The shareable summary omits text and task IDs.
+
+### [9.109.0-dev.1](./docs/scope-validation.md) · 只补测需要重跑的题 / Retest selected tasks
+
+- 按应用实际允许的处理步骤预览剩余错题，勾选侧别、请求上限和每份题数。原始成绩保持不变。Choose retest tasks, sides and a request limit without changing original scores.
+- 按清单核对回传题面和轮次，分开显示模型身份、约束变化及已知耗时。Check returned prompts, model identity and recorded time before comparing constraints.
+- 在私人清单保留必答题，记录暂缓、解决、复发和归档。Keep critical tasks and revisit previous failures in a private checklist.
+
+### [9.99.0-dev.1](./docs/repair-validation.md) · 区分格式错误与答错 / Diagnose a failed answer
+
+- 在本机试去代码围栏、调整键序或忽略额外字段，查看仍需复核的值。试算保留原始成绩。Preview formatting fixes without changing the original score.
+- 导入 Responses 和 SSE 答卷，检查终态、历史差异与可比较的等待时间。Check completion, prior messages and timing before comparing answers.
+- 按题数和字节分批复测，撤销最近一次导入，保存下次换模要看的原因。Split retests, undo an import and reopen a private checklist with a new candidate.
+
+### [9.89.0-dev.1](./docs/portable-validation.md) · 带着自己的题核对外部答卷 / Review answers from other tools
+
+- 选择个人抽取题，将送测题面和本地答案分开保存。两份文件均为明文。Export selected prompts separately from the local answer key. Both files contain plaintext.
+- 导入 Chat Completions、Ollama 或逐行批次答卷。分别查看个人规则与严格格式的结果，定位字段差异。Review chat and batch outputs against your original rules and inspect formatting differences separately.
+- 保留旧答，核对重复、缓存和配置变动。先看需要补几次，再把待查题带回题单。Estimate missing requests, revisit unresolved tasks and share counts without prompts or answers.
+
+### [9.79.0-dev.1](./docs/next-continuity-100.md) · 继续上次的选型 / Pick up a comparison
+
+- 备份未完成的抽取题单，预览冲突后合并或恢复。文件含私题明文，请自行保管。Back up and merge drafts locally. The files contain plaintext tasks.
+- 用两款模型各自的冷暖启动记录，按日常请求量估算等待差距。Estimate daily wait from comparable cold and resident runs.
+- 只补测选中的题，按原编号查看哪些错误再现、哪些判定不稳定。Match targeted reruns to the original questions and separate baseline drift.
+- 离线复查旧报告中的数字判分差异。原报告与原结论保持不变。Review numeric grading changes without rewriting archived results.
+
+### [9.59.0-dev.1](./docs/next-selection-100.md) · 用自己的任务复查换模收益 / Recheck a model switch
+
+- 无需手写题包。用表单录入任务、期望字段和必过题，离线试判后再核对请求预算。Build and dry-run personal extraction tasks before spending model calls.
+- 新旧两轮使用同一套题，分别查看基准波动、旧错恢复和再次退步。按题保存复测清单。Compare two rounds and select specific cases to rerun.
+- 个人 JSON 判分器升级至 `1.2`，保留原始数值精度。旧记录请用原答重判后再与新分数比较。Regrade saved answers with the new numeric checks before comparing scores.
+- 同一模型的冷暖启动分开计时。复访资料可定位重复、冲突与缺失证据，原有统计门槛不变。Inspect cold and resident runs separately and resolve conflicting follow-up records.
+
+### [9.39.0-dev.5](./docs/stock-identity.md) · 换模后哪些题需要重跑？ / Which tasks need a rerun?
+
+- 核对同名实例、有效窗口、服务版本和请求参数。配置冲突时重跑双方全部题目。只调整总预算可保留补测范围。旧错清单可单独预览，缩选可以撤销。
+- [本机复查](./docs/stock-cycle-validation.md)用两次完整运行区分稳定通过、同分异答和缺答。两份独立初测的分数始终分开。五种语言均提供键盘操作。
+- Compare actual instances, loaded context and generation settings. A configuration conflict requires a fresh paired run. Preview a checklist without answers, undo filters and review repeated results. Existing report and attachment formats remain readable.
+
+### [9.30.0-dev.5](./docs/stock-identity.md) · 补测前核对模型配置 / Check a retry against the original
+
+- [直达库存报告](http://127.0.0.1:3011/benchmarks/device-check#inventory)，保留当前草稿。初测和补测可选用 `--identity` 单独保存配置。核对发现冲突时，只显示初测成绩。旧报告仍可打开。
+- [Jump to inventory reports](http://127.0.0.1:3011/benchmarks/device-check#inventory) without losing your draft. Save separate model details with `--identity` for both runs. A mismatch blocks the combined score. Existing reports still work.
 
 ### [9.29.0-dev.4](./docs/stock-recovery.md) · 中断后只补测需要的题 / Rerun selected tasks
 

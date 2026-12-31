@@ -2,18 +2,28 @@
 
 import {useRef,useState} from "react";
 import {useInterfaceText} from "@/components/layout/LocaleProvider";
-import {openRetry,type StockRetry} from "./inventory-retry";
-import {addAttempt,retryIssue,maxAttempts} from "./stock-recovery";
+import {readRetrySource,type RetrySource,addAttempt,retryIssue,maxAttempts} from "./stock-recovery";
 import type {StockReport} from "./inventory";
+import type {StockObservationsFile} from "./stock-observations";
+import type {DiagnoseAction} from "./stock-diagnostic";
+import {StockErrorHistory} from "./StockErrorHistory";
+import {StockObservations} from "./StockObservations";
+import {StockHandoffExport} from "./StockHandoff";
+import {stockCounts} from "./stock-handoff";
+import {StockFailureCard,type RecoveryActions} from "./StockFailureCard";
 import pane from "./DeviceInsight.module.css";
 import css from "./InventorySetup.module.css";
 
-type Props={report:StockReport;source:string;onChange:(retry?:StockRetry)=>void};
+type Props={initialObservation?:StockObservationsFile;allowHistory:boolean;checking:boolean;report:StockReport;
+  source:string;onChange:(retry?:RetrySource)=>void;recovery:RecoveryActions;onDiagnose?:DiagnoseAction};
 
-export function StockAttempts({report,source,onChange}:Props){
+export function StockAttempts({report,source,onChange,recovery,initialObservation,allowHistory,checking,onDiagnose}:Props){
   const t=useInterfaceText();
   const ticket=useRef(0),picker=useRef<HTMLInputElement>(null);
-  const [attempts,set]=useState<StockRetry[]>([]);
+  const [attempts,set]=useState<RetrySource[]>([]);
+  const [observations,record]=useState<Record<string,StockObservationsFile|undefined>>({});
+  // An identity failure may be inspected but must never become a scored attempt.
+  const [rejected,inspect]=useState<RetrySource>();
   const [index,select]=useState(-1);
   const [stage,mark]=useState<"idle"|"reading"|"duplicate"|"format"|"source"|"settings"|"identity"|"full">("idle");
   const errors={
@@ -24,24 +34,43 @@ export function StockAttempts({report,source,onChange}:Props){
     full:t("已满。清空补测记录后可继续。","Limit reached. Clear retries to load more.","已滿，請清空補測紀錄後再試。","기록이 가득 찼습니다. 지운 뒤 추가하세요.","上限です。再テスト履歴を消して追加してください。"),
   };
   function choose(n:number,items=attempts){
-    ticket.current++;select(n);mark("idle");onChange(items[n]);
+    ticket.current++;inspect(undefined);select(n);mark("idle");onChange(items[n]);
   }
   async function read(file:File){
     choose(-1);mark("reading");
     const id=ticket.current;
     try{
-      const retry=await openRetry(file);
+      const entry=await readRetrySource(file),retry=entry.report;
       if(ticket.current!==id)return;
       const issue=retryIssue(report,source,retry);
-      if(issue){mark(issue);return;}
-      const next=addAttempt(attempts,retry);
+      if(issue){
+        if(issue==="identity"&&retry.source===source&&source)inspect(entry);
+        mark(issue);return;
+      }
+      const next=addAttempt(attempts.map(a=>a.report),retry);
       if(!next){mark("full");return;}
-      set(next.attempts);choose(next.index,next.attempts);
+      // Semantically identical retries count once, but an attachment must
+      // correspond to the exact representation that was just opened.
+      const updated=attempts.slice();
+      const previous=updated[next.index];
+      if(previous&&previous.source!==entry.source)record(values=>{
+        const next={...values};
+        delete next[previous.source];
+        return next;
+      });
+      updated[next.index]=entry;
+      set(updated);choose(next.index,updated);
       if(next.repeated)mark("duplicate");
     }catch{if(ticket.current===id)mark("format");}
   }
-  const item=attempts[index];
-  return <details className={pane.row} data-stock-attempts="">
+  const item=attempts[index]?.report;
+  const diagnostic=rejected??attempts[index];
+  const selected=attempts[index]?.source;
+  // An explicit configuration check supersedes unverified side-by-side review.
+  // While it is active only the exact checked retry can appear next to the original.
+  const history=attempts.flatMap(({report,source},i)=>checking&&(!allowHistory||index!==i)?[]:
+    [{report,attempt:i+1,observation:observations[source]}]);
+  return <><details className={pane.row} data-stock-attempts="">
     <summary>{t("对照补测文件","Compare a retry","對照補測檔案","재검사 비교","再テストと比較")} · {attempts.length} / {maxAttempts}</summary>
     <p>{t("每次仅对照一份补测。文件指纹只能核对来源，模型与设备需自行确认。","Compare one retry at a time. File matching checks the source only. Verify both models and devices yourself.","每次只對照一份補測。檔案指紋只核對來源，模型與裝置請自行確認。","한 번에 하나만 비교합니다. 파일 지문은 원본만 확인합니다. 모델과 기기를 직접 확인하세요.","比較は 1 件ずつです。ファイル照合は参照元のみ確認します。モデルと端末は別途確認してください。")}</p>
     <div className={pane.flex}>
@@ -50,7 +79,7 @@ export function StockAttempts({report,source,onChange}:Props){
           const file=e.target.files?.[0];e.target.value="";if(file)void read(file);
         }}/></label>
       <button className="analysis-action" data-attempt-clear="" type="button" disabled={!attempts.length&&stage==="idle"}
-        onClick={()=>{choose(-1);set([]);picker.current?.focus();}}>
+        onClick={()=>{choose(-1);set([]);record({});picker.current?.focus();}}>
         {t("清空补测记录","Clear retries","清空補測紀錄","재검사 기록 지우기","再テスト履歴を消去")}</button>
     </div>
     {stage==="reading"?<p role="status">{t("读取中…","Reading…","讀取中…","읽는 중…","読込中…")}</p>:
@@ -60,11 +89,17 @@ export function StockAttempts({report,source,onChange}:Props){
       <label>{t("补测记录","Retry","補測紀錄","재검사","再テスト")}
         <select value={index} data-attempt-select="" onChange={e=>choose(Number(e.target.value))}>
           <option value={-1}>{t("仅初测","Initial only","僅初測","초기 검사만","初回のみ")}</option>
-          {attempts.map((v,i)=><option key={i} value={i}>#{i+1} · {v.slots.join(", ")} · {v.budgetMs/1000} s</option>)}
+          {attempts.map(({report:v},i)=><option key={i} value={i}>#{i+1} · {v.slots.join(", ")} · {v.budgetMs/1000} s</option>)}
         </select></label></div>}
     {item&&<p role="status" data-attempt-active={index}>
       {item.stop?t("补测中断","Retry stopped","補測中斷","재검사 중단","再テスト中断"):t("补测完成","Retry complete","補測完成","재검사 완료","再テスト完了")}
       {" · "}{item.A.rows.length+item.B.rows.length} / {item.slots.length*2}{" · "}
       {t("展开下方逐题复查。","Open the review below.","展開下方逐題複查。","아래에서 문항별 결과를 확인하세요.","下の問題別結果を開いてください。")}</p>}
-  </details>;
+    {item&&selected&&!rejected&&<StockObservations report={item} source={selected} value={observations[selected]} onDiagnose={onDiagnose}
+      onRead={file=>record(values=>({...values,[selected]:file}))}/>}
+    {item&&!item.stop&&!rejected&&<StockHandoffExport key={selected} counts={stockCounts(item)}/>}
+    {diagnostic?.report.stop&&<StockFailureCard report={diagnostic.report} source={diagnostic.source} {...recovery}/>}
+  </details>
+    {!rejected&&<StockErrorHistory onDiagnose={onDiagnose} pending={stage==="reading"} runs={[{report,observation:initialObservation},...history]}/>}
+  </>;
 }

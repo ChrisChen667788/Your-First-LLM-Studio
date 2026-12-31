@@ -24,6 +24,8 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
   const started = new Promise<void>((resolve) => {
     entered = resolve;
   });
+  const draining = Promise.withResolvers<void>();
+  const settled = Promise.withResolvers<void>();
   const handler = deviceLauncher(
     async (cfg, signal) => {
       calls++;
@@ -39,6 +41,8 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
       assert.ok(signal);
       if (!signal.aborted)
         await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+      draining.resolve();
+      await settled.promise;
       return check(cfg, signal, press);
     },
     press,
@@ -98,13 +102,18 @@ test("local device launch is opt-in, requires same-origin confirmation and consu
   await started;
   assert.equal((await request("start", b)).status, 409);
   assert.equal((await request("catalog")).status, 409);
+  assert.deepEqual(await (await request("stop", b)).json(), { requested: true });
+  await draining.promise;
+  // The acknowledgement must not allow a second trial before the original settles.
+  assert.deepEqual(await (await request("catalog")).json(), { reason: "busy" });
   assert.equal((await request("stop", b)).status, 200);
-  assert.equal((await request("stop", b)).status, 200);
+  settled.resolve();
   const response = await running;
   assert.equal(response.status, 200);
   const receipt = await parseDeviceReceipt(new File([await response.blob()], "controlled.json"));
   assert.equal(receipt.stopped, "cancelled");
   assert.equal(receipt.stages.length, 0);
+  assert.equal((await request("catalog")).status, 200);
   assert.equal((await request("start", b)).status, 409);
   assert.equal(calls, 1);
 });

@@ -1,0 +1,89 @@
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-block-start: 12px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(82px, 100%), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--line);
+  margin: 12px 0;
+}
+.metrics div {
+  padding: 9px 10px;
+  background: var(--paper);
+  min-width: 0;
+}
+.metrics dt {
+  font-size: 12px;
+}
+.metrics dd {
+  font-weight: 600;
+  font-size: 18px;
+  margin: 1px 0 0;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.metrics dd[data-empty="true"] {
+  font-weight: 400;
+  font-size: 14px;
+}
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin-block: 10px;
+}
+.path label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.path input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  margin-top: 5px;
+}
+.path input:focus-visible {
+  outline: 2px solid var(--select-line);
+  outline-offset: 2px;
+}
+@container (max-width:38rem) {
+  .path :is(input, button) {
+    min-height: 44px;
+  }
+  .path button {
+    flex: auto;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics div:last-child {
+    grid-column: 1/-1;
+  }
+}
+.suggestions {
+  flex-basis: 100%;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.suggestions button {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

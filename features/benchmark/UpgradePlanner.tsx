@@ -36,6 +36,8 @@ import { PreviousSample } from "./RetestCoverage";
 import { UpgradeFirstRun } from "./UpgradeFirstRun";
 import { PublicPackPicker } from "./PublicPackPicker";
 import { StarterPicker } from "./StarterPicker";
+import { CaptureDesk } from "./CaptureDesk";
+import { ExtractionDraft } from "./ExtractionDraft";
 import { readLocalTaskFile, TaskInputError, type TaskFormat } from "./task-input";
 import { UpgradePaste } from "./UpgradePaste";
 import { parallelDemoPacks, upgradePlannerPresets } from "./upgrade-planner-presets";
@@ -113,7 +115,9 @@ export function UpgradePlanner({
   const [catalog, setCatalog] = useState<RegressionEntry[] | null>(null);
   const [seen, setSeen] = useState<SeenGroup[]>([]);
   const [destinations, setDestinations] = useState<Record<string,string>>({});
-  const [editing, setEditing] = useState(false);
+  const [editingOther, setEditing] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const editing = editingOther || building;
   const [variants, setVariants] = useState<Record<string,string>>({});
   const [verifiedTargets, setVerifiedTargets] = useState<AgentTarget[] | null>(null);
   const [project, setProject] = useState(draft?.pack.scope.projectId ?? "我的项目");
@@ -369,6 +373,17 @@ export function UpgradePlanner({
       if (request === fileRequest.current) setReading(false);
     }
   }
+  async function applyStarter(sample:{pack:UpgradePack;rounds:number;calls:number;seed:string}) {
+    if (!(await importFile(JSON.stringify(sample.pack)))) return false;
+    setMode("stratified");
+    setSubset("all");
+    setHoldout("0");
+    setRounds(String(sample.rounds));
+    setBudgetKind("calls");
+    setCalls(String(sample.calls));
+    setSeed(sample.seed);
+    return true;
+  }
   const oldSide = draft ? [draft.prior.plan.baselineId, draft.prior.plan.candidateId].indexOf(baseline) : -1;
   const activeVariant = variants[JSON.stringify([baseline, thinkingMode])];
   const changed = draft && oldSide >= 0 && activeVariant && activeVariant !== draft.prior.identities[oldSide].variantKey;
@@ -382,6 +397,7 @@ export function UpgradePlanner({
     {!draft && <UpgradeFirstRun locale={locale} isEnglish={isEnglish} localCount={catalogLoaded === false ? undefined : local.length} refreshKey={refreshKey} showExample={showExample} onReplay={prompt=>void importFile(JSON.stringify({label:"离线示例复测",cases:[{
       caseId:"replay",source:"离线示例",sourceGroupId:"offline-v1",scenario:"日常任务",prompt,previousRun:{holdout:false},
     }]}))} />}
+    <CaptureDesk />
     <section onChangeCapture={e=>{
       if (!(e.target as HTMLElement).closest("[data-public-picker]")) selectionVersion.current++;
     }} id="upgrade-plan" aria-label={ui("选题方案", "Question plan", "選題方案", "문제 선택 계획", "出題計画")} className="plan-panel up-plan space-y-4">
@@ -483,20 +499,12 @@ export function UpgradePlanner({
           </div>}
         </div>}
       </> : <>
-      <StarterPicker catalogReady={catalogLoaded !== false} blocked={editing || reading} apply={async sample => {
-        if (!(await importFile(JSON.stringify(sample.pack)))) return false;
-        setMode("stratified");
-        setSubset("all");
-        setHoldout("0");
-        setRounds(String(sample.rounds));
-        setBudgetKind("calls");
-        setCalls(String(sample.calls));
-        setSeed(sample.seed);
-        return true;
-      }}/>
+      <StarterPicker catalogReady={catalogLoaded !== false} blocked={editing || reading} apply={applyStarter}/>
+      <ExtractionDraft busy={editingOther || reading} editing={setBuilding}
+        apply={pack=>applyStarter({pack,rounds:1,calls:2*pack.cases.length,seed:"extract-v1"})}/>
       <div className="up-pack grid gap-3 sm:grid-cols-2">
         <Field title={ui("任务包", "Task pack", "任務包", "문제 묶음", "問題セット")}>
-          <select className={fieldStyle} value={packChoice} onChange={(e) => changePack(e.target.value)}>
+          <select className={fieldStyle} value={packChoice} disabled={building || reading} onChange={(e) => changePack(e.target.value)}>
             {upgradePlannerPresets.map((p, i) => (
               <option key={i} value={`preset-${i}`}>
                 {presetName(p.label, ui)}
@@ -526,7 +534,7 @@ export function UpgradePlanner({
         />
       </div>
       <div className="up-sources">
-        <UpgradePaste apply={importFile} editing={setEditing} busy={reading} />
+        <UpgradePaste apply={importFile} editing={setEditing} busy={reading || building} />
         <PublicPackPicker project={scope.projectId}
           comparison={{targets:[baseline,candidate],settings,rounds:Number(rounds),budgetUnit:budgetKind,secondsPerCall:budgetKind==="minutes"?Number(seconds):null,budget:Number(budgetKind==="calls"?calls:minutes)}}
           beginSelection={beginSelection} english={isEnglish} blocked={editing || reading} apply={(next,lineage,drawSeed)=>{
@@ -569,7 +577,8 @@ export function UpgradePlanner({
           </details>
         </div>
       )}
-      {editing && <p role="status">{ui("请先导入或清空已粘贴的题目。", "Import or clear the pasted tasks to continue.", "請先匯入或清空已貼上的題目。", "붙여넣은 문제를 먼저 가져오거나 지우세요.", "貼り付けた課題を先に読み込むか、削除してください。")}</p>}
+      {building && <p role="status">{ui("请先采用或清空抽取题草稿。","Apply or clear your extraction draft first.","請先套用或清空擷取題草稿。","먼저 추출 문제 초안을 적용하거나 지우세요.","先に抽出課題の下書きを適用または消去してください。")}</p>}
+      {editingOther && <p role="status">{ui("请先导入或清空已粘贴的题目。", "Import or clear the pasted tasks to continue.", "請先匯入或清空已貼上的題目。", "붙여넣은 문제를 먼저 가져오거나 지우세요.", "貼り付けた課題を先に読み込むか、削除してください。")}</p>}
       <details className="rounded-xl border border-cyan-400/20 p-3 text-sm">
         <summary className="cursor-pointer break-all text-cyan-100">
           {ui("复测范围", "Retest scope", "復測範圍", "재평가 범위", "再評価範囲")} · {scope.projectId === "我的项目" ? ui("我的项目", "My project", "我的專案", "내 프로젝트", "自分のプロジェクト") : scope.projectId} / {series === null && packChoice.startsWith("preset-") && pack ? presetName(pack.label, ui) : packChoice.startsWith("parallel-v1-") && series === null ? pack?.label : scope.lineageId} · {owned.filter(r=>r.active).length} {ui("条已启用错例", "active failures", "條已啓用錯例", "개 활성 오답", "件の有効な誤答")}

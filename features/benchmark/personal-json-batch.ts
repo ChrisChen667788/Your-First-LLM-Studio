@@ -122,6 +122,19 @@ function records(source:string,side:BatchSide) {
   return {rows,ids,conflicts};
 }
 
+// A repeated answer ID can block pairing without invalidating the reference.
+// Validate the reference on its own before offering a subset for a new run.
+export function reusableReference(source:string) {
+  const {rows,ids,conflicts}=records(source,"expected");
+  return conflicts.size===0 && rows.every(r=>r.id!==undefined && ids.get(r.id)?.length===1 &&
+    !r.fault && r.source!==undefined && !!readLocalDocument(r.source).root);
+}
+
+// Compare the exact answer text, independent of wrapper order and escaping.
+export function outputAt(text:string,span:Line){
+  return entry(span,text.slice(span.start,span.end),"observed").source;
+}
+
 type State="graded"|"duplicate"|"missing"|"extra"|"invalid"|"partial"|"error";
 export type BatchPair = {
   expected?:Line; observed?:Line; state:State; fault?:Fault; side?:BatchSide; checks?:FieldCheck[];

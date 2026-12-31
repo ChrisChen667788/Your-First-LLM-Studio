@@ -1,0 +1,38 @@
+.box :is(input[type="file"], textarea, select, fieldset) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.box label {
+  min-width: 0;
+}
+.box :is(label, small, bdi, button, summary) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.box textarea {
+  display: block;
+  margin-block-start: 6px;
+  resize: vertical;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  align-content: start;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 8px;
+  min-width: 0;
+}
+.row pre {
+  font: inherit;
+  font-size: 0.925rem;
+  max-height: 12rem;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+.row button {
+  justify-self: start;
+}

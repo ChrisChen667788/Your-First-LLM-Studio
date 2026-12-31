@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { getLocalAgentDataPath } from "./data-dir";
 import { readDurableJsonStore, updateDurableJsonStore } from "@/features/persistence/durable-json-store";
+import type { ToolReceiptOverview } from "@/features/agent/reconcile-tool-receipt";
 import { currentToolApprovalScope, matchesToolApprovalOwner, type ToolApprovalScope } from "./tool-approval-scope";
 import type { AgentToolDecisionRequest, AgentToolRun } from "./types";
 
@@ -109,6 +111,7 @@ const statuses = new Set(["unknown", "written", "patched", "patched_after_repair
 type Receipt = {
   key: string; tokenHash: string; operationId: string; destination: Destination;
   status: string; retainUntil: number;
+  review?: { decision: "approve" | "reject"; binding: string };
 };
 type Journal = { version: 1; receipts: Receipt[] };
 function journal() {
@@ -131,9 +134,45 @@ function receiptKey(body: AgentToolDecisionRequest) {
     body.confirmationToken, argumentHash(body.input)]));
 }
 
+// Terminal cards no longer have an approval reference. Bind this limited view
+// to the existing actor and workspace per operation, without persisting either
+// identity or adding an alternative way to authorize a tool decision.
+function reviewBinding(scope: ToolApprovalScope, row: Receipt, decision: "approve" | "reject") {
+  return hash(JSON.stringify(["review-v1", scope.actorDigest, scope.workspaceDigest,
+    row.operationId, row.retainUntil, row.status, decision]));
+}
+
+/** Inspect only the current journal. Normal recovery may repair a corrupt
+ * store from a backup, or sweep pending approvals. Neither belongs here. */
+export function readToolReceiptOverview(operationId: string): ToolReceiptOverview | undefined {
+  try {
+    const scope = currentToolApprovalScope();
+    const live = Array.from(operations.values()).find(op => op.id === operationId);
+    if (live && !matchesToolApprovalOwner(live.owner, scope)) return;
+    const storage = journal();
+    const data: unknown = JSON.parse(readFileSync(storage.filePath, "utf8"));
+    if (!storage.validate(data)) return;
+    const matches = data.receipts.filter(row => row.operationId === operationId);
+    const row = matches[0];
+    if (matches.length !== 1 || row.retainUntil <= Date.now() || !row.review) return;
+    const { decision, binding } = row.review;
+    if ((decision !== "approve" && decision !== "reject") || binding !== reviewBinding(scope, row, decision)) return;
+    if (live && (live.decision !== decision || live.retainUntil !== row.retainUntil ||
+      !["executing", "unknown", "settled"].includes(live.state))) return;
+    const host = row.status === "unknown" ? (live?.state === "executing" ? "executing" : "unknown")
+      : row.status === "rejected_by_user" ? "rejected"
+      : ["ok", "written", "patched", "patched_after_repair"].includes(row.status) ? "success" : "failure";
+    return { decision, host, source: live ? "live" : "recovered" };
+  } catch {
+    return;
+  }
+}
+
 /** Claim before dispatch. If the worker disappears, the persisted result is
  * unknown. A second reference to the same underlying token cannot claim it. */
 export function claimToolReceipt(op: Operation, body: AgentToolDecisionRequest) {
+  const decision = op.decision;
+  if (!decision || decision !== body.action) throw new Error("Approval cannot be claimed.");
   const key = receiptKey(body);
   const storage = journal();
   updateDurableJsonStore(storage, (data) => {
@@ -141,8 +180,10 @@ export function claimToolReceipt(op: Operation, body: AgentToolDecisionRequest) 
     const active = data.receipts.filter(row => row.retainUntil > now);
     if (active.length >= 512 || active.some(row => row.tokenHash === op.tokenHash || row.key === key)
         || op.expiresAt <= now) throw new Error("Approval cannot be claimed.");
-    return { ...data, receipts: [...active, { key, tokenHash: op.tokenHash, operationId: op.id,
-      retainUntil: op.retainUntil, destination: op.destination, status: "unknown" }] };
+    const row: Receipt = { key, tokenHash: op.tokenHash, operationId: op.id,
+      retainUntil: op.retainUntil, destination: op.destination, status: "unknown" };
+    row.review = { decision, binding: reviewBinding(op.owner, row, decision) };
+    return { ...data, receipts: [...active, row] };
   });
   return (status: string) => {
     if (!statuses.has(status)) throw new Error("Unexpected tool status.");
@@ -150,6 +191,7 @@ export function claimToolReceipt(op: Operation, body: AgentToolDecisionRequest) 
       const row = data.receipts.find(record => record.key === key);
       if (!row || row.operationId !== op.id || row.status !== "unknown") throw new Error("Claim unavailable.");
       row.status = status;
+      row.review = { decision, binding: reviewBinding(op.owner, row, decision) };
       return data;
     });
   };

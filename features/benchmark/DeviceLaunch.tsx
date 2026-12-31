@@ -52,7 +52,8 @@ type Notice =
   | "unavailable"
   | "upgrade"
   | "invalid";
-type Job = { abort: AbortController; ticket?: string };
+type Job = { abort: AbortController; ticket?: string; drainTimer?: number };
+const drainSeconds = 5;
 type Props = {
   language: DeviceLanguage;
   loaded: (receipt: Receipt) => void;
@@ -65,6 +66,9 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
   const [enabled, setEnabled] = useState(false);
   const [status, phase] = useState<Status>("idle");
   const [notice, inform] = useState<Notice>();
+  const [tail, keepTail] = useState<Receipt>();
+  const sent = tail?.stages.reduce((n, stage) => n + stage.dispatched, 0);
+  const succeeded = tail?.stages.reduce((n, stage) => n + stage.succeeded, 0);
   const [catalog, replace] = useState<TrialList>();
   const [selected, choose] = useState("");
   const [profile, plan] = useState<TrialProfile>("short");
@@ -73,6 +77,9 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
   const job = useRef<Job | null>(null);
   const ticket = useRef<string | undefined>(undefined);
   const consent = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLButtonElement>(null);
+  const showTail = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const current = catalog?.options.find((o) => o.id === selected);
   const busy = status !== "idle";
   const budget = trialProfiles[profile];
@@ -120,18 +127,18 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
       "Ollama とポート 11434 を確認してください。",
     ),
     cancelled: t(
-      "已取消。本次不会自动重试。",
-      "Cancelled. No automatic retry.",
-      "已取消。不會自動重試。",
-      "취소했습니다. 자동으로 재시도하지 않습니다.",
-      "キャンセルしました。自動再試行はしません。",
+      "已取消检查，未启动推理。",
+      "Check cancelled. No inference started.",
+      "已取消檢查，未啟動推論。",
+      "확인을 취소했습니다. 추론은 시작되지 않았습니다.",
+      "確認をキャンセルしました。推論は未開始です。",
     ),
     uncertain: t(
-      "已停止等待，无法确认服务已停止。请先检查 Ollama。",
-      "Stopped waiting. Check Ollama before retrying. Server cancellation is unconfirmed.",
-      "已停止等候，無法確認服務已停止。請先檢查 Ollama。",
-      "대기를 중지했습니다. 서버 중단 여부를 Ollama에서 확인하세요.",
-      "待機を中止しました。サーバーの停止は未確認です。Ollama を確認してください。",
+      "无法确认推理是否停止。重试前请检查 Ollama。",
+      "Inference may still be running. Check Ollama before retrying.",
+      "無法確認推論是否停止。重試前請檢查 Ollama。",
+      "추론이 진행 중일 수 있습니다. 재시도 전에 Ollama를 확인하세요.",
+      "推論が続いている可能性があります。再試行の前に Ollama を確認してください。",
     ),
     upgrade: t(
       "界面与服务版本不同，请更新后重新打开。",
@@ -184,7 +191,13 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
       "버전 확인 및 실행 중…",
       "バージョンを確認して試行中…",
     ),
-    stopping: t("正在停止派发…", "Stopping dispatch…", "正在停止派送…", "요청 중지 중…", "送信を停止中…"),
+    stopping: t(
+      `已请求停止，最多等 ${drainSeconds} 秒接收已发送请求的结果。`,
+      `Stop requested. Waiting up to ${drainSeconds} s for results from requests already sent.`,
+      `已要求停止，最多等候 ${drainSeconds} 秒接收已送出請求的結果。`,
+      `중지를 요청했습니다. 이미 보낸 요청의 결과를 최대 ${drainSeconds}초 기다립니다.`,
+      `停止をリクエストしました。送信済みの結果を最大 ${drainSeconds} 秒待ちます。`,
+    ),
   };
   useEffect(() => {
     if (location.hostname !== "127.0.0.1") return;
@@ -201,12 +214,18 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
       .catch(() => {});
     return () => {
       abort.abort();
+      window.clearTimeout(job.current?.drainTimer);
       job.current?.abort.abort();
       job.current = null;
       if (ticket.current) void stopTicket(ticket.current);
       ticket.current = undefined;
     };
   }, []);
+  useEffect(() => {
+    if (busy || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body) (showTail.current ?? list.current)?.focus();
+  }, [busy]);
   useEffect(() => {
     if (!lease || busy) return;
     consent.current?.focus();
@@ -230,6 +249,7 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
     const id = ticket.current;
     ticket.current = undefined;
     if (id) void stopTicket(id);
+    keepTail(undefined);
     review(undefined);
     confirm(false);
     choose("");
@@ -237,6 +257,7 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
     inform(undefined);
   }
   function finish() {
+    window.clearTimeout(job.current?.drainTimer);
     job.current = null;
     phase("idle");
     lock(false);
@@ -269,6 +290,16 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
     // A timeout after start cannot prove whether the service received the request.
     const timedOut = action === "start" ? "run-timeout" : "check-timeout";
     const deadline = AbortSignal.timeout(action === "start" ? budget.maxSeconds * 1000 + 18000 : 12000);
+    // A slow transport or response decoder may outlive its aborted signal.
+    // Expire this job independently. The existing identity checks ignore late results.
+    const expire = () => {
+      if (job.current !== work) return;
+      work.abort.abort();
+      reset();
+      finish();
+      inform(work.drainTimer !== undefined ? "uncertain" : timedOut);
+    };
+    deadline.addEventListener("abort", expire, { once: true });
     try {
       const res = await control(action, headers, work.abort.signal, deadline);
       if (job.current !== work) return;
@@ -276,6 +307,10 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
         const reason = (await res.json()).reason;
         if (job.current !== work) return;
         reset();
+        if (work.drainTimer !== undefined || (action === "start" && reason === "cancelled")) {
+          inform("uncertain");
+          return;
+        }
         if (reason === "timeout") {
           inform(timedOut);
           return;
@@ -306,6 +341,13 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
           inform("invalid");
           return;
         }
+        if (work.drainTimer !== undefined) {
+          // Cancellation never replaces the user's report, even if completion won the race.
+          reset();
+          keepTail(receipt);
+          inform("uncertain");
+          return;
+        }
         loaded(receipt);
       } else {
         const data = await res.json();
@@ -330,22 +372,33 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
         inform(deadline.aborted ? timedOut : action === "start" ? "uncertain" : "unavailable");
       }
     } finally {
+      deadline.removeEventListener("abort", expire);
       if (job.current === work) finish();
     }
   }
-  async function stop() {
+  function stop() {
     const work = job.current;
-    if (!work || status === "stopping") return;
-    phase("stopping");
-    work.abort.abort();
-    job.current = null;
-    if (work.ticket) {
-      ticket.current = undefined;
-      await stopTicket(work.ticket);
+    if (!work || work.drainTimer !== undefined) return;
+    restoreFocus.current = true;
+    if (!work.ticket) {
+      work.abort.abort();
+      reset();
+      finish();
+      inform("cancelled");
+      return;
     }
-    reset();
-    finish();
-    inform(work.ticket ? "uncertain" : "cancelled");
+    // "stop" only acknowledges the request. Keep the original "start" response
+    // alive and the UI locked until its receipt is checked or the wait expires.
+    phase("stopping");
+    ticket.current = undefined;
+    work.drainTimer = window.setTimeout(() => {
+      if (job.current !== work) return;
+      work.abort.abort();
+      reset();
+      finish();
+      inform("uncertain");
+    }, drainSeconds * 1000);
+    void stopTicket(work.ticket);
   }
   if (!enabled) return null;
   return (
@@ -372,6 +425,7 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
       {notice !== "upgrade" && (
         <div className={pane.flex}>
           <button
+            ref={list}
             className="analysis-action"
             disabled={busy || reading}
             type="button"
@@ -542,19 +596,44 @@ export function DeviceLaunch({ language, loaded, lock, reading }: Props) {
         </>
       )}
       {(busy || notice) && (
-        <p role="status" data-trial-status={busy ? status : notice}>
+        <p role="status" aria-atomic="true" data-trial-status={busy ? status : notice}>
+          {tail && (
+            <strong data-trial-tail="">
+              {t(
+                `已收到试跑记录。正式测试发出 ${sent} 题，成功返回 ${succeeded} 题。`,
+                `Trial record received. ${sent} tasks sent, ${succeeded} successful responses.`,
+                `已收到試跑記錄。正式測試送出 ${sent} 題，成功回傳 ${succeeded} 題。`,
+                `시험 기록을 받았습니다. 본 시험 전송 ${sent}건, 응답 성공 ${succeeded}건.`,
+                `試行記録を受信しました。本番の送信 ${sent} 件、応答成功 ${succeeded} 件。`,
+              )}{" "}
+            </strong>
+          )}
           {status !== "idle" ? steps[status] : notice && labels[notice]}
         </p>
+      )}
+      {tail && (
+        <button
+          ref={showTail}
+          type="button"
+          className="analysis-action"
+          disabled={busy || reading}
+          onClick={() => loaded(tail)}
+          data-trial-view=""
+        >
+          {t("查看试跑记录", "View trial record", "檢視試跑記錄", "시험 기록 보기", "試行記録を見る")}
+        </button>
       )}
       {busy && (
         <button
           type="button"
           className="analysis-action"
           disabled={status === "stopping"}
-          onClick={() => void stop()}
+          onClick={stop}
           data-trial-stop=""
         >
-          {t("停止", "Stop", "停止", "중지", "停止")}
+          {status === "start" || status === "stopping"
+            ? t("请求停止", "Request stop", "要求停止", "중지 요청", "停止を依頼")
+            : t("取消检查", "Cancel check", "取消檢查", "확인 취소", "確認をキャンセル")}
         </button>
       )}
     </section>

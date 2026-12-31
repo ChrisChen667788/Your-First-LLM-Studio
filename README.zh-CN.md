@@ -8,7 +8,11 @@
 
 **这份回答，能直接写进库存表吗？** 两份 JSON 都能解析，数量也都对。只有一份保留了正确的货号。上图根据 M1 Max 的实测记录制作。[打开两份原答，复查补测结果](./examples/stock-replay/README.md)，无需下载模型。
 
-[源码预览 `9.29.0-dev.4`](./CHANGELOG.md#downloads) · [36 秒短片](#demo) · [高清截图](#gallery) · [文档导航](./docs/README.md) · [演示素材](./docs/media-kit.md)
+[源码预览 `9.279.0-dev.2`](./CHANGELOG.md#downloads) · [36 秒短片](#demo) · [高清截图](#gallery) · [文档导航](./docs/README.md) · [演示素材](./docs/media-kit.md)
+
+[复盘换模第一周](./docs/workload-validation.md) · [从聊天与成稿补记实际采用](./docs/adoption-validation.md) · [回归结果与待验项](./docs/history-audit-279.md)
+
+**验收范围**　本次仅更新源码。已在开发机完成构建和 99 项路由检查。跨设备独立复现、真人读屏和真实用户再次换模的复访仍待完成。[分发与生产限制](./release-state.json)
 
 ## 快速开始
 
@@ -26,6 +30,8 @@ npm run dev:local
 2. 打开[换模评测](http://127.0.0.1:3011/benchmarks/upgrade)，连接本机推理服务，选择当前配置和候选配置。用「从本机导入 JSON 题包」打开[示例题包](./examples/model-switch/README.md)或粘贴自己的任务，核对调用次数后点「保存评测方案」「开始正式评测」。
 3. 收录一条不能再犯的错。下次打开同一系列，先检查它有没有修好，再用新材料核对。报告会按场景解释建议替换、保留当前配置或证据不足的原因。
 
+保留了上次公开题的响应和计时文件？在选型页打开[恢复上次实测](./docs/observations-validation.md)，无需重新调用模型。加上回执还能核对配置和驻留状态。
+
 <a id="replay"></a>
 ## 只缺两道题，为什么要补测三道？
 
@@ -35,12 +41,13 @@ npm run dev:local
 
 两边各跑这 3 道题，保留初测原答。**可比较的题目从 3/6 增至 5/6**。这 5 道题里，A 答对 0 道，B 答对 2 道。B 的第 3 题再次出现格式错误，换模结论仍是**证据不足**。
 
-[用随库文件回放](./examples/stock-replay/README.md) · [中断实机图](./docs/assets/stock-replay/live-zh-CN-stop.png) · [补测后实机图](./docs/assets/stock-replay/live-zh-CN-after.png) · [独立完整运行](./docs/assets/stock-replay/live-zh-CN-full.png)
+[直达库存报告](http://127.0.0.1:3011/benchmarks/device-check#inventory) · [核对模型配置](./docs/stock-identity.md) · [用随库文件回放](./examples/stock-replay/README.md) · [中断实机图](./docs/assets/stock-replay/live-zh-CN-stop.png) · [补测后实机图](./docs/assets/stock-replay/live-zh-CN-after.png) · [独立完整运行](./docs/assets/stock-replay/live-zh-CN-full.png)
 
 ### 带着自己的问题来试
 
 | 你想弄清什么 | 可以怎么查 |
 |---|---|
+| 我已有其他工具的答卷，还要重新跑模型吗？ | [分开保存题目与本地答案](./docs/portable-validation.md)，导入答卷，对照个人规则与严格格式，先看哪些题需要补测。 |
 | 总分没变，原来答对的题有没有变错？ | [导入一份期望和两份 JSONL 答卷](./docs/dual-batch.md)，从新增失败回到原行。 |
 | 一个关键错误能改变决定吗？ | [选中必须答对的题](./docs/dual-decision.md)，试着移除一题，看结论是否变化。 |
 | 模型选对工具、填对参数了吗？ | [打开已保存的回包](./docs/tool-expectation.md)，在本机核对调用计划和参数，全程不执行工具。 |

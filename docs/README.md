@@ -1,5 +1,53 @@
 # First LLM Studio · Documentation / 文档导航
 
+[9.279.0-dev.2 历史回归与尚待验收项 / Regression review](./history-audit-279.md)
+
+[9.279.0-dev.1 使用与验收 / Local verification](./adoption-validation.md) · [从成稿补记 / Review deliveries](./adoption-next.md) · [下一轮 / Next](./provenance-next.md)
+
+[9.269.0-dev.1 使用与验收 / Local verification](./workload-validation.md) · [逐件复盘 / Actual outcomes](./workload-next.md) · [下一轮 / Next](./adoption-next.md)
+
+[9.259.0-dev.1 使用与验收 / Local verification](./crossover-validation.md) · [日常换模决策 / Workload comparison](./crossover-next.md) · [下一轮 / Next](./workload-next.md)
+
+[9.249.0-dev.1 使用与验收 / Local verification](./continuation-validation.md) · [故障复测 / Test a model change](./continuation-next.md) · [下一轮 / Next](./crossover-next.md)
+
+[9.239.0-dev.1 使用与验收 / Local verification](./triage-validation.md) · [跨天排查 / Resume an investigation](./triage-next.md) · [下一轮 / Next](./continuation-next.md)
+
+[9.229.0-dev.1 使用与验收 / Local verification](./reconcile-validation.md) · [原始文件核对 / File review](./reconcile-next.md)
+
+[9.219.0-dev.1 使用与验收 / Local verification](./lineage-validation.md) · [实际执行核对 / Execution receipts](./lineage-next.md)
+
+[9.209.0-dev.1 使用与验收 / Local verification](./handover-validation.md)
+
+[9.199.0-dev.1 使用与验收 / Local verification](./recheck-validation.md) · [工具调用复核 / Tool review](./recheck-next.md)
+
+[9.189.0-dev.1 使用与验收 / Local verification](./observations-validation.md) · [重新打开实测 / Reopen measurements](./observations-next.md)
+
+[9.179.0-dev.1 使用与验收 / Local verification](./capture-validation.md) · [公开题实测与复核 / Capture and review](./capture-next.md)
+
+[9.169.0-dev.1 使用与验收 / Local verification](./wait-validation.md) · [客户端计时与重试 / Client timing](./return-next.md)
+
+[9.159.0-dev.1 使用与验收 / Local verification](./recovery-validation.md) · [中断恢复 / Recovery](./reuse-next.md) · [流式答卷 / Streams](./stream-next.md) · [换模复核 / Decisions](./decision-next.md)
+
+[9.120–9.129 · 换模复用与恢复 / Review and resume](./intake-next.md) · [9.129.0-dev.1 使用与验收 / Local verification](./reuse-validation.md)
+
+[9.110–9.119 · 导入已有答卷 / Import existing answers](./scope-next.md) · [9.119.0-dev.1 使用与验收 / Local verification](./intake-validation.md)
+
+[9.100–9.109 · 选择性补测 / Targeted retests](./repair-next.md) · [9.109.0-dev.1 使用与验收 / Local verification](./scope-validation.md)
+
+[9.90–9.99 · 错题复查 / Answer review](./portable-next.md) · [9.99.0-dev.1 使用与验收 / Local validation](./repair-validation.md)
+
+[9.80–9.89 · 私题与外部答卷 / Portable tasks](./continuity-follow-up.md) · [9.89.0-dev.1 使用与验收 / Local validation](./portable-validation.md)
+
+[9.60–9.79 · 100 项计划 / Reuse and verification](./next-continuity-100.md) · [9.79.0-dev.1 验收 / Local checks](./continuity-validation.md)
+
+[01–25 草稿恢复](./continuity-draft.md) · [26–50 等待估算](./continuity-cost.md) · [51–75 补测核对](./continuity-retest.md) · [76–100 历史重判](./continuity-grade.md)
+
+[9.39 · 核对配置、旧错与稳定性 / Compare settings and repeated results](./stock-identity.md) · [本机验收 / Local results](./stock-cycle-validation.md)
+
+[9.59 · 首题单、冷暖计时、换模复查与复访 / First selection and follow-up](./next-selection-100.md) · [本机验收 / Validation](./selection-100-validation.md)
+
+[定位首次失败 / Diagnose the first failure](./next-stock-diagnostics.md) · [中断恢复、冷暖启动与换模代跑 / Recovery, startup and a second comparison](./stock-acceptance-validation.md)
+
 [无需模型复查一组真实原答与补测结果 / Replay a saved comparison without a model](../examples/stock-replay/README.md) · [界面与演示素材 / Screenshots and demos](./media-kit.md)
 
 [9.20–9.29 · 中断诊断、成对补测与旧错复查 / Recover interrupted inventory runs](./stock-recovery.md)

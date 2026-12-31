@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
 import type { FirstUseReceipt } from "@/features/benchmark/first-use";
+import { auditBatch, inspectReceipts, verifiedSwitchVisits } from "@/features/benchmark/return-audit";
+import { stockTasks } from "@/features/benchmark/inventory";
 import {
   makeFollowUp,
   readObservation,
@@ -314,4 +316,60 @@ test("legacy v1 local marker only matches the same worksheet and never attests a
   assert.equal(v2.schema, "studio.follow-up.v2");
   const summary = await returnSummary([withFeedback(v2, "confirmed")]);
   assert.deepEqual([summary.linked, summary.totals.self, summary.unknownEvidence, summary.strict], [1, 1, 1, 0]);
+});
+
+test("9.39 · a public inventory task never establishes personal reuse, even under another source", () => {
+  const task = comparison().session.plan.selected[0];
+  assert.ok(isPrivateReturnTask(task));
+  assert.equal(isPrivateReturnTask({...task, sourceGroupId:"inventory.zh.1"}),false);
+  for (const {question} of stockTasks) {
+    for (const prompt of [
+      question,question.slice(0,-1),question.replaceAll(" ","\u2060"),question.replaceAll(" ","\u200b"),
+      "Please solve\n" + question.replaceAll(" ", "\n") + " 计算现在剩余的单件数量。/no_think",
+    ])
+      assert.equal(isPrivateReturnTask({...task, prompt}), false);
+  }
+  const q3=stockTasks[2].question;
+  for(const prompt of [q3.replace("文件夹","文\u200b件夹"),q3.replace("文件夹","文\u2060件夹"),q3.replace("0136","０１３６")])
+    assert.equal(isPrivateReturnTask({...task,prompt}),false);
+  const original={...task,prompt:q3.replace("0136","0281")};
+  assert.ok(isPrivateReturnTask(original));
+  assert.notEqual(returnTaskKey(original),returnTaskKey({...original,prompt:original.prompt.replace("文件夹","文\u200b件夹")}));
+});
+
+test("9.39 · confirmed personal visits require approved v4 evidence, deduplicated complete coverage and actual responses", async () => {
+  const file = (record:unknown) => new File([JSON.stringify(record)],"private-user.json");
+  const batch = async (items:unknown[]) => auditBatch(await inspectReceipts(items.map(file)));
+  async function proof(result:"self"|"reminded"|"assisted"|null, opts:Parameters<typeof paired>[0] = {}) {
+    const {detail, storage, marker, save, pairId} = await paired(opts);
+    save(2, pairId);
+    const [selected] = await verifiedDecisions(storage,marker,detail);
+    assert.ok(selected);
+    return linkedRecord(marker,result,{storage,detail,selected});
+  }
+  const own = await proof("self");
+  const reminded = await proof(null, {retest:false});
+  const proxy = await proof("assisted");
+  const partial = await proof("self",{missing:true});
+  const split = makeFollowUp(reminded.first, "reminded");
+  const survey = makeFollowUp(receipt(), "self");
+  const rows = [own, own, withFeedback(own, "changed"), reminded, split, partial, proxy, await proof("self",{kind:"internal"})];
+  assert.equal(verifiedSwitchVisits(await batch(rows),true),null);
+  const complete = await batch([...rows,survey]);
+  assert.equal(complete.summary?.opportunities,5);
+  assert.equal(complete.summary?.totals.self,3);
+  assert.equal(verifiedSwitchVisits(complete,false),null);
+  const counts = {total:2,voluntary:1,reminded:1};
+  assert.deepEqual(verifiedSwitchVisits(complete,true),counts);
+  const noChoice = await linkedRecord((await paired()).marker,"self");
+  const extras = [noChoice,await proof(null),{...receipt(),attempt:"retest"}];
+  assert.deepEqual(verifiedSwitchVisits(await batch([...extras,survey,...rows].reverse()),true),counts);
+  const unrelated = await linkedRecord({first:receipt(),pair:own.pair},"self");
+  for (const item of [unrelated,makeFollowUp(own.first,"reminded"),{...own,checksum:"0".repeat(64)}, {schema:"studio.stock-pair.v1"}]) {
+    const rejected = await batch([...rows,survey,item]);
+    assert.ok(rejected.issues.size);
+    assert.equal(verifiedSwitchVisits(rejected,true),null);
+  }
+  const fractional = JSON.stringify(own).replace('"covered":1', '"covered":1.00000000000000001');
+  assert.equal((await inspectReceipts([new File([fractional],"private.json")]))[0].issue,"json");
 });

@@ -64,6 +64,7 @@ import type {
 } from "@/lib/agent/types";
 
 type AgentWorkbenchProps = {
+  triageScope?: string;
   initialMode?: AgentWorkbenchMode;
   forceInitialMode?: boolean;
   compareSurface?: AgentCompareSourceSurface;
@@ -84,6 +85,7 @@ function formatContextWindowLabel(value?: number | null) {
 }
 
 export function AgentWorkbench({
+  triageScope,
   initialMode = "chat",
   forceInitialMode = false,
   compareSurface = "agent-embedded",
@@ -823,6 +825,7 @@ export function AgentWorkbench({
     onStartNewSession: startNewSession,
   });
   const transcriptProps = buildAgentTranscriptProps({
+    triageScope, sessionId, originalInput: input,
     locale,
     dictionary,
     uiText,

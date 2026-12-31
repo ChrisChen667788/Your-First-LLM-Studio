@@ -829,8 +829,11 @@ test("fragmented repeated thinking does not start visible timing or leak into pr
     const frame = (content: string, done = false) =>
       JSON.stringify({ model: endpointModel, message: { content }, done }) + "\n";
     res.setHeader("content-type", "application/x-ndjson");
-    res.write([" ", "<th", "ink>hidden", "</thi", "nk>", "  <", "think>not public</think> "].map(x => frame(x)).join(""));
-    setTimeout(() => res.end(frame(JSON.stringify({ amount: index ? 0 : amount }), true)), 30);
+    // Start the pause after the first write has flushed. On a busy loopback
+    // server, starting a short timer before the flush can coalesce both reads.
+    res.write([" ", "<th", "ink>hidden", "</thi", "nk>", "  <", "think>not public</think> "].map(x => frame(x)).join(""), () => {
+      setTimeout(() => res.end(frame(JSON.stringify({ amount: index ? 0 : amount }), true)), index ? 250 : 30);
+    });
   });
   const { summary, details } = await check(service.config("--requests", "1", "--levels", "1",
     "--details", "not-written", "--failure-answers"), undefined, normalPressure);

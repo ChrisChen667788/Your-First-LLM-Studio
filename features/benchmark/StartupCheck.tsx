@@ -5,6 +5,7 @@ import type { Receipt } from "./device-receipt";
 import { compareStartup, shareStartup, startupBudget, startupCheck } from "./startup-check";
 import { startupLabels } from "./startup-labels";
 import { DeviceCountExport } from "./DeviceCountExport";
+import { StartupPairs } from "./StartupPairs";
 import css from "./DeviceInsight.module.css";
 
 function useStartup() {
@@ -150,7 +151,7 @@ function Compare({ first, second }: { first: Receipt; second: Receipt }) {
   return (
     <div className={css.row} data-startup-comparable={String(c.comparable)}>
       <strong>
-        {t("启动条件核对", "Compare startup conditions", "核對啟動條件", "시작 조건 비교", "起動条件の照合")}
+        {t("同驻留状态对照", "Same-state comparison", "同駐留狀態對照", "같은 상주 상태 비교", "同じ常駐状態の比較")}
       </strong>
       <Facts
         items={keys.map((key) => [
@@ -218,6 +219,7 @@ export function StartupCheck({ report, second }: { report: Receipt; second?: Rec
       {second ? (
         <>
           <Reading r={second} id="B" />
+          <StartupPairs first={report} second={second} />
           <Compare first={report} second={second} />
         </>
       ) : (

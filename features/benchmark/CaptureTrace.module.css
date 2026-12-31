@@ -1,0 +1,29 @@
+.row + .row {
+  margin-block-start: 14px;
+}
+.track {
+  position: relative;
+  height: 8px;
+  background: var(--line);
+  overflow: hidden;
+  border-radius: 5px;
+  margin-block: 6px 8px;
+}
+.band {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--blue);
+  opacity: 0.3;
+}
+.band:nth-child(2) {
+  opacity: 0.55;
+}
+.band:last-child {
+  opacity: 1;
+}
+.legend {
+  display: flex;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}

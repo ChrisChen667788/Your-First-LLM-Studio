@@ -1,0 +1,58 @@
+.handoff, .export, .card {
+  min-width:0;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.handoff {
+  margin-block:16px;
+  border-block:1px solid var(--line);
+  padding-block:14px;
+  gap:6px;
+}
+.handoff .hint { font-size:.9em; }
+.card {
+  display:grid;
+  gap:10px;
+  margin-block-start:6px;
+  padding:clamp(10px, 2vw, 16px);
+  border:1px solid var(--line);
+  border-radius:var(--radius-small);
+}
+.card > *, .metrics > *, .values > *, .export > *, .actions > * { min-width:0; max-width:100%; }
+.metrics, .values { display:grid; padding:0; margin:0; }
+.metrics {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,7.25rem),1fr));
+  gap:8px;
+}
+.metrics > div {
+  background:var(--tint);
+  border-radius:var(--radius-small);
+  padding:8px 10px;
+}
+.metrics dt { font-size:.92em; }
+.metrics dd, .values dd { margin:0; font-weight:620; }
+.metrics dd { font-size:1.2em; }
+.values > div {
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding-block:6px;
+  border-block-end:1px solid var(--line);
+}
+.checks { margin:0; border:0; padding:0; min-inline-size:0; }
+.checks legend { padding:0; font-weight:580; }
+.checks label { display:flex; align-items:baseline; gap:8px; padding-block:6px; cursor:pointer; }
+.handoff .checks input { flex:none; width:1em; min-width:0; height:1em; margin:0; }
+.export, .actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
+.export { margin-block:8px; }
+.preview[open], .export span { flex-basis:100%; }
+.preview[open] { display:grid; gap:8px; }
+.preview[open] > * { margin-block:6px; }
+.preview summary { cursor:pointer; min-height:32px; align-content:center; }
+.handoff :is(input[type=checkbox],button):focus-visible, .export :is(button,summary):focus-visible {
+  outline:2px solid var(--blue);
+  outline-offset:3px;
+}
+@media (pointer:coarse) {
+  .checks label, .preview summary { min-height:44px; }
+}

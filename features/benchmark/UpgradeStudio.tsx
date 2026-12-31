@@ -908,10 +908,19 @@ function FrozenUpgrade({ id, onReport, resume, entry }: { id: string; resume?: b
 }
 
 const ResponseCheck = dynamic(() => import("./ResponseCheck"));
+// Native details may already be open if Enter was pressed before hydration.
+// The toggle event is gone by then, so mount the requested panel on attach.
+function useReviewDisclosure() {
+  const [open, setOpen] = useState(false);
+  const attach = useCallback((node: HTMLDetailsElement | null) => {
+    if (node?.open) setOpen(true);
+  }, []);
+  return { open, setOpen, attach };
+}
 function ResponsePanel() {
   const ui = useInterfaceText();
-  const [open,setOpen] = useState(false);
-  return <details className="analysis-pane" id="response-check" onToggle={e => setOpen(e.currentTarget.open)}>
+  const { open, setOpen, attach } = useReviewDisclosure();
+  return <details ref={attach} className="analysis-pane" id="response-check" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">{ui("检查最终答复","Check final replies","檢查最終答覆","최종 응답 확인","最終回答を確認")}</summary>
     {open && <ResponseCheck />}
   </details>;
@@ -942,8 +951,8 @@ function SamplingPanel() {
 const ToolReplay = dynamic(()=>import("./ToolReplay"));
 function ToolPanel(){
   const ui=useInterfaceText();
-  const [open,setOpen]=useState(false);
-  return <details className="analysis-pane" id="tool-replay" onToggle={e=>setOpen(e.currentTarget.open)}>
+  const { open, setOpen, attach } = useReviewDisclosure();
+  return <details ref={attach} className="analysis-pane" id="tool-replay" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">{ui("检查工具调用","Check tool calls","檢查工具呼叫","도구 호출 확인","ツールの呼び出しを確認")}</summary>
     {open&&<ToolReplay/>}
   </details>;

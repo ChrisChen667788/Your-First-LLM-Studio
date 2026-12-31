@@ -1,5 +1,6 @@
 "use client";
 
+import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { ConversationIcon } from "@/components/agent/ConversationControls";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import type { getDictionary } from "@/lib/i18n";
@@ -36,6 +37,7 @@ type AgentTranscriptTurnCardProps = {
   uiText: AgentTranscriptTurnText;
   turn: AgentTurn;
   turnIndex: number;
+  onInvestigate?: (turn: AgentTurn, trigger: HTMLButtonElement) => void;
   pending: boolean;
   replayTargetMode: AgentReplayTargetMode;
   expandedTraceTurnId: string;
@@ -218,6 +220,7 @@ export function AgentTranscriptTurnCard({
   uiText,
   turn,
   turnIndex,
+  onInvestigate,
   pending,
   replayTargetMode,
   expandedTraceTurnId,
@@ -242,6 +245,7 @@ export function AgentTranscriptTurnCard({
   onToolDecision,
   onResumeAgent,
 }: AgentTranscriptTurnCardProps) {
+  const ui = useInterfaceText();
   const isEnglish = locale.startsWith("en");
   const reviewItems = collectToolReviewItems(turn);
   const traceOpen = expandedTraceTurnId === turn.id;
@@ -261,6 +265,12 @@ export function AgentTranscriptTurnCard({
           </button>
         </header>
         <pre dir="auto">{turn.displayPrompt || turn.prompt}</pre>
+        {onInvestigate && turn.kind !== "check" && turn.completion !== "pending" && (
+          <button type="button" className="cc-button" data-triage-turn={turnIndex + 1}
+            onClick={e => onInvestigate(turn, e.currentTarget)}>
+            {ui("排查这一轮", "Investigate this turn", "排查這一輪", "이 턴 조사", "このターンを調べる")}
+          </button>
+        )}
       </section>
       {turn.warning ? (
         <div className="cc-notice" data-tone="warning">

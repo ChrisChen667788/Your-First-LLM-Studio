@@ -5,6 +5,7 @@ import { compareReplies, readReply, responseExample } from "./response-compariso
 import { RESPONSE_LIMIT_BYTES, type ResponseInspection } from "./response-inspector";
 import css from "./ToolReplay.module.css";
 import pane from "./DeviceInsight.module.css";
+import { RecheckDesk } from "./RecheckDesk";
 
 function Reply({ value: r }: { value: ResponseInspection }) {
   const t = useInterfaceText();
@@ -207,6 +208,7 @@ export default function ResponseCheck() {
           "このページ内で処理し、閉じると消去します。キーや個人情報は先に削除してください。",
         )}
       </p>
+      <RecheckDesk />
       <div className={pane.flex}>
         <button className="analysis-action" type="button" data-sample="" onClick={() => request("example")}>
           {t("查看样例", "Try an example", "查看範例", "예시 보기", "例を試す")}

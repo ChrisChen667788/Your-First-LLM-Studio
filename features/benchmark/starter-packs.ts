@@ -3,7 +3,7 @@ import { interfaceText } from "@/components/layout/workspace-routes";
 import { APP_LOCALES, type AppLocale } from "@/lib/i18n";
 import meetingsEn from "@/examples/model-switch/meeting-notices.en.json";
 import meetingsZh from "@/examples/model-switch/meeting-notices.zh-CN.json";
-import { materialKey, parseUpgradePack, type UpgradePack } from "./upgrade-planner";
+import { parseUpgradePack, type UpgradePack } from "./upgrade-planner";
 
 export type StarterKind = "meetings" | "orders";
 
@@ -75,9 +75,24 @@ export function starterSelection(pack: UpgradePack, selected: number | null, rou
   return { pack: { ...pack, cases }, rounds, calls: cases.length * 2 * rounds, seed: "reliability-80" };
 }
 
-const examples = new Set(APP_LOCALES.flatMap(locale => [...meetings(locale).cases, ...orders(locale).cases]
-  .map(row => materialKey("", row.prompt))));
-for (const locale of APP_LOCALES) {
-  for (const line of sampleText("lines", locale).split("\n")) examples.add(materialKey("", line.split("\t")[0]));
+// For excluding known public examples only. Never change task identity or
+// the material digest of a user's own work to accommodate clipboard edits.
+export function publicPromptKey(text:string){
+  return text.normalize("NFKC").replace(/[\s\p{Default_Ignorable_Code_Point}]/gu,"").replace(/[。.!?]+$/u,"");
 }
-export const isStarterPrompt = (prompt: string) => examples.has(materialKey("", prompt));
+
+const examples = new Set(APP_LOCALES.flatMap(locale => [...meetings(locale).cases, ...orders(locale).cases]
+  .map(row => publicPromptKey(row.prompt))));
+for (const locale of APP_LOCALES) {
+  for (const line of sampleText("lines", locale).split("\n")) examples.add(publicPromptKey(line.split("\t")[0]));
+}
+// The editor appends a fresh output contract. Match the bundled task text
+// even if a user kept only the notice, or added their own instructions.
+const starterQuestions = APP_LOCALES.flatMap(locale => [
+  ...orders(locale).cases.map(row => row.prompt.split("\n")[0]),
+  ...meetings(locale).cases.map(row => row.prompt.split("\n").at(-1)!),
+]).map(publicPromptKey).filter(Boolean);
+export function isStarterPrompt(prompt: string) {
+  const key=publicPromptKey(prompt);
+  return examples.has(key) || starterQuestions.some(question => key.includes(question));
+}

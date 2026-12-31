@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { ReconcileToolReceipt } from "./ReconcileToolReceipt";
+import { isToolOperationId } from "./reconcile-tool-receipt";
 import { canResumeToolRun, publicToolDetails } from "./tool-operation-view";
 import type { AgentToolRun } from "@/lib/agent/types";
 import {
@@ -161,7 +163,7 @@ export function AgentToolRunReviewCard({
     onToolDecision(turnId, turnTargetId, toolRunIndex, toolRun.name, toolRun.input, confirmationToken, action);
   const readOnly = ["write_file", "apply_patch", "execute_command"].includes(toolRun.name);
 
-  return (
+  const card = (
     <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -402,5 +404,14 @@ export function AgentToolRunReviewCard({
         </details>
       ) : null}
     </div>
+  );
+
+  const reviewable = !needsReview || state === "executing" || state === "unknown" || busy("approve") || busy("reject");
+  if (!readOnly || !reviewable || state === "expired" || state === "cancelled" || !isToolOperationId(operationId)) return card;
+  return (
+    <ReconcileToolReceipt key={operationId} locale={locale} operationId={operationId}
+      turn={turnIndex + 1} step={toolRunIndex + 1}>
+      {card}
+    </ReconcileToolReceipt>
   );
 }

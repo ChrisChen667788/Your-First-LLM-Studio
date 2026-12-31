@@ -1,0 +1,103 @@
+.panel :is(button, label, input, textarea, select),
+.changes {
+  min-width: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.panel textarea {
+  width: 100%;
+  min-height: 6em;
+  font: inherit;
+  resize: vertical;
+  unicode-bidi: plaintext;
+}
+.panel label.file {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  min-height: 42px;
+}
+.file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
+  inline-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.file:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.options,
+.card,
+.preview,
+.changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.options button:not(:global(.cc-link)) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  min-height: 42px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: start;
+  font: inherit;
+}
+.options button:not(:global(.cc-link)):is(:hover, [aria-pressed="true"]),
+.card[data-checked="true"] {
+  border-color: var(--blue);
+  background: var(--rail);
+}
+.options bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.options span {
+  font-weight: 600;
+}
+.card {
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  line-height: 1.5;
+}
+.card :is(label, summary) {
+  cursor: pointer;
+}
+.card summary {
+  min-height: 36px;
+  padding-block: 6px;
+}
+.changes {
+  border-inline-start: 3px solid var(--blue);
+  padding-inline-start: 10px;
+  max-height: 15rem;
+  overflow: auto;
+}
+.changes ins {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@container (max-width:560px) {
+  .panel label.file {
+    inline-size: 100%;
+    min-height: 44px;
+  }
+  .options button:not(:global(.cc-link)) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

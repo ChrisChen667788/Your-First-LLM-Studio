@@ -1,4 +1,5 @@
 import { countJsonMembers } from "@/lib/agent/benchmark-personal-json";
+import { failureBreakdown } from "./vllm-outcomes";
 
 // vllm/benchmarks/serve.py writes latency arrays in seconds and summary distributions in ms.
 // Only numeric evidence crosses into React. Private labels are never displayed or exported.
@@ -192,13 +193,9 @@ function statusCounts(d: Datum, raw: string, limit: number, completed: number) {
     for (const child of Object.values(value)) if (child && typeof child === "object") pending.push(child);
   }
   insist(members === countJsonMembers(raw,true), "status");
-  let total = 0;
-  const counts = Object.entries(map).map(([key,n]) => {
-    insist(key === "unknown" || /^[1-5]\d\d$/.test(key), "status");
-    insist(count(n,limit) && n > 0, "status");
-    total += n;
-    return { code: key === "unknown" ? null : Number(key), count:n };
-  });
+  const breakdown = failureBreakdown(map);
+  insist(breakdown, "status");
+  const { counts, total } = breakdown;
   insist(total <= limit && (d.failed == null || total === d.failed), "status");
   // The upstream producer omits the map on success. Empty maps may be
   // emitted by wrappers but cannot establish the outcome of missing requests.
@@ -261,6 +258,16 @@ function readRun(raw: string, decoded: unknown): ServeRun {
   );
   const breakdown = statusCounts(d,raw,requested-completed,completed);
   const failed = reportedFailed ?? breakdown?.total ?? null;
+  // Some older reports have no end-to-end timings but still include a
+  // complete error vector. Validate it before readTimings can return early.
+  if (d.errors != null) {
+    const errors = d.errors;
+    insist(Array.isArray(errors) && errors.length <= requested && errors.length <= 50000, "rows");
+    insist(errors.every((entry) => typeof entry === "string"), "rows");
+    insist(errors.filter((entry) => entry === "").length === completed, "rows");
+    insist(failed === null || errors.length === completed + failed, "rows");
+  }
+  if (Array.isArray(d.latencies)) insist(d.latencies.length <= requested, "rows");
   insist(positive(seconds) && seconds >= 1e-6, "rate");
   const rate = d.request_rate ?? null,
     burst = d.burstiness ?? null,

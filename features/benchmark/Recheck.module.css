@@ -1,0 +1,158 @@
+.root {
+  container-type: inline-size;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  padding: 10px clamp(9px, 1.8vw, 18px);
+  background: var(--paper);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.root summary {
+  cursor: pointer;
+  padding-block: 5px;
+}
+.root :where(label, button, select, input, textarea, pre, div, section) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.root :where(label, button, select, summary) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.root :where(button, select, summary) {
+  min-height: 36px;
+}
+.root :where(p) {
+  margin-block: 7px;
+}
+.root pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.root textarea {
+  width: 100%;
+  color: var(--ink);
+  font-size: 13px;
+}
+.root :focus-visible {
+  outline-offset: 2px;
+}
+.root [tabindex="-1"]:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.root select {
+  padding: 5px 8px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+}
+.pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  margin-block: 12px;
+}
+.slot,
+.advice {
+  border-radius: var(--radius-small);
+  background: var(--rail);
+  padding: 12px;
+}
+.head,
+.buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.head {
+  justify-content: space-between;
+}
+.head strong {
+  font-size: 14px;
+}
+.buttons:not(:empty) {
+  margin-block: 8px;
+}
+.phase {
+  display: grid;
+  gap: 3px;
+  margin-block: 12px;
+}
+.phase strong {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.step,
+.private,
+.conditions {
+  padding-block: 8px;
+  border-block-start: 1px solid var(--line);
+}
+.step > :last-child {
+  font-size: 12px;
+}
+.step [data-result="failed"],
+.step [data-result="conflict"] {
+  font-weight: 600;
+  color: var(--bad);
+}
+.status:not(:empty) {
+  margin-block: 12px;
+  padding-inline: 10px;
+  border-inline-start: 3px solid var(--select-line);
+}
+.check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 6px;
+}
+.advice {
+  margin-block: 14px;
+}
+@container (max-width:38rem) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root :where(button, select, summary) {
+    min-height: 44px;
+  }
+  .slot,
+  .advice {
+    padding: 9px;
+  }
+  .buttons button {
+    flex: 1 1 auto;
+  }
+  .root summary {
+    padding-block: 10px;
+  }
+}
+
+.pair[data-single="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pair[data-single="true"] [data-filled="false"] {
+  background: transparent;
+  padding-block: 0;
+}
+.issue {
+  padding: 10px;
+  margin-block: 8px;
+  background: var(--paper);
+  border-inline-start: 3px solid var(--blue);
+}
+@container (min-width:38rem) {
+  .pair[data-single="true"] .steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}

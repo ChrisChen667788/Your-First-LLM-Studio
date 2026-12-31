@@ -1,4 +1,5 @@
 "use client";
+import { GradeMigration } from "./GradeMigration";
 import { RepeatReliability } from "./RepeatReliability";
 import { ReviewQueue } from "./ReviewQueue";
 import { RetestResults } from "./RetestCoverage";
@@ -579,6 +580,9 @@ function ReportWorkspace({
           <p role="status" className="my-2 text-sm text-amber-200">
             {t("条件已调整，原判定和回答仍保留。", "Criteria changed. The original verdict and answers are preserved.", "條件已調整，原判定和回答仍保留。", "조건을 변경했습니다. 기존 판정과 답변은 유지됩니다.", "条件を変更しました。元の判定と回答は保持されています。")}
           </p>
+        )}
+        {report.data && !held.size && (
+          <GradeMigration input={input} pairs={pairs} inspect={inspect} locale={locale ?? (isEnglish ? "en" : "zh-CN")} />
         )}
         {report.data && !held.size && languages.size > 0 &&
           <LanguageComparison locale={locale} key={logKey} pairs={pairs} report={report.data} languages={languages} en={isEnglish} />}

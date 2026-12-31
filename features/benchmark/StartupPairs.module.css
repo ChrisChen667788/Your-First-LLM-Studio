@@ -1,0 +1,59 @@
+.pair {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius-small);
+  container-type: inline-size;
+}
+.pair summary {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pair summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.pair summary + * {
+  margin-block-start: 12px;
+}
+.pair :is(pre, button) {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+.grid dt {
+  grid-column: 1 / -1;
+  color: var(--ink);
+  font-weight: 600;
+}
+.grid dd {
+  min-width: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.grid dd span {
+  display: block;
+  font-size: 12px;
+}
+@container (max-width: 420px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grid dd {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}

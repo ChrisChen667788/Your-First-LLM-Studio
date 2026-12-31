@@ -1,11 +1,26 @@
 import {useRef,useState} from "react";
 import {useInterfaceText} from "@/components/layout/LocaleProvider";
+import {useInventoryFocus} from "./inventory-entry";
 import {services,type LoadService} from "./local-load";
 import {freshProbeFile} from "./probe-timing";
 import {stockCommand,stockSheets,stockTasks,sides,type StockOptions,type StockReport} from "./inventory";
+import {useStockFailureLabels} from "./useStockFailureLabels";
+import type {StockObservationsFile} from "./stock-observations";
+import {StockDiagnosticDialog,type Experiment} from "./StockDiagnosticDialog";
+import {diagnosticPlan} from "./stock-diagnostic-plan";
+import {canDiagnose,diagnosticOutcome,type DiagnoseAction} from "./stock-diagnostic";
+import {StockObservations} from "./StockObservations";
+import {validContextFlags} from "./StockObservationOptions";
 import {StockDiagnosis} from "./StockDiagnosis";
+import {StockHandoffImport,StockHandoffExport} from "./StockHandoff";
+import {stockCounts} from "./stock-handoff";
+import {StockFailureCard} from "./StockFailureCard";
+import {StockIdentityOption} from "./StockIdentityOption";
 import {StockRecovery} from "./StockRecovery";
-import {readRecoverySource} from "./stock-recovery";
+import {StockRecipePreview} from "./StockRecipePreview";
+import {StockStability} from "./StockStability";
+import {StockComparison} from "./StockComparison";
+import {readRecoverySource,type StockRecipe} from "./stock-recovery";
 import {StockRepeat} from "./StockRepeat";
 import pane from "./DeviceInsight.module.css";
 import css from "./InventorySetup.module.css";
@@ -15,10 +30,11 @@ type Props={onLoad:(expected:string,A:string,B:string)=>void;busy:boolean};
 const names:Record<LoadService,string>={"lm-studio":"LM Studio",ollama:"Ollama",vllm:"vLLM"};
 const initial:StockOptions={A:"lm-studio",B:"ollama",mode:"prompt",order:"AB",budgetMs:360000,timeoutMs:60000};
 
-export function InventorySetup(props:Props){
+export function InventorySetup({entry=0,...props}:Props & {entry?:number}){
   const t=useInterfaceText();
   const [open,show]=useState(false);
-  return <details className={pane.row+" "+css.panel} data-inventory="" onToggle={e=>show(e.currentTarget.open)}>
+  const panel=useInventoryFocus(entry,open);
+  return <details ref={panel} className={pane.row+" "+css.panel} data-inventory="" onToggle={e=>show(e.currentTarget.open)}>
     <summary>{t("用两个本机模型生成库存答卷","Run inventory tasks on two local models","用兩個本機模型產生庫存答卷","로컬 모델 두 개로 재고 문제 풀기","ローカルの 2 モデルで在庫問題を実行")}</summary>
     {open && <><Commands/><ImportStock {...props}/></>}
   </details>;
@@ -29,8 +45,10 @@ function Commands(){
   const [options,set]=useState(initial);
   const [file,prepare]=useState("");
   const [timing,record]=useState(false);
+  const [identity,attach]=useState(false);
+  const [flags,setFlags]=useState("");
   const prompt=t("仅提示","Prompt only","僅提示","프롬프트만","指示のみ");
-  function change(diff:Partial<StockOptions>){set({...options,...diff});prepare("");}
+  function change(diff:Partial<StockOptions>){set({...options,...diff});prepare("");if(diff.A||diff.B)setFlags("");}
   return <>
     <p>{t("仅使用 6 道固定中文题，串行请求各 6 次。命令需自行在项目根目录运行，报告含模型返回的 JSON。不会发送本页输入。",
       "Six fixed Chinese tasks per model, one at a time. Run the command in the project root. Reports contain JSON answers. Page inputs stay here.",
@@ -55,12 +73,14 @@ function Commands(){
           <option value={60000}>60 s</option><option value={120000}>120 s</option>
         </select></label>
     </div>
+    <StockIdentityOption value={identity} services={options} flags={flags} changeFlags={v=>{setFlags(v);prepare("");}}
+      change={v=>{attach(v);if(!v)setFlags("");prepare("");}}/>
     {(options.A==="ollama"||options.B==="ollama")&&<label className={css.confirm}>
       <input type="checkbox" data-stock-record-load="" checked={timing} onChange={e=>{record(e.target.checked);prepare("");}}/>
       {t("记录 Ollama 返回的加载耗时（如有）。新增字段需用新版打开。","Save Ollama load time if reported. Extra fields require a current reader.","記錄 Ollama 回傳的載入耗時（如有）。新增欄位需用新版開啟。","Ollama가 보고한 로드 시간이 있으면 저장합니다. 추가 필드에는 새 버전이 필요합니다.","Ollama が返す読み込み時間があれば記録します。追加項目の表示には新版が必要です。")}
     </label>}
     <div className={pane.flex}>
-      <button type="button" data-stock-prepare="" className="analysis-action" onClick={()=>prepare(freshProbeFile().replace("total-pairs-","inventory-"))}>
+      <button type="button" data-stock-prepare="" disabled={!validContextFlags(flags)} className="analysis-action" onClick={()=>prepare(freshProbeFile().replace("total-pairs-","inventory-"))}>
         {file?t("更换文件名","New filename","更換檔名","파일 이름 변경","別のファイル名"):t("生成命令","Prepare commands","產生命令","명령 생성","コマンドを作成")}
       </button>
       <span>{t("总预算","Total budget","總預算","전체 제한","合計制限")} · 6 min</span>
@@ -71,7 +91,7 @@ function Commands(){
         "將 MODEL_A、MODEL_B 換成各自的模型 ID。第一行只檢查參數，第二行才請求服務。",
         "MODEL_A와 MODEL_B를 로컬 모델 ID로 바꾸세요. 첫 명령은 인수 확인용이며 두 번째부터 서비스를 호출합니다.",
         "MODEL_A と MODEL_B を各モデル ID に置き換えます。1 行目は引数確認のみ、2 行目でサービスを呼び出します。")}</p>
-      {[false,true].map(run=><code dir="ltr" data-stock-command={String(run)} key={String(run)}>{stockCommand(options,file,run)}{timing&&(options.A==="ollama"||options.B==="ollama")?" --load-timing":""}</code>)}
+      {[false,true].map(run=><code dir="ltr" data-stock-command={String(run)} key={String(run)}>{stockCommand(options,file,run)}{timing&&(options.A==="ollama"||options.B==="ollama")?" --load-timing":""}{identity?flags||" --identity":""}</code>)}
     </div>}
   </>;
 }
@@ -79,18 +99,30 @@ function Commands(){
 function ImportStock({onLoad,busy}:Props){
   const t=useInterfaceText();
   const ticket=useRef(0);
-  const [loaded,set]=useState<{report:StockReport;source:string;id:number}>();
+  const [draftChecklist,cacheChecklist]=useState<StockRecipe>();
+  const [loaded,set]=useState<{report:StockReport;source:string;id:number;plan?:StockRecipe}>();
+  const [observation,observe]=useState<StockObservationsFile>();
   const report=loaded?.report;
+  const [experiment,open]=useState<Experiment>();
+  const diagnose:DiagnoseAction=(original,side,slot,trigger,detail)=>{
+    if(!canDiagnose(original,side,slot))return;
+    const plan=diagnosticPlan(original,side,slot);
+    const row=detail??(original===report?observation?.[side].rows.find(r=>r.slot===slot):undefined);
+    if(row)plan.before[side]=diagnosticOutcome(original[side].rows.find(r=>r.slot===slot),row);
+    open({plan,trigger});
+  };
   const picker=useRef<HTMLInputElement>(null);
+  const [resetDraft,bumpDraft]=useState(0);
   const [stage,mark]=useState<"idle"|"reading"|"error">("idle");
-  function clear(){ticket.current++;set(undefined);mark("idle");picker.current?.focus();}
+  function clear(){open(undefined);bumpDraft(n=>n+1);cacheChecklist(undefined);ticket.current++;observe(undefined);set(undefined);mark("idle");picker.current?.focus();}
   async function read(file:File){
+    open(undefined);
     const current=++ticket.current;
-    set(undefined);mark("reading");
+    observe(undefined);set(undefined);mark("reading");
     try{
       const next=await readRecoverySource(file);
-      if(current===ticket.current){set({...next,id:current});mark("idle");}
-    }catch{if(current===ticket.current)mark("error");}
+      if(current===ticket.current){set({...next,id:current,plan:draftChecklist});cacheChecklist(undefined);mark("idle");}
+    }catch{if(current===ticket.current){cacheChecklist(undefined);mark("error");}}
   }
   const sheets=report&&stockSheets(report);
   const reasons={
@@ -102,14 +134,7 @@ function ImportStock({onLoad,busy}:Props){
     protocol:t("回包不受支持","Unsupported response","回應格式不支援","지원하지 않는 응답","非対応の応答"),
     limit:t("回包超限","Response too large","回應超限","응답 크기 초과","応答の上限超過"),
   };
-  const labels={
-    empty:t("空正文","Empty","空白","빈 응답","空の本文"),
-    filtered:t("已过滤","Filtered","已過濾","필터링","フィルター"),
-    format:t("格式错误","Invalid format","格式錯誤","형식 오류","形式エラー"),
-    truncated:t("截断","Truncated","截斷","잘림","途中終了"),
-    incomplete:t("未结束","Incomplete","未結束","미완료","未完了"),
-    tool:t("工具调用","Tool call","工具呼叫","도구 호출","ツール呼び出し"),
-  };
+  const labels=useStockFailureLabels();
   return <div className={css.load}>
     <div className={pane.flex}>
       <label className={"analysis-action "+css.file}>
@@ -118,16 +143,21 @@ function ImportStock({onLoad,busy}:Props){
           const file=e.target.files?.[0];e.target.value="";if(file)void read(file);
         }}/>
       </label>
-      <button type="button" className="analysis-action" data-stock-clear="" onClick={clear} disabled={stage==="idle"&&!report}>
+      <button type="button" className="analysis-action" data-stock-clear="" onClick={clear} disabled={stage==="idle"&&!report&&!draftChecklist}>
         {t("清除预览","Clear preview","清除預覽","미리보기 지우기","プレビューを消去")}</button>
       <span>JSON · 96 KiB</span>
     </div>
+    <StockHandoffImport key={resetDraft}/>
     {stage==="reading"&&<p role="status">{t("读取中","Reading","讀取中","읽는 중","読み込み中")}</p>}
     {stage==="error"&&<p role="alert">{t("请选择原始库存报告，检查大小和格式。","Use the original inventory file. Check its size and format.","請確認原始庫存報告的大小與格式。","원본 재고 파일의 크기와 형식을 확인하세요.","元の在庫ファイルのサイズと形式を確認してください。")}</p>}
-    {report && sheets && <div data-stock-preview="">
+    {!loaded&&stage!=="reading"&&<StockRecipePreview key={resetDraft} onDraft={cacheChecklist}/>}
+    {report && sheets && <div key={"preview-"+loaded?.id} data-stock-preview="">
       <p role="status">{report.order==="AB"?"A → B":"B → A"} · {report.mode==="prompt"?t("仅提示","Prompt only","僅提示","프롬프트만","指示のみ"):"JSON Schema"} · {report.timeoutMs/1000} s / {report.budgetMs/1000} s</p>
       {report.stop&&<p role="status">{reasons[report.stop]}</p>}
       <StockDiagnosis report={report}/>
+      {!report.stop&&<StockHandoffExport counts={stockCounts(report)}/>}
+      {loaded&&report.stop!=="identity"&&<StockObservations onDiagnose={diagnose} onRead={data=>{if(ticket.current===loaded.id)observe(data);}} report={report} source={loaded.source}/>}
+      {loaded&&report.stop==="identity"&&<StockFailureCard report={report} source={loaded.source}/>}
       <table className={css.grid}>
         <caption>{t("任务号与两份结果","Task and results","任務與結果","작업 및 결과","問題と結果")}</caption>
         <thead><tr><th scope="col">#</th>{sides.map(k=><th scope="col" key={k}>{k} · {names[report[k].service]}</th>)}</tr></thead>
@@ -147,8 +177,11 @@ function ImportStock({onLoad,busy}:Props){
       <button className="analysis-action" type="button" data-stock-load="" disabled={!sheets.review||busy} onClick={()=>{
         if(sheets.review&&!busy){clear();onLoad(sheets.expected,sheets.A,sheets.B);}
       }}>{t("填入三栏","Fill all three inputs","填入三欄","세 칸 채우기","3 欄に入力")}</button>
-      {loaded && report.stop!=="identity" && <StockRecovery key={loaded.id} report={report} source={loaded.source}/>}
+      {loaded && report.stop!=="identity" && <StockRecovery onDiagnose={diagnose} initialObservation={observation} report={report} source={loaded.source} initialPlan={loaded.plan}/>}
+      {loaded&&report.stop!=="identity"&&<StockComparison report={report} source={loaded.source}/>}
       {sheets.review && <StockRepeat current={report}/>}
+      {sheets.review && <StockStability onDiagnose={diagnose} initialObservation={observation} report={report}/>}
+      {experiment&&<StockDiagnosticDialog experiment={experiment} dismiss={()=>open(undefined)}/>}
     </div>}
   </div>;
 }

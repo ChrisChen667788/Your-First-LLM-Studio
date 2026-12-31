@@ -1,0 +1,78 @@
+import type { Ui } from "./task-input";
+
+export function recoveryFilesText(t: Ui) {
+  return {
+    title: t(
+      "换设备后找回材料",
+      "Restore files on another device",
+      "換裝置後找回材料",
+      "다른 기기에서 자료 복원",
+      "別の端末で資料を復元",
+    ),
+    info: t(
+      "先在原设备打开材料，保存文件清单。换设备后选择相同题单、范围、侧别和文件类型，再打开清单。此处只核对，导入需单独确认。",
+      "On the original device open your files and save the checklist. Reopen it with the same worksheet, scope, side and file type. Review only. Confirm imports separately.",
+      "先在原裝置開啟材料，儲存檔案清單。換裝置後選擇相同題單、範圍、側別與檔案類型，再開啟清單。此處僅核對，匯入須另行確認。",
+      "원래 기기에서 자료를 열고 목록을 저장하세요. 같은 문제, 범위, 측면, 파일 유형을 선택한 뒤 목록을 여세요. 검토 전용이며 가져오기는 별도 확인이 필요합니다.",
+      "元の端末で資料を開き、一覧を保存。新しい端末で同じ問題集・範囲・側・形式を選び、一覧を開きます。ここでは照合のみで、取り込みには別途確認が必要です。",
+    ),
+    context: t(
+      "环境标记（选填）",
+      "Environment labels (optional)",
+      "環境標記（選填）",
+      "환경 표시 (선택)",
+      "環境ラベル（任意）",
+    ),
+    warning: t(
+      "使用自定代号。只比较填写内容，无法证明身份或独立复现。清单含可关联的摘要，请私下保管。",
+      "Use aliases. A matching label cannot verify identity or independent reproduction. Keep the checklist and its linkable hashes private.",
+      "使用自訂代號。僅比對填寫內容，無法證明身分或獨立重現。清單含可關聯的摘要，請私下保管。",
+      "별칭만 사용하세요. 일치해도 신원이나 독립 재현을 증명하지 않습니다. 연결 가능한 해시가 담긴 목록은 비공개로 보관하세요.",
+      "別名を使用してください。一致しても本人確認や独立再現の証明にはなりません。照合できるハッシュを含む一覧は非公開で保管してください。",
+    ),
+    field: {
+      system: t("系统", "System", "系統", "시스템", "システム"),
+      backend: t("推理服务", "Backend", "推論服務", "추론 서비스", "推論サービス"),
+      artifact: t("模型制品", "Model artifact", "模型製品", "모델 파일", "モデルファイル"),
+      operator: t("操作人代号", "Operator alias", "操作人代號", "작업자 별칭", "操作者の別名"),
+    },
+    compare: t("核对环境", "Compare environments", "核對環境", "환경 비교", "環境を比較"),
+    same: t("相同", "Same", "相同", "일치", "一致"),
+    different: t("不同", "Different", "不同", "다름", "相違"),
+    unknown: t("待核对", "Unverified", "待核對", "미확인", "未確認"),
+    preview: t("预览清单", "Preview checklist", "預覽清單", "목록 미리 보기", "一覧を確認"),
+    save: t("保存到本机", "Save locally", "儲存至本機", "로컬에 저장", "端末に保存"),
+    open: t("打开清单", "Open checklist", "開啟清單", "목록 열기", "一覧を開く"),
+    select: t("选择候选文件", "Choose candidate files", "選擇候選檔案", "후보 파일 선택", "候補ファイルを選ぶ"),
+    purpose: {
+      input: t("请求", "Requests", "請求", "요청", "リクエスト"),
+      answer: t("答卷", "Answers", "答卷", "답변", "回答"),
+      mixed: t("请求与答卷", "Requests and answers", "請求與答卷", "요청과 답변", "リクエストと回答"),
+      inspect: t("用途待核对", "Check file type", "用途待核對", "용도 확인 필요", "用途を確認"),
+    },
+    ready: t("内容一致", "Matched", "內容一致", "내용 일치", "内容一致"),
+    missing: t("缺少文件", "Missing file", "缺少檔案", "파일 누락", "不足"),
+    skipped: t("未使用的候选文件", "Unused candidates", "未使用的候選檔案", "사용하지 않은 후보", "未使用の候補"),
+    inspect: t(
+      "仅核对已找回的材料",
+      "Check available files only",
+      "僅核對已找回的材料",
+      "복원된 자료만 검토",
+      "復元した資料のみ照合",
+    ),
+    paired: t("可定位的答卷", "Answers located", "可定位的答卷", "확인된 답변", "特定できた回答"),
+    uncertain: t("需核对的组", "Groups to review", "待核對的組別", "검토 필요 그룹", "要確認の組"),
+    undo: t("撤销上次恢复", "Undo last restore", "撤銷上次復原", "마지막 복원 취소", "直前の復元を取り消す"),
+    clear: t("清除本页恢复记录", "Clear this review", "清除此頁復原記錄", "검토 지우기", "照合をクリア"),
+    invalid: t(
+      "无法核对。请检查清单、文件格式、侧别与范围。",
+      "Check the checklist, file format, side and scope.",
+      "無法核對。請檢查清單、檔案格式、側別與範圍。",
+      "목록, 파일 형식, 측면과 범위를 확인하세요.",
+      "一覧、ファイル形式、側と範囲を確認してください。",
+    ),
+    busy: t("核对中…", "Checking…", "核對中…", "확인 중…", "照合中…"),
+    failed: t("无法保存文件", "Could not save file", "無法儲存檔案", "저장 실패", "保存できませんでした"),
+    done: t("已请求下载", "Download requested", "已請求下載", "다운로드 요청됨", "ダウンロードを要求しました"),
+  };
+}

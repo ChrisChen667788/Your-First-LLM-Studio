@@ -36,12 +36,16 @@ export type StockReport=z.infer<typeof contract>;
 export type StockRow=StockReport["A"]["rows"][number];
 export type StockOptions=Pick<StockReport,"mode"|"order"|"timeoutMs"|"budgetMs"> & Record<StockSide,StockReport["A"]["service"]>;
 
-export function stockCommand(opt:StockOptions,file:string,run:boolean) {
+export function stockPreviewCommand(opt:StockOptions) {
   const {A,B,mode,order,budgetMs,timeoutMs}=opt;
-  if(!/^inventory-[a-f0-9]{24}\.json$/.test(file))throw Error("Invalid output name");
   contract.parse({schema:inventorySchema,A:{service:A,rows:[]},B:{service:B,rows:[]},mode,order,budgetMs,timeoutMs,stop:null});
   return 'node --import tsx scripts/compare-inventory.ts '+A+' "MODEL_A" '+B+' "MODEL_B" --order '+order+
-    ' --mode '+mode+' --timeout-ms '+timeoutMs+' --budget-ms '+budgetMs+(run?' --run --out '+file:'');
+    ' --mode '+mode+' --timeout-ms '+timeoutMs+' --budget-ms '+budgetMs;
+}
+
+export function stockCommand(opt:StockOptions,file:string,run:boolean) {
+  if(!/^inventory-[a-f0-9]{24}\.json$/.test(file))throw Error("Invalid output name");
+  return stockPreviewCommand(opt)+(run?' --run --out '+file:'');
 }
 
 export function parseStock(raw:string) {

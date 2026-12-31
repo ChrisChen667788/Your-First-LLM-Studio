@@ -1,0 +1,111 @@
+.shell {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+.shell :is(button, input, select, textarea, fieldset) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.shell :is(input[type="number"], select, textarea) {
+  inline-size: 100%;
+}
+.shell :is(label:not(:has(input[type="checkbox"])), .stack) {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell :is(input[type="checkbox"], input[type="radio"]) {
+  width: 16px;
+}
+.shell :is(summary, button) {
+  cursor: pointer;
+}
+.shell summary {
+  padding: 6px 2px;
+  font-weight: 600;
+}
+.shell button:disabled {
+  cursor: default;
+}
+.shell h3 {
+  margin: 0;
+  font-size: 1.12rem;
+  line-height: 1.45;
+}
+.shell p {
+  margin: 0;
+}
+.shell [hidden] {
+  display: none;
+}
+.shell small {
+  line-height: 1.6;
+}
+.shell button:focus-visible,
+.shell input:focus-visible,
+.shell select:focus-visible,
+.shell summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.overview {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.overview strong {
+  color: var(--blue);
+  font-size: 1.04rem;
+}
+.bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.bar button {
+  flex: 1 1 100px;
+}
+.bar button[aria-current="step"] {
+  background: var(--rail);
+  border-color: var(--blue);
+  color: var(--blue);
+  font-weight: 650;
+}
+.recap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  border-inline-start: 3px solid var(--blue);
+  padding: 10px 14px;
+  background: var(--rail);
+  border-radius: 8px;
+}
+.recap[data-conflict="true"] {
+  border-color: var(--bad);
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+@container (max-width:560px) {
+  .bar button {
+    flex-basis: 40%;
+  }
+  .shell {
+    gap: 12px;
+  }
+  .shell summary {
+    padding-block: 11px;
+  }
+}

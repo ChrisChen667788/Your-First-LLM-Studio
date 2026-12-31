@@ -1,6 +1,66 @@
 # First LLM Studio · Development roadmap / 开发路线
 
-[下一批 9.30–9.39 · 同名模型、配置可比性和复测 / Check model identity across runs](./next-stock-identity.md)
+[9.279.0-dev.2 历史回归与尚待验收项 / Regression review](./history-audit-279.md)
+
+[9.279.0-dev.1 使用与验收 / Local verification](./adoption-validation.md) · [从成稿补记 / Review deliveries](./adoption-next.md) · [下一轮 / Next](./provenance-next.md)
+
+[9.269.0-dev.1 使用与验收 / Local verification](./workload-validation.md) · [逐件复盘 / Actual outcomes](./workload-next.md) · [下一轮 / Next](./adoption-next.md)
+
+[9.259.0-dev.1 使用与验收 / Local verification](./crossover-validation.md) · [日常换模决策 / Workload comparison](./crossover-next.md) · [下一轮 / Next](./workload-next.md)
+
+[9.249.0-dev.1 使用与验收 / Local verification](./continuation-validation.md) · [故障复测 / Test a model change](./continuation-next.md) · [下一轮 / Next](./crossover-next.md)
+
+[9.239.0-dev.1 使用与验收 / Local verification](./triage-validation.md) · [跨天排查 / Resume an investigation](./triage-next.md) · [下一轮 / Next](./continuation-next.md)
+
+[9.229.0-dev.1 使用与验收 / Local verification](./reconcile-validation.md) · [原始文件核对 / File review](./reconcile-next.md)
+
+[9.219.0-dev.1 使用与验收 / Local verification](./lineage-validation.md) · [实际执行核对 / Execution receipts](./lineage-next.md)
+
+[9.209.0-dev.1 使用与验收 / Local verification](./handover-validation.md)
+
+[9.199.0-dev.1 使用与验收 / Local verification](./recheck-validation.md) · [工具调用复核 / Tool review](./recheck-next.md)
+
+[9.189.0-dev.1 使用与验收 / Local verification](./observations-validation.md) · [重新打开实测 / Reopen measurements](./observations-next.md)
+
+[9.179.0-dev.1 使用与验收 / Local verification](./capture-validation.md) · [公开题实测与复核 / Capture and review](./capture-next.md)
+
+[9.169.0-dev.1 使用与验收 / Local verification](./wait-validation.md) · [客户端计时与重试 / Client timing](./return-next.md)
+
+[9.159.0-dev.1 使用与验收 / Local verification](./recovery-validation.md) · [中断恢复 / Recovery](./reuse-next.md) · [流式答卷 / Streams](./stream-next.md) · [换模复核 / Decisions](./decision-next.md)
+
+[9.120–9.129 · 换模复用与恢复 / Review and resume](./intake-next.md) · [9.129.0-dev.1 使用与验收 / Local verification](./reuse-validation.md)
+
+[9.110–9.119 · 导入已有答卷 / Import existing answers](./scope-next.md) · [9.119.0-dev.1 使用与验收 / Local verification](./intake-validation.md)
+
+[9.100–9.109 · 选择性补测 / Targeted retests](./repair-next.md) · [9.109.0-dev.1 使用与验收 / Local verification](./scope-validation.md)
+
+[9.90–9.99 · 错题复查 / Answer review](./portable-next.md) · [9.99.0-dev.1 使用与验收 / Local validation](./repair-validation.md)
+
+[9.80–9.89 · 私题与外部答卷 / Portable tasks](./continuity-follow-up.md) · [9.89.0-dev.1 使用与验收 / Local validation](./portable-validation.md)
+
+[9.60–9.79 · 100 项计划 / Reuse and verification](./next-continuity-100.md) · [9.79.0-dev.1 验收 / Local checks](./continuity-validation.md)
+
+[01–25 草稿恢复](./continuity-draft.md) · [26–50 等待估算](./continuity-cost.md) · [51–75 补测核对](./continuity-retest.md) · [76–100 历史重判](./continuity-grade.md)
+
+[9.40–9.59 · 100 项顺序与验收条件 / Selection roadmap](./next-selection-100.md) · [9.59.0-dev.1 本机记录 / Validation](./selection-100-validation.md)
+
+[01–25 个人题单](./selection-first.md) · [26–50 冷暖配对](./selection-startup.md) · [51–75 两轮换模](./selection-replay.md) · [76–100 复访核查](./selection-return.md)
+
+[9.39 · 核对配置、旧错与稳定性 / Compare settings and repeated results](./stock-identity.md) · [本机验收 / Local results](./stock-cycle-validation.md)
+
+[46–49 · 中断恢复、冷暖启动、五语与键盘 / Local acceptance](./stock-acceptance-validation.md) · 第 50 项已代跑，真实复访待核实 / Participant verification pending
+
+[41–45 · 本机诊断交接 / Share diagnostic counts](./stock-handoff-validation.md) · [50 项计划与进度 / Plan and progress](./next-stock-diagnostics.md)
+
+[36–40 · 单题复现 / Reproduce one failure](./stock-diagnostic-validation.md)
+
+[31–35 · 定位错误与复查补测 / Trace errors and review retries](./stock-findings-validation.md)
+
+[16–30 · 窗口、截断、请求耗时与缓存 / Context and request observations](./stock-context-validation.md)
+
+[01–15 · 中断定位与补测 / Interruption recovery](./stock-interruption-validation.md)
+
+[9.30–9.39 源码已集成，外部验收待补 · 同名模型、配置可比性和复测 / Check model identity across runs](./next-stock-identity.md)
 
 [9.20–9.29 · 中断诊断、成对补测与旧错复查 / Recover interrupted inventory runs](./stock-recovery.md)
 

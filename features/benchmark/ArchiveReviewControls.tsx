@@ -81,14 +81,16 @@ export function CountPreview({
   counts,
 }: {
   locale: AppLocale;
-  kind: "delivery" | "identity" | "stability" | "conversation";
+  kind: "delivery" | "identity" | "stability" | "conversation" | "grade-impact";
   counts: Record<string, unknown>;
 }) {
   const t = interfaceText(locale);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const label =
-    kind === "conversation"
+    kind === "grade-impact"
+      ? t("预览重判统计", "Preview regrade counts", "預覽重判統計", "재채점 집계 미리 보기", "再採点の集計を確認")
+      : kind === "conversation"
       ? t(
           "预览导入与选择计数",
           "Preview import and selection counts",

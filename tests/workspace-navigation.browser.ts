@@ -146,18 +146,32 @@ test("all workspace destinations fit a narrow viewport", async (t) => {
 test("returning users get their own history first, with a retry on read failure", async (t) => {
   const page = await workspace(t, 390);
   let reads = 0;
-  await page.route("**/api/benchmarks/upgrade", (route) => {
+  const id = "bc3b2222-409c-4147-9113-0dc61ee540a0";
+  await page.route("**/api/benchmarks/upgrade*", (route) => {
     assert.equal(route.request().method(), "GET");
+    const query = new URL(route.request().url()).searchParams;
+    assert.equal(query.get("view"), "history");
+    assert.equal(query.get("metadata"), "1");
+    assert.equal(query.get("limit"), "5");
     if (++reads === 1) return route.fulfill({ status: 503, json: {} });
     return route.fulfill({
-      json: { sessions: [{ label: "My saved tasks", id: "a/b", createdAt: "2026-01-20T10:20:00Z" }] },
+      json: { sessions: [{ label: "My saved tasks", id: reads === 2 ? "a/b" : id, createdAt: "2026-01-20T10:20:00Z" }] },
     });
   });
   await visit(page, "/");
-  await page.getByRole("button", { name: "Retry" }).click();
+  const panel = page.locator("[data-overview-history]");
+  const retry = panel.getByRole("button", { name: "Retry" });
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/benchmarks/upgrade?") && r.status() === 200),
+    retry.click(),
+  ]);
+  await panel.getByRole("alert").waitFor();
   const link = page.getByRole("link", { name: /My saved tasks/ });
+  assert.equal(await link.count(), 0);
+  await retry.press("Enter");
   await link.waitFor();
-  assert.equal(await link.getAttribute("href"), "/benchmarks/upgrade?id=a%2Fb");
+  assert.equal(reads, 3);
+  assert.equal(await link.getAttribute("href"), "/benchmarks/upgrade?id=" + id);
   assert.ok((await link.boundingBox())!.y < 500);
   assert.equal(await page.locator(".sample").isVisible(), false);
   await page.locator(".overview-replay > summary").click();

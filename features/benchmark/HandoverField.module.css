@@ -1,0 +1,72 @@
+.section {
+  min-inline-size: 0;
+  margin-block: 12px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.section label {
+  display: block;
+  min-inline-size: 0;
+}
+.section :is(input, select) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin-block-start: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-small);
+  padding: 6px 8px;
+}
+.section input[aria-invalid="true"] {
+  border-color: currentColor;
+}
+.controls,
+.grid {
+  margin-block: 10px;
+  gap: 10px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid > div {
+  min-inline-size: 0;
+  background: var(--rail);
+  border-radius: var(--radius-small);
+  padding: 10px;
+}
+.grid p {
+  margin-block: 3px;
+}
+.section [role="status"] {
+  border-inline-start: 3px solid var(--select-line);
+  padding-inline-start: 10px;
+}
+.section [role="status"]:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+@container (max-width: 380px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .controls button {
+    width: 100%;
+    min-height: 44px;
+  }
+  .section :is(input, select) {
+    min-height: 44px;
+  }
+}

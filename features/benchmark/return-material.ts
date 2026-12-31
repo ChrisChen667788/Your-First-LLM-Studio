@@ -1,4 +1,5 @@
-import { isStarterPrompt } from "./starter-packs";
+import { isStarterPrompt, publicPromptKey } from "./starter-packs";
+import { stockTasks } from "./inventory";
 import type { BenchmarkPersonalCase } from "@/lib/agent/types";
 import examplesFromReplay from "./offline-pairs.json";
 import { materialKey } from "./upgrade-planner";
@@ -42,16 +43,24 @@ const examples = [...upgradePlannerPresets, ...parallelDemoPacks.map((item) => i
 );
 const exampleSources = new Set(["offline-v1", ...examples.map((row) => row.sourceGroupId)]);
 const examplePrompts = new Set(
-  [...examples, ...examplesFromReplay.cases].map((row) => materialKey("", row.prompt)),
+  [...examples, ...examplesFromReplay.cases].map((row) => publicPromptKey(row.prompt)),
 );
 
+// The inventory CLI appends a response contract to each public question.
+// Moving that prompt into a private pack or wrapping it with new instructions
+// cannot establish repeat use of a personal task.
+const inventoryQuestions = stockTasks.map(row=>publicPromptKey(row.question));
+
 export function isPrivateReturnTask(row: Task) {
+  const prompt = publicPromptKey(row.prompt);
   return (
     !row.choiceRule &&
     !isStarterPrompt(row.prompt) &&
     !!row.sourceGroupId &&
     row.sourceGroupId !== "legacy:unassigned" &&
+    row.sourceGroupId !== "inventory.zh.1" &&
+    !inventoryQuestions.some(question=>prompt.includes(question)) &&
     !exampleSources.has(row.sourceGroupId) &&
-    !examplePrompts.has(materialKey("", row.prompt))
+    !examplePrompts.has(prompt)
   );
 }

@@ -13,8 +13,8 @@
 
 The three reports are included in your checkout. Keep the original bytes. Reformatting the first file or changing its line endings breaks the link to its retry.
 
-1. [Start the app](../../README.md#quick-start). In [Device check](http://127.0.0.1:3011/benchmarks/device-check), expand **Local concurrency · Review latency and answers** → **Check model output against your JSON** → **Compare local JSONL files**.
-2. Check **Compare two outputs against one reference**, then expand **Run inventory tasks on two local models**. Use **Open inventory report** to select `inventory-stopped.json`. You should see 10 of 12 records. Two are missing and one response cannot be scored.
+1. [Start the app](../../README.md#quick-start). [Open inventory reports](http://127.0.0.1:3011/benchmarks/device-check#inventory) to jump to step 2 and choose the first file. For the manual route, in [Device check](http://127.0.0.1:3011/benchmarks/device-check), expand **Local concurrency · Review latency and answers** → **Check model output against your JSON** → **Compare local JSONL files**.
+2. If navigating manually, check **Compare two outputs against one reference**, then expand **Run inventory tasks on two local models**. Use **Open inventory report** to select `inventory-stopped.json`. You should see 10 of 12 records. Two are missing and one response cannot be scored.
 3. Expand **Compare a retry** and choose `inventory-retry.json`. In **Review fields and required tasks**, check task **3**. No generation command is needed for this replay.
 4. Compare the two verdicts below. To try the independent check, open `inventory-complete.json` as a **new** inventory report and select task 3 again. Opening a new report clears the previous retry and required tasks.
 
@@ -27,14 +27,18 @@ The three reports are included in your checkout. Keep the original bytes. Reform
 
 三个文件已随源码提供。保留文件的原始字节，重新排版或改变换行符会让初测与补测无法配对。
 
-1. [启动应用](../../README.zh-CN.md#快速开始)，打开[设备检查](http://127.0.0.1:3011/benchmarks/device-check)，依次展开「本机并发测试 · 复核耗时与答案」→「用自己的 JSON 核对模型输出」→「批量核对本地 JSONL」。
-2. 勾选「用同一份期望比较两份输出」，展开「用两个本机模型生成库存答卷」。通过「选择库存报告」打开 `inventory-stopped.json`。界面应显示已记录 10/12，缺 2 条，已返回但无法判分 1 条。
+1. [启动应用](../../README.zh-CN.md#快速开始)，[直达库存报告](http://127.0.0.1:3011/benchmarks/device-check#inventory)后可直接选择初测文件。也可手动打开[设备检查](http://127.0.0.1:3011/benchmarks/device-check)，依次展开「本机并发测试 · 复核耗时与答案」→「用自己的 JSON 核对模型输出」→「批量核对本地 JSONL」。
+2. 若走手动路径，勾选「用同一份期望比较两份输出」，展开「用两个本机模型生成库存答卷」。通过「选择库存报告」打开 `inventory-stopped.json`。界面应显示已记录 10/12，缺 2 条，已返回但无法判分 1 条。
 3. 展开「对照补测文件」，选择 `inventory-retry.json`。在「复查字段和关键题」里勾选第 **3** 题。回放时无需生成或执行命令。
 4. 对照下表查看前后结果。想看独立完整运行，可重新选择 `inventory-complete.json` 并再次勾选第 3 题。重新打开初测会清除上一次的补测和关键题选择。
 
 [中断时](../../docs/assets/stock-replay/live-zh-CN-stop.png) · [补测后](../../docs/assets/stock-replay/live-zh-CN-after.png) · [独立完整运行](../../docs/assets/stock-replay/live-zh-CN-full.png) · [四步实机图解](../../docs/assets/stock-replay/workflow-zh-CN.gif)
 
 **哪道题改变了结果？** 第 1 题收到 12 支笔，退回 3 支。A 写成 `{"sku":"12","units":9}`，B 写成 `{"sku":"0032","units":9}`。这里统一了空白字符。只有 B 保留了正确的货号。补测第 6 题时，B 正确算出 15 支，A 仍填 18 支。B 多答对了一道题，但关键的第 3 题仍无法判分。
+
+These earlier reports have no model details file. Keep the optional comparison empty for this replay. [Capture details on a new run](../../docs/stock-identity.md).
+
+这组历史报告没有配置附档，回放时留空即可。[新一轮如何保存和核对配置](../../docs/stock-identity.md)
 
 ## Results / 实测结果
 

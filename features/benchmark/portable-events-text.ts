@@ -1,0 +1,111 @@
+import type { Ui } from "./task-input";
+import type { EventIssue } from "./portable-events";
+export function eventText(t: Ui) {
+  return {
+    refusal: t(
+      "模型拒答，未判分。",
+      "The model declined to answer.",
+      "模型拒答，未判分。",
+      "응답 거부로 채점하지 않았습니다.",
+      "回答を拒否したため採点していません。",
+    ),
+    failure: t(
+      "服务报告失败。",
+      "The service reported a failure.",
+      "服務回報失敗。",
+      "서비스가 오류를 보고했습니다.",
+      "サービスが失敗を報告しました。",
+    ),
+    pending: t(
+      "服务尚未确认完成。",
+      "Completion is unconfirmed.",
+      "服務尚未確認完成。",
+      "완료 여부가 확인되지 않았습니다.",
+      "完了が確認できません。",
+    ),
+    partial: t(
+      "服务标记输出不完整。",
+      "The provider reported incomplete output.",
+      "服務標示輸出不完整。",
+      "출력이 불완전합니다.",
+      "出力が未完了です。",
+    ),
+    cancelled: t(
+      "服务已取消请求。",
+      "The request was cancelled.",
+      "服務已取消請求。",
+      "요청이 취소되었습니다.",
+      "リクエストはキャンセルされました。",
+    ),
+    identity: t(
+      "事件无法关联唯一响应，请分开导出。",
+      "Ambiguous event IDs. Export each response separately.",
+      "事件無法對應唯一回應，請分別匯出。",
+      "이벤트를 구분할 수 없습니다. 응답별로 내보내세요.",
+      "応答を特定できません。個別に書き出してください。",
+    ),
+    sequence: t(
+      "缺少有效事件序号。",
+      "Missing or invalid sequence number.",
+      "缺少有效事件序號。",
+      "유효한 이벤트 번호가 없습니다.",
+      "有効なイベント番号がありません。",
+    ),
+    gap: t(
+      "事件序号有缺口。",
+      "An event is missing.",
+      "事件序號有缺漏。",
+      "이벤트가 누락되었습니다.",
+      "イベントが欠落しています。",
+    ),
+    duplicate: t(
+      "事件序号重复。",
+      "Repeated event number.",
+      "事件序號重複。",
+      "이벤트 번호가 중복됩니다.",
+      "イベント番号が重複しています。",
+    ),
+    order: t(
+      "事件顺序异常。",
+      "Events arrived out of order.",
+      "事件順序異常。",
+      "이벤트 순서가 바뀌었습니다.",
+      "イベントの順序が異なります。",
+    ),
+    difference: t(
+      "增量与终稿首次不同的字符",
+      "First differing character in stream and final text",
+      "增量與終稿首次不同的字元",
+      "스트림과 최종 답변이 처음 다른 문자",
+      "差分と最終出力が最初に異なる文字",
+    ),
+    noEnd: t(
+      "缺少服务完成事件。",
+      "Missing response.completed event.",
+      "缺少服務完成事件。",
+      "완료 이벤트가 없습니다.",
+      "完了イベントがありません。",
+    ),
+    unmatched: t(
+      "文本片段无法对应终稿。",
+      "Text fragments do not match the final response.",
+      "文字片段無法對應終稿。",
+      "조각과 최종 응답이 일치하지 않습니다.",
+      "テキスト断片が最終応答と一致しません。",
+    ),
+    content: t(
+      "无法读取助手文本。",
+      "Cannot read assistant text.",
+      "無法讀取助理文字。",
+      "도우미 텍스트를 읽을 수 없습니다.",
+      "アシスタントの本文を読み取れません。",
+    ),
+    unverified: t(
+      "缺少可核对的文本增量。",
+      "Missing text deltas for verification.",
+      "缺少可核對的文字增量。",
+      "확인할 텍스트 증분이 없습니다.",
+      "照合できる差分がありません。",
+    ),
+  } satisfies Record<EventIssue, string>;
+}

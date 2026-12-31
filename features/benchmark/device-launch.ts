@@ -13,6 +13,7 @@ import type { DeviceLanguage } from "./device-tasks";
 import { randomUUID } from "node:crypto";
 import { assertTrustedOperatorRequest } from "@/features/security/operator-auth";
 import { check, options, readPressure } from "@/scripts/local-device-check.mjs";
+import { diagnosticLauncher, type DiagnosticDependencies } from "./stock-diagnostic-launch";
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -63,11 +64,13 @@ export async function allowDeviceRequest(request: Request) {
   }
 }
 
-// The only values the browser can choose are short-lived server-issued IDs,
-// a language of public prompts and one of two bounded timeout profiles.
+// Both modes require short-lived, server-issued model choices. Neither accepts
+// addresses, prompts, file paths or model identifiers supplied by the browser.
 type Choice = { target: TrialTarget; expires: number };
 type Lease = Choice & { language: DeviceLanguage; profile: TrialProfile };
-export function deviceLauncher(run = check, pressure = readPressure, read = readLocalTrial, clock = Date.now) {
+export function deviceLauncher(run = check, pressure = readPressure, read = readLocalTrial, clock = Date.now,
+  diagnostics?: DiagnosticDependencies) {
+  const diagnose = diagnosticLauncher(reply, pressure, clock, diagnostics);
   const choices = new Map<string, Choice>(),
     tickets = new Map<string, Lease>();
   let active: { id: string; stop: AbortController } | undefined;
@@ -86,6 +89,19 @@ export function deviceLauncher(run = check, pressure = readPressure, read = read
     if (h.get("x-device-protocol") !== "2") return reply({ reason: "upgrade" }, 409);
     expire();
     try {
+      if (action === "diagnose-catalog" || action === "diagnose-start") {
+        if (active) return reply({ reason: "busy" }, 409);
+        if (id && (tickets.has(id) || choices.has(id))) return reply({ reason: "invalid" }, 400);
+        const stop = new AbortController();
+        active = { id: id ?? "", stop };
+        try {
+          return await diagnose(action, h, AbortSignal.any([request.signal, stop.signal]));
+        } finally {
+          // The existing stop action only signals cancellation. Hold the lock
+          // until the request and any final response checks actually settle.
+          active = undefined;
+        }
+      }
       if (action === "catalog" && !id) {
         if (active) return reply({ reason: "busy" }, 409);
         const { targets, excluded } = await localTrialCatalog(request.signal, read);
@@ -124,6 +140,7 @@ export function deviceLauncher(run = check, pressure = readPressure, read = read
       if (!isTrialID(id)) return reply({ reason: "invalid" }, 400);
       if (action === "stop") {
         tickets.delete(id);
+        diagnose.cancel(id);
         if (active?.id === id) active.stop.abort();
         return reply({ requested: true });
       }

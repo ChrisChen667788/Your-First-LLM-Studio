@@ -52,6 +52,29 @@ test("9.20–24 · diagnose BA, choose pairs and preview a bounded retry with th
     assert.match(await info.locator('[data-diagnosis-count="recorded"]').innerText(),/10 \/ 12$/);
     assert.match(await info.locator('[data-diagnosis-count="invalid"]').innerText(),/1$/);
     assert.match(await info.locator('[data-diagnosis-count="missing"]').innerText(),/2$/);
+    if(locale==="en"){
+      // A settled interruption should not keep announcing the same progress.
+      // Count DOM mutations over two timer ticks, including identical text rewrites.
+      const changes=await setup.evaluate(async root=>{
+        const live='[role="status"],[role="alert"],[aria-live="polite"],[aria-live="assertive"]';
+        const messages=root.querySelectorAll(live).length;
+        let updates=0;
+        const observer=new MutationObserver(records=>{
+          for(const record of records){
+            const target=record.target instanceof Element?record.target:record.target.parentElement;
+            const replaced=[...Array.from(record.addedNodes),...Array.from(record.removedNodes)]
+              .some(n=>n instanceof Element&&(n.matches(live)||n.querySelector(live)));
+            if(target?.closest(live)||replaced)updates++;
+          }
+        });
+        observer.observe(root,{subtree:true,childList:true,characterData:true,attributeFilter:["aria-live","role"]});
+        await new Promise(resolve=>setTimeout(resolve,2100));
+        observer.disconnect();
+        return {messages,updates};
+      });
+      assert.ok(changes.messages>=2);
+      assert.equal(changes.updates,0);
+    }
     assert.equal(await info.locator("[data-near-timeout]").count(),1);
     await info.locator('[data-near-timeout="A-1"]').waitFor();
     await info.locator("[data-stock-timing] > summary").press("Enter");

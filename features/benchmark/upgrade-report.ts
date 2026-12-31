@@ -253,7 +253,7 @@ export function observedAsRequested(group?: AgentBenchmarkResult, sample?: Agent
         identity.adapterDigest === evidence.actualAdapterDigest))
   );
 }
-function conditionProblems(
+export function conditionProblems(
   input: UpgradeReportInput,
   a: AgentBenchmarkResult | undefined,
   b: AgentBenchmarkResult | undefined,

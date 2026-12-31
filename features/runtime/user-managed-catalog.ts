@@ -152,19 +152,33 @@ function nativeIndex(rows: unknown[], service: Exclude<CatalogService, "compatib
   return index;
 }
 
+// Optional inspection is limited to this exact read. Do not put raw service
+// metadata into the persisted endpoint catalog or fetch it a second time.
+export type CatalogObservation = {
+  available: readonly string[];
+  compatible: readonly unknown[];
+  native: readonly unknown[];
+  serviceVersion: unknown;
+};
+
 // The caller must pass a normalized loopback base URL. Native requests carry no
 // query, prompt, user credentials, model path or workspace settings.
-export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal, direct: CatalogConnection = false) {
+export async function readServiceCatalog(baseUrl: string, service: CatalogService, signal?: AbortSignal, direct: CatalogConnection = false,
+  inspect?: (observation: CatalogObservation) => void) {
   const payload = await query(baseUrl + "/models", signal, direct);
   if (reportsRemote(payload) || !Array.isArray(payload.data) || !payload.data.every(item => validModelId(item?.id)))
     throw new Error("The service returned an invalid /v1/models catalog.");
   const modelIds = new Set<string>(payload.data.map(item => item.id));
   let native: Map<string, CatalogArtifact> | undefined;
+  let nativeRows: unknown[] = [];
+  let serviceVersion = payload.service_version;
   if (service !== "compatible" && modelIds.size) {
     const path = service === "ollama" ? "/api/tags" : "/api/v1/models";
     const response = await query(new URL(baseUrl).origin + path, signal, direct);
     if (reportsRemote(response) || !Array.isArray(response.models)) throw new Error("Invalid native model catalog.");
     native = nativeIndex(response.models, service);
+    nativeRows = response.models;
+    serviceVersion = response.service_version ?? serviceVersion;
   }
   const known = new Map<string, CatalogArtifact>();
   const blocked = new Set<string>();
@@ -181,6 +195,7 @@ export async function readServiceCatalog(baseUrl: string, service: CatalogServic
   }
   for (const id of blocked) known.delete(id);
   const models = [...known.keys()];
+  inspect?.({ available: models, compatible: payload.data, native: nativeRows, serviceVersion });
   const artifacts = [...known.values()].filter(a => Object.keys(a).length > 1);
   const excluded = modelIds.size - models.length;
   return { models, ...(artifacts.length ? { artifacts } : {}), ...(excluded ? { excluded } : {}) };

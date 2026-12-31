@@ -2,7 +2,7 @@ import { isClippedAnswer } from "@/features/benchmark/answer-completeness";
 import type { AgentBenchmarkSample, PersonalJsonCheck, PersonalJsonField, PersonalJsonRule, PersonalJsonValue } from "./types";
 import type { BenchmarkEvaluationResult } from "./benchmark-evaluation";
 
-export const PERSONAL_JSON_EVALUATOR_VERSION = "1.1";
+export const PERSONAL_JSON_EVALUATOR_VERSION = "1.2";
 const unsafeIntegerHint = "整数超出可精确比较范围。请将长编号写为带引号的字符串，并使用字符串规则比较。";
 
 function unsafeInteger(value: unknown) {
@@ -61,22 +61,61 @@ function normalizeExpectedValue(value: unknown): PersonalJsonValue {
   throw new Error("equals 需要有效的 JSON 值，数值须为有限值。");
 }
 
-type ValueDifference = { path: string; actual: unknown; expected: unknown; unsafe?: boolean };
+// Read only after syntax and duplicate checks. Keep the unrounded spelling in
+// a parallel tree. The original parse still decides types and object shape.
+function numberTokens(source: string): Record<string, unknown> {
+  if (!/\d[.eE]/.test(source)) return {};
+  try {
+    return JSON.parse(source, (_key: string, value: unknown, context?: { source?: string }) => {
+      if (typeof value !== "number") return value;
+      if (context?.source === undefined) throw new TypeError("JSON source unavailable");
+      return context.source;
+    });
+  } catch {
+    // Older browsers lack reviver context and deeply nested arrays can
+    // exhaust the reviver stack. Quote only numbers outside JSON strings.
+    return JSON.parse(source.replace(/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/gu,
+      token => token[0] === '"' ? token : '"' + token + '"'));
+  }
+}
+
+// Compare a source decimal with a finite rule boundary without expanding
+// exponents from the answer. After trimming zeroes a prefix sorts first.
+function decimalOrder(a: string, b: string) {
+  function parts(token: string) {
+    const [mantissa, exponent = "0"] = token.replace(/^-/, "").split(/[eE]/);
+    const digits = mantissa.replace(".", "").replace(/^0+/, "");
+    const sign = !digits ? 0 : token.startsWith("-") ? -1 : 1;
+    const order = Number(exponent) + digits.length - (mantissa.split(".")[1]?.length ?? 0);
+    let end = digits.length;
+    while (end && digits[end - 1] === "0") end--;
+    return { sign, order, coefficient: digits.slice(0, end) };
+  }
+  const x = parts(a), y = parts(b);
+  if (x.sign !== y.sign) return x.sign - y.sign;
+  if (!x.sign) return 0;
+  if (x.order !== y.order) return x.sign * (x.order < y.order ? -1 : 1);
+  return x.coefficient === y.coefficient ? 0 : x.sign * (x.coefficient < y.coefficient ? -1 : 1);
+}
+
+type ValueDifference = { path: string; actual: unknown; expected: unknown; unsafe?: boolean; literal?: string };
 
 function pointerSegment(key: string) {
   return key.replace(/~/g, "~0").replace(/\//g, "~1");
 }
 
-function firstDifference(actual: unknown, expected: PersonalJsonValue, path: string): ValueDifference | undefined {
+function firstDifference(actual: unknown, expected: PersonalJsonValue, path: string, raw?: unknown): ValueDifference | undefined {
   if (typeof actual === "number" && typeof expected === "number" && (unsafeInteger(actual) || unsafeInteger(expected))) {
     return { path, actual, expected, unsafe: true };
   }
+  if (typeof actual === "number" && typeof expected === "number" && typeof raw === "string" &&
+      decimalOrder(raw, String(expected)) !== 0) return { path, actual, expected, literal: raw };
   if (actual === expected) return;
   if (Array.isArray(expected) && Array.isArray(actual)) {
     for (let i = 0; i < Math.max(actual.length, expected.length); i++) {
       const child = path + "/" + i;
       if (i >= expected.length) return { path: child, actual: actual[i], expected: undefined };
-      const difference = firstDifference(actual[i], expected[i], child);
+      const difference = firstDifference(actual[i], expected[i], child, Array.isArray(raw) ? raw[i] : undefined);
       if (difference) return difference;
     }
     return;
@@ -85,7 +124,7 @@ function firstDifference(actual: unknown, expected: PersonalJsonValue, path: str
     for (const key of Object.keys(expected)) {
       const child = path + "/" + pointerSegment(key);
       if (!Object.prototype.hasOwnProperty.call(actual, key)) return { path: child, expected: expected[key], actual: undefined };
-      const difference = firstDifference(actual[key], expected[key], child);
+      const difference = firstDifference(actual[key], expected[key], child, record(raw) ? raw[key] : undefined);
       if (difference) return difference;
     }
     const extra = Object.keys(actual).find((key) => !Object.prototype.hasOwnProperty.call(expected, key));
@@ -158,20 +197,34 @@ function differencePreviewStart(diff?: ValueDifference) {
 
 // Compare decimal amounts in their common smallest unit, so a value exactly
 // one cent away stays within a one-cent tolerance despite binary roundoff.
-function amountMatches(actual: number, expected: number, tolerance: number) {
+function amountMatches(actual: number, expected: number, tolerance: number, raw: unknown) {
   if (!Number.isFinite(actual)) return false;
-  if (actual === expected || tolerance === 0) return actual === expected;
-  const decimals = [actual, expected, tolerance].map((value) => {
+  const literal = typeof raw === "string" ? raw : String(actual);
+  if (tolerance === 0) return decimalOrder(literal, String(expected)) === 0;
+  const decimals = [expected, tolerance].map((value) => {
     const [mantissa, exponent] = String(value).split("e");
     const fraction = mantissa.split(".")[1]?.length || 0;
     return { digits: BigInt(mantissa.replace(".", "")), power: Number(exponent || 0) - fraction };
   });
   const minPower = Math.min(...decimals.map((n) => n.power));
-  const [a, e, t] = decimals.map((n) => n.digits * BigInt("1" + "0".repeat(n.power - minPower)));
-  return a >= e - t && a <= e + t;
+  const [e, t] = decimals.map((n) => n.digits * BigInt("1" + "0".repeat(n.power - minPower)));
+  return decimalOrder(literal, (e - t) + "e" + minPower) >= 0 &&
+    decimalOrder(literal, (e + t) + "e" + minPower) <= 0;
 }
 
 export function evaluatePersonalJson(output: string, rule: PersonalJsonRule, configId: string): BenchmarkEvaluationResult {
+  return evaluateJsonVersion(output, rule, configId, PERSONAL_JSON_EVALUATOR_VERSION);
+}
+
+// Read-only compatibility for archived receipts. 1.1 compared JSON.parse
+// numbers and printed their rounded value, including nested non-finite values.
+// Never use this path to score a new answer.
+export function replayPersonalJson11(output: string, rule: PersonalJsonRule, configId: string): BenchmarkEvaluationResult {
+  return evaluateJsonVersion(output, rule, configId, "1.1");
+}
+
+function evaluateJsonVersion(output: string, rule: PersonalJsonRule, configId: string,
+  evaluatorVersion: "1.1" | "1.2"): BenchmarkEvaluationResult {
   let object: Record<string, unknown> | undefined;
   let parseIssue = "invalid JSON";
   try {
@@ -182,6 +235,7 @@ export function evaluatePersonalJson(output: string, rule: PersonalJsonRule, con
   } catch {
     if (output.trim().startsWith("```")) parseIssue = "Markdown fence";
   }
+  const tokens = object && evaluatorVersion === "1.2" ? numberTokens(output) : {};
   const checks: PersonalJsonCheck[] = [{
     kind: "parse", expected: "JSON object", actual: object ? "JSON object" : parseIssue, status: object ? "pass" : "fail",
   }];
@@ -201,17 +255,20 @@ export function evaluatePersonalJson(output: string, rule: PersonalJsonRule, con
     if (field.amount || "equals" in field) {
       const amount = field.amount;
       const root = "/" + pointerSegment(field.key);
-      const difference = !amount && typeMatched ? firstDifference(value, field.equals!, root) : undefined;
+      const raw = tokens[field.key];
+      const difference = !amount && typeMatched ? firstDifference(value, field.equals!, root, raw) : undefined;
       const unsafe = typeMatched && (amount
         ? [value, amount.expected, amount.tolerance].some(unsafeInteger)
         : difference?.unsafe === true);
-      const matched = !unsafe && (amount ? amountMatches(value as number, amount.expected, amount.tolerance) : !difference);
+      const matched = !unsafe && (amount ? amountMatches(value as number, amount.expected, amount.tolerance, raw) : !difference);
+      const literal = amount && typeMatched && !unsafe && typeof raw === "string" ? raw : difference?.literal;
       const start = differencePreviewStart(difference);
       checks.push({ kind: amount ? "amount" : "value", key: field.key,
         ...(difference && difference.path !== root && { differencePath: difference.path }),
         ...(unsafe && { reason: "unsafe-integer" as const }),
         expected: amount ? preview(amount.expected) + " ± " + preview(amount.tolerance) : preview(difference ? difference.expected : field.equals, start),
-        actual: present ? preview(difference ? difference.actual : value, start) : undefined,
+        actual: literal ? (literal.length > 140 ? literal.slice(0, 138) + "…" : literal) :
+          present ? preview(difference ? difference.actual : value, start) : undefined,
         status: !typeMatched || unsafe ? "unchecked" : matched ? "pass" : "fail" });
     }
   }
@@ -219,11 +276,11 @@ export function evaluatePersonalJson(output: string, rule: PersonalJsonRule, con
   const failed = checks.filter((c) => c.status === "fail").map((c) => (c.differencePath || c.key || c.kind) + ": " + c.actual + " → " + c.expected);
   if (!failed.length && checks.some((c) => c.reason === "unsafe-integer")) {
     return { score: null, passed: null, rationale: unsafeIntegerHint,
-      evaluation: { evaluatorId: "personal-json", evaluatorVersion: PERSONAL_JSON_EVALUATOR_VERSION, configId, status: "manual-review", rationale: unsafeIntegerHint, checks } };
+      evaluation: { evaluatorId: "personal-json", evaluatorVersion, configId, status: "manual-review", rationale: unsafeIntegerHint, checks } };
   }
   const rationale = passed ? "JSON checks passed." : failed.join(" · ");
   return { score: passed ? 100 : 0, passed, rationale,
-    evaluation: { evaluatorId: "personal-json", evaluatorVersion: PERSONAL_JSON_EVALUATOR_VERSION, configId, status: "scored", rationale, checks } };
+    evaluation: { evaluatorId: "personal-json", evaluatorVersion, configId, status: "scored", rationale, checks } };
 }
 
 export const BENCHMARK_OUTPUT_LIMIT = 12000;

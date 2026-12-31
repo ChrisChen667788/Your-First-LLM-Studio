@@ -16,6 +16,9 @@ test("S16 every language has a real four-task handoff, selection, repeat, source
     for (const kind of ["meetings","orders"] as const) {
       const pack = starterPack(locale,kind);
       assert.equal(pack.cases.length,kind==="meetings"?4:5);
+      const example=pack.cases[0];
+      const prompt=example.prompt.slice(0,2)+"\u200b"+example.prompt.slice(2);
+      assert.equal(isPrivateReturnTask({...example,sourceGroupId:"copied-into-my-project",prompt}),false);
       for (const index of [null,0,3]) for(const rounds of [1,3] as const) {
         const s = starterSelection(pack,index,rounds);
         const imported = readPersonalImport(JSON.stringify(s.pack),"json",locale);

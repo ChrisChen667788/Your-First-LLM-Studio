@@ -40,11 +40,14 @@ function reserve(filename?:string):Reserved {
   };
 }
 
-// A collision on either output must not consume even the first run's budget.
-export function reserveOutputs(first?:string,second?:string) {
-  if(second && !first)throw Error("Missing first path");
+// A collision on any requested output must abort before any network I/O.
+export function reserveOutputs(first?:string,second?:string,third?:string,fourth?:string) {
+  if((second && !first)||(third && !second)||(fourth && !third))throw Error("Missing output path");
   const outputs=[reserve(first)];
-  try {if(second) outputs.push(reserve(second));}
-  catch(error){outputs[0].cancel();throw error;}
+  try {
+    if(second) outputs.push(reserve(second));
+    if(third) outputs.push(reserve(third));
+    if(fourth) outputs.push(reserve(fourth));
+  }catch(error){for(const file of outputs)file.cancel();throw error;}
   return outputs;
 }

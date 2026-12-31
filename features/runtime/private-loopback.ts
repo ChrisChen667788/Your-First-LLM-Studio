@@ -20,7 +20,7 @@ export async function privateLoopback(url: string, init: RequestInit): Promise<R
 
 // Synthetic CLI probes opt in to a specific loopback port. They never extend
 // the private-task whitelist or carry user-supplied prompts or headers.
-export function loadLoopback(port: number) {
+export function loadLoopback(port: number, onPostHeaders?: () => void) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid local port");
   const origin = "http://127.0.0.1:" + port;
   const catalogs = ["/v1/models","/api/v1/models","/api/tags","/api/ps","/api/version","/version"].map(path => origin + path);
@@ -29,11 +29,11 @@ export function loadLoopback(port: number) {
     const allowedGet = method === "GET" && init.body == null && catalogs.includes(url);
     const allowedPost = method === "POST" && typeof init.body === "string" && url === origin + "/v1/chat/completions";
     if (!allowedGet && !allowedPost) throw Error("Invalid local probe");
-    return send(url,init,method);
+    return send(url,init,method,allowedPost ? onPostHeaders : undefined);
   };
 }
 
-async function send(url:string, init:RequestInit, method:string): Promise<Response> {
+async function send(url:string, init:RequestInit, method:string, onHeaders?: () => void): Promise<Response> {
   init.signal?.throwIfAborted();
   const body = typeof init.body === "string" ? init.body : undefined;
   const target = new URL(url);
@@ -43,6 +43,9 @@ async function send(url:string, init:RequestInit, method:string): Promise<Respon
       method, signal: init.signal ?? undefined, agent: false,
       headers: body === undefined ? {} : { "Content-Type":"application/json","Content-Length":Buffer.byteLength(body) },
     }, res => {
+      // A rejected status (including a redirect) is still an observed response.
+      // Keep the status, headers and payload inside the transport boundary.
+      try { onHeaders?.(); } catch (error) { res.destroy(); reject(error); return; }
       const status = res.statusCode ?? 0;
       if (status < 200 || status === 204 || status === 205 || (status >= 300 && status < 400) || status > 599) {
         res.destroy();

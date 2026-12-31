@@ -106,7 +106,7 @@ test("3.2.4 queue and combined clocks are not added medians", () => {
 });
 test("3.2.5 reported tails need 20 and 100 completions", () => {
   const summary = (n: number) =>
-    reportedClocks(run({ num_prompts: n, completed: n, failed: 0, latencies: null, p95_ttft_ms: 220 }))[0];
+    reportedClocks(run({ num_prompts: n, completed: n, failed: 0, latencies: null, errors: undefined, p95_ttft_ms: 220 }))[0];
   assert.equal(summary(19).p95, null);
   assert.equal(summary(20).p95, 220);
   assert.equal(summary(99).p99, null);

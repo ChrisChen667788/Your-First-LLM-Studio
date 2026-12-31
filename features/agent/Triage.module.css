@@ -1,0 +1,262 @@
+.launch {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-block: -3px;
+  min-width: 0;
+}
+.launch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+}
+.dialog {
+  width: min(940px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: 0 22px 78px #101c3430;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop {
+  background: rgb(14 22 39 / 0.36);
+}
+.dialog :is(div, details, fieldset, p, button, label, select, textarea, input, section, h2, h3, h4) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.dialog :is(button, select, textarea, input, summary, [tabindex]) {
+  scroll-margin-block: 84px;
+}
+.dialog :is(button, summary, select) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 36px;
+}
+.dialog :is(button, summary) {
+  cursor: pointer;
+}
+.dialog :is(button, summary):disabled {
+  cursor: default;
+}
+.dialog :is(p, h2, h3, h4) {
+  margin-block: 3px;
+}
+.dialog :is(h2, h3) {
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.dialog small {
+  color: var(--ink);
+  font-size: 13px;
+}
+.dialog :is(select, input:not([type="radio"], [type="checkbox"]), textarea) {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--control);
+  font: inherit;
+  margin-block: 5px;
+  line-height: 1.45;
+}
+.dialog :is(input[type="checkbox"], input[type="radio"]) {
+  margin-inline-end: 5px;
+  accent-color: var(--blue);
+}
+.dialog textarea {
+  resize: vertical;
+}
+.dialog [data-triage-picker] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--control);
+  background: var(--rail);
+  color: var(--ink);
+  font-weight: 600;
+  min-height: 44px;
+  border-radius: var(--radius-small);
+}
+.dialog [data-triage-picker] input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  height: 100%;
+  margin: 0;
+}
+.dialog [data-triage-picker]:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.dialog [data-triage-picker]:has(input:disabled) {
+  opacity: 0.65;
+}
+.dialog [data-triage-picker] input:disabled {
+  cursor: default;
+}
+.dialog details[open] > summary { margin-bottom: 6px; }
+.dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  font-size: 13px;
+}
+.dialog :is(button, summary, select, input, textarea):focus-visible,
+.dialog [tabindex="-1"]:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.dialog summary {
+  font-weight: 600;
+  line-height: 1.45;
+  padding: 7px 0;
+}
+.dialog [hidden] {
+  display: none !important;
+}
+.dialog :global(.cc-row) {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dialog :global(.cc-stack) {
+  gap: 12px;
+}
+.dialog :global(.cc-card) {
+  padding: 14px;
+}
+.top,
+.bar,
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  padding: 12px clamp(12px, 3cqi, 24px);
+  justify-content: space-between;
+  font-size: 16px;
+}
+.body {
+  padding: clamp(12px, 3cqi, 24px);
+  display: grid;
+  gap: 14px;
+}
+.stack {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card {
+  border-radius: 12px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+  gap: 8px 14px;
+  align-items: end;
+}
+.fields label {
+  font-size: 13px;
+  font-weight: 550;
+}
+.tabs {
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--rail);
+}
+.tabs button {
+  flex: 1 1 90px;
+  color: var(--ink);
+  border: 1px solid transparent;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--paper);
+  box-shadow: 0 1px 3px #12264012;
+  border-color: var(--control);
+  font-weight: 620;
+}
+.dialog .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dialog .tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--blue);
+  border-radius: 50%;
+}
+.dialog .warn {
+  padding: 9px 12px;
+  border-inline-start: 3px solid var(--bad);
+  border-radius: 4px;
+  background: var(--rail);
+}
+.dialog .foot {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+@container (max-width:560px) {
+  .dialog :is(summary, button, select) {
+    min-height: 44px;
+  }
+  .dialog :global(.cc-card),
+  .card {
+    padding: 10px;
+  }
+  .dialog :global(.cc-row) > label {
+    flex-basis: 100%;
+  }
+  .tabs button {
+    flex-basis: 40%;
+  }
+  .bar button {
+    flex: auto;
+  }
+}
+@media (max-width: 480px) {
+  .dialog {
+    width: calc(100% - 12px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+}

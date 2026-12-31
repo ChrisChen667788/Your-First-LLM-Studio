@@ -101,8 +101,15 @@ test("5.27–5.29 identity-safe review, keyboard jumps, missing data bounds and 
     const checks=panel.locator("[data-opportunity-review] input");
     for (const entry of await checks.all()) await entry.check();
     const confirm=panel.getByRole("status").getByRole("checkbox");
+    const linked=panel.locator("[data-return-linked]");
+    const verified=linked.locator("[data-return-linked-total]");
+    assert.equal(await verified.count(),0);
     assert.equal(await review.locator("[data-missing-range]").count(),0);
     await confirm.check();
+    await verified.waitFor();
+    assert.equal(await verified.getAttribute("data-return-linked-total"),"0","survey answers alone cannot establish a verified second visit");
+    assert.doesNotMatch(await linked.innerText(),/hidden-person|[a-f\d]{8}-|%/);
+    await checkAnalysisPanel(linked,"verified-returns-"+locale);
     await filter.selectOption("proof");
     const range=review.locator("[data-missing-range]");
     await range.waitFor();
@@ -123,6 +130,7 @@ test("5.27–5.29 identity-safe review, keyboard jumps, missing data bounds and 
     await peer.setInputFiles(file({...data,voluntaryRate:1}));
     await page.waitForFunction(()=>document.querySelector("[data-peer-check] [aria-live]")?.textContent?.includes("8 KiB"));
     await checks.first().uncheck();
+    assert.equal(await verified.count(),0);
     assert.equal(await compare.count(),0);
     assert.equal(await range.count(),0);
     assert.deepEqual(writes,[]);

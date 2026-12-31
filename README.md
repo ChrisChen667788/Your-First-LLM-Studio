@@ -11,7 +11,11 @@
 
 **Would you let this answer update your inventory?** Both replies parse as JSON. Both say nine pens. Only one keeps the right SKU. This animation follows a saved run on an M1 Max. [Inspect both replies and replay the retry](./examples/stock-replay/README.md) without loading a model.
 
-[Source preview `9.29.0-dev.4`](./CHANGELOG.md#downloads) · [36-second demo](#demo) · [Screenshots](#gallery) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
+[Source preview `9.279.0-dev.2`](./CHANGELOG.md#downloads) · [36-second demo](#demo) · [Screenshots](#gallery) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
+
+[Review your first week](./docs/workload-validation.md) · [Compare chat replies with the work you delivered](./docs/adoption-validation.md) · [Test results and known limits](./docs/history-audit-279.md)
+
+**Preview status** — This update ships as source only. Local checks cover the build and 99 routes. Independent testing on other devices, screen reader sessions and repeat use during real model switches are still pending. [Distribution and production limits](./release-state.json)
 
 ## Quick start
 
@@ -29,6 +33,8 @@ npm run dev:local
 2. **Run your own comparison.** Open [Evaluate an upgrade](http://127.0.0.1:3011/benchmarks/upgrade), connect your local server, and pick two configurations. Use **Import a local JSON pack** for the [meeting tasks](./examples/model-switch/README.md) or paste your own. Check the call count before **Save comparison plan** and **Start evaluation**.
 3. **Come back with a new model.** Keep a failed task enabled. Reopen the same series in the same project and scenario to retest it alongside fresh examples. The report can recommend switching, keeping your current setup, or collecting more evidence.
 
+Already have the original public run files? Use [Reopen measurements](./docs/observations-validation.md) to inspect first text and completion times offline. Add the optional receipt to compare settings and load states.
+
 <a id="replay"></a>
 ## Two tasks missing. Why retry three?
 
@@ -38,12 +44,13 @@ In a six-task inventory check, we stopped the second model after task 4. Tasks *
 
 Both configurations ran the same three tasks again. **Comparable pairs rose from 3/6 to 5/6.** Of those five, A passed zero and B passed two. B still failed the format check on task 3, so the verdict stayed **insufficient evidence**. The original answers remain available.
 
-[Replay with the included files](./examples/stock-replay/README.md) · [Interrupted run](./docs/assets/stock-replay/live-en-stop.png) · [After retry](./docs/assets/stock-replay/live-en-after.png) · [Separate full run](./docs/assets/stock-replay/live-en-full.png)
+[Open inventory reports](http://127.0.0.1:3011/benchmarks/device-check#inventory) · [Compare model settings](./docs/stock-identity.md) · [Replay with the included files](./examples/stock-replay/README.md) · [Interrupted run](./docs/assets/stock-replay/live-en-stop.png) · [After retry](./docs/assets/stock-replay/live-en-after.png) · [Separate full run](./docs/assets/stock-replay/live-en-full.png)
 
 ### What else can I check?
 
 | Question | Start here |
 |---|---|
+| I have answers from another tool. Do I need to rerun everything? | [Separate prompts from the answer key](./docs/portable-validation.md), import replies, and check which tasks still need a retest. |
 | The scores tied. Did the new model break a working case? | [Compare two JSONL outputs](./docs/dual-batch.md) against the same reference. Follow a regression back to its row. |
 | Would one critical failure change my choice? | [Mark a required task](./docs/dual-decision.md) and inspect how the verdict changes when a row is excluded. |
 | Did the model call the right tool with the right arguments? | [Inspect a saved reply](./docs/tool-expectation.md) locally. The check never executes the tool. |

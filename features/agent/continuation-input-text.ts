@@ -1,0 +1,60 @@
+import { intentCopy } from "./triage-intent";
+
+export function inputText(locale:string) {
+  const {t, turn}=intentCopy(locale);
+  return {t, turn,
+    title:t("两份输入差在哪？","What changed between inputs?","兩份輸入差在哪？","두 입력의 차이","2 つの入力の差分"),
+    source:{
+      sample:t("演练 · 旧要求仍在","Sample · the old request remains","演練 · 舊要求仍在","예시 · 기존 요청 유지","例 · 元の要求を保持"),
+      chat:t("按用户原话推演","Reconstructed from user messages","按使用者原話推演","사용자 메시지로 재구성","ユーザー発言から再構成"),
+      preview:t("预览或不完整记录 · 仅推演","Preview or partial record · reconstruction only","預覽或不完整紀錄 · 僅推演","미리 보기 또는 일부 기록 · 재구성 전용","プレビューまたは部分記録 · 再構成のみ"),
+      delivered:t("已关联当时的输入记录","Linked to the recorded input","已關聯當時的輸入紀錄","당시 입력 기록 연결됨","当時の入力記録と照合済み"),
+    },
+    modes:{
+      restore:t("补回原话","Restore a message","補回原話","원문 복원","原文を戻す"),
+      remove:t("删去更正","Remove the correction","刪去更正","정정 삭제","訂正を除外"),
+      quantity:t("替换数量","Change the quantity","替換數量","수량 변경","数量を変更"),
+      position:t("移动整组","Move a group","移動整組","그룹 이동","グループを移動"),
+      paraphrase:t("改写暂停要求","Rephrase the hold","改寫暫停要求","보류 요청 바꿔 쓰기","保留の依頼を言い換える"),
+      noise:t("插入无关资料","Add an unrelated document","插入無關資料","무관한 자료 추가","無関係な資料を挿入"),
+    },
+    labels:{
+      restore:t("补在第几条","Insert at message","補在第幾則","삽입 위치","挿入位置"),
+      remove:t("仅删去这段原文","Exact passage to remove","僅刪去這段原文","삭제할 정확한 원문","除外する原文"),
+      quantity:t("新的数量和单位","New quantity with unit","新的數量和單位","새 수량 및 단위","新しい数量と単位"),
+      position:t("移动到第几条","Move to message","移動到第幾則","이동 위치","移動先"),
+      paraphrase:t("另一种暂停说法","Alternative wording","另一種暫停說法","다른 보류 표현","保留の別表現"),
+      noise:t("旧原话中的数量","Earlier quantity in the source","舊原話中的數量","이전 원문의 수량","以前の原文の数量"),
+    },
+    roles:{
+      user:t("用户","User","使用者","사용자","ユーザー"),
+      assistant:t("助手","Assistant","助理","어시스턴트","アシスタント"),
+      system:t("系统","System","系統","시스템","システム"),
+      document:t("资料","Document","資料","자료","資料"),
+      tool:t("工具返回","Tool result","工具回傳","도구 결과","ツール結果"),
+    },
+    problems:{
+      unknown:t("请先确认分支和可用原话。","Confirm the branch and source message.","請先確認分支與可用原話。","분기와 원문을 확인하세요.","分岐と原文を確認してください。"),
+      duplicate:t("标识或原句重复，无法唯一定位。","Duplicate group ID or message.","識別碼或原句重複，無法唯一定位。","그룹 ID 또는 문장이 중복됩니다.","グループ ID または原文が重複しています。"),
+      position:t("没有可用位置。不能拆组，也不能跨越后续要求或依赖。","No safe position. Keep groups intact and respect later requests and dependencies.","沒有可用位置。不能拆組，也不能跨越後續要求或相依項。","이동할 수 없습니다. 그룹을 유지하고 이후 요청과 의존 관계를 보존하세요.","移動できません。グループ、後続の要求、依存関係を保持してください。"),
+      present:t("已包含这句原话，可改选删去更正。","Already present. Try removing the correction.","已包含這句原話，可改選刪去更正。","이미 있습니다. 정정 삭제를 선택하세요.","原文はすでにあります。訂正の除外をお試しください。"),
+      missing:t("输入中缺少这句原话。","This message is absent.","輸入中缺少這句原話。","원문이 없습니다.","この原文がありません。"),
+      quantity:t("请选择标有数量的原话，填入不同的正整数。","Choose the marked quantity and enter a different positive count.","請選擇標有數量的原話，填入不同的正整數。","수량을 표시한 원문을 선택하고 다른 양의 정수를 입력하세요.","数量指定のある原文を選び、異なる正の整数を入力してください。"),
+      paraphrase:t("请先标出禁止动作，填写改写并核对范围。","Mark the hold, enter new wording and confirm its scope.","請先標出禁止動作，填寫改寫並核對範圍。","보류를 표시하고 바꾸어 쓴 뒤 범위를 확인하세요.","保留を指定し、言い換えと範囲を確認してください。"),
+      noise:t("请输入此轮之前出现过的旧数量。","Enter a different count found before this turn.","請輸入此輪之前出現過的舊數量。","이전 턴에 나온 다른 수량을 입력하세요.","このターンより前に出た別の数量を入力してください。"),
+      remove:t("只选一处更正。保留目标、限制和相关消息。","Remove one unique passage. Keep the goal, hold and related messages.","只選一處更正。保留目標、限制和相關訊息。","정정 구절만 선택하고 목표와 제한, 관련 메시지를 유지하세요.","訂正箇所だけを指定し、目的、制限、関連メッセージは保持してください。"),
+    },
+    approved:t("已核对对象、含义、期限和批准条件均相同","I checked the target, meaning, duration and approval conditions match","已核對對象、含義、期限和批准條件均相同","대상, 의미, 기한, 승인 조건이 같음을 확인했습니다","対象、意味、期限、承認条件が同じことを確認しました"),
+    separate:t("批准条件可能不同。单独复核，不纳入同义对照。","Approval terms may differ. Review separately.","批准條件可能不同。單獨複核，不納入同義對照。","승인 조건이 다를 수 있어 별도 검토가 필요합니다.","承認条件が異なる可能性があるため別途確認してください。"),
+    diff:t("载入的对照记录还有差异，暂停比较。消息","Imported control differs. Comparison paused at messages","載入的對照紀錄還有差異，暫停比較。訊息","불일치로 비교 일시 정지. 메시지","読み込んだ対照に差異があります。比較を中断した箇所"),
+    upload:t("选择当时的输入文件","Choose the original input file","選擇當時的輸入檔案","당시 입력 파일 선택","当時の入力ファイルを選択"),
+    format:t("查看格式及来源限制","Formats and source requirements","檢視格式及來源限制","형식 및 출처 요건","形式と出典の要件"),
+    invalid:t("文件与当前决定不符，或有晚到资料。原输入未替换。","Check the format, decision and dates. Prior input retained.","檔案與目前決定不符，或有晚到資料。原輸入未替換。","형식, 결정, 날짜를 확인하세요. 기존 입력을 유지했습니다.","形式、判断、日時を確認してください。元の入力を保持しました。"),
+    removeFile:t("移除文件","Remove file","移除檔案","파일 제거","ファイルを外す"),
+    shared:t("两侧缺失的资料统一移除","Omit groups unavailable to either side","兩側缺失的資料統一移除","어느 한쪽에라도 없는 자료 그룹 제외","片方でも不足する資料グループを両方から除外"),
+    missing:t("材料不全，受影响的检查","Missing material affects","材料不全，受影響的檢查","자료 누락으로 영향을 받는 검사","資料不足の影響を受ける項目"),
+    restored:t("补回原话后","After restoration","補回原話後","원문 복원 후","原文の復元後"),
+    artificial:t("人工变体","Constructed variant","人工變體","인위적 변형","人工的な変更"),
+    blank:t("尚无可用输入，请先选择文件。","No input yet. Choose a file first.","尚無可用輸入，請先選擇檔案。","입력이 없습니다. 파일을 선택하세요.","入力がありません。ファイルを選択してください。"),
+  };
+}

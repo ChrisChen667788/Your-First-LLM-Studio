@@ -1,7 +1,7 @@
 import {z} from "zod";
 import {inventoryBytes,parseStock,sides,stockTasks,validateStockNumbers,type StockOptions,type StockReport} from "./inventory";
 import {diagnoseStock} from "./stock-diagnosis";
-import type {StockRetry} from "./inventory-retry";
+import {parseRetry,type StockRetry} from "./inventory-retry";
 import {parseBoundedJson} from "./local-load-import";
 
 export const taskSlots=stockTasks.map((_,i)=>i+1);
@@ -62,18 +62,25 @@ export function retryCost(report:StockReport,slots:number[],budgetMs:number){
 }
 
 // Bind to the exact original bytes, including line endings and any UTF-8 BOM.
+export async function stockSourceHash(bytes:ArrayBuffer){
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+}
 // A missing Web Crypto context must not prevent inspection of older files.
-export async function readRecoverySource(file:Blob){
+async function readSource<T>(file:Blob,parse:(text:string)=>T){
   if(file.size>inventoryBytes)throw Error("Oversize");
   const bytes=await file.arrayBuffer();
-  const report=parseStock(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+  const report=parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
   let source="";
   try{
-    const digest=await crypto.subtle.digest("SHA-256",bytes);
-    source=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+    source=await stockSourceHash(bytes);
   }catch{/* Only local retests require a file fingerprint. */}
   return {report,source};
 }
+export const readRecoverySource=(file:Blob)=>readSource(file,parseStock);
+export const readRetrySource=(file:Blob)=>readSource(file,parseRetry);
+export type RetrySource=Awaited<ReturnType<typeof readRetrySource>>;
+
 export function retryIssue(report:StockReport,source:string,retry:StockRetry){
   if(report.stop==="identity" || retry.stop==="identity")return "identity";
   if(!source || retry.source!==source)return "source";

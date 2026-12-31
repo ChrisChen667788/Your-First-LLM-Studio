@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { runCoverage } from "./device-insights";
 import { useDeviceReportText } from "./device-report-copy";
+import { InventoryEntry, inventoryPath, useInventoryLink } from "./inventory-entry";
 
 import { useInterfaceText, useLocale } from "@/components/layout/LocaleProvider";
 import { StudioIcon } from "@/components/layout/StudioIcon";
@@ -187,8 +188,8 @@ function Results({ report, protocol, second, pairKey }: { report: Receipt; proto
 
 export function DeviceCheckPanel() {
   const [showLocalLoad, setShowLocalLoad] = useState(false);
-  const localDisclosure = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (localDisclosure.current?.open) setShowLocalLoad(true); }, []);
+  const { disclosure: localDisclosure, request, follow, reset } = useInventoryLink();
+  useEffect(() => { if (localDisclosure.current?.open) setShowLocalLoad(true); }, [localDisclosure]);
   const ui = useInterfaceText();
   const { locale } = useLocale();
   const [trialBusy, setTrialBusy] = useState(false);
@@ -235,6 +236,10 @@ export function DeviceCheckPanel() {
         <p>{report ? ui("摘要仅在浏览器读取。导入另一份摘要可核对两次运行的条件。", "Summaries stay in your browser. Import a second one to compare conditions.", "摘要僅在瀏覽器讀取。匯入另一份摘要可核對兩次執行的條件。", "요약은 브라우저에서만 읽습니다. 다른 요약을 가져와 두 실행의 조건을 비교하세요.", "概要はブラウザ内だけで読み込みます。もう1件読み込むと実行条件を比較できます。") : ui("按等待时间和答对数量，找出这台设备适合的并发数。", "Find how many requests this device can handle within your time and accuracy limits.", "按等待時間和答對數量，找出這台裝置適合的並行數。", "대기 시간과 정답 수로 이 기기에 적합한 동시 요청 수를 찾습니다.", "待ち時間と正答数から、このデバイスに適した同時リクエスト数を調べます。")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
+      <a className="device-repeat-link" data-inventory-link="" href={inventoryPath} onClick={follow}>
+        <StudioIcon name="file" size={16}/>
+        {ui("库存报告与补测", "Inventory reports & retries", "庫存報告與補測", "재고 보고서 및 재검사", "在庫レポートと再テスト")}
+      </a>
       {report && <a className="device-repeat-link" href="#device-quick"><StudioIcon name="restore" size={16}/>{ui("复用配方", "Repeat test", "復用配方", "설정 재사용", "設定を再利用")}</a>}
       {!report && <a className="text-sm text-teal-800 hover:underline" href="#device-quick">{ui("快速测试", "Quick test", "快速測試", "빠른 테스트", "クイックテスト")} <StudioIcon name="arrowDown" size={15}/></a>}
       {report && <label className="device-import">
@@ -257,10 +262,14 @@ export function DeviceCheckPanel() {
       </div>
     </header>
     <ServeDisclosure />
-    <details ref={localDisclosure} className="analysis-pane" data-load="local-capacity" onToggle={e=>setShowLocalLoad(e.currentTarget.open)}>
+    <details ref={localDisclosure} className="analysis-pane" data-load="local-capacity" onToggle={e=>{
+      if (e.target !== e.currentTarget) return;
+      setShowLocalLoad(e.currentTarget.open);
+      if (!e.currentTarget.open) reset();
+    }}>
       <summary className="cursor-pointer font-semibold">{ui("本机并发测试 · 复核耗时与答案", "Local concurrency · Review latency and answers",
         "本機並行測試 · 複核耗時與答案", "로컬 동시 요청 · 지연 시간 및 답변 검토", "ローカル同時実行 · 遅延と回答を確認")}</summary>
-      {showLocalLoad && <LocalLoadPanel />}
+      {showLocalLoad && <InventoryEntry.Provider value={request}><LocalLoadPanel /></InventoryEntry.Provider>}
     </details>
     {reading && <p role="status" className={hint}>{ui("正在本机校验摘要…", "Checking the summary on this device…", "正在本機驗證摘要…", "기기에서 요약 확인 중…", "デバイスで概要を検証中…")}</p>}
     {error && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">{ui("无法校验结果。", "Could not verify the results. ", "無法驗證結果。", "결과를 확인할 수 없습니다.", "結果を確認できません。")}{report && ui("当前结果已保留。", "Your previous results are still here. ", "當前結果已保留。", "기존 결과는 유지됩니다.", "現在の結果は保持されます。")}{ui("请在本机或 HTTPS 页面导入原始摘要，检查是否误选了配方或逐题明细。", "Use a local or HTTPS page and choose the original summary JSON. Recipe and per-task files cannot be imported here.", "請在本機或 HTTPS 頁面匯入原始摘要，檢查是否誤選了配方或逐題明細。", "로컬 또는 HTTPS 페이지에서 원본 요약을 가져오세요. 설정이나 문제별 기록을 선택하지 않았는지 확인하세요.", "ローカルまたは HTTPS ページで元の概要を読み込んでください。設定や設問別の記録を選んでいないか確認してください。")}</p>}

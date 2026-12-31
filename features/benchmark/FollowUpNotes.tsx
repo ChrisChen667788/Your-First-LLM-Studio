@@ -73,11 +73,18 @@ export function FollowUpNotes({
   const options = feedbackOptions(result);
   const [consented,setConsented]=useState<{scope:string;info:Interruption}>();
   const scope=first&&first.kind==="participant"&&first.attempt==="first"&&first.seconds.length>=4&&options?first.participant+"."+result:"";
-  const [batch, setBatch] = useState<AuditRow[]>([]);
+  // Restoring an earlier batch is synchronous. Reset file/group filters and
+  // focus targets on every revision, even if no loading frame was rendered.
+  const [{batch, revision}, updateBatch] = useState<{batch: AuditRow[]; revision: number}>({batch:[], revision:0});
+  function setBatch(next: AuditRow[]) {
+    updateBatch(previous => ({batch:next, revision:previous.revision+1}));
+  }
   const [prior, setPrior] = useState<AuditRow[]>();
   const audit = useMemo(() => batch.length ? auditBatch(batch) : null, [batch]);
   const summary = audit?.summary;
   const verification = useRef<HTMLFieldSetElement>(null);
+  const focusFile = (index:number) =>
+    verification.current?.querySelector<HTMLInputElement>(`[data-reply-file="${index}"]`)?.focus();
   const ticket = useRef(0);
   const filesRef = useRef<HTMLDivElement>(null);
   const returnToPicker = () => requestAnimationFrame(() => filesRef.current?.querySelector("input")?.focus());
@@ -394,7 +401,7 @@ export function FollowUpNotes({
                   `全ファイルを一括選択してください。匿名 ID の重複と内部練習を除外し、機会なし・連絡不能を分けます。最低${minimumOpportunities}人の切替機会を確認すると率を表示します。`,
             )}
           </p>
-          {audit && <ReturnAuditPanel audit={audit} busy={busy} confirmed={confirmed}
+          {audit && <ReturnAuditPanel key={revision} audit={audit} entries={batch} verify={focusFile} busy={busy} confirmed={confirmed}
             replace={replace} clear={() => {
               ticket.current++;
               setBatch([]); setPrior(undefined); setConfirmed(false); setReview(undefined); setBusy(false); setError(""); returnToPicker();
@@ -403,7 +410,7 @@ export function FollowUpNotes({
             } : undefined} />}
           {audit && !busy && audit.people.length > 0 && (
             <FieldReview audit={audit} confirmed={confirmed} labels={labels} feedback={feedbackNames} checked={checked}
-              focusFile={index => verification.current?.querySelector<HTMLInputElement>(`[data-reply-file="${index}"]`)?.focus()}/>
+              focusFile={focusFile}/>
           )}
           {summary && audit && !!audit.opportunities.length && (
             <fieldset ref={verification} data-opportunity-review disabled={busy} className="min-w-0 space-y-2 rounded-lg border border-current/15 px-3 py-2">

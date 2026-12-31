@@ -8,12 +8,14 @@ import type { AgentCompareSourceSurface } from "@/lib/agent/types";
 type AgentWorkbenchComponent = (typeof import("@/components/agent/AgentWorkbench"))["AgentWorkbench"];
 
 type AgentPageShellProps = {
+  triageScope?: string;
   initialMode?: "chat" | "compare";
   forceInitialMode?: boolean;
   compareSurface?: AgentCompareSourceSurface;
 };
 
 export function AgentPageShell({
+  triageScope,
   initialMode = "chat",
   forceInitialMode = false,
   compareSurface = "agent-embedded",
@@ -54,6 +56,7 @@ export function AgentPageShell({
 
   return (
     <AgentWorkbench
+      triageScope={triageScope}
       initialMode={initialMode}
       forceInitialMode={forceInitialMode}
       compareSurface={compareSurface}

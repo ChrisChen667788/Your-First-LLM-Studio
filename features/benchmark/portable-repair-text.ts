@@ -1,0 +1,101 @@
+import type { Ui } from "./task-input";
+
+export function repairText(t: Ui) {
+  return {
+    more: t("显示更多字段", "Show more fields", "顯示更多欄位", "필드 더 보기", "項目をさらに表示"),
+    open: t(
+      "在本页查看并试修",
+      "Inspect and try fixes locally",
+      "在本頁查看並試修",
+      "이 페이지에서 확인 및 수정 시도",
+      "このページで確認・修正を試す",
+    ),
+    close: t("收起并隐藏详情", "Hide details", "收合並隱藏詳情", "상세 정보 숨기기", "詳細を隠す"),
+    note: t(
+      "仅在本页显示字段和试算文本。无需请求模型。原分、复测选题和导出均保持不变。",
+      "Shows fields and trial text on this page. No model calls. Scores, retest selections and exports stay unchanged.",
+      "僅在本頁顯示欄位與試算文字。無需請求模型。原分、複測選題與匯出均保持不變。",
+      "필드와 시험 결과는 이 페이지에만 표시됩니다. 모델 호출 없이 점수, 재검사 목록, 내보내기를 유지합니다.",
+      "項目と試算結果をこのページだけに表示します。モデルを呼び出さず、元の採点・再テスト対象・書き出し内容を維持します。",
+    ),
+    kinds: {
+      fence: t(
+        "去除一层完整代码围栏",
+        "Unwrap a single code block",
+        "移除一層完整程式碼區塊標記",
+        "코드 블록 표시 한 겹 제거",
+        "単一のコードブロックの囲みを外す",
+      ),
+      order: t(
+        "按预期排列字段",
+        "Restore expected field order",
+        "按預期排列欄位",
+        "기대 필드 순서로 정렬",
+        "項目を期待順に並べる",
+      ),
+      extras: t("移除额外字段", "Remove extra fields", "移除額外欄位", "추가 필드 제거", "余分な項目を除く"),
+    },
+    reuse: t(
+      "为本题试用上次的选择",
+      "Try the previous fixes for this task",
+      "為本題試用上次的選擇",
+      "이 문항에 이전 수정 적용",
+      "この課題で前回の選択を試す",
+    ),
+    reset: t("撤销本题试算", "Reset this trial", "復原本題試算", "이 문항의 시험 취소", "この課題の試算を取り消す"),
+    original: t("原判", "Original", "原判", "원래 결과", "元の判定"),
+    trial: t("试算", "Trial", "試算", "시험 결과", "試算"),
+    local: t("试算文本", "Trial text", "試算文字", "시험 텍스트", "試算テキスト"),
+    same: t("原文未改动", "Original text unchanged", "原文未更動", "원문 유지", "原文に変更なし"),
+    result: {
+      repaired: t(
+        "试修后符合个人规则",
+        "Meets personal rules after the trial",
+        "試修後符合個人規則",
+        "수정 후 개인 규칙 통과",
+        "試算後に個人ルールに合格",
+      ),
+      needsReview: t(
+        "个人规则仍未通过，请核对后再补测",
+        "Still fails personal rules. Check before retrying.",
+        "個人規則仍未通過，請核對後再複測",
+        "개인 규칙 미통과. 확인 후 재검사하세요.",
+        "個人ルールに不合格です。再テスト前にご確認ください。",
+      ),
+      unchanged: t(
+        "原答已符合个人规则",
+        "Already meets personal rules",
+        "原答已符合個人規則",
+        "기존 답변이 개인 규칙 통과",
+        "元の回答は個人ルールに合格済み",
+      ),
+      incomplete: t("仍需人工复核", "Manual review needed", "仍需人工複核", "직접 확인 필요", "手動確認が必要"),
+    },
+    first: t("定位首处差异", "Go to first difference", "定位首處差異", "첫 차이로 이동", "最初の差異へ移動"),
+    field: t("核对字段", "Inspect field", "核對欄位", "필드 확인", "項目の確認"),
+    object: t("整个对象", "Whole object", "整個物件", "전체 객체", "オブジェクト全体"),
+    missing: t(
+      "这一侧缺少该字段",
+      "Field missing on this side",
+      "這一側缺少該欄位",
+      "이쪽에 필드가 없습니다",
+      "この側に項目がありません",
+    ),
+    unavailable: t(
+      "同轮无可核对的回答",
+      "No usable answer in this round",
+      "同輪無可核對的回答",
+      "같은 회차의 답변 없음",
+      "同じ回に確認できる回答がありません",
+    ),
+    impact: t(
+      "原答未通过的题数（按题去重）",
+      "Tasks failing personal rules, counted once",
+      "原答未通過的題數（每題計一次）",
+      "개인 규칙 미통과 문항 수 (중복 제외)",
+      "元の回答が不合格の課題数（重複を除く）",
+    ),
+    strict: t("严格格式", "Strict format", "嚴格格式", "엄격한 형식", "厳密な書式"),
+    personal: t("个人规则", "Personal rules", "個人規則", "개인 규칙", "個人ルール"),
+  };
+}

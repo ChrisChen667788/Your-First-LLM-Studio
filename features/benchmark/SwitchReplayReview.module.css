@@ -1,0 +1,89 @@
+.root {
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.root select {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rounds {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.round {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-radius: var(--radius-small);
+  background: var(--tint);
+}
+.round strong,
+.side strong {
+  color: var(--ink);
+  font-weight: 620;
+}
+.facts {
+  display: flex;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  margin-block: 6px;
+}
+.side {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 7px;
+  border-top: 1px solid var(--line);
+}
+.side:first-of-type {
+  margin-top: 8px;
+}
+.root .retestTotals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.root .retestTotals > div {
+  padding: 8px 10px;
+}
+@container (min-width: 36rem) {
+  .root .retestTotals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.root .totals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.root { container-type: inline-size; }
+@container (min-width: 28rem) {
+  .root .totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 54rem) {
+  .root .totals { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+.root .scope label.pick:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: 4px;
+  gap: 8px;
+}
+.root .scope label.pick input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+}
+.root .scope {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}
+.scope p {
+  margin: 8px 0;
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .root .pick,
+  .root select,
+  .root button {
+    min-height: 44px;
+  }
+}

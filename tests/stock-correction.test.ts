@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {stockTasks,stockSheets,type StockReport,type StockRow} from "../features/benchmark/inventory";
 import {dualDecision,preset,readTargets} from "../features/benchmark/dual-decision";
-import {stockCorrection,correctionCounts,type CorrectionRetry} from "../features/benchmark/stock-correction";
+import {stockCorrection,stockRowFields,stockRowFinding,correctionCounts,type CorrectionRetry} from "../features/benchmark/stock-correction";
 import {stockRuns} from "./fixtures/stock-repeat";
 
 function answer(slot:number,output?:string):StockRow {
@@ -26,6 +26,35 @@ test("9.26 · show SKU and quantity independently without exposing other keys or
   assert.deepEqual(result.rows[0].B.before,{state:"fail",fields:{sku:"value",units:"value",extra:true}});
   assert.doesNotMatch(JSON.stringify(result),/private-/);
   assert.equal(result.after,undefined);
+});
+test("single-row errors match paired checks in reference order without retaining output or unknown keys",()=>{
+  const run=fixture();
+  const outputs=[
+    '{"units":21.000000000000000001,"sku":"136","private-key":"private-answer"}',
+    '{"units":21,"sku":null}',
+    '{"sku":" 0136","units":"21"}',
+    '{"units":2.1e1,"sku":"0136"}',
+    '{"private-answer":1}',
+    '[]',
+  ];
+  for(const output of outputs){
+    const row=answer(3,output);
+    run.B.rows[2]=row;
+    const fields=stockRowFields(row);
+    const paired=stockCorrection(run,[])!.rows[2].B.before;
+    assert.deepEqual(stockRowFinding(row),paired);
+    assert.deepEqual(fields,paired.fields);
+    assert.doesNotMatch(JSON.stringify(fields),/private-/);
+  }
+  assert.deepEqual(stockRowFields(answer(3,outputs[0])),{sku:"leading",units:"value",extra:true});
+  assert.deepEqual(stockRowFields(answer(3,outputs[3])),{});
+  assert.equal(stockRowFinding(answer(3,outputs[3])).state,"pass");
+});
+test("format-only, invalid and missing responses never invent field locations",()=>{
+  for(const status of ["empty","format","filtered","tool","truncated","incomplete"] as const)
+    assert.deepEqual(stockRowFinding({slot:3,ms:2,status}),{state:"gap",fields:{}});
+  for(const output of ['{"sku":', '{"units":20,"units":21}', 'null','x'.repeat(3000)])
+    assert.deepEqual(stockRowFinding(answer(3,output)),{state:"gap",fields:{}});
 });
 test("9.26 · a lost leading zero must preserve the rest of the digits",()=>{
   const run=fixture();

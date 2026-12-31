@@ -1,0 +1,76 @@
+.dialog {
+  box-sizing:border-box;
+  inline-size:min(41rem, calc(100vw - 24px));
+  max-inline-size:calc(100vw - 24px);
+  max-block-size:calc(100dvh - 32px);
+  margin:auto;
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:var(--radius-panel, 14px);
+  background:var(--paper);
+  color:var(--body);
+  line-height:1.55;
+  font-size:14px;
+  box-shadow:0 18px 72px rgb(0 0 0 / .2);
+  overscroll-behavior:contain;
+  overflow:auto;
+}
+.dialog::backdrop { background:rgb(8 18 36 / .45); }
+.dialog > header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  position:sticky;
+  inset-block-start:0;
+  background:var(--paper);
+  padding:14px clamp(12px,3vw,22px);
+  border-block-end:1px solid var(--line);
+  z-index:1;
+}
+.dialog h3 { margin:0; color:var(--ink); font-size:17px; font-weight:640; overflow-wrap:anywhere; }
+.dialog :is(input,button,summary,select,[tabindex]) { scroll-margin-block:96px 20px; }
+.dialog .body {
+  display:grid;
+  gap:16px;
+  grid-template-columns:minmax(0,1fr);
+  padding:clamp(12px,3vw,22px);
+  overflow-wrap:anywhere;
+}
+.body > *, .body label { min-width:0; }
+.body p { margin:0; }
+.body strong { color:var(--ink); }
+.dialog :is(button,select) { min-height:38px; }
+.dialog .primary:enabled { background:var(--blue); color:var(--paper); border-color:var(--blue); }
+.dialog .primary:enabled:hover { filter:brightness(1.06); }
+.dialog button:disabled { cursor:not-allowed; }
+.sequence {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
+  gap:8px;
+  padding:0;
+  list-style:none;
+  margin:0;
+}
+.sequence li {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:10px 12px;
+  background:var(--soft);
+  border:1px solid var(--line);
+  border-radius:var(--radius-inset);
+  min-width:0;
+}
+.sequence b { font-variant-numeric:tabular-nums; color:var(--blue); }
+.sequence span { margin-inline-start:auto; font-weight:620; color:var(--ink); }
+.body .confirm { display:flex; align-items:flex-start; gap:8px; cursor:pointer; }
+.confirm input[type=checkbox] { flex:none; width:16px; height:16px; margin:3px 0; }
+.body code { font:13px/1.6 ui-monospace,monospace; overflow-wrap:anywhere; }
+@media (max-width:480px), (pointer:coarse) {
+  .dialog :is(button,select) { min-height:44px; }
+  .dialog > header { padding-block:9px; }
+}
+@media (forced-colors:active) {
+  .sequence li,.dialog { border-color:CanvasText; }
+}

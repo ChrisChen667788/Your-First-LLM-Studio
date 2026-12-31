@@ -58,15 +58,23 @@ test("English setup keeps pasted RTL tasks when switching interface languages an
   const taskPack = page.getByRole("combobox", { name: "Task pack", exact: true });
   await taskPack.selectOption("parallel-v1-ar");
   await page.getByText("Preview tasks", {exact:true}).click();
-  const original = await page.getByText(/تغير موعد الاجتماع/).innerText();
+  const preview = page.locator('p[dir="auto"]').filter({hasText:/تغير موعد الاجتماع/});
+  const summary = page.locator('[data-private-scope] bdi[dir="auto"]').filter({hasText:/تغير موعد الاجتماع/});
+  const original = await preview.innerText();
+  const originalSummary = await summary.innerText();
+  assert.ok(original.startsWith(originalSummary));
   await page.getByText("Paste one task or a list").click();
   await page.getByLabel("Paste tasks").fill("متى؟");
   await page.locator('select:has(option[value="zh-TW"])').first().selectOption("zh-CN");
   assert.equal(await page.getByLabel("粘贴任务").inputValue(),"متى؟");
-  assert.equal(await page.getByText(/تغير موعد الاجتماع/).innerText(), original);
+  assert.equal(await preview.innerText(), original);
+  // While a new draft is open, the old pack remains available to preview
+  // but its destination controls must not apply to the unconfirmed draft.
+  assert.equal(await page.locator("[data-private-scope]").count(), 0);
   assert.equal(await page.getByRole("combobox", { name: "任务包", exact: true }).inputValue(), "parallel-v1-ar");
   await page.locator('select:has(option[value="zh-TW"])').first().selectOption("en");
   assert.equal(await page.getByLabel("Paste tasks").inputValue(),"متى؟");
+  assert.equal(await preview.innerText(), original);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(mutations, []);
 });

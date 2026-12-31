@@ -1,6 +1,6 @@
 import {fieldPeople} from "./field-review";
 import {countJsonMembers} from "@/lib/agent/benchmark-personal-json";
-import { readObservation, reuseDecision, summarizeValidated, type Observation } from "./follow-up";
+import { minimumOpportunities, readObservation, reuseDecision, summarizeValidated, type Observation } from "./follow-up";
 import { type FirstUseReceipt, steps } from "./first-use";
 import { buildWilsonInterval } from "./wilson-interval";
 
@@ -17,9 +17,12 @@ export async function inspectReceipt(file: ReceiptFile, index: number): Promise<
   try {
     const text=(await file.text()).replace(/^\uFEFF/, "");
     data=JSON.parse(text);
-    // A fractional retry count may round to an integer before schema validation.
+    // JSON.parse can silently round a fractional count to the expected integer.
     for (const [, key, raw] of text.matchAll(/("(?:\\.|[^"\\])*")\s*:\s*(-?[0-9.eE+-]+)/gu)) {
-      if (JSON.parse(key) === "retries" && !/^[0-8]$/.test(raw)) throw Error("invalid retries");
+      const field = JSON.parse(key);
+      if (field === "retries" && !/^[0-8]$/.test(raw)) throw Error("invalid retries");
+      if (["required", "covered", "privateCommon", "common"].includes(field) && !/^\d+$/.test(raw))
+        throw Error("invalid coverage");
     }
     let keys=0;
     JSON.stringify(data,(_,v)=>{if(v&&typeof v==="object"&&!Array.isArray(v))keys+=Object.keys(v).length;return v});
@@ -100,6 +103,7 @@ export function auditBatch(rows: readonly AuditRow[]) {
   }
   // File numbers only. Never expose participant identifiers in the UI or export.
   const opportunities: { index: number; result: NonNullable<Observation["result"]>; evidenceIndex?: number }[] = [];
+  const linkedReplies = new Set<number>();
   const records: Observation[] = [];
   const first: FirstUseReceipt[] = [];
   const duplicates: number[] = [];
@@ -150,6 +154,15 @@ export function auditBatch(rows: readonly AuditRow[]) {
           ? reply
           : group.find(({record}) => record && "pair" in record);
         opportunities.push({ index: reply.index, result, evidenceIndex: evidence?.index });
+        // Only a participant's own confirmed decision can establish a return.
+        // A separate survey response is allowed after matching first-use and
+        // pair evidence validated above. decision.sample means that the person
+        // linked an answer to that decision. It is not a demo-data flag.
+        const proof = evidence?.record;
+        if (proof && "pair" in proof && proof.schema === "studio.follow-up.v4" &&
+            proof.decision?.final && proof.pair.coverage && proof.pair.coverage.privateCommon > 0 &&
+            proof.pair.coverage.required === proof.pair.coverage.covered &&
+            (result === "self" || result === "reminded")) linkedReplies.add(reply.index);
       }
     }
     records.push(...items);
@@ -170,6 +183,7 @@ export function auditBatch(rows: readonly AuditRow[]) {
   return {
     people: valid ? fieldPeople(rows.filter(row => classifications.get(row.index) !== "duplicate")) : [],
     opportunities: valid ? opportunities : [],
+    linkedReplies: valid ? linkedReplies : new Set<number>(),
     issues,
     recovery,
     duplicates,
@@ -180,6 +194,19 @@ export function auditBatch(rows: readonly AuditRow[]) {
   };
 }
 export type BatchAudit = ReturnType<typeof auditBatch>;
+
+// Only the batch reviewer can attest to real participants and opportunities.
+// Reuse the survey denominator and review threshold. Never estimate a return
+// rate from the subset willing to share both runs and a final decision.
+export function verifiedSwitchVisits(audit: BatchAudit, confirmed: boolean) {
+  if (!confirmed || !audit.summary || audit.issues.size ||
+      audit.summary.opportunities < minimumOpportunities ||
+      audit.summary.opportunities !== audit.opportunities.length) return null;
+  const linked = audit.opportunities.filter(o => audit.linkedReplies.has(o.index));
+  const voluntary = linked.filter(o => o.result === "self").length;
+  const reminded = linked.filter(o => o.result === "reminded").length;
+  return { total: voluntary + reminded, voluntary, reminded };
+}
 
 export function aggregateReceipt(audit: BatchAudit, confirmed: boolean) {
   const { summary, journey } = audit;

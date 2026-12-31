@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useInterfaceText } from "@/components/layout/LocaleProvider";
 import { LocalFilePicker } from "@/components/layout/LocalFilePicker";
 import { StudioIcon } from "@/components/layout/StudioIcon";
 import {InterruptionCounts} from "./ReturnInterruption";
-import { aggregateReceipt, type BatchAudit } from "./return-audit";
+import { aggregateReceipt, verifiedSwitchVisits, type AuditRow, type BatchAudit } from "./return-audit";
+import { ReturnInspection } from "./ReturnInspection";
 
 type Props = {
   audit: BatchAudit;
+  entries: readonly AuditRow[];
+  verify: (file:number) => void;
   confirmed: boolean;
   busy: boolean;
   replace: (index: number, file: File) => void;
@@ -16,10 +19,21 @@ type Props = {
   restore?: () => void;
 };
 
-export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, restore }: Props) {
+export function ReturnAuditPanel({ audit, entries, verify, confirmed, busy, replace, clear, restore }: Props) {
   const t = useInterfaceText();
   const [filter, setFilter] = useState("all");
   const [failed, setFailed] = useState(false);
+  const files = useRef<HTMLDetailsElement>(null);
+  const [jump, setJump] = useState<{file:number;origin:HTMLButtonElement;audit:BatchAudit}>();
+  function locate(file:number,origin:HTMLButtonElement) {
+    if (busy || !files.current || !audit.issues.has(file)) return;
+    setFilter("issues");
+    setJump({file,origin,audit});
+    files.current.open = true;
+    requestAnimationFrame(() => {
+      if (origin.isConnected) files.current?.querySelector<HTMLInputElement>(`[data-audit-file="${file}"] input`)?.focus();
+    });
+  }
   const labels = {
     size: t(
       "空文件或超过 8 KiB",
@@ -65,7 +79,8 @@ export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, resto
     t("找到原答", "Inspect answers", "找到原答", "응답 확인", "回答の確認"),
   ];
   const j = audit.journey;
-  const data = aggregateReceipt(audit, confirmed);
+  const data = aggregateReceipt(audit, confirmed && !busy);
+  const visits = verifiedSwitchVisits(audit, confirmed && !busy);
   const pct = data?.voluntaryIntervalPercent;
   const rows = Array.from({ length: audit.files }, (_, i) => i + 1).filter(
     (i) =>
@@ -117,15 +132,16 @@ export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, resto
           )}
         </p>
       )}
-      <details open={audit.issues.size > 0 || undefined}>
+      {!busy && <ReturnInspection audit={audit} entries={entries} locate={locate} verify={verify} reset={()=>setJump(undefined)}/>}
+      <details ref={files} open={audit.issues.size > 0 || undefined}>
         <summary>
           {t("按文件核对", "Check individual files", "逐檔核對", "파일별 검토", "ファイル別に確認")}
         </summary>
         <select
-          className="analysis-action mt-2"
+          className="analysis-action mt-2" data-return-file-filter=""
           aria-label={t("筛选文件", "File filter", "篩選檔案", "파일 필터", "ファイルを絞り込む")}
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => {setFilter(e.target.value); setJump(undefined);}}
         >
           <option value="all">{t("全部", "All", "全部", "전체", "すべて")}</option>
           <option value="issues">{t("待核对", "Needs review", "待核對", "확인 필요", "要確認")}</option>
@@ -136,7 +152,7 @@ export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, resto
             const issue = audit.issues.get(i);
             const title = t("替换文件", "Replace file", "替換檔案", "파일 교체", "ファイルを交換");
             return (
-              <li key={i} className="analysis-head py-1">
+              <li key={i} data-audit-file={i} className="analysis-head py-1">
                 <span className="analysis-badge" data-tone={issue ? "warn" : undefined}>
                   #{i} · {labels[issue ?? audit.classifications.get(i)!]}
                 </span>
@@ -144,8 +160,16 @@ export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, resto
                   <LocalFilePicker
                     label={title + " " + i}
                     disabled={busy}
-                    onFiles={(files) => replace(i, files[0])}
+                    onFiles={(files) => { setJump(undefined); replace(i, files[0]); }}
                   />
+                )}
+                {!busy && jump?.audit===audit && jump.file===i && (
+                  <button type="button" data-inspect-back="" className="analysis-action" onClick={()=>{
+                    jump.origin.focus();
+                    setJump(undefined);
+                  }}>
+                    {t("返回关联组","Back to group","返回關聯群組","그룹으로 돌아가기","関連する組に戻る")}
+                  </button>
                 )}
               </li>
             );
@@ -156,7 +180,7 @@ export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, resto
         </ul>
       </details>
       {restore && (
-        <button type="button" className="analysis-action" disabled={busy} onClick={restore}>
+        <button type="button" className="analysis-action" data-return-restore="" disabled={busy} onClick={restore}>
           {t("撤销上次替换", "Undo replacement", "復原上次替換", "교체 취소", "交換を元に戻す")}
         </button>
       )}
@@ -218,10 +242,34 @@ export function ReturnAuditPanel({ audit, confirmed, busy, replace, clear, resto
         </details>
       )}
       <InterruptionCounts audit={audit} confirmed={confirmed&&!busy}/>
+      {audit.summary && audit.opportunities.length > 0 && (
+        <div data-return-linked="" className="min-w-0 space-y-1">
+          <strong>{t("有两轮记录的本人复访", "Returns backed by two runs", "有兩輪紀錄的本人回訪",
+            "두 실행으로 확인한 본인 재방문", "2 回の記録がある本人の再訪")}</strong>
+          {visits ? (
+            <p role="status" data-return-linked-total={visits.total}>
+              {t("合计","Total","合計","합계","合計")} {visits.total} ·{" "}
+              {t("主动","Voluntary","主動","자발적","自主的")} {visits.voluntary} ·{" "}
+              {t("提醒后","Reminded","提醒後","알림 후","通知後")} {visits.reminded}
+            </p>
+          ) : (
+            <p>{t("逐人核实并确认整批后显示。","Review each opportunity and confirm the batch to see counts.",
+              "逐人核實並確認整批後顯示。","참여자별 검토와 일괄 확인을 마치면 집계합니다.",
+              "一人ずつ照合し、全件を確認すると表示します。")}</p>
+          )}
+          <p className="analysis-note">
+            {t("仅统计有共同私题、已复测全部应测旧错并确认最终选择的 v4 记录。仅自报、代跑和演练不计入。",
+              "Requires a v4 record with shared personal tasks, all required failures retested and a final choice. Excludes self-reports alone, proxy runs and drills.",
+              "僅統計有共同私題、已複測全部應測舊錯並確認最終選擇的 v4 紀錄。僅自報、代跑和演練不計入。",
+              "공통 개인 문항, 필수 오답 재검사 완료, 최종 선택이 있는 v4 기록만 셉니다. 단순 자가 보고, 대리 실행, 연습은 제외합니다.",
+              "共通の個人課題があり、必要な誤答の再検証と最終選択が済んだ v4 記録のみ集計します。自己申告のみ、代理実行、練習は除外します。")}
+          </p>
+        </div>
+      )}
       {pct && (
         <div className="space-y-2">
           <p>
-            {t("主动复用", "Voluntary reuse", "主動重用", "자발적 재사용", "自主的な再利用")} · Wilson 95%{" "}
+            {t("自报主动复用", "Self-reported voluntary reuse", "自報主動重用", "자가 보고한 자발적 재사용", "自己申告による自主的な再利用")} · Wilson 95%{" "}
             {pct.low}–{pct.high}%
           </p>
           <p className="analysis-note">
