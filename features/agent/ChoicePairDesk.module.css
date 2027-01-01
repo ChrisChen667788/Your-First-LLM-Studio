@@ -1,0 +1,114 @@
+.root {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+.heading {
+  font-size: 1.08em;
+  line-height: 1.4;
+  margin: 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+.side {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-inline-size: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--rail);
+  font-variant-numeric: tabular-nums;
+}
+.side[data-risk="true"] {
+  border-inline-start: 3px solid var(--bad);
+}
+.row {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 0;
+  gap: 6px;
+  border-block-end: 1px solid var(--line);
+}
+.row:last-of-type {
+  border-block-end: none;
+}
+.row small {
+  grid-column: 1/-1;
+}
+.report {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-size: 0.92em;
+  min-inline-size: 0;
+}
+.summary {
+  font-size: 1.12em;
+  font-weight: 650;
+}
+.item {
+  border-inline-start: 3px solid var(--line);
+  min-inline-size: 0;
+  padding-inline-start: 10px;
+}
+.item[data-impact="true"] {
+  border-color: var(--blue);
+}
+.item:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+  scroll-margin-block: 6rem;
+}
+@media (forced-colors: active) {
+  .item:focus {
+    outline-color: Highlight;
+  }
+  .item[data-impact="true"] {
+    border-color: Highlight;
+  }
+  .side[data-risk="true"] {
+    border-color: CanvasText;
+  }
+}
+.root button[class~="cc-link"] {
+  background: transparent;
+  border: 0;
+  appearance: none;
+}
+.root select {
+  font: inherit;
+  font-size: 0.94em;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control);
+  min-block-size: 36px;
+  padding-inline: 10px;
+  margin-block-start: 4px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.root select:disabled {
+  color: var(--quiet);
+  background: var(--rail);
+  cursor: not-allowed;
+}
+.root :is(button, select):disabled {
+  opacity: 1;
+}
+.root button[class~="cc-link"]:disabled {
+  color: var(--quiet);
+}
+.root .item [data-cp-return] {
+  justify-self: start;
+}
+.root [data-cp-verdict="pause"] {
+  color: var(--bad);
+}
+.root [data-cp-verdict="consider"] {
+  color: var(--good);
+}

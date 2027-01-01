@@ -1,0 +1,44 @@
+.panel {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.panel summary {
+  cursor: pointer;
+  padding-block: 5px;
+}
+.panel[open] > summary {
+  border-block-end: 1px solid var(--line);
+  margin-block-end: 10px;
+}
+.panel label:has(select),
+.panel label:has(input[type="number"]) {
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
+}
+.panel :is(select, input[type="number"]) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 36px;
+  box-sizing: border-box;
+}
+.panel [role="status"] {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--rail);
+  overflow-wrap: anywhere;
+}
+.panel :is(select, input, summary, button):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@container (max-width:350px) {
+  .panel :is(button, select) {
+    inline-size: 100%;
+    min-block-size: 44px;
+  }
+  .panel [data-cost-week] div:has(> span + b) {
+    display: grid;
+    gap: 4px;
+  }
+}

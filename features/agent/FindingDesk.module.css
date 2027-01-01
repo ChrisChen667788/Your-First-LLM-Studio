@@ -1,0 +1,138 @@
+.desk,
+.card,
+.grid,
+.stack,
+.band,
+.gate {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+.desk {
+  container: answer-evidence / inline-size;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.desk h4,
+.desk p {
+  margin: 0;
+}
+.desk h4 {
+  font-size: 1.06em;
+  letter-spacing: -0.012em;
+  scroll-margin-block: 6rem;
+}
+.desk bdi {
+  white-space: pre-wrap;
+}
+.desk :is(legend, summary, button, bdi, span, label) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.desk summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.desk :is(select, input:not([type="checkbox"]), textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.desk :is(button, summary) {
+  min-block-size: 32px;
+  line-height: 1.45;
+}
+.desk .jump {
+  text-align: start;
+  min-block-size: 36px;
+}
+.desk :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.card,
+.gate,
+.band {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.gate,
+.band {
+  background: var(--rail);
+}
+.band[data-fd-state="fail"] {
+  border-inline-start: 3px solid var(--bad);
+}
+.band[data-fd-state="pass"] {
+  border-inline-start: 3px solid var(--blue);
+}
+.stack,
+.band {
+  gap: 8px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 10px;
+}
+.row {
+  display: flex;
+  gap: 6px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-width: 0;
+}
+.row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.row > label,
+.grid > label {
+  display: grid;
+  gap: 4px;
+}
+.card[open] > summary {
+  margin-block-end: 12px;
+}
+.stack > .card {
+  padding-block: 10px;
+}
+.quote {
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--blue);
+  background: var(--rail);
+  white-space: pre-wrap;
+}
+.pin {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 10px;
+}
+@container answer-evidence (max-width:540px) {
+  .desk .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk :is(.card, .gate, .band) {
+    padding: 10px;
+  }
+  .desk :is(button, summary) {
+    min-block-size: 38px;
+  }
+  .desk .row > label {
+    width: 100%;
+  }
+}
+@media (forced-colors: active) {
+  .desk :focus-visible {
+    outline-color: Highlight;
+  }
+  .desk :is(.gate, .band, .card) {
+    border-color: CanvasText;
+  }
+}

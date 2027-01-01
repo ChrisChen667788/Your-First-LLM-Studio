@@ -1,0 +1,66 @@
+.body,
+.group,
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.body {
+  line-height: 1.5;
+}
+.body :is(button, select, input[type="text"], summary) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.body :is(input[type="text"], select) {
+  width: 100%;
+}
+.body summary {
+  align-content: center;
+  cursor: pointer;
+}
+.body input[type="checkbox"] {
+  width: auto;
+  flex: none;
+}
+.body > details {
+  border-top: 1px solid var(--line);
+}
+.group {
+  padding-bottom: 8px;
+}
+.panel {
+  background: var(--rail);
+  border-inline-start: 3px solid var(--line);
+  padding: 10px;
+  border-radius: 10px;
+  gap: 5px;
+}
+.status {
+  font-weight: 600;
+}
+.panel[data-status="fail"] {
+  border-inline-start-color: var(--bad);
+}
+.breakdown,
+.pager {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.body :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .panel {
+    border: 1px solid CanvasText;
+  }
+}

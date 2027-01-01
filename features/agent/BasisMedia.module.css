@@ -1,0 +1,58 @@
+.panel {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+.panel summary {
+  cursor: pointer;
+}
+.item {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  padding: 12px;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 10px;
+  gap: 9px;
+}
+.item canvas {
+  width: 100%;
+  height: auto;
+  max-height: 260px;
+  object-fit: contain;
+  background: var(--rail);
+  border-radius: 6px;
+}
+.item label:not(:has([type="checkbox"])) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.item :is(select, textarea, input:not([type="checkbox"])) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+.panel [role="status"] {
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
+  border-radius: 8px;
+  background: var(--rail);
+  padding: 10px;
+}
+.panel :is(button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@container (max-width:400px) {
+  .item {
+    padding: 8px;
+  }
+  .panel :is(button, summary, select) {
+    min-height: 44px;
+  }
+}

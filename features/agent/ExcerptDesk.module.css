@@ -1,0 +1,118 @@
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-block-end: 1px solid var(--line);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 12px;
+}
+.card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 15px;
+  position: relative;
+}
+.card[data-active="true"] {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.card h5 {
+  font-size: 1em;
+  font-weight: 650;
+  margin: 0;
+}
+.commands {
+  margin-top: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.text {
+  font-size: 0.94em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  min-inline-size: 0;
+  color: inherit;
+  background: var(--rail);
+  padding: 10px;
+  border-radius: 8px;
+  tab-size: 3;
+  font-family: ui-monospace, monospace;
+  line-height: 1.55;
+}
+.file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  color: var(--blue);
+  background: var(--rail);
+  min-block-size: 44px;
+  padding: 8px 12px;
+  font-weight: 600;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.file:hover {
+  border-color: var(--blue);
+}
+.file:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+/* Keep the native file picker, keyboard handling and accessible name.
+   Only its locale-dependent filename caption is replaced. */
+.file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (forced-colors: active) {
+  .file {
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+  .file:focus-within {
+    outline-color: Highlight;
+  }
+}
+.needs {
+  padding-inline-start: 1.3em;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.risk {
+  border-inline-start: 3px solid var(--bad);
+  padding-inline-start: 10px;
+}
+@container locate (max-width:520px) {
+  .card {
+    padding: 12px;
+  }
+  .commands button {
+    flex: 1 1 auto;
+  }
+}
+@media (forced-colors: active) {
+  .card[data-active="true"] {
+    outline: 2px solid Highlight;
+  }
+}

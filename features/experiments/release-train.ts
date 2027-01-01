@@ -18,7 +18,7 @@ import { COMPAT_SAFETY_PLANS } from "./compat-safety-catalog";
 import { REQUEST_BOUNDARY_PLANS } from "./request-boundary-catalog";
 import { POST_BOUNDARY_PLANS } from "./post-boundary-catalog";
 
-export const RELEASE_TRAIN_ACTIVE_VERSION = "v9.279.0-dev.2" as const;
+export const RELEASE_TRAIN_ACTIVE_VERSION = "v9.459.0-dev.1" as const;
 export const RELEASE_TRAIN_DEVELOPMENT_VERSION =
   RELEASE_TRAIN_ACTIVE_VERSION;
 

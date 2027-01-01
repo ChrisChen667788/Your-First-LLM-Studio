@@ -1,0 +1,56 @@
+.desk {
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 14px;
+}
+.desk :global(.cc-link) {
+  border: 0;
+  padding-inline: 3px;
+  background: transparent;
+  color: var(--blue);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+  gap: 10px;
+}
+.tile {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  background: var(--rail);
+  border-radius: 10px;
+  padding: 12px;
+}
+.tile[data-risk="true"] {
+  border-inline-start: 3px solid var(--bad);
+}
+.criteria {
+  margin: 0;
+  padding-inline-start: 1.4em;
+}
+.criteria li {
+  padding-block: 4px;
+}
+.criteria bdi {
+  background: var(--rail);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: 14em;
+  overflow: auto;
+  line-height: 1.55;
+  font-size: 0.88em;
+  margin: 0;
+}
+.callout {
+  padding-block: 4px;
+  font-weight: 600;
+}
+@media (forced-colors: active) {
+  .tile[data-risk="true"] {
+    border-color: Highlight;
+  }
+}

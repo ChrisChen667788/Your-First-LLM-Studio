@@ -151,6 +151,27 @@ test("24,31,34,35 · keep notes unless explicitly amended, count later correctio
   assert.equal(route(row), "bypass");
   assert.equal(impact(undone.next, categories).rows[0].kind, "manual");
 });
+// The fixture contains SKU 007. Match it even inside free text, but do not
+// mistake an internal UUID or the salted bookmark digest for a source row.
+function containsReviewMaterial(raw: string) {
+  const visible = JSON.stringify(JSON.parse(raw), (key, value) => {
+    if (typeof value !== "string") return value;
+    if (
+      ["id", "event", "salt", "session"].includes(key) &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)
+    )
+      return "[uuid]";
+    if (key === "stamp" && /^[a-f0-9]{64}$/.test(value)) return "[stamp]";
+    return value;
+  });
+  return /sample0|周报|数量|个人|本周|personal-kind|007|备注/.test(visible);
+}
+test("44 · a random UUID may include 007 but a leaked source value must still fail", () => {
+  const id = "764e129b-f64e-4fa5-b391-233fa0070556";
+  assert.equal(containsReviewMaterial(JSON.stringify({ id, stamp: "0".repeat(63) + "7" })), false);
+  for (const row of [{ id: "007" }, { id, note: "item007" }, { id, text: s.table }, { stamp: "007" }])
+    assert.equal(containsReviewMaterial(JSON.stringify(row)), true);
+});
 test("41–42,44 · bind a pending review to the original range and version, disallow imported evidence and remove linked material", async () => {
   const v = testJob(),
     p = await bookmark(v.target, v.text, v.sources, v.credits);
@@ -160,7 +181,7 @@ test("41–42,44 · bind a pending review to the original range and version, dis
   assert.equal(await matches(p, { ...v.target, day: 2 }, v.text, v.sources, v.credits), false);
   const a = review(book, categories, v);
   const raw = JSON.stringify({ ...a.book, pending: p, preference: "lm" });
-  assert.doesNotMatch(raw, /sample0|周报|数量|个人|本周|personal-kind|007|备注/);
+  assert.equal(containsReviewMaterial(raw), false);
   const data = unpack(raw, book.binding, categories);
   assert.throws(() => unpack(raw.replace('"lm"', '"private.txt"'), book.binding, categories));
   assert.throws(() =>

@@ -1,0 +1,89 @@
+.modal {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100vw - 24px), 960px);
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(12px, 3vw, 24px);
+  background: var(--paper, Canvas);
+  color: var(--ink, CanvasText);
+  border: 1px solid var(--line, currentColor);
+  box-sizing: border-box;
+  box-shadow: 0 18px 64px rgb(10 28 59 / 24%);
+  border-radius: 16px;
+  overscroll-behavior: contain;
+}
+.modal::backdrop {
+  /* The underlying report contains model names and earlier votes. */
+  background: var(--page, Canvas);
+}
+.modal :is(input, textarea, select) {
+  min-height: 36px;
+  font: inherit;
+  padding: 7px 9px;
+  color: inherit;
+  border: 1px solid var(--line, currentColor);
+  background: var(--rail, Canvas);
+  border-radius: 7px;
+}
+.modal select {
+  height: 40px;
+}
+.modal button:global(.cc-link) {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  min-height: 36px;
+  padding-inline: 8px;
+}
+.modal input[type="checkbox"] {
+  min-height: auto;
+  accent-color: var(--blue);
+}
+.modal h3 {
+  margin: 0;
+  font-size: 1.1em;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.snippet {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.note {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow: auto;
+}
+.flag {
+  border-inline-start: 3px solid var(--bad, currentColor);
+  padding-inline-start: 10px;
+}
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.panel > button {
+  flex: 1 1 auto;
+}
+@media (forced-colors: active) {
+  .modal {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+  .modal::backdrop {
+    background: Canvas;
+  }
+}

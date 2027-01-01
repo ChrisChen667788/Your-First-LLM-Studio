@@ -1,0 +1,107 @@
+.shell {
+  padding: 4px 5px 6px;
+  color: var(--ink, CanvasText);
+  line-height: 1.55;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.card {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card legend {
+  font-weight: 650;
+  padding-inline: 6px;
+}
+.shell :is(textarea, select, input:not([type="checkbox"])) {
+  min-height: 38px;
+  font: inherit;
+  color: inherit;
+  background: var(--rail, Canvas);
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 4px;
+}
+.shell button:global(.cc-link) {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--blue);
+  min-height: 36px;
+  padding-inline: 4px;
+}
+.shell :global(.cc-link):disabled {
+  color: inherit;
+  opacity: 0.55;
+}
+.count {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.shell [aria-invalid="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.shell [role="alert"] {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 10px;
+  font-weight: 600;
+}
+.passage {
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  min-block-size: 90px;
+  max-block-size: 290px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  font: inherit;
+  background: var(--rail);
+  padding: 12px;
+  border-radius: 9px;
+}
+.allow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-block-size: 40px;
+}
+.allow input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--blue);
+}
+@container (max-width:620px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card {
+    padding: 10px;
+  }
+}
+
+.shell .card select {
+  height: 39px;
+  appearance: auto;
+}
+.shell .card textarea {
+  background: var(--paper);
+}
+.shell .card [role="alert"] {
+  color: var(--bad);
+}
+.shell .count {
+  color: var(--quiet);
+}

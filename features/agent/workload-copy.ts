@@ -6,7 +6,14 @@ export function workCopy(locale: string) {
     ...c,
     title: t("实际使用与返工", "Use and rework", "實際使用與返工", "실사용과 재작업", "実利用と手戻り"),
     open: t("登记一件工作", "Log a job", "登記一件工作", "작업 한 건 기록", "作業を1件記録"),
-    try: t("演练一周的返工", "Try the one-week example", "演練一週的返工", "한 주 예시 보기", "1 週間の例を試す"),
+    try: t(
+      "演练一周的返工",
+      "Try the one-week example",
+      "演練一週的返工",
+      "한 주 예시 보기",
+      "1 週間の例を試す",
+    ),
+    drafts: t("逐版核对", "Compare drafts", "逐版核對", "버전 대조", "版ごとに照合"),
     pages: [
       t("逐件登记", "Log", "逐件登記", "기록", "記録"),
       t("本周复盘", "Week", "本週回顧", "주간 검토", "週の振り返り"),

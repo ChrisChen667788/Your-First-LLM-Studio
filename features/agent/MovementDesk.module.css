@@ -1,0 +1,196 @@
+.root,
+.stack,
+.grid,
+.head,
+.rail,
+.item,
+.sheet,
+.tally,
+.trail {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+.root {
+  container: movement / inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.root [hidden] {
+  display: none !important;
+}
+.root :is(h3, h4, fieldset) {
+  min-inline-size: 0;
+}
+.root small {
+  font-size: 0.88em;
+  line-height: 1.5;
+}
+.head,
+.sheet,
+.trail {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--paper);
+}
+.head {
+  background: linear-gradient(120deg, color-mix(in srgb, var(--blue) 6%, var(--paper)), var(--paper));
+  gap: 14px;
+}
+.head h3 {
+  letter-spacing: -0.025em;
+  font-weight: 660;
+}
+.head p {
+  font-size: 0.93em;
+}
+.tally {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.tally > div {
+  display: grid;
+  align-content: space-between;
+  gap: 4px;
+  border-inline-start: 1px solid var(--line);
+  padding-inline: 10px;
+  min-inline-size: 0;
+}
+.tally > div:first-child {
+  border: 0;
+  padding-inline-start: 0;
+}
+.tally strong {
+  font-size: 1.13em;
+  line-height: 1.32;
+  letter-spacing: -0.025em;
+}
+.grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: start;
+}
+.rail {
+  max-block-size: 30rem;
+  overflow: auto;
+  padding: 5px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  gap: 4px;
+}
+.root .rail button.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  align-items: start;
+  white-space: normal;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  gap: 4px;
+  cursor: pointer;
+  padding: 10px;
+  font: inherit;
+}
+.root .rail button.item:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--rail);
+  border-color: var(--line);
+}
+.root .rail button.item[aria-pressed="true"] {
+  border-color: var(--blue);
+}
+.root .rail .item + button.item:not(:focus-visible, [aria-pressed="true"]) {
+  border-block-start-color: var(--line);
+}
+.item[data-kind="pending"] b,
+.item[data-kind="removed"] b,
+.alert {
+  color: var(--bad);
+}
+.item small {
+  font-size: 0.88em;
+}
+.code {
+  font-feature-settings: "tnum";
+  font-weight: 650;
+}
+.heading {
+  display: flex;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  line-height: 1.5;
+}
+.trail {
+  border-inline-start: 3px solid var(--blue);
+  background: var(--rail);
+}
+.root .pill {
+  font-size: 0.88em;
+  font-weight: 520;
+}
+.list {
+  display: grid;
+  gap: 6px;
+  max-block-size: 17rem;
+  overflow: auto;
+}
+.list span {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.detail {
+  display: grid;
+  gap: 6px;
+  padding-block: 5px;
+}
+@container movement (max-width: 720px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tally {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+  .tally > div:nth-child(odd) {
+    border: 0;
+    padding-inline-start: 0;
+  }
+}
+@container movement (max-width: 400px) {
+  .sheet,
+  .head,
+  .trail {
+    padding: 10px;
+  }
+  .root .rail button.item {
+    padding: 7px;
+  }
+  .rail {
+    max-block-size: 24rem;
+  }
+  .tally strong {
+    font-size: 1.02em;
+  }
+  .tally > div {
+    padding-inline: 6px;
+  }
+  .root :is(h3, h4) {
+    font-size: 1em;
+  }
+}
+@media (forced-colors: active) {
+  .item[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+  .head,
+  .trail,
+  .sheet {
+    border-color: CanvasText;
+  }
+}

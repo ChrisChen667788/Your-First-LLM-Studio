@@ -11,9 +11,9 @@
 
 **Would you let this answer update your inventory?** Both replies parse as JSON. Both say nine pens. Only one keeps the right SKU. This animation follows a saved run on an M1 Max. [Inspect both replies and replay the retry](./examples/stock-replay/README.md) without loading a model.
 
-[Source preview `9.279.0-dev.2`](./CHANGELOG.md#downloads) · [36-second demo](#demo) · [Screenshots](#gallery) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
+[Source preview `9.459.0-dev.1`](./CHANGELOG.md#downloads) · [36-second demo](#demo) · [Screenshots](#gallery) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
 
-[Review your first week](./docs/workload-validation.md) · [Compare chat replies with the work you delivered](./docs/adoption-validation.md) · [Test results and known limits](./docs/history-audit-279.md)
+[Start with two replies](./docs/resolve-validation.md) · [Why did the new model win?](./docs/fair-validation.md) · [Compare two chat exports](./docs/excerpt-validation.md) · [Does the fix survive a row shuffle?](./docs/review-369.md) · [Quoted or actually delivered?](./docs/statement-validation.md) · [When should a model ask first?](./docs/movement-validation.md) · [Same 30 kg, different goods](./docs/batch-validation.md) · [One missing row, one duplicate, same total](./docs/basis-validation.md) · [Better model or newer source data?](./docs/revision-validation.md) · [Review your first week](./docs/workload-validation.md) · [Compare chat replies with the work you delivered](./docs/adoption-validation.md) · [Review changes across drafts](./docs/provenance-validation.md) · [Earlier checks](./docs/history-audit-279.md)
 
 **Preview status** — This update ships as source only. Local checks cover the build and 99 routes. Independent testing on other devices, screen reader sessions and repeat use during real model switches are still pending. [Distribution and production limits](./release-state.json)
 

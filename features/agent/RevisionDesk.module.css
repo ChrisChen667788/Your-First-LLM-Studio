@@ -1,0 +1,77 @@
+.desk {
+  container-type: inline-size;
+  min-width: 0;
+}
+.desk :is(select, input, textarea) {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.desk :is(textarea, pre) {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.desk :is(fieldset, details, section) {
+  min-inline-size: 0;
+}
+.desk textarea {
+  line-height: 1.6;
+  resize: vertical;
+}
+.desk [aria-busy="true"] {
+  cursor: progress;
+}
+.trail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px;
+}
+.trail button {
+  display: grid;
+  align-content: start;
+  text-align: start;
+  gap: 5px;
+  border-radius: 10px;
+  line-height: 1.5;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+}
+.trail button[data-in-path="true"] {
+  border-inline-start: 3px solid var(--blue);
+}
+.trail button[aria-pressed="true"],
+.trail button:hover {
+  background: var(--rail);
+  border-color: var(--blue);
+}
+.trail button[aria-pressed="true"] b {
+  color: var(--blue);
+}
+.desk :is(button, summary, select) {
+  min-height: 40px;
+}
+.desk :is(summary, button):disabled {
+  opacity: 0.7;
+}
+.desk [data-rv-row] {
+  padding-block: 4px;
+  line-height: 1.55;
+}
+@container (max-width:560px) {
+  .desk :is(button, summary, select) {
+    min-height: 44px;
+  }
+  .trail button {
+    padding: 8px 10px;
+    gap: 2px;
+  }
+}
+@media (forced-colors: active) {
+  .trail button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

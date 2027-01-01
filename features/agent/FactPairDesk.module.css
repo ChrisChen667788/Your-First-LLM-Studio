@@ -1,0 +1,103 @@
+.desk {
+  font-variant-numeric: tabular-nums;
+}
+.desk h5,
+.desk h6 {
+  margin: 0;
+  font-size: 1em;
+  line-height: 1.5;
+}
+.desk h5:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+.desk button:global(.cc-link) {
+  appearance: none;
+  min-block-size: 36px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  color: var(--blue);
+  background: transparent;
+}
+.desk :is([data-fp-risk], [data-state="fail"], [role="alert"]) {
+  color: var(--bad);
+}
+.desk mark {
+  background: var(--paper);
+  border-radius: 3px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--blue);
+  text-underline-offset: 3px;
+}
+.desk input[type="checkbox"] {
+  accent-color: var(--blue);
+}
+.fields,
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+  gap: 12px;
+}
+.pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+  align-items: start;
+}
+.desk .pair article {
+  padding: 14px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.actions button {
+  flex: 1 0 4.5rem;
+}
+.actions button[aria-pressed="true"] {
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  background: var(--tint);
+}
+.desk [data-fp-passage] {
+  min-block-size: 3.5rem;
+  max-block-size: 12rem;
+  overflow: auto;
+}
+.desk [data-fp-list] {
+  text-overflow: ellipsis;
+}
+.desk [data-fp-count] {
+  gap: 2px;
+}
+@media (forced-colors: active) {
+  .actions button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+.desk :is(input:not([type="checkbox"]), textarea, select) {
+  min-height: 38px;
+  font: inherit;
+  padding: 7px 9px;
+  margin-top: 4px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius-small, 7px);
+}
+.desk select {
+  height: 40px;
+}
+.desk .toolbar label {
+  flex: 1 1 230px;
+}
+.desk select[data-fp-list] {
+  white-space: nowrap;
+  overflow: hidden;
+}
+@container locate (max-width: 440px) {
+  .desk .toolbar label {
+    flex-basis: 100%;
+  }
+}

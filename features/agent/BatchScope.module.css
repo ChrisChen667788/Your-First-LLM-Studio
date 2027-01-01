@@ -1,0 +1,106 @@
+.root,
+.panel,
+.grid,
+.records,
+.records > li,
+.metrics {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.root :is(input:not([type="checkbox"]), select, textarea, pre, button) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.root :is(input:not([type="checkbox"]), select, textarea) {
+  inline-size: 100%;
+  font: inherit;
+}
+.root label:not(:has(input[type="checkbox"])) {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+.root pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.82rem;
+}
+.panel {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.panel legend {
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: center;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 10px;
+}
+.root .file {
+  position: relative;
+  cursor: pointer;
+  min-height: 44px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--rail);
+}
+.root .file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  height: 100%;
+}
+.root .file:focus-within,
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.records {
+  padding: 0;
+  list-style: none;
+  gap: 0;
+}
+.records > li {
+  gap: 6px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.metrics {
+  background: var(--rail);
+  padding: 10px 12px;
+  border-radius: 10px;
+  gap: 6px;
+}
+.root [role="alert"] {
+  color: var(--bad);
+}
+@container (max-width:520px) {
+  .panel,
+  .metrics {
+    padding: 8px;
+  }
+  .root :is(input:not([type="checkbox"]), button, select, summary) {
+    min-height: 44px;
+  }
+}

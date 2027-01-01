@@ -1,5 +1,25 @@
 # First LLM Studio · Documentation / 文档导航
 
+[9.459.0-dev.1 从两份回答到下一次换模 / Start with two replies](./resolve-validation.md) · [补证](./choice-pair-next.md) · [首次使用](./resolve-next.md) · [关键原句](./start-pair-next.md) · [再次换模](./fact-pair-next.md) · [下一轮](./repeat-pair-next.md)
+
+[9.419.0-dev.1 同条件核对、匿名复判、实际成本和按任务选型 / Compare under matched conditions](./fair-validation.md) · [输入](./excerpt-next.md) · [复判](./input-next.md) · [成本](./blind-pair-next.md) · [选型](./effort-pair-next.md) · [补证计划](./choice-pair-next.md)
+
+[9.379.0-dev.1 从导出中核对旧错 / Compare saved replies](./excerpt-validation.md) · [50 项范围](./return-check-next.md) · [输入与尝试次数 / Input](./excerpt-next.md)
+
+[9.369.0-dev.1 使用与验收 / Local verification](./review-369.md) · [旧错定位](./finding-validation.md) · [同条件复测](./trial-validation.md) · [试用记录](./return-check-validation.md) · [文件选段 / Selection](./return-check-next.md)
+
+[9.339.0-dev.1 答卷原句与交付 / Answer evidence](./statement-validation.md)
+
+[9.329.0-dev.1 使用与验收 / Local verification](./movement-validation.md) · [原话与澄清 / Clarification](./movement-next.md) · [答卷中的实际行动 / Next](./statement-next.md)
+
+[9.319.0-dev.1 使用与验收 / Local verification](./batch-validation.md) · [改单与撤回 / Changes](./batch-next.md) · [原话与澄清 / Next](./movement-next.md)
+
+[9.309.0-dev.1 使用与验收 / Local verification](./basis-validation.md) · [整批交付核对 / Delivery checks](./basis-next.md) · [改单与撤回 / Next](./batch-next.md)
+
+[9.299.0-dev.1 使用与验收 / Local verification](./revision-validation.md) · [核对当时资料 / Source comparison](./revision-next.md) · [整批核对计划 / Next](./basis-next.md)
+
+[9.289.0-dev.1 使用与验收 / Local verification](./provenance-validation.md) · [逐版核对 / Draft history](./provenance-next.md) · [下一轮 / Next](./revision-next.md)
+
 [9.279.0-dev.2 历史回归与尚待验收项 / Regression review](./history-audit-279.md)
 
 [9.279.0-dev.1 使用与验收 / Local verification](./adoption-validation.md) · [从成稿补记 / Review deliveries](./adoption-next.md) · [下一轮 / Next](./provenance-next.md)

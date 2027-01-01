@@ -5,13 +5,72 @@
 
 | 目标 / Goal | 入口 / Get it | 包含内容 / What you get |
 |---|---|---|
-| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.279.0-dev.2`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
+| 试最新功能 / Try the current features | [运行源码 / Quick start](./README.md#quick-start) | 开发预览 `9.459.0-dev.1`，请同时记录提交号。Current source, including the changes below. Record the Git revision for a retest. |
 | 固定正式版本 / Pin the public release | [v0.4.0](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v0.4.0) · 2026-06-12 | 源码归档，未附安装包。Source archives only. |
 | 查看早期 Mac 预览 / Inspect the older Mac preview | [v1.1.0-rc.2](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases/tag/v1.1.0-rc.2) · 2026-07-16 | Apple Silicon 预发布包，未经 Apple 公证。Does not contain the current retest workflow. |
 
 [全部公开发布 / All releases](https://github.com/ChrisChen667788/Your-First-LLM-Studio/releases) · [分发状态 / Distribution status](./release-state.json) · [发布规则 / Version policy](./docs/release-process.md)
 
 ## 源码更新，尚未发布 / Unreleased
+
+### [9.459.0-dev.1](./docs/resolve-validation.md) · 从两份回答开始 / Start with two replies
+
+粘贴两份回答，按自己的编号、数量和禁止项核对关键原句。比较还缺资料时，可以只查看当前允许的范围。下次更换候选时可带回已核实的原答和要求，新答需重新判定。
+
+Paste two replies and check the exact details that matter. Follow a missing check to its source without running a model. Reuse the baseline and requirements when the candidate changes, then assess the new answer separately.
+
+### [9.419.0-dev.1](./docs/fair-validation.md) · 同条件复查换模收益 / Compare like for like
+
+从两份聊天导出核对输入与尝试次数，按同一判据换序复判，分开计算等待和人工操作，再按任务决定是否试用。保留失败和无法核实的记录。只在本机读取授权材料，无需重新请求模型。
+
+Compare the original inputs and attempts, review replies in both orders and account for waiting and manual work. Keep failed attempts and unknowns visible. The workflow uses authorized local files without running the models again.
+
+### [9.379.0-dev.1](./docs/excerpt-validation.md) · 从聊天导出复查旧错 / Recheck saved replies
+
+- 从本机导出选择原答和新答，单独圈选表头、明细和解释。可用同次副本修补丢列，资料不同或身份不明时先核实。
+- Select saved replies, compare matching rows and revisit a bookmarked position after reopening the files. Separate copies from new attempts. No inference or upload is required.
+- 独立设备、真人读屏和本人复访仍待验收。Independent device, screen reader and return-use evidence remains open.
+
+### [9.369.0-dev.1](./docs/review-369.md) · 旧错复测与试用回看 / Retest a failure and follow up
+
+- 从 Agent 的「旧错复测」打开旧错片段，核对新答卷里的正文、表格或 JSON。原模型和候选分开授权，撤销批量定位时保留手改。
+- 对顺序无关的清单，把出错行放在开头、中间和末尾。按已有记录配对，列出缺少的答卷。试用后单独记录回退、禁止动作和额外核查时间。
+- Locate a prior mistake in an approved answer, compare matched runs by row position and track what happened after trying a model. This offline review sends no inference requests. Independent device checks and real return visits remain open.
+
+### [9.339.0-dev.1](./docs/statement-validation.md) · 答卷原句与交付 / Did the model actually adopt the value?
+
+- 从冻结判分定位到模型原话、表格或 JSON 字段。将引用、假设、待核值和实际交付分开，复查追问后仍擅改的情形。
+- 在相同材料下比较两侧答卷，保留首答错误，分别查看正文与交付行是否修复。原文仅用于本次核对。
+- Trace disputed grades to selected text and delivery rows. Compare quotations, actual edits and recovery after clarification. Human timing, independent reproduction and repeat use remain open.
+
+### [9.329.0-dev.1](./docs/movement-validation.md) · 原话与澄清 / When to ask first
+
+- 从获准使用的聊天、邮件与回单摘录核对变更。区分提议、转述、样例和有效原件，查看撤回不同对象会带来什么结果。
+- 分开检查模型有没有问对问题、是否已擅自改数、得到答复后有没有更新。重开时只恢复核对位置，需重新提供原件。
+- Review selected passages and distinguish suggestions, quotes and examples from authorized changes. Compare premature edits, unnecessary questions and follow-up answers under matched conditions. Independent device and return-use studies remain open.
+
+### [9.319.0-dev.1](./docs/batch-validation.md) · 核对改单与撤回 / Review changed deliveries
+
+- 两版总量相同也能找到移除、新增和撤回的货号。按截止点分列已收与在途，只展开受影响的明细和引用。
+- 两侧材料版本有差异时先补证。使用原答卷在本机重判，无需重跑模型。跨设备和真实用户复用仍待验证。
+- Trace corrections, reversals and receipts even when totals agree. Check what each model actually received before comparing answers. Regrade saved answers locally. Independent device and repeat-use checks remain open.
+
+### [9.309.0-dev.1](./docs/basis-validation.md) · 整批交付核对 / Check a whole delivery
+
+- 总数相同也能定位漏行与重复，分开看各仓小计、实际收到的明细和引用依据。Find missing and repeated items even when the total matches. Inspect subtotals, received rows and citations separately.
+- 试算只修一行的结果。撤回原页后清除关联内容。下次换模可沿用核对要求，重新选择材料。Preview one correction, withdraw a source page or carry the rules forward without copying answers.
+
+### [9.299.0-dev.1](./docs/revision-validation.md) · 核对当时资料 / Compare what each model received
+
+- 从已确认的事实错误进入，逐项核对两次答复所用的表格、变更通知和生效时间。Trace a corrected value back to the exact record and version available to each model.
+- 分开显示资料更新、输入漏行和同条件答错。先核对原答，再估算需要补测哪一侧。Separate missing input and changed sources from answer errors. See which side needs another run before spending tokens.
+- 保存定位后，重开需重新授权原件。可预览撤回范围，仅向下次复测交接检查目标和材料类型。Reopen with the originals, review what revocation affects and carry a check forward without sharing answers.
+
+### [9.289.0-dev.1](./docs/provenance-validation.md) · 多稿核对 / Review revisions
+
+- 在已有工作旁追加新稿，选中实际交付的分支。已确认的相同字段可以按组沿用，单独排除的项目继续待查。Compare versions of one job and reuse verified fields without skipping exceptions.
+- 分开查看发出前改错、发出后更正和新要求。稿件相同也可标记刚发现的错误。Separate corrections from new requests and flag errors discovered in unchanged text.
+- 用同一批材料比较手记与辅助登记的操作及耗时。只保存核对进度和必要摘要，重开须重选原件。Compare manual and assisted logging on matching material. Reopen with the originals to resume.
 
 ### [9.279.0-dev.2](./docs/history-audit-279.md) · 复核成稿与等待时间 / Delivery and latency corrections
 

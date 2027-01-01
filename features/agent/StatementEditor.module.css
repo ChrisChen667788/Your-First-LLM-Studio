@@ -1,0 +1,126 @@
+.root,
+.card,
+.stack,
+.fields,
+.body {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root {
+  container: statement / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.root :is(input, textarea, select, button, label, details, fieldset, summary) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+.root :is(select, textarea, input:not([type="checkbox"])) {
+  inline-size: 100%;
+}
+.root label:not(.check) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.root :is(select, button, input[type="text"]) {
+  min-block-size: 44px;
+}
+.root summary {
+  display: list-item;
+  cursor: pointer;
+  line-height: 1.5;
+  font-weight: 600;
+  padding-block: 11px;
+  min-block-size: 44px;
+}
+.root summary small {
+  font-weight: 450;
+}
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.root .check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-block-size: 32px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.root .check input {
+  flex: 0 0 auto;
+  width: auto;
+  margin-block-start: 4px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  align-items: end;
+}
+.card,
+.root details {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  padding: 12px;
+}
+.root details {
+  padding-block: 0;
+}
+.body {
+  padding-block: 6px 12px;
+}
+.context {
+  padding: 10px 12px;
+  background: var(--rail);
+  border-radius: 8px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.context mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--blue) 14%, var(--paper));
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.root [role="alert"] {
+  color: var(--bad);
+}
+.root textarea[readonly] {
+  background: var(--rail);
+  cursor: text;
+  line-height: 1.65;
+}
+.root :is(pre, blockquote) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+@container statement (max-width:390px) {
+  .card,
+  .root details {
+    padding-inline: 9px;
+  }
+  .fields,
+  .body {
+    gap: 8px;
+  }
+}
+@media (forced-colors: active) {
+  .context mark {
+    outline: 1px solid Highlight;
+  }
+}

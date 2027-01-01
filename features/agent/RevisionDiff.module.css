@@ -1,0 +1,95 @@
+.diff,
+.stack,
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.diff {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.item,
+.picker,
+.tools {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--paper);
+}
+.diff :is(select, input[type="text"], pre, label, button) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.diff :is(select, input[type="text"]) {
+  width: 100%;
+  font: inherit;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.item[data-kind="changed"],
+.item[data-kind="added"] {
+  border-inline-start: 3px solid var(--blue);
+}
+.item[data-kind="removed"] {
+  border-inline-start: 3px solid var(--bad);
+}
+.item[data-kind="uncertain"] {
+  border-style: dashed;
+}
+.diff pre {
+  padding: 8px;
+  margin: 4px 0;
+  background: var(--rail);
+  border-radius: 7px;
+  line-height: 1.5;
+  max-height: 14rem;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.stack {
+  gap: 6px;
+}
+.picker {
+  max-height: 16rem;
+  overflow: auto;
+}
+.tools summary {
+  cursor: pointer;
+  line-height: 1.6;
+}
+.tools[open] summary {
+  margin-block-end: 10px;
+}
+@container (max-width: 520px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .item,
+  .picker,
+  .tools {
+    padding: 8px;
+  }
+  .diff :is(select, button, input[type="text"], summary) {
+    min-height: 44px;
+  }
+}
+
+.context {
+  max-height: 20rem;
+  overflow: auto;
+}
+.context pre {
+  max-height: none;
+}
+.context > [data-selected="true"] {
+  border-inline-start: 3px solid var(--blue);
+  padding-inline-start: 8px;
+}

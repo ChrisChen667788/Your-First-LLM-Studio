@@ -15,6 +15,7 @@ type Props = {
   c: Words;
   locale: string;
   focusId?: string;
+  onDraft: (id: string) => void;
   onSelect: (id?: string) => void;
   onCommit: (v: Book) => void;
 };
@@ -27,7 +28,9 @@ function fresh(props: Props, prev?: Entry, trial = false) {
   }
   const task = trial ? book.trial?.draft.task : prev?.task;
   const cat =
-    categories.find((x) => x.id === task) ?? categories.find((x) => x.planned !== x.original) ?? categories[0];
+    categories.find((x) => x.id === task) ??
+    categories.find((x) => x.planned !== x.original) ??
+    categories[0];
   return available(blankJob(crypto.randomUUID(), cat.id, prev?.day ?? 1, trial), rows, cat);
 }
 export function WorkloadLog(props: Props) {
@@ -198,7 +201,12 @@ export function WorkloadLog(props: Props) {
             />
           )}
         </div>
-        <Before c={c} j={j} patch={patch} locked={!!old || j.result !== "unknown" || j.attempt !== "unknown"} />
+        <Before
+          c={c}
+          j={j}
+          patch={patch}
+          locked={!!old || j.result !== "unknown" || j.attempt !== "unknown"}
+        />
         <Outcome {...fields} />
         <Effort {...fields} locale={locale} onValid={time} />
         <Evidence {...fields} onValid={link} />
@@ -223,8 +231,8 @@ export function WorkloadLog(props: Props) {
           </strong>
           {gaps(visibleRows(review.history), categories, !!j.trial).map((x, i) => (
             <div key={x.category.id}>
-              {x.category.name} · {t("缺口", "Missing", "缺口", "누락", "未記録")} {list[i].low}–{list[i].high} →{" "}
-              {x.low}–{x.high}
+              {x.category.name} · {t("缺口", "Missing", "缺口", "누락", "未記録")} {list[i].low}–
+              {list[i].high} → {x.low}–{x.high}
             </div>
           ))}
           <small>
@@ -271,26 +279,37 @@ export function WorkloadLog(props: Props) {
             .slice()
             .reverse()
             .map((r, i) => (
-              <button
-                type="button"
-                key={r.id}
-                className={style.item}
-                data-use-row={r.id}
-                onClick={() => {
-                  if (props.focusId !== r.id) onSelect(r.id);
-                  else restart(r);
-                }}
-              >
-                <span>
-                  #{rows.length - i} · {categories.find((x) => x.id === r.task)?.name} ·{" "}
-                  {r.trial ? c.period : c.main} {r.day}
-                  {r.extra ? " · " + c.extra : ""}
-                </span>
-                <b>
-                  {route(r) === "unknown" && r.result !== "unknown" ? c.outcomes[r.result] + " · " : ""}
-                  {c.route[route(r)]}
-                </b>
-              </button>
+              <div key={r.id} className={style.record}>
+                <button
+                  type="button"
+                  className={style.item}
+                  data-use-row={r.id}
+                  onClick={() => {
+                    if (props.focusId !== r.id) onSelect(r.id);
+                    else restart(r);
+                  }}
+                >
+                  <span>
+                    #{rows.length - i} · {categories.find((x) => x.id === r.task)?.name} ·{" "}
+                    {r.trial ? c.period : c.main} {r.day}
+                    {r.extra ? " · " + c.extra : ""}
+                  </span>
+                  <b>
+                    {route(r) === "unknown" && r.result !== "unknown" ? c.outcomes[r.result] + " · " : ""}
+                    {c.route[route(r)]}
+                  </b>
+                </button>
+                {!r.trial && (
+                  <button
+                    type="button"
+                    className="cc-button"
+                    data-review-open={r.id}
+                    onClick={() => props.onDraft(r.id)}
+                  >
+                    {c.drafts} · {book.sheets?.find((s) => s.job === r.id)?.drafts.length ?? 0}
+                  </button>
+                )}
+              </div>
             ))}
         </section>
       )}

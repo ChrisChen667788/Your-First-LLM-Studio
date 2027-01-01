@@ -1,0 +1,119 @@
+.root,
+.panel,
+.inner,
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.root {
+  container: finding-editor / inline-size;
+}
+.root :is(input, textarea, select, button, label, summary, details, span, small) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.root :is(textarea, select) {
+  width: 100%;
+}
+.root :is(select, button, summary) {
+  min-block-size: 44px;
+}
+.root label:not(.check) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.root .check {
+  display: flex;
+  align-items: baseline;
+  cursor: pointer;
+  gap: 10px;
+  padding-block: 6px;
+}
+.root .check input {
+  flex: 0 0 auto;
+  width: auto;
+}
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.panel,
+.item {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.item {
+  padding-block: 0;
+}
+.inner {
+  padding-block: 6px 12px;
+}
+.root summary {
+  display: list-item;
+  cursor: pointer;
+  line-height: 1.55;
+  font-weight: 600;
+  padding-block: 11px;
+}
+.root summary small {
+  font-weight: 450;
+}
+.flex {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.context,
+.root textarea[readonly] {
+  background: var(--rail);
+  line-height: 1.65;
+}
+.root textarea[readonly] {
+  cursor: text;
+}
+.context {
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  border-radius: 8px;
+}
+.context mark {
+  font-weight: 650;
+  color: inherit;
+  background: color-mix(in srgb, var(--blue) 13%, var(--paper));
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  align-items: end;
+}
+.root [role="alert"] {
+  color: var(--bad);
+}
+@container finding-editor (max-width:390px) {
+  .item,
+  .panel {
+    padding-inline: 9px;
+  }
+  .inner,
+  .fields {
+    gap: 8px;
+  }
+}
+@media (forced-colors: active) {
+  .context mark {
+    outline: 1px solid Highlight;
+  }
+}

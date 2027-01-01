@@ -17,6 +17,18 @@ export type Credit = {
   conflict?: boolean;
 };
 export type Check = {
+  batch?: {
+    statement?:{source:"chat"|"mail"|"receipt"; clarify:boolean; distinguish?:boolean};
+    changes?:{withdraw:boolean;crossPeriod:boolean;deduct:"return"|"returned"};
+    mode: "details" | "summary" | "both";
+    citations: boolean;
+    critical: boolean;
+    subtotal: boolean;
+    splits: boolean;
+    precision: number;
+    rounding: "line" | "total" | "unknown";
+  };
+  material?: "table" | "instructions" | "document" | "chat";
   task: string;
   condition: "handoff" | "format" | "value" | "scope" | "rewrite";
   stage: "draft" | "check" | "final" | "any";

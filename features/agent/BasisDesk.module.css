@@ -1,0 +1,154 @@
+.root,
+.body,
+.pair,
+.card,
+.work,
+.meta,
+.head,
+.values {
+  display: grid;
+  min-inline-size: 0;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.root {
+  container: basis / inline-size;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.root label:has(> input[type="file"]) {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--rail);
+  text-align: center;
+  cursor: pointer;
+}
+.root label:has(> input[type="file"]):focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.root label:has(> input[type="file"]:disabled) {
+  opacity: 0.55;
+}
+.root label > input[type="file"] {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.root .values small {
+  display: block;
+  font-weight: 400;
+}
+.body {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.body :is(input[type="text"], input[type="number"], textarea, select, button) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.body :is(input[type="checkbox"], input[type="radio"]) {
+  width: auto;
+  flex-shrink: 0;
+  align-self: center;
+}
+.body :is(button, summary, select) {
+  min-height: 44px;
+  white-space: normal;
+  line-height: 1.45;
+}
+.root :is(h3, h4, p, dl, dd) {
+  margin: 0;
+}
+.root h4 {
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.root label {
+  min-width: 0;
+}
+.card,
+.work {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  align-content: start;
+}
+.head,
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.head b {
+  border-inline-start: 3px solid var(--blue);
+  padding-inline-start: 9px;
+}
+.work {
+  background: var(--rail);
+  border-color: transparent;
+}
+.work[data-status="regression"] {
+  border-color: var(--bad);
+}
+.values {
+  gap: 6px;
+}
+.values > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-block-end: 1px solid var(--line);
+  padding: 6px 0;
+}
+.values > div:last-child {
+  border: 0;
+}
+.values dd {
+  font-weight: 600;
+}
+.root [data-basis-focus] {
+  scroll-margin-block: 120px;
+}
+@container basis (min-width:810px) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container basis (max-width:420px) {
+  .card,
+  .body,
+  .work {
+    padding: 9px;
+  }
+  .root button {
+    max-inline-size: 100%;
+  }
+}
+@media (forced-colors: active) {
+  .work,
+  .card {
+    border: 1px solid CanvasText;
+  }
+}

@@ -1,0 +1,163 @@
+.root,
+.stack,
+.panel,
+.line,
+.columns,
+.highlight,
+.list {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.root {
+  container: locate / inline-size;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.root :is(button, summary, legend, label, select, textarea, input, bdi, small, strong, span) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.root :is(button, summary) {
+  cursor: pointer;
+  min-block-size: 34px;
+  line-height: 1.45;
+}
+.root :is(button, input):disabled {
+  cursor: not-allowed;
+}
+.root summary {
+  font-weight: 600;
+}
+.root :is(button, input, textarea, select, summary, h4) {
+  scroll-margin-block: 6rem;
+}
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.root :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  display: block;
+}
+.root textarea {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  resize: vertical;
+  font-family: inherit;
+}
+.root :is(h4, p, fieldset) {
+  margin: 0;
+}
+.root h4 {
+  font-size: 1.08em;
+  letter-spacing: -0.012em;
+}
+.root :is(label, small) {
+  font-size: 0.94em;
+}
+.root small {
+  line-height: 1.5;
+}
+.root bdi {
+  white-space: pre-wrap;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  justify-content: space-between;
+}
+.stack {
+  gap: 8px;
+}
+.columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.panel,
+.highlight {
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 12px;
+}
+.panel[open] > summary {
+  margin-block-end: 12px;
+}
+.highlight {
+  background: var(--rail);
+  gap: 8px;
+}
+.list {
+  gap: 0;
+}
+.list > article {
+  border-block-start: 1px solid var(--line);
+  padding-block: 12px;
+}
+.indicator {
+  display: inline-block;
+  border-radius: 30px;
+  padding: 3px 9px;
+  font-size: 0.9em;
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+.quote {
+  border-inline-start: 3px solid var(--blue);
+  padding: 8px 10px;
+  background: var(--rail);
+  white-space: pre-wrap;
+}
+.quote[data-critical="true"] {
+  border-color: var(--bad);
+}
+.count {
+  font-weight: 600;
+  font-size: 1.25rem;
+  margin-inline-end: 5px;
+  letter-spacing: -0.01em;
+}
+.hint {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 10px;
+}
+.root .subtle {
+  text-align: start;
+}
+@container locate (max-width:520px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root :is(button, summary) {
+    min-block-size: 40px;
+  }
+  .root .line > label {
+    width: 100%;
+  }
+  .panel,
+  .highlight {
+    padding: 10px;
+  }
+  .panel .panel {
+    border-inline: 0;
+    padding-inline: 0;
+    border-radius: 0;
+  }
+}
+@media (forced-colors: active) {
+  .root :focus-visible {
+    outline-color: Highlight;
+  }
+  .quote {
+    border-color: CanvasText;
+  }
+}

@@ -1,0 +1,228 @@
+.root,
+.stack,
+.pair,
+.grid,
+.card,
+.plain,
+.note,
+.hero,
+.balance,
+.item,
+.metrics,
+.list {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+.root {
+  container: delivery / inline-size;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.root :is(h3, h4, p, dl, dt, dd, pre, fieldset) {
+  margin: 0;
+}
+.root :is(select, textarea, button, input, label, summary, details, section, div, fieldset) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+.root :is(button, summary, select) {
+  min-block-size: 44px;
+  white-space: normal;
+  line-height: 1.45;
+}
+.root :is(button, summary) {
+  cursor: pointer;
+}
+.root button:disabled {
+  cursor: default;
+}
+.root label {
+  display: grid;
+  gap: 6px;
+}
+.root :is(input, textarea, select) {
+  width: 100%;
+}
+.root input[type="checkbox"] {
+  width: auto;
+  flex-shrink: 0;
+}
+.root .check,
+.root label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.root :is(summary, button, [tabindex]) {
+  scroll-margin-block: 110px;
+}
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.root label:has(> input[type="file"]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+  padding: 6px 10px;
+  background: var(--rail);
+}
+.root label:has(> input[type="file"]):focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.root label > input[type="file"] {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.root summary {
+  padding-block: 9px;
+  font-weight: 600;
+}
+.root details[open] > summary {
+  margin-bottom: 10px;
+}
+.root h3 {
+  font-size: 1.08rem;
+  letter-spacing: -0.016em;
+}
+.root h4 span {
+  color: var(--blue);
+  padding-inline-end: 6px;
+}
+.root .row,
+.trail,
+.balance dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.root .row {
+  align-items: center;
+}
+.trail {
+  font-size: 0.88em;
+  justify-content: start;
+  gap: 8px 18px;
+}
+.plain {
+  border: none;
+  padding: 0;
+}
+.card,
+.note,
+.hero {
+  border-radius: 13px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.note,
+.hero,
+.metrics > div {
+  background: var(--rail);
+}
+.hero {
+  border-left: 3px solid var(--blue);
+  padding: 16px;
+}
+.hero h3 {
+  font-size: 1.2rem;
+}
+.root details.card {
+  display: block;
+  padding-block: 8px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.metrics > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 0.84em;
+  gap: 4px;
+  padding: 9px;
+  border-radius: 8px;
+}
+.metrics b {
+  font-size: 1.18em;
+}
+.balance,
+.item {
+  border-block-start: 1px solid var(--line);
+  gap: 6px;
+  padding-block: 10px;
+}
+.balance dl > div {
+  padding-block: 3px;
+  font-size: 0.94em;
+}
+.balance dd {
+  font-weight: 600;
+}
+.balance[data-balance="fail"] strong,
+.balance[data-balance="fail"] [data-batch-actual],
+.card[data-batch-grade="fail"] > .row > strong {
+  color: var(--bad);
+}
+.list {
+  max-block-size: 26rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 5px;
+  gap: 6px;
+}
+@container delivery (min-width:720px) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+@container delivery (max-width:400px) {
+  .hero,
+  .note,
+  .card {
+    padding: 10px;
+  }
+  .metrics > div {
+    padding: 6px;
+  }
+  .metrics b {
+    font-size: 1.04em;
+  }
+  .root h3 {
+    font-size: 1rem;
+  }
+}
+@media (forced-colors: active) {
+  .card,
+  .note,
+  .hero,
+  .metrics > div {
+    border: 1px solid CanvasText;
+  }
+}

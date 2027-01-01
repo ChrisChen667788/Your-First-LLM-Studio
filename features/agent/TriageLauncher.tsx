@@ -3,6 +3,7 @@ import { forwardRef, useImperativeHandle, useRef, useState, useEffect } from "re
 import type { AgentTurn } from "./session-model";
 import { triageText } from "./triage-text";
 import { deferredPanel } from "./continuation-panel";
+import { LocateLauncher } from "./LocateLauncher";
 import { CrossoverLauncher } from "./CrossoverLauncher";
 import css from "./Triage.module.css";
 
@@ -32,6 +33,7 @@ export const TriageLauncher = forwardRef<TriageHandle, TriageProps>(function Tri
     <>
       <div className={css.launch} style={{ flexWrap: "wrap", gap: 8 }}>
         <CrossoverLauncher locale={props.locale} scope={props.scope} />
+        <LocateLauncher locale={props.locale}/>
         <button
           type="button"
           className="cc-link"

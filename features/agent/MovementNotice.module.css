@@ -1,0 +1,122 @@
+.root,
+.box,
+.grid,
+.line,
+.list {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.root :is(input, select, textarea, button, fieldset, label) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+.root :is(input[type="text"], textarea, select) {
+  inline-size: 100%;
+}
+.root label:not(.inline) {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.root .inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.root .inline input {
+  width: auto;
+  flex-shrink: 0;
+}
+.root :is(select, button, summary, input[type="text"]) {
+  min-block-size: 44px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  align-items: end;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.root .file {
+  position: relative;
+  min-block-size: 44px;
+  align-items: center;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--rail);
+}
+.root .file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.root .file:focus-within,
+.root :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.box {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.root details.box {
+  display: block;
+  padding-block: 3px;
+}
+.root summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.45;
+  padding-block: 10px;
+  box-sizing: border-box;
+}
+.root [role="alert"] {
+  color: var(--bad);
+}
+.list {
+  padding: 0;
+  list-style: none;
+  max-block-size: 21rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.line {
+  padding-block: 8px;
+  gap: 4px;
+  border-block-start: 1px solid var(--line);
+}
+.root pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.9em;
+  line-height: 1.45;
+}
+.root dd {
+  margin: 0;
+}
+@container (max-width:420px) {
+  .box {
+    padding: 8px;
+  }
+}

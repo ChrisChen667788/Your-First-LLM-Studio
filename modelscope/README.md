@@ -26,9 +26,9 @@ tags:
 
 **这份回答，能直接写进库存表吗？** 两份 JSON 都能解析，数量也都对。只有一份保留了正确的货号。上图根据 M1 Max 的实测记录制作。[打开两份原答，复查补测结果](../examples/stock-replay/README.md)，无需下载模型。
 
-[源码预览 `9.279.0-dev.2`](../CHANGELOG.md#downloads) · [36 秒短片](#demo) · [高清截图](#gallery) · [文档导航](../docs/README.md) · [演示素材](../docs/media-kit.md)
+[源码预览 `9.459.0-dev.1`](../CHANGELOG.md#downloads) · [36 秒短片](#demo) · [高清截图](#gallery) · [文档导航](../docs/README.md) · [演示素材](../docs/media-kit.md)
 
-[复盘换模第一周](../docs/workload-validation.md) · [从聊天与成稿补记实际采用](../docs/adoption-validation.md) · [回归结果与待验项](../docs/history-audit-279.md)
+[从两份回答开始选型](../docs/resolve-validation.md) · [新模型赢在哪一步？](../docs/fair-validation.md) · [直接用两份聊天导出核对旧错](../docs/excerpt-validation.md) · [换模型后，旧错真的改对了吗？](../docs/review-369.md) · [只是引用，还是交付错了？](../docs/statement-validation.md) · [说了“先别动”，模型却改了数？](../docs/movement-validation.md) · [两版都是 30 kg，哪批货变了？](../docs/batch-validation.md) · [总数正确，为什么还要退回？](../docs/basis-validation.md) · [模型改对了，还是换了张表？](../docs/revision-validation.md) · [复盘换模第一周](../docs/workload-validation.md) · [从聊天与成稿补记实际采用](../docs/adoption-validation.md) · [三稿之间只查变化与例外](../docs/provenance-validation.md) · [历史回归](../docs/history-audit-279.md)
 
 **验收范围**　本次仅更新源码。已在开发机完成构建和 99 项路由检查。跨设备独立复现、真人读屏和真实用户再次换模的复访仍待完成。[分发与生产限制](../release-state.json)
 

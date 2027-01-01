@@ -1,0 +1,82 @@
+.root {
+  container: findingReview / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.root,
+.root :is(legend, bdi),
+.detail,
+.stack,
+.summary {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.root :is(legend, bdi) {
+  white-space: pre-wrap;
+}
+.stack,
+.summary,
+.passages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+}
+.summary {
+  padding: 14px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.table :is(th, td) {
+  text-align: end;
+  white-space: normal;
+  line-height: 1.45;
+  padding: 8px 4px;
+  border-block-end: 1px solid var(--line);
+}
+.table th:first-child {
+  width: 46%;
+  text-align: start;
+  font-weight: 500;
+  padding-inline-start: 0;
+}
+.table td {
+  font-weight: 650;
+}
+.table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+.detail {
+  border-block-start: 1px solid var(--line);
+}
+.root [data-fr-side] {
+  align-content: start;
+}
+.root select {
+  text-overflow: ellipsis;
+}
+.passages {
+  gap: 0;
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: 4px;
+}
+.passages button {
+  text-align: start;
+}
+@container findingReview (max-width:500px) {
+  .summary,
+  .root [data-fr-side] {
+    padding: 9px;
+  }
+  .table :is(th, td) {
+    padding-inline: 2px;
+  }
+}

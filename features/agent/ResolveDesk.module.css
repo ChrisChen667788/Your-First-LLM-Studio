@@ -1,0 +1,48 @@
+.root {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.root[hidden] {
+  display: none;
+}
+.row,
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bar button[aria-pressed="true"] {
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.row > div {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.count {
+  font-variant-numeric: tabular-nums;
+}
+@container fair (max-width:400px) {
+  .root {
+    padding: 10px;
+  }
+  .bar button {
+    flex: 1 1 40%;
+  }
+  .row button {
+    width: 100%;
+  }
+}

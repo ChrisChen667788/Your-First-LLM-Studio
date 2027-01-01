@@ -1,9 +1,18 @@
 "use client";
 import { useRef, useEffect, useState, useLayoutEffect, useMemo } from "react";
 import type { JournalProps } from "./WorkloadLauncher";
+import type { ActiveCheck } from "./basis-record";
 import { workCopy } from "./workload-copy";
 import { categoriesFor, exercise, visibleRows } from "./workload-records";
-import { assignmentKey, emptyBook, unpack, bookKey, commitBook, savedAfterEdit, type Book } from "./workload-book";
+import {
+  assignmentKey,
+  emptyBook,
+  unpack,
+  bookKey,
+  commitBook,
+  savedAfterEdit,
+  type Book,
+} from "./workload-book";
 import { inherit, carry } from "./workload-trial";
 import { WorkloadLog } from "./WorkloadLog";
 import { WorkloadAccounts } from "./WorkloadAccounts";
@@ -15,6 +24,7 @@ import ui from "./Crossover.module.css";
 import style from "./Workload.module.css";
 
 import { deferredPanel } from "./continuation-panel";
+const { Panel: RevisionDesk } = deferredPanel(() => import("./RevisionDesk"));
 const { Panel: AdoptionDesk } = deferredPanel(() => import("./AdoptionDesk"));
 export default function WorkloadDesk({
   sample,
@@ -48,6 +58,7 @@ export default function WorkloadDesk({
     [sample, week, candidate, receipt, c.routine],
   );
   const [book, update] = useState<Book>();
+  const [checks, setChecks] = useState<ReadonlyMap<string, ActiveCheck>>(new Map());
   const [before, remember] = useState<Book>();
   const [page, go] = useState(sample ? 1 : 0);
   const [raw, stored] = useState<string | null>(null);
@@ -83,7 +94,7 @@ export default function WorkloadDesk({
     };
   }, [receipt, sample, categories, exception]);
   useEffect(() => {
-    if (page !== 4) return;
+    if (page !== 4 && page !== 5) return;
     const box = region.current?.closest("dialog");
     function close() {
       go(sample ? 1 : 0);
@@ -93,7 +104,7 @@ export default function WorkloadDesk({
   }, [page, sample]);
   const ready = !!book;
   useLayoutEffect(() => {
-    if (!item) region.current?.focus();
+    if (!item || page === 5) region.current?.focus();
   }, [page, epoch, item, ready]);
   function move(k: number, row?: string) {
     say("");
@@ -109,7 +120,9 @@ export default function WorkloadDesk({
       onChecklist([]);
       warn(false);
       onCarry(undefined);
-      say(t("本页已更新", "Updated on this page", "本頁已更新", "이 화면에 반영됨", "この画面で更新しました"));
+      say(
+        t("本页已更新", "Updated on this page", "本頁已更新", "이 화면에 반영됨", "この画面で更新しました"),
+      );
       return true;
     } catch {
       warn(true);
@@ -129,6 +142,10 @@ export default function WorkloadDesk({
         if (!erasing) update(next);
       }
       if (erasing) {
+        setChecks(
+          (root) =>
+            new Map([...root].filter(([id]) => next.sheets?.some((s) => s.basis?.some((n) => n.id === id)))),
+        );
         remember(undefined);
         update(next);
         onChecklist([]);
@@ -156,6 +173,14 @@ export default function WorkloadDesk({
       wait(false);
     }
   }
+  const back = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (page === 0 && back.current) {
+      const id = back.current;
+      back.current = undefined;
+      region.current?.querySelector<HTMLButtonElement>('[data-review-open="' + id + '"]')?.focus();
+    }
+  }, [page]);
   const [eraseBad, confirmBad] = useState(false);
   if (invalid)
     return (
@@ -249,7 +274,7 @@ export default function WorkloadDesk({
             type="button"
             disabled={busy}
             data-use-page={i}
-            aria-current={page === i ? "step" : undefined}
+            aria-current={page === i || (i === 0 && page === 5) ? "step" : undefined}
             key={i}
             onClick={() => move(i)}
           >
@@ -264,8 +289,29 @@ export default function WorkloadDesk({
       )}
       {error && <p role="alert">{c.conflict}</p>}
       <div className={css.study} key={epoch} tabIndex={-1} ref={region} data-use-stage={page}>
-        {paused && (page === 0 || page === 2 || page === 4) ? (
+        {paused && (page === 0 || page === 2 || page === 4 || page === 5) ? (
           <p>{c.paused}</p>
+        ) : page === 5 && item ? (
+          <RevisionDesk
+            locale={locale}
+            jobId={item!}
+            verified={checks}
+            onVerify={(id, proof) => setChecks((prior) => new Map(prior).set(id, proof))}
+            categories={categories}
+            book={book}
+            sample={sample}
+            busy={busy}
+            receipt={receipt}
+            raw={raw}
+            onCommit={commit}
+            onWrite={write}
+            onBack={() => {
+              back.current = item;
+              move(0);
+            }}
+            onChecklist={onChecklist}
+            checklist={checklist}
+          />
         ) : page === 4 ? (
           <fieldset disabled={busy} className={css.study}>
             <AdoptionDesk
@@ -290,6 +336,7 @@ export default function WorkloadDesk({
             locale={locale}
             focusId={item}
             onSelect={select}
+            onDraft={(id) => move(5, id)}
             onCommit={commit}
           />
         ) : page === 1 ? (
