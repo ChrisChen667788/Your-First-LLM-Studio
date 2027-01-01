@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
+import { compareDevices } from "../features/benchmark/device-comparison";
+import { parseDeviceReceipt, portableRecipe } from "../features/benchmark/device-receipt";
 import { openRetry } from "../features/benchmark/inventory-retry";
 import { stockCorrection } from "../features/benchmark/stock-correction";
 import { formatSlots, initialSlots, readRecoverySource, retryIssue } from "../features/benchmark/stock-recovery";
@@ -29,6 +31,7 @@ test("all three product pages reach the sample, measurement, version table and a
     const urls = targets(page);
     const locale = page === "README.md" && !read(page).startsWith("---\nlicense: MIT") ? "en" : "zh-CN";
     for (const name of ["examples/model-switch/README.md", "docs/model-switch-walkthrough.md",
+      "docs/retest-459.md", "examples/device-459/README.md", `docs/assets/retest-459/desk/review-${locale}.gif`,
       "examples/stock-replay/README.md", `docs/assets/stock-replay/replay-${locale}.gif`,
       `docs/assets/stock-replay/workflow-${locale}.gif`, "CHANGELOG.md", "docs/README.md", "docs/benchmark-lane-comparison.md"]) {
       assert.ok(urls.has(resolve(name)), page + " needs " + name);
@@ -37,10 +40,29 @@ test("all three product pages reach the sample, measurement, version table and a
     assert.doesNotMatch(read(page), /api\.star-history\.com|star-history\.com\/svg/iu);
   }
   for (const file of ["docs/README.md", "docs/media-kit.md", "docs/community-testing.md",
+    "docs/retest-459.md", "examples/device-459/README.md",
     "docs/model-switch-walkthrough.md", "examples/model-switch/README.md", "examples/stock-replay/README.md", "CHANGELOG.md",
     "docs/releases/README.md", "CONTRIBUTING.md", "docs/release-process.md", "SECURITY.md"]) {
     targets(file);
   }
+});
+
+test("published receipt runs reproduce the timely counts without claiming full load coverage", async () => {
+  const runs = await Promise.all(["run-1.json", "run-2.json"].map(name =>
+    parseDeviceReceipt(new File([read("examples/device-459/" + name)], name))));
+  const [a, b] = runs;
+  assert.deepEqual(portableRecipe(a), JSON.parse(read("examples/device-459/recipe.json")));
+  assert.notEqual(a.runId, b.runId);
+  assert.deepEqual(a.recipe, b.recipe);
+  assert.deepEqual(a.artifact, b.artifact);
+  assert.equal(a.recipe.deadlineMs, 5000);
+  assert.deepEqual(runs.map(run => {
+    assert.equal(run.stopped, "window-below-target");
+    assert.equal(run.stages.length, 1);
+    const s = run.stages[0];
+    return [s.level, s.succeeded, s.correct, s.correctTimely, s.firstVisibleP50Ms, s.p50Ms];
+  }), [[1, 4, 2, 1, 3261.831, 4624.86], [1, 4, 2, 2, 3005.297, 4197.455]]);
+  assert.ok(compareDevices(a, b, "same").blocked.length > 0);
 });
 
 test("the published inventory replay recovers two pairs but leaves required task 3 unresolved", async () => {

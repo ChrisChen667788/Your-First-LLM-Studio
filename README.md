@@ -7,13 +7,21 @@
 <a id="简体中文"></a>
 <a id="english"></a>
 
-[![Both models counted nine pens. One wrote 12 instead of SKU 0032. A paired retry increased comparable tasks from three to five, with one required task still unscorable.](./docs/assets/stock-replay/replay-en.gif)](./examples/stock-replay/README.md)
+**The meeting notes say 21 devices. You asked for 12.** Paste both replies, mark the quantity that matters and check the exact sentence before switching models.
 
-**Would you let this answer update your inventory?** Both replies parse as JSON. Both say nine pens. Only one keeps the right SKU. This animation follows a saved run on an M1 Max. [Inspect both replies and replay the retry](./examples/stock-replay/README.md) without loading a model.
+[![Compare the two sentences and flag the incorrect quantity in the candidate reply](./docs/assets/retest-459/desk/review-en.gif)](./docs/assets/retest-459/desk/review-en.mp4)
+
+[Watch in HD · 23s](./docs/assets/retest-459/desk/review-en.mp4) · [View the sentences](./docs/assets/retest-459/desk/risk-en.png) · [Try the walkthrough](./docs/retest-459.md) · Local UI with sample replies. No inference required.
 
 [Source preview `9.459.0-dev.1`](./CHANGELOG.md#downloads) · [36-second demo](#demo) · [Screenshots](#gallery) · [Docs](./docs/README.md) · [Media kit](./docs/media-kit.md)
 
-[Start with two replies](./docs/resolve-validation.md) · [Why did the new model win?](./docs/fair-validation.md) · [Compare two chat exports](./docs/excerpt-validation.md) · [Does the fix survive a row shuffle?](./docs/review-369.md) · [Quoted or actually delivered?](./docs/statement-validation.md) · [When should a model ask first?](./docs/movement-validation.md) · [Same 30 kg, different goods](./docs/batch-validation.md) · [One missing row, one duplicate, same total](./docs/basis-validation.md) · [Better model or newer source data?](./docs/revision-validation.md) · [Review your first week](./docs/workload-validation.md) · [Compare chat replies with the work you delivered](./docs/adoption-validation.md) · [Review changes across drafts](./docs/provenance-validation.md) · [Earlier checks](./docs/history-audit-279.md)
+| What's new in this source preview | What you can check |
+|---|---|
+| [Bring existing answers](./docs/start-pair-validation.md) | Paste two replies or open chat exports. Preview the exact turns before granting access. |
+| [Find a critical mistake](./docs/fact-pair-validation.md) | Check IDs, units and prohibited claims in context. Leave an ambiguous quote unverified. |
+| [Replace only the candidate](./docs/repeat-pair-validation.md) | Keep the baseline and requirements. Verify the new answer independently. |
+| [Check the actual input](./docs/resolve-validation.md) | See what is missing and what needs permission. Reuse a valid file selection where possible. |
+| [Measure useful work](#performance) | Separate successful responses, correct answers and correct answers within your deadline. |
 
 **Preview status** — This update ships as source only. Local checks cover the build and 99 routes. Independent testing on other devices, screen reader sessions and repeat use during real model switches are still pending. [Distribution and production limits](./release-state.json)
 
@@ -35,8 +43,20 @@ npm run dev:local
 
 Already have the original public run files? Use [Reopen measurements](./docs/observations-validation.md) to inspect first text and completion times offline. Add the optional receipt to compare settings and load states.
 
+### Will the next candidate repeat the error?
+
+Keep order `PO-0836` and 24 boxes fixed. The first candidate wrote 42. The replacement kept both fields. **One failed requirement became zero** after a fresh review. These are example replies. The checks cover this order only.
+
+[![Keep the baseline and compare both reviews on the same two requirements](./docs/assets/retest-459/reuse/en-result.png)](./docs/retest-459.md)
+
+[Watch the retest · 19s, Chinese UI](./docs/assets/retest-459/reuse/zh-CN-retest.mp4) · [Inspect the input comparison](./docs/assets/retest-459/reuse/en-input.png) · [Compare chat exports](./docs/excerpt-validation.md)
+
 <a id="replay"></a>
 ## Two tasks missing. Why retry three?
+
+[![Both models counted nine pens. One wrote 12 instead of SKU 0032. A paired retry increased comparable tasks from three to five, with one required task still unscorable.](./docs/assets/stock-replay/replay-en.gif)](./examples/stock-replay/README.md)
+
+**Would you let this answer update your inventory?** Both replies parse as JSON. Both say nine pens. Only one keeps the right SKU. This animation follows a saved run on an M1 Max. [Inspect both replies and replay the retry](./examples/stock-replay/README.md) without loading a model.
 
 In a six-task inventory check, we stopped the second model after task 4. Tasks **5 and 6** had no answer from B. Task **3** had an answer in the wrong format. We added it to the retry and marked it as required for B.
 
@@ -131,6 +151,23 @@ The film and the anonymous review above use a separate Qwen3 0.6B and 4B compari
 <a id="performance"></a>
 ## How much work can your machine handle?
 
+### Four replies. How many were useful in five seconds?
+
+Two local runs on **M1 Max · 32 GiB · Ollama 0.31.1 · Qwen3.5 0.8B Q8_0**. Extract the final receipt amount and ignore voided records. The first task met the deadline on the second run. Both long inputs still failed the strict check.
+
+| Run | Returned | Correct | Correct within 5 s | First text P50 | End to end P50 |
+|---|---:|---:|---:|---:|---:|
+| A | 4/4 | 2/4 | **1/4** | 3.262 s | 4.625 s |
+| B | 4/4 | 2/4 | **2/4** | 3.005 s | 4.197 s |
+
+![A 30-second trial still leaves two failed checks on run A](./docs/assets/retest-459/device/deadline-en.png)
+
+A 30-second replay of run A recovers one late answer. Both live runs stopped after the first window at concurrency 1. Memory pressure reached warning. Warmups are separate. These small windows cannot establish capacity or a speedup.
+
+[Download both summaries and the recipe](./examples/device-459/README.md) · [See where the wait occurred](./docs/assets/retest-459/device/latency-en.png) · [Why comparison is blocked](./docs/assets/retest-459/device/compare-en.png)
+
+### Earlier load test · separate workload
+
 **144 answers were correct and on time. Why start with two requests in flight?** On an M1 Max with 32 GiB, Ollama ran `qwen3:0.6b` Q4_K_M. The preset goals required every answer to be correct within five seconds, at least 80 useful results per minute per window and a median wait of at most 250 ms for the first visible text in every window.
 
 | In flight | Correct on time, both runs | Useful results/min, A / B | Worst window, first text P50 |
@@ -166,7 +203,7 @@ Four serial Ollama requests all returned correct answers in a separate run. Repl
 
 The refund test on the right took 617 ms across three successful calls plus 113 ms for a failed request. The report counts all **730 ms** and shows both 3/3 scored and 3/4 planned. [See how the failure was handled](./docs/decision-report-2026-12-13.md)
 
-### Development preview · compare repeat runs
+### Earlier receipt test · separate from the voided-record task
 
 On the same Mac, a separate Ollama test ran `qwen3.5:0.8b` Q8_0 twice. At each load, each run had two windows of four receipt extractions. Both levels produced **16/16** correct within five seconds across the two runs. Four requests per window give too little data for P95 or P99. This screen comes from an unreleased build.
 

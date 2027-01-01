@@ -1,5 +1,7 @@
 # First LLM Studio · Media kit / 项目介绍与演示素材
 
+[9.459 · 新版实机图解 / New walkthrough](./retest-459.md) · [周会纪要 / Meeting notes](./assets/retest-459/desk/review-en.mp4) · [二次换模 / Retest](./assets/retest-459/reuse/zh-CN-retest.mp4) · [收据测试 / Local run files](../examples/device-459/README.md)
+
 [Try the sample / 试用题包](../examples/model-switch/README.md) · [Local results / 实测方法](./model-switch-walkthrough.md) · [Community tests / 社区复测计划](./community-testing.md) · [Version guide / 选择版本](../CHANGELOG.md#downloads)
 
 ## Short description / 一句话

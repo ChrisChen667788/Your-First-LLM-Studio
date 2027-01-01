@@ -4,13 +4,21 @@
 
 [English](./README.md) · [快速开始](#快速开始) · [复查实测](#replay) · [逐题对比](#answers) · [设备性能](#performance) · [LoRA](#lora) · [界面图集](#gallery) · [版本与下载](./CHANGELOG.md#downloads)
 
-[![两边都算出 9 支笔，一边却把货号 0032 写成了 12。补测后可比较的题目从 3 道增至 5 道，仍有一道关键题无法判分。](./docs/assets/stock-replay/replay-zh-CN.gif)](./examples/stock-replay/README.md)
+**周会只要 12 台样机，候选模型却写成 21 台。** 贴上两份纪要，把数量设为关键要求。两边原句并排显示，确认风险后，先暂停换模判断。
 
-**这份回答，能直接写进库存表吗？** 两份 JSON 都能解析，数量也都对。只有一份保留了正确的货号。上图根据 M1 Max 的实测记录制作。[打开两份原答，复查补测结果](./examples/stock-replay/README.md)，无需下载模型。
+[![在两份会议纪要中核对 12 台和 21 台，标出候选风险](./docs/assets/retest-459/desk/review-zh-CN.gif)](./docs/assets/retest-459/desk/review-zh-CN.mp4)
+
+[高清短片 · 23 秒](./docs/assets/retest-459/desk/review-zh-CN.mp4) · [放大看原句](./docs/assets/retest-459/desk/risk-zh-CN.png) · [跟着操作](./docs/retest-459.md) · 本机界面演示，使用合成答卷，无需重新推理。
 
 [源码预览 `9.459.0-dev.1`](./CHANGELOG.md#downloads) · [36 秒短片](#demo) · [高清截图](#gallery) · [文档导航](./docs/README.md) · [演示素材](./docs/media-kit.md)
 
-[从两份回答开始选型](./docs/resolve-validation.md) · [新模型赢在哪一步？](./docs/fair-validation.md) · [直接用两份聊天导出核对旧错](./docs/excerpt-validation.md) · [换模型后，旧错真的改对了吗？](./docs/review-369.md) · [只是引用，还是交付错了？](./docs/statement-validation.md) · [说了“先别动”，模型却改了数？](./docs/movement-validation.md) · [两版都是 30 kg，哪批货变了？](./docs/batch-validation.md) · [总数正确，为什么还要退回？](./docs/basis-validation.md) · [模型改对了，还是换了张表？](./docs/revision-validation.md) · [复盘换模第一周](./docs/workload-validation.md) · [从聊天与成稿补记实际采用](./docs/adoption-validation.md) · [三稿之间只查变化与例外](./docs/provenance-validation.md) · [历史回归](./docs/history-audit-279.md)
+| 这次更新 | 可以解决什么问题 |
+|---|---|
+| [现成回答直接对照](./docs/start-pair-validation.md) | 粘贴两答或打开聊天导出，核对轮次和选段，分别确认使用范围。 |
+| [关键错误定位到原句](./docs/fact-pair-validation.md) | 保留编号前导零，检查数量、单位和禁用表述。上下文不足时可标记为无法核实。 |
+| [下次只换候选](./docs/repeat-pair-validation.md) | 固定原答和要求，重新判断新答，比较旧错是否减少。 |
+| [核对模型实际输入](./docs/resolve-validation.md) | 区分模型改进与材料变化。先看缺哪一步，已有授权能复用时免去重复读档。 |
+| [按时答对才算可用](#performance) | 分开看响应成功、答案正确和时限内正确。已有逐题记录可直接试算新时限。 |
 
 **验收范围**　本次仅更新源码。已在开发机完成构建和 99 项路由检查。跨设备独立复现、真人读屏和真实用户再次换模的复访仍待完成。[分发与生产限制](./release-state.json)
 
@@ -32,8 +40,20 @@ npm run dev:local
 
 保留了上次公开题的响应和计时文件？在选型页打开[恢复上次实测](./docs/observations-validation.md)，无需重新调用模型。加上回执还能核对配置和驻留状态。
 
+### 第二次换模型，原来的错还在吗？
+
+固定订单号 `PO-0836` 和数量 24 箱。第一份候选把 24 写成 42，换一份候选后重新核对，**未通过项从 1 降至 0**。这组演示只说明样例中的两项要求都通过了。
+
+[![保留原答与要求，查看替换候选前后的未通过项](./docs/assets/retest-459/reuse/zh-CN-result.png)](./docs/retest-459.md)
+
+[看复测过程 · 19 秒](./docs/assets/retest-459/reuse/zh-CN-retest.mp4) · [看两侧实际输入](./docs/assets/retest-459/reuse/zh-CN-input.png) · [用自己的聊天导出复查](./docs/excerpt-validation.md)
+
 <a id="replay"></a>
 ## 只缺两道题，为什么要补测三道？
+
+[![两边都算出 9 支笔，一边却把货号 0032 写成了 12。补测后可比较的题目从 3 道增至 5 道，仍有一道关键题无法判分。](./docs/assets/stock-replay/replay-zh-CN.gif)](./examples/stock-replay/README.md)
+
+**这份回答，能直接写进库存表吗？** 两份 JSON 都能解析，数量也都对。只有一份保留了正确的货号。上图根据 M1 Max 的实测记录制作。[打开两份原答，复查补测结果](./examples/stock-replay/README.md)，无需下载模型。
 
 一组 6 道库存题，第二个模型答完第 4 题后，我们主动中断了测试。B 的**第 5、6 题**没有答案，**第 3 题**有响应却无法判分。我们把第 3 题也加入补测，并要求 B 必须答对。
 
@@ -128,6 +148,23 @@ npm run dev:local
 <a id="performance"></a>
 ## 这台电脑能同时处理多少请求？
 
+### 四次都返回，5 秒内能用几次？
+
+**M1 Max · 32 GiB · Ollama 0.31.1 · Qwen3.5 0.8B Q8_0**。取最后一张收据的实付金额，忽略作废记录。复测时第一题赶上了时限，两道长题仍未通过严格判分。
+
+| 同机实测 | 请求成功 | 答对 | 5 秒内答对 | 首段正文 P50 | 全程 P50 |
+|---|---:|---:|---:|---:|---:|
+| A | 4/4 | 2/4 | **1/4** | 3.262 秒 | 4.625 秒 |
+| B | 4/4 | 2/4 | **2/4** | 3.005 秒 | 4.197 秒 |
+
+![将 A 的时限放宽到 30 秒试算，只有 2 题能按时答对](./docs/assets/retest-459/device/deadline-zh-CN.png)
+
+用首轮计时试算 30 秒，也只能多通过一题。两轮均因首窗未全部按时答对而停在并发 1，内存压力峰值均为警告，预热单列。样本不足以判断并发容量或提速幅度。
+
+[下载两轮实测和复现配方](./examples/device-459/README.md) · [定位等待阶段](./docs/assets/retest-459/device/latency-zh-CN.png) · [为什么不比较容量](./docs/assets/retest-459/device/compare-zh-CN.png)
+
+### 历史并发实测，任务独立统计
+
 **144 次都按时答对，为什么交互任务先试 2 路？** 在 M1 Max 32 GiB 上，Ollama 运行 `qwen3:0.6b` Q4_K_M。事先要求每题 5 秒内答对、每个窗口至少折合 80 项/分钟、首字等待中位数不超过 250 ms。
 
 | 在途上限 | 两轮按时答对合计 | A / B 有效任务数每分钟 | 两轮最慢窗口的首字 P50 |
@@ -163,7 +200,7 @@ npm run dev:local
 
 右图来自另一组退款题。三次成功耗时共 617 ms，另一次失败耗时 113 ms。报告保留全部 **730 ms** 等待，能打分的题是 3/3，按计划则是 3/4。[查看失败与恢复过程](./docs/decision-report-2026-12-13.md)
 
-### 开发预览中的两轮复核
+### 历史金额提取复测，与本次作废记录题分开统计
 
 同一台 Mac 改用 Ollama 的 `qwen3.5:0.8b` Q8_0，1 路和 2 路各跑两次。每次每档 2 窗 × 4 条，两个档位各 **16/16** 在 5 秒内正确提取金额。每窗只有四次请求，P95 和 P99 留空。下图是尚未发行的开发界面，与上面的 144 次测试分开统计。
 

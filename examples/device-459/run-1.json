@@ -1,0 +1,171 @@
+{
+  "schema": "local-llm-lab.device-check.v2",
+  "runId": "71eb0630-b285-417a-ab59-ed3a8241354f",
+  "startedAt": "2027-01-01T02:53:25.144Z",
+  "controller": {
+    "platform": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "chip": "Apple M1 Max",
+    "memoryGiB": 32,
+    "node": "22.22.2"
+  },
+  "execution": {
+    "source": "user-declared-local"
+  },
+  "residency": {
+    "before": {
+      "status": "not-resident",
+      "identity": "none",
+      "others": 0
+    },
+    "after": {
+      "status": "resident",
+      "identity": "digest",
+      "others": 0
+    }
+  },
+  "recipe": {
+    "id": "zh-receipt-control.v1",
+    "api": "ollama",
+    "levels": [
+      1,
+      2
+    ],
+    "requests": 4,
+    "windows": 2,
+    "rate": null,
+    "timing": "auto",
+    "queue": 2,
+    "deadlineMs": 5000,
+    "timeoutMs": 30000,
+    "maxSeconds": 100,
+    "temperature": 0,
+    "maxTokens": 80,
+    "warmups": 1,
+    "strictRule": "one-numeric-amount-exact",
+    "tasksSha256": "44946eed16ce09250d875f546d4cbbd0c6f9bae820e135b66d56c0fcf2ccf01a"
+  },
+  "recipeSha256": "331992e3a07bfe1be1e32bfa489735e39052b9e46f2dfbad839546ea0c3894bc",
+  "modelHash": "1f6ddf3c8505524f0431c7c64b5b6a0c7dfb83c1bea407829ae71c1a89a1336b",
+  "residencyBeforeWarmup": "not-resident",
+  "pressure": {
+    "sensor": "darwin-vm",
+    "peak": "warning",
+    "missing": false,
+    "limit": "critical"
+  },
+  "artifact": {
+    "status": "catalog-match",
+    "digest": "de63045f29755d4721c09d54c9b45c2dadb644f4fd7d604d4cac90d96049971c",
+    "quantization": "Q8_0",
+    "version": "0.31.1"
+  },
+  "warmup": {
+    "index": -1,
+    "status": "success",
+    "source": "observed",
+    "inputBytes": 140,
+    "plannedMs": 0,
+    "enqueuedMs": 0,
+    "dispatchedMs": 0.236,
+    "firstDeltaMs": 22281.931,
+    "firstVisibleMs": 22281.931,
+    "endedMs": 23484.762,
+    "queueMs": 0.236,
+    "serviceMs": 23484.526,
+    "elapsedMs": 23484.762,
+    "promptTokens": 47,
+    "outputTokens": 10,
+    "cachedTokens": null,
+    "reasoningObserved": null,
+    "loadMs": 21639.994,
+    "serverCancellation": null,
+    "correct": true,
+    "timely": false,
+    "inputChars": 64,
+    "thinkingRequested": false,
+    "transport": "ndjson"
+  },
+  "stages": [
+    {
+      "mode": "closed",
+      "level": 1,
+      "window": 1,
+      "rate": null,
+      "maxInFlight": 1,
+      "incomplete": false,
+      "scheduleMs": null,
+      "drainMs": null,
+      "pressureWindow": {
+        "first": {
+          "level": "warning",
+          "atMs": 0
+        },
+        "last": {
+          "level": "warning",
+          "atMs": 34495.449
+        },
+        "peak": {
+          "level": "warning",
+          "atMs": 0
+        },
+        "readings": 48,
+        "missingIntervals": 0
+      },
+      "inFlightAtStop": null,
+      "planned": 4,
+      "dispatched": 4,
+      "succeeded": 4,
+      "correct": 2,
+      "timely": 2,
+      "correctTimely": 1,
+      "timeouts": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "unsent": 0,
+      "queueFull": 0,
+      "serverCancellationUnknown": 0,
+      "queued": 0,
+      "sources": {
+        "observed": 4,
+        "upstream": 0,
+        "replay": 0,
+        "non-stream": 0
+      },
+      "firstDeltaP50Ms": 3261.831,
+      "promptTokensMin": 88,
+      "promptTokensMax": 793,
+      "durationMs": 34495.449,
+      "p50Ms": 4624.86,
+      "p95Ms": null,
+      "p99Ms": null,
+      "firstVisibleP50Ms": 3261.831,
+      "firstVisibleCount": 4,
+      "queueP50Ms": 0.174,
+      "serviceGoodputRps": 0.058,
+      "businessGoodputPerMin": 1.739,
+      "outcomes": "LPWX",
+      "conditions": [
+        {
+          "correct": 1,
+          "onTime": 0
+        },
+        {
+          "correct": 1,
+          "onTime": 1
+        },
+        {
+          "correct": 0,
+          "onTime": 0
+        },
+        {
+          "correct": 0,
+          "onTime": 0
+        }
+      ]
+    }
+  ],
+  "stopped": "window-below-target",
+  "elapsedMs": 58175.117
+}

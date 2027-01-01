@@ -19,6 +19,12 @@
 
 Paste two replies and check the exact details that matter. Follow a missing check to its source without running a model. Reuse the baseline and requirements when the candidate changes, then assess the new answer separately.
 
+- **复用范围 / Reuse.** 旧答、要求可以保留，来源或规则变更后须重新核实。已撤销的授权无法通过撤销操作恢复。Changes to source or rules require review. Undo cannot restore revoked file access.
+- **减少重复读取 / File access.** 在[缺一次完整性确认的用例](./tests/resolve-paths.browser.ts)中，原授权范围内补记与重绑结果相同，少一次重读和一次授权。The guided path avoided a second read and permission prompt in this case. No model calls were needed.
+- **实测 / Measurements.** [两轮同机收据测试](./examples/device-459/README.md)均完成四次请求，分别有 1、2 题按时答对。Neither run advanced beyond the first load window. No capacity or speedup claim.
+
+[操作实录与双语截图 / Clips and bilingual screenshots](./docs/retest-459.md) · [复测限制 / Retest limits](./docs/repeat-pair-validation.md)
+
 ### [9.419.0-dev.1](./docs/fair-validation.md) · 同条件复查换模收益 / Compare like for like
 
 从两份聊天导出核对输入与尝试次数，按同一判据换序复判，分开计算等待和人工操作，再按任务决定是否试用。保留失败和无法核实的记录。只在本机读取授权材料，无需重新请求模型。

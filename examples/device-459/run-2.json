@@ -1,0 +1,171 @@
+{
+  "schema": "local-llm-lab.device-check.v2",
+  "runId": "caed843c-81a6-4ab7-92ea-d4c87536b50e",
+  "startedAt": "2027-01-01T02:54:25.774Z",
+  "controller": {
+    "platform": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "chip": "Apple M1 Max",
+    "memoryGiB": 32,
+    "node": "22.22.2"
+  },
+  "execution": {
+    "source": "user-declared-local"
+  },
+  "residency": {
+    "before": {
+      "status": "resident",
+      "identity": "digest",
+      "others": 0
+    },
+    "after": {
+      "status": "resident",
+      "identity": "digest",
+      "others": 0
+    }
+  },
+  "recipe": {
+    "id": "zh-receipt-control.v1",
+    "api": "ollama",
+    "levels": [
+      1,
+      2
+    ],
+    "requests": 4,
+    "windows": 2,
+    "rate": null,
+    "timing": "auto",
+    "queue": 2,
+    "deadlineMs": 5000,
+    "timeoutMs": 30000,
+    "maxSeconds": 100,
+    "temperature": 0,
+    "maxTokens": 80,
+    "warmups": 1,
+    "strictRule": "one-numeric-amount-exact",
+    "tasksSha256": "44946eed16ce09250d875f546d4cbbd0c6f9bae820e135b66d56c0fcf2ccf01a"
+  },
+  "recipeSha256": "331992e3a07bfe1be1e32bfa489735e39052b9e46f2dfbad839546ea0c3894bc",
+  "modelHash": "1f6ddf3c8505524f0431c7c64b5b6a0c7dfb83c1bea407829ae71c1a89a1336b",
+  "residencyBeforeWarmup": "resident",
+  "pressure": {
+    "sensor": "darwin-vm",
+    "peak": "warning",
+    "missing": false,
+    "limit": "critical"
+  },
+  "artifact": {
+    "status": "catalog-match",
+    "digest": "de63045f29755d4721c09d54c9b45c2dadb644f4fd7d604d4cac90d96049971c",
+    "quantization": "Q8_0",
+    "version": "0.31.1"
+  },
+  "warmup": {
+    "index": -1,
+    "status": "success",
+    "source": "observed",
+    "inputBytes": 140,
+    "plannedMs": 0,
+    "enqueuedMs": 0,
+    "dispatchedMs": 0.202,
+    "firstDeltaMs": 6542.612,
+    "firstVisibleMs": 6542.612,
+    "endedMs": 7892.052,
+    "queueMs": 0.202,
+    "serviceMs": 7891.85,
+    "elapsedMs": 7892.052,
+    "promptTokens": 47,
+    "outputTokens": 10,
+    "cachedTokens": null,
+    "reasoningObserved": null,
+    "loadMs": 5882.575,
+    "serverCancellation": null,
+    "correct": true,
+    "timely": false,
+    "inputChars": 64,
+    "thinkingRequested": false,
+    "transport": "ndjson"
+  },
+  "stages": [
+    {
+      "mode": "closed",
+      "level": 1,
+      "window": 1,
+      "rate": null,
+      "maxInFlight": 1,
+      "incomplete": false,
+      "scheduleMs": null,
+      "drainMs": null,
+      "pressureWindow": {
+        "first": {
+          "level": "warning",
+          "atMs": 0
+        },
+        "last": {
+          "level": "warning",
+          "atMs": 26700.554
+        },
+        "peak": {
+          "level": "warning",
+          "atMs": 0
+        },
+        "readings": 38,
+        "missingIntervals": 0
+      },
+      "inFlightAtStop": null,
+      "planned": 4,
+      "dispatched": 4,
+      "succeeded": 4,
+      "correct": 2,
+      "timely": 2,
+      "correctTimely": 2,
+      "timeouts": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "unsent": 0,
+      "queueFull": 0,
+      "serverCancellationUnknown": 0,
+      "queued": 0,
+      "sources": {
+        "observed": 4,
+        "upstream": 0,
+        "replay": 0,
+        "non-stream": 0
+      },
+      "firstDeltaP50Ms": 3005.297,
+      "promptTokensMin": 88,
+      "promptTokensMax": 793,
+      "durationMs": 26700.554,
+      "p50Ms": 4197.455,
+      "p95Ms": null,
+      "p99Ms": null,
+      "firstVisibleP50Ms": 3005.297,
+      "firstVisibleCount": 4,
+      "queueP50Ms": 0.12,
+      "serviceGoodputRps": 0.075,
+      "businessGoodputPerMin": 4.494,
+      "outcomes": "PPXX",
+      "conditions": [
+        {
+          "correct": 1,
+          "onTime": 1
+        },
+        {
+          "correct": 1,
+          "onTime": 1
+        },
+        {
+          "correct": 0,
+          "onTime": 0
+        },
+        {
+          "correct": 0,
+          "onTime": 0
+        }
+      ]
+    }
+  ],
+  "stopped": "window-below-target",
+  "elapsedMs": 34695.373
+}

@@ -1,5 +1,7 @@
 # First LLM Studio · Documentation / 文档导航
 
+[9.459 · 新版实机图解 / New walkthrough](./retest-459.md) · [周会纪要 / Meeting notes](./assets/retest-459/desk/review-en.mp4) · [二次换模 / Retest](./assets/retest-459/reuse/zh-CN-retest.mp4) · [收据测试 / Local run files](../examples/device-459/README.md)
+
 [9.459.0-dev.1 从两份回答到下一次换模 / Start with two replies](./resolve-validation.md) · [补证](./choice-pair-next.md) · [首次使用](./resolve-next.md) · [关键原句](./start-pair-next.md) · [再次换模](./fact-pair-next.md) · [下一轮](./repeat-pair-next.md)
 
 [9.419.0-dev.1 同条件核对、匿名复判、实际成本和按任务选型 / Compare under matched conditions](./fair-validation.md) · [输入](./excerpt-next.md) · [复判](./input-next.md) · [成本](./blind-pair-next.md) · [选型](./effort-pair-next.md) · [补证计划](./choice-pair-next.md)
